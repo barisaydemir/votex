@@ -1,0 +1,398 @@
+import { describe, it, expect } from "vitest";
+import {
+  LIVE_MODE_LIVE,
+  LIVE_MODE_REPLAY,
+  PLAYBACK_TICKS_DEFAULT,
+  PLAYBACK_TICKS_MAX,
+  lastMeasurementPoint,
+  liveFrameNoteText,
+  liveLinkText,
+  liveStatsText,
+  playbackProgressText,
+  playbackSteps,
+  pointsFromRecordingBase64,
+  replayFileText,
+  replayFrameNote,
+  replayModeNoteText,
+  replayRolesNote,
+} from "../liveStream.js";
+import { buildDataGrid } from "../../hybrid/dataGrid.js";
+
+const b64 = (text) => Buffer.from(String(text), "utf8").toString("base64");
+
+describe("replayFrameNote", () => {
+  const points = Array.from({ length: 41 }, (_, i) => ({
+    x: 10 + i * 0.1,
+    y: 20,
+    magnetic: i,
+  }));
+
+  it("çerçeve dışı sayısı ızgaranın KENDİ sayısıdır (veri ortalanır)", () => {
+    // Veri x 10…14 m; çerçeve 2 × 1 m. Mutlak (0…2) bir kontrol TÜM noktaları
+    // "dışarıda" sanırdı — yerleştirme kuralı `buildDataGrid`tedir.
+    const frame = { widthM: 2, lengthM: 1 };
+    const grid = buildDataGrid({ points, frame });
+    const note = replayFrameNote({ stats: grid.stats, frame });
+    expect(grid.stats.outside).toBeGreaterThan(0);
+    expect(grid.stats.outside).toBeLessThan(points.length);
+    expect(note).toContain(`${grid.stats.outside}/${grid.stats.points} nokta metraj çerçevesinin dışında kaldı`);
+    expect(note).toContain("x 10.00…14.00 m");
+    expect(note).toContain("2.00 × 1.00 m");
+    expect(note).toContain("HİBRİT'te metraj çerçevesini");
+  });
+
+  it("sığan veride uyarı yazmaz", () => {
+    const frame = { widthM: 20, lengthM: 10 };
+    const grid = buildDataGrid({ points, frame });
+    expect(grid.stats.outside).toBe(0);
+    expect(replayFrameNote({ stats: grid.stats, frame })).toBe("");
+  });
+
+  it("ölçüm yoksa yazmaz", () => {
+    expect(replayFrameNote()).toBe("");
+    expect(replayFrameNote({ stats: { points: 0, outside: 0 } })).toBe("");
+  });
+});
+
+describe("playbackSteps", () => {
+  it("son karede tamamlanır ve artan gider", () => {
+    const steps = playbackSteps(412, { ticks: 8 });
+    expect(steps).toHaveLength(8);
+    expect(steps[steps.length - 1]).toBe(412);
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(steps[i]).toBeGreaterThan(steps[i - 1]);
+    }
+  });
+
+  it("nokta sayısı azsa plan noktaya iner (boş kare üretmez)", () => {
+    const steps = playbackSteps(3, { ticks: 48 });
+    expect(steps).toEqual([1, 2, 3]);
+  });
+
+  it("kare sayısı sınırlara kırpılır", () => {
+    expect(playbackSteps(1000, { ticks: 99999 })).toHaveLength(PLAYBACK_TICKS_MAX);
+    expect(playbackSteps(1000, {})).toHaveLength(PLAYBACK_TICKS_DEFAULT);
+  });
+
+  it("nokta yoksa plan yok", () => {
+    expect(playbackSteps(0)).toEqual([]);
+    expect(playbackSteps(-5)).toEqual([]);
+    expect(playbackSteps(null)).toEqual([]);
+  });
+});
+
+describe("lastMeasurementPoint", () => {
+  it("son geçerli konumu verir, bozuk kuyruğu atlar", () => {
+    expect(lastMeasurementPoint([{ x: 1, y: 2 }, { x: 3, y: 4 }])).toEqual({ x: 3, y: 4 });
+    expect(lastMeasurementPoint([{ x: 1, y: 2 }, { x: "yok", y: 4 }])).toEqual({ x: 1, y: 2 });
+    expect(lastMeasurementPoint([])).toBeNull();
+    expect(lastMeasurementPoint(null)).toBeNull();
+  });
+});
+
+describe("liveStatsText", () => {
+  it("ölçülen nokta/hücre/son konumu yazar", () => {
+    const text = liveStatsText({
+      mode: LIVE_MODE_LIVE,
+      points: 142,
+      cells: 36,
+      gridRes: 20,
+      fillRatio: 0.09,
+      last: { x: 12.4, y: 8.1 },
+    });
+    expect(text).toContain("canlı: 142 nokta");
+    expect(text).toContain("36/400 hücre (%9)");
+    expect(text).toContain("son 12.40 · 8.10 m");
+  });
+
+  it("oynatma modu kendi sözcüğünü kullanır", () => {
+    expect(liveStatsText({ mode: LIVE_MODE_REPLAY, points: 5 })).toContain("oynatma: 5 nokta");
+  });
+
+  it("nokta yoksa sayı uydurmaz", () => {
+    expect(liveStatsText({})).toBe("canlı: ölçüm noktası yok");
+    expect(liveStatsText({ points: 0, cells: 3 })).toBe("canlı: ölçüm noktası yok");
+  });
+});
+
+describe("playbackProgressText", () => {
+  it("yüzdeyi ölçülen ilerlemeden yazar", () => {
+    expect(playbackProgressText({ played: 103, total: 412 })).toBe("oynatma: 103/412 nokta (%25)");
+  });
+
+  it("ölçüm yoksa uydurma yüzde yazmaz", () => {
+    expect(playbackProgressText({ played: 0, total: 0 })).toBe("oynatma: kayıtta ölçüm noktası yok");
+  });
+});
+
+describe("replayFileText", () => {
+  it("dosya · boyut · okunan nokta sayısı", () => {
+    expect(replayFileText({ fileName: "cihaz-ble.bin", bytes: 3481, pointCount: 412 }))
+      .toBe("cihaz-ble.bin · 3.4 KB · 412 ölçüm noktası");
+  });
+
+  it("kırpma varsa söyler (sessiz kırpma yok)", () => {
+    const text = replayFileText({
+      fileName: "buyuk.bin",
+      bytes: 1024,
+      totalBytes: 4 * 1024 * 1024,
+      truncated: true,
+      pointCount: 10,
+    });
+    expect(text).toContain("⚠ yalnız ilk 1 KB okundu");
+    expect(text).toContain("dosya 4 MB");
+  });
+
+  it("nokta okunamadıysa sayı uydurmaz", () => {
+    expect(replayFileText({ fileName: "bos.bin", bytes: 0, pointCount: 0 }))
+      .toBe("bos.bin · ölçüm noktası okunamadı");
+    expect(replayFileText({})).toBe("bilinmiyor · ölçüm noktası okunamadı");
+  });
+});
+
+describe("liveFrameNoteText / liveLinkText / replayModeNoteText", () => {
+  it("çerçevenin kaynağını söyler", () => {
+    expect(liveFrameNoteText({ widthM: 30, lengthM: 22, source: "hybrid" }))
+      .toBe("Çerçeve 30.0 × 22.0 m · HİBRİT metraj çerçevesi");
+    expect(liveFrameNoteText({ widthM: 30, lengthM: 30, source: "fallback" }))
+      .toContain("varsayılan");
+  });
+
+  it("sabit yön bu haritada tutturamadıysa sebebini ÖLÇÜLEN dolulukla yazar", () => {
+    const dropped = liveFrameNoteText({
+      widthM: 40.1,
+      lengthM: 8.1,
+      source: "recording",
+      liveWidthM: 20,
+      liveLengthM: 10,
+      pinSkipped: { fill: { width: 0.89, height: 0.251 }, targetFill: 0.75 },
+    });
+    expect(dropped).toContain("kayıttan (canlı tercih 20.0 × 10.0 m)");
+    // Ölçü TEK sözcükle nitelenir (dikey), değişen şeyin HARİTA YÖNÜ olduğu
+    // yazılır; "dikey doluluk / en dolu bakış seçildi" gibi uzun açıklama yok.
+    expect(dropped).toContain("harita yönü değişti (dikey %25 < hedef %75)");
+    expect(dropped).not.toContain("dikey doluluk");
+    // Doluluk ölçülemediyse sayı UYDURULMAZ, ölçülemediği söylenir.
+    expect(liveFrameNoteText({
+      widthM: 12, lengthM: 14, source: "hybrid", pinSkipped: { fill: null, targetFill: 0.75 },
+    })).toContain("harita yönü değişti (doluluk ölçülemedi)");
+    // Sabit tuttuysa/uğraşmadıysa satır bu eki YAZMAZ.
+    expect(liveFrameNoteText({
+      widthM: 12, lengthM: 14, source: "measured", measuredWidthM: 12, measuredLengthM: 14,
+    })).not.toContain("harita yönü değişti");
+  });
+
+  it("hedef doluluk hiçbir adayda tutmadıysa en dolu ölçümü yazar", () => {
+    const line = liveFrameNoteText({
+      widthM: 12.4,
+      lengthM: 14.7,
+      source: "measured",
+      measuredWidthM: 12.4,
+      measuredLengthM: 14.7,
+      fillShort: { fill: { width: 0.7, height: 0.451 }, targetFill: 0.75 },
+    });
+    // Hedef BİR kez yazılır: "hedef %75 altı (dikey %45)".
+    expect(line).toContain("hedef %75 altı (dikey %45)");
+    // Sabitin düşmesi ile hedefin tutmaması BAĞIMSIZ ölçümler: ikisi de yazılır.
+    const both = liveFrameNoteText({
+      widthM: 12.4,
+      lengthM: 14.7,
+      source: "recording",
+      liveWidthM: 6,
+      liveLengthM: 8,
+      pinSkipped: { fill: { width: 0.89, height: 0.322 }, targetFill: 0.75 },
+      fillShort: { fill: { width: 0.7, height: 0.451 }, targetFill: 0.75 },
+    });
+    // İki yüzde yan yana: hangisi sabit denemesi, hangisi seçilen yön etiketli.
+    expect(both).toContain("harita yönü değişti, hedef %75 altı (dikey sabit %32 · seçilen %45)");
+    // Etiketler sayıya bağlı kalır: ölçülemeyen taraf "ölçülemedi" der, sayı uydurulmaz.
+    expect(liveFrameNoteText({
+      widthM: 12, lengthM: 14, pinSkipped: { fill: null, targetFill: 0.75 }, fillShort: { fill: { height: 0.451 }, targetFill: 0.75 },
+    })).toContain("(dikey sabit ölçülemedi · seçilen %45)");
+    expect(liveFrameNoteText({
+      widthM: 12, lengthM: 14, pinSkipped: { fill: { height: 0.322 }, targetFill: 0.75 }, fillShort: { fill: null, targetFill: 0.75 },
+    })).toContain("(dikey sabit %32 · seçilen ölçülemedi)");
+    // TEK teşhis eki (iki sebep, iki etiket): ayrı cümle eklenmiyor ve satır
+    // bütçesi korunuyor (gerçek panelde en fazla iki satır).
+    expect(both.match(/harita yönü/g)).toHaveLength(1);
+    expect(both.match(/hedef %75/g)).toHaveLength(1);
+    expect(both.match(/altı/g)).toHaveLength(1);
+    // Ek kısa kalmalı (satır bütçesi): temel çerçeve metni uzasa da teşhis ~80.
+    expect(both.slice(both.indexOf(" · harita yönü")).length).toBeLessThanOrEqual(80);
+    // Doluluk okunamazsa sayı UYDURULMAZ.
+    expect(liveFrameNoteText({ widthM: 12, lengthM: 14, fillShort: { fill: null, targetFill: 0.75 } }))
+      .toContain("hedef %75 altı (dikey ölçülemedi)");
+    // Hedef tuttuysa/uğraşmadıysa satır bu eki YAZMAZ.
+    expect(liveFrameNoteText({ widthM: 12, lengthM: 14 })).not.toContain("hedef %75 altı");
+  });
+
+  it("satır dar panelde İKİ satıra sığar (en uzun yol 129 karakteri geçmez)", () => {
+    // ÖLÇÜLDÜ (0.4.405, gerçek DOM, gerçek kayıt): `#live-frame-note` 0.58rem
+    // yazıyla 300 px pencerede (panel 262 px) 218 px'e iniyor. Düzeltmeden önce
+    // 171 karakter ÜÇ satır oluyordu; 129 karakter (en uzun yol: kayıt + iki
+    // teşhis eki) bu genişlikte İKİ satırda kalıyor. SINIR: satır kırılması
+    // karakter sayısıyla birebir değil — 129 karakterlik bir yol iki satıra
+    // sığarken 128 karakterlik başka bir yol (uzun öbek) üçe bölünmüştü. Bu
+    // test bütçeyi kilitler, GERÇEK satır sayısı canlı DOM'da ölçülür
+    // (AGENTS.md CANLI 3D notu).
+    const worst = {
+      pinSkipped: { fill: { height: 0.322 }, targetFill: 0.75 },
+      fillShort: { fill: { height: 0.451 }, targetFill: 0.75 },
+    };
+    const lines = {
+      hybrid: liveFrameNoteText({ widthM: 30, lengthM: 22, source: "hybrid", ...worst }),
+      fallback: liveFrameNoteText({ widthM: 30, lengthM: 22, source: "fallback", ...worst }),
+      measured: liveFrameNoteText({
+        widthM: 12.4, lengthM: 14.7, source: "measured", measuredWidthM: 12.4, measuredLengthM: 14.7, ...worst,
+      }),
+      recording: liveFrameNoteText({
+        widthM: 12.4, lengthM: 14.7, source: "recording", liveWidthM: 6, liveLengthM: 8, ...worst,
+      }),
+    };
+    for (const [source, line] of Object.entries(lines)) {
+      expect(line.length, source).toBeLessThanOrEqual(129);
+    }
+    // İki taraf da ölçülemediyse tek sözcük yazılır (bilgi kaybı yok, satır kısalır).
+    const none = liveFrameNoteText({
+      widthM: 12, lengthM: 14, pinSkipped: { fill: null, targetFill: 0.75 }, fillShort: { fill: null, targetFill: 0.75 },
+    });
+    expect(none).toContain("(dikey ölçülemedi)");
+    expect(none.length).toBeLessThan(lines.recording.length);
+  });
+
+  it("çerçeve okunamazsa yüzey sözü vermez", () => {
+    expect(liveFrameNoteText({})).toBe("Çerçeve okunamadı — canlı yüzey kurulamaz");
+    expect(liveFrameNoteText({ widthM: 0, lengthM: 30 })).toContain("okunamadı");
+  });
+
+  it("bağlantı satırı taşımayı yazar, bağlı değilken yönlendirir", () => {
+    expect(liveLinkText({ connected: false })).toContain("CİHAZ BAĞLANTISI");
+    // Kopmada otomatik deneme sürüyorsa satır bunu söyler (sessiz bekleme yok).
+    expect(liveLinkText({ connected: false }, { clause: "yeniden bağlanılıyor (1/5) · 1.5 sn sonra" }))
+      .toContain("yeniden bağlanılıyor");
+    expect(liveLinkText({ connected: true, transport: "serial", port: "COM5", baud: 38400, messageCount: 12 }))
+      .toBe("Bağlı: seri COM5 · 38400 · 12 paket");
+    expect(liveLinkText({ connected: true, transport: "ble", deviceName: "VOTEX-1" }))
+      .toBe("Bağlı: BLE VOTEX-1");
+  });
+
+  it("sağlık ölçümünü AYNI bağlantı satırına ekler (ikinci hız hesabı yok)", () => {
+    const status = { connected: true, transport: "ble", deviceName: "VOTEX-1", messageCount: 12 };
+    expect(liveLinkText(status, { clause: "4 paket/sn · son veri 200 ms önce" }))
+      .toBe("Bağlı: BLE VOTEX-1 · 12 paket · 4 paket/sn · son veri 200 ms önce");
+    // Sessizlik uyarısı da aynı satırda, sayı ölçümden.
+    expect(liveLinkText(status, { clause: "⚠ 6.2 sn veri yok — cihaz sessiz" }))
+      .toContain("⚠ 6.2 sn veri yok — cihaz sessiz");
+    // Sağlık yoksa satır bugünkü gibi kalır.
+    expect(liveLinkText(status, null)).toBe("Bağlı: BLE VOTEX-1 · 12 paket");
+  });
+
+  it("mod notu sahneye hangi kaynağın yazdığını söyler", () => {
+    expect(replayModeNoteText(LIVE_MODE_REPLAY)).toContain("canlı akış sahneye yazılmaz");
+    expect(replayModeNoteText(LIVE_MODE_LIVE)).toContain("cihaz akışı sahneye yazılır");
+  });
+});
+
+describe("pointsFromRecordingBase64", () => {
+  const recording = (rows) => b64(JSON.stringify({
+    scan: {
+      columns: ["time", "x", "y", "z", "x_coords", "y_coords"],
+      data: rows,
+    },
+  }));
+
+  it("kaydı canlı akışla AYNI zincirden noktalara çevirir", () => {
+    const out = pointsFromRecordingBase64(recording([
+      [0, 3, 4, 0, 1.5, 2.5],
+      [1, 0, 0, 5, 4, 2],
+    ]));
+    expect(out.points).toEqual([
+      { x: 1.5, y: 2.5, magnetic: 5 },
+      { x: 4, y: 2, magnetic: 5 },
+    ]);
+    expect(out.messageCount).toBe(1);
+  });
+
+  it("boş/eksik girdi nokta uydurmaz", () => {
+    expect(pointsFromRecordingBase64("").points).toEqual([]);
+    expect(pointsFromRecordingBase64(null).points).toEqual([]);
+    expect(pointsFromRecordingBase64(b64("bu json degil")).points).toEqual([]);
+  });
+
+  it("konum sütunu yoksa boş dizi (ızgara uydurulmaz)", () => {
+    const out = pointsFromRecordingBase64(b64(JSON.stringify({
+      scan: { columns: ["x", "y", "z"], data: [[1, 2, 3]] },
+    })));
+    expect(out.points).toEqual([]);
+    expect(out.columns).toEqual(["x", "y", "z"]);
+  });
+
+  it("alan eşlemesi verilirse sütunları kanonik ada çevirir", () => {
+    const raw = b64(JSON.stringify({
+      scan: {
+        columns: ["t", "bx", "by", "bz", "px", "py"],
+        data: [[0, 3, 4, 0, 1.5, 2.5]],
+      },
+    }));
+    const roles = { x_pos: "px", y_pos: "py", bx: "bx", by: "by", bz: "bz" };
+    const out = pointsFromRecordingBase64(raw, { fieldRoles: roles });
+    expect(out.points).toEqual([{ x: 1.5, y: 2.5, magnetic: 5 }]);
+    expect(out.rolesApplied).toBe(true);
+    // Eşlemesiz aynı dosya okunamaz: yanlış sütundan nokta üretilmez.
+    const bare = pointsFromRecordingBase64(raw);
+    expect(bare.points).toEqual([]);
+    expect(bare.rolesApplied).toBe(false);
+  });
+
+  it("başlıksız CSV kaydı eşlemesiz çözülemez, eşlemeyle çözülür (gerçek kayıt biçimi)", () => {
+    // Cihazın diske yazdığı biçim: `10,811,772,…\r\n` (12 alan, başlık YOK).
+    const raw = b64("10,811,772,40,-171,-193,-129,-145,-83,-954,0,163\r\n" +
+      "26,731,745,-26,-313,-303,-129,-145,-83,-968,0,161\r\n");
+    const bare = pointsFromRecordingBase64(raw);
+    expect(bare.messageCount).toBe(2);
+    expect(bare.columns).toHaveLength(12);
+    expect(bare.columns[0]).toBe("#1");
+    expect(bare.points).toEqual([]);
+
+    const roles = { x_pos: "#2", y_pos: "#3", bx: "#4", by: "#5", bz: "#8" };
+    const out = pointsFromRecordingBase64(raw, { fieldRoles: roles });
+    expect(out.rolesApplied).toBe(true);
+    expect(out.points).toHaveLength(2);
+    expect(out.points[0]).toEqual({ x: 811, y: 772, magnetic: Math.hypot(40, -171, -145) });
+  });
+});
+
+describe("replayRolesNote — oynatma çözümünün tek metni", () => {
+  it("nokta varsa oynatma cümlesi; taşıma eşlemesi kullanıldıysa gerekçe eklenir", () => {
+    expect(replayRolesNote({ pointCount: 4, resolution: { source: "recording" } })).toBe(
+      "kayıt yüklendi — ▶ Oynat: noktalar kare kare sahneye akar (kamera kıpırdamaz)",
+    );
+    const out = replayRolesNote({
+      pointCount: 4,
+      resolution: { source: "transport", reason: "kayıtta cihaz adı yok — ble için tek kayıtlı eşleme (ble:PROTON) uygulandı" },
+    });
+    expect(out).toContain("kayıt yüklendi");
+    expect(out).toContain("tek kayıtlı eşleme (ble:PROTON)");
+  });
+
+  it("eşleme uygulandı ama sütunlar tutmadı → hangi eşleme, kaç sütun", () => {
+    const out = replayRolesNote({
+      pointCount: 0,
+      rolesApplied: false,
+      columnCount: 12,
+      resolution: { source: "transport", key: "ble:PROTON" },
+    });
+    expect(out).toContain("eşleme (ble:PROTON) kaydın sütunlarıyla eşleşmedi");
+    expect(out).toContain("kayıt 12 sütun (#1…#12)");
+    expect(out).toContain("ölçüm noktası yok");
+  });
+
+  it("eşleme hiç yoksa sebebi yazılır (sessiz boş ekran yok)", () => {
+    const out = replayRolesNote({
+      pointCount: 0,
+      resolution: { source: "none", reason: "kayıtta alan eşlemesi yok — ble için kayıtlı eşleme bulunamadı" },
+    });
+    expect(out).toBe("kayıtta alan eşlemesi yok — ble için kayıtlı eşleme bulunamadı · ölçüm noktası yok");
+    expect(replayRolesNote({})).toContain("çözülebilen ölçüm noktası yok");
+  });
+});

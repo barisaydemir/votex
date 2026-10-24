@@ -1,0 +1,463 @@
+/**
+ * liveStream.js — CANLI 3D akışının saf mantığı (DOM'suz, testli).
+ *
+ * Neden ayrı modül: CANLI 3D sekmesi üç şeyi birleştirir — cihaz akışı, ham
+ * kayıt ve oynatma. Eşik/plan/metin kararları burada durur; panel yalnız basar
+ * ve sahneyi tazeler. Böylece "kaç karede akacak", "kaç nokta çizildi" ve
+ * "çerçeve nereden geldi" soruları başsız ölçülebilir.
+ *
+ * Kayıt/oynatma ham baytları AYNI çözümleyiciye verir (`createBtJsonAssembler`
+ * + `collectLegacyRows` + alan eşlemesi): canlı akışın okuduğu yolu ikinci kez
+ * yazmak, kaydı canlıdan farklı noktalara dönüştürürdü.
+ *
+ * Sözleşmeler:
+ *  - Ölçüm noktası METRE uzayındadır (`btStream.legacyRowsToMeterPoints`).
+ *  - Okunamayan kayıt nokta uydurmaz: 0 nokta döner ve sebep söylenir.
+ *  - Oynatma planı SON karede tamamlanır (`steps.at(-1) === pointCount`).
+ *  - Metinler ÖLÇÜLEN değerleri yazar; bilinmeyen alan "bilinmiyor" der.
+ */
+
+import {
+  collectLegacyRows,
+  createBtJsonAssembler,
+  legacyRowsToMeterPoints,
+} from "../device/btStream.js";
+import { applyFieldRoles } from "../device/fieldRoles.js";
+import { formatRecordBytes } from "../device/sessionRecord.js";
+
+/** Akış modu kimlikleri (panel ve metinler aynı sözcükleri okur). */
+export const LIVE_MODE_LIVE = "live";
+export const LIVE_MODE_REPLAY = "replay";
+
+/** Mod sözcükleri — panel kendi sözcüğünü yazmaz. */
+export const LIVE_MODE_WORDS = Object.freeze({
+  [LIVE_MODE_LIVE]: "canlı",
+  [LIVE_MODE_REPLAY]: "oynatma",
+});
+
+/** Oynatmanın varsayılan kare sayısı (akış hissi; 120 ms'de ~5,8 sn). */
+export const PLAYBACK_TICKS_DEFAULT = 48;
+/** Kare aralığı (ms) — sahne her karede bir kez tazelenir. */
+export const PLAYBACK_TICK_MS = 120;
+/** Kare sayısı sınırları: 1 kare = tek seferde bas, çok kare = gereksiz yük. */
+export const PLAYBACK_TICKS_MIN = 2;
+export const PLAYBACK_TICKS_MAX = 600;
+
+/**
+ * Kademeli oynatma planı: her karede çizilecek TOPLAM nokta sayısı.
+ *
+ * Eşit aralıklıdır ve SON değer nokta sayısıdır — oynatma yarıda kalmaz.
+ * Nokta yoksa boş dizi (oynatılacak bir şey yok).
+ *
+ * @param {number} pointCount
+ * @param {{ticks?:number}} [options]
+ * @returns {number[]}
+ */
+export function playbackSteps(pointCount, { ticks = PLAYBACK_TICKS_DEFAULT } = {}) {
+  const total = Math.floor(Number(pointCount));
+  if (!Number.isFinite(total) || total <= 0) return [];
+  const wanted = Math.floor(Number(ticks));
+  const frames = Number.isFinite(wanted) && wanted > 0
+    ? Math.max(PLAYBACK_TICKS_MIN, Math.min(PLAYBACK_TICKS_MAX, wanted))
+    : PLAYBACK_TICKS_DEFAULT;
+  // Nokta sayısı kare sayısından azsa plan nokta sayısına iner: aynı değeri
+  // iki kez basmak sahneyi boşuna tazeler (ölçülen: 3 nokta, 48 kare).
+  const steps = [];
+  const count = Math.min(frames, total);
+  for (let i = 1; i <= count; i += 1) {
+    steps.push(Math.round((total * i) / count));
+  }
+  steps[steps.length - 1] = total;
+  return steps;
+}
+
+/**
+ * Ham kayıt baytlarını (base64) ölçüm noktalarına çevirir.
+ *
+ * Canlı akışla AYNI zincir: JSON birleştirici → satır tabanı → alan eşlemesi
+ * (varsa) → METRE noktaları. Çözülemeyen dosya için boş dizi döner; kaç nokta
+ * okunduğu `pointCount` ile söylenir.
+ *
+ * @param {string} base64
+ * @param {{fieldRoles?:Object|null, unit?:string}} [options] — cihaz başına alan
+ *   eşlemesi + koordinat birimi (`deviceUnits`). Birim canlı yoluyla AYNI
+ *   dönüşümden geçer: verilmezse "m" (mevcut davranış).
+ * @returns {{points:Array<{x:number,y:number,magnetic:number}>, messageCount:number,
+ *   droppedCount:number, columns:string[], rolesApplied:boolean}}
+ */
+export function pointsFromRecordingBase64(base64, { fieldRoles = null, unit = "" } = {}) {
+  const text = String(base64 ?? "").trim();
+  if (!text) {
+    return { points: [], messageCount: 0, droppedCount: 0, columns: [], rolesApplied: false };
+  }
+  const assembler = createBtJsonAssembler();
+  assembler.pushBase64(text);
+  const values = assembler.values();
+  const stats = assembler.stats();
+  const { columns, rows } = collectLegacyRows(values);
+  const roles = fieldRoles && typeof fieldRoles === "object" ? fieldRoles : null;
+  const mapped = roles ? applyFieldRoles(columns, roles) : null;
+  const points = legacyRowsToMeterPoints(mapped?.ok ? mapped.columns : columns, rows, { unit });
+  return {
+    points,
+    messageCount: Number(stats?.messageCount) || 0,
+    droppedCount: Number(stats?.droppedCount) || 0,
+    columns: Array.isArray(columns) ? columns : [],
+    // Eşleme UYGULANDI mı? Sütun adları kaydınkiyle tutmazsa `false` — panel
+    // "eşleme var ama tutmadı" ile "eşleme yok"u ayırt eder (ikisi aynı cümleyi
+    // yazsaydı sebep kaybolurdu).
+    rolesApplied: !!mapped?.ok,
+  };
+}
+
+/**
+ * Oynatma notu: hangi alan eşlemesiyle çözüldü ya da kayıt neden boş kaldı.
+ *
+ * Panel cümle kurmaz; eşleme kararı `fieldRoles.recordingFieldRoles`te, metin
+ * burada durur (tek yer). Nokta varsa hangi eşlemenin uygulandığı ÖLÇÜLEN
+ * gerekçeyle yazılır (`transport` = kayıtta cihaz adı yok, tek aday).
+ *
+ * @param {{pointCount?:number,
+ *   resolution?:{source?:string,key?:string,reason?:string}|null,
+ *   rolesApplied?:boolean, columnCount?:number}} [input]
+ */
+export function replayRolesNote({
+  pointCount = 0,
+  resolution = null,
+  rolesApplied = false,
+  columnCount = 0,
+} = {}) {
+  const base = "kayıt yüklendi — ▶ Oynat: noktalar kare kare sahneye akar (kamera kıpırdamaz)";
+  const count = Math.max(0, Math.floor(Number(pointCount) || 0));
+  const key = String(resolution?.key || "").trim();
+  const reason = String(resolution?.reason || "").trim();
+  const unit = String(resolution?.unit || "").trim();
+  if (count > 0) {
+    const notes = [reason, unit ? `birim ${unit}` : ""].filter(Boolean);
+    return notes.length ? `${base} · ${notes.join(" · ")}` : base;
+  }
+  if (key && !rolesApplied) {
+    const cols = Math.max(0, Math.floor(Number(columnCount) || 0));
+    const columns = cols > 0 ? ` — kayıt ${cols} sütun (#1…#${cols})` : "";
+    return `eşleme (${key}) kaydın sütunlarıyla eşleşmedi${columns} · ölçüm noktası yok`;
+  }
+  if (reason) return `${reason} · ölçüm noktası yok`;
+  return "kayıtta çözülebilen ölçüm noktası yok — oynatma boş kalır";
+}
+
+/** Son ölçüm noktası (yoksa null) — sahnedeki "güncel konum" işareti. */
+export function lastMeasurementPoint(points) {
+  const list = Array.isArray(points) ? points : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const p = list[i];
+    if (Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y))) return p;
+  }
+  return null;
+}
+
+function metre(value, digits = 2) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(digits) : null;
+}
+
+/**
+ * Tek satır canlı/oynatma durumu — sayaçlar ÖLÇÜLENDEN gelir.
+ *
+ * @param {{mode?:string, points?:number, cells?:number, gridRes?:number,
+ *   fillRatio?:number, last?:{x:number,y:number}|null}} [input]
+ * @returns {string}
+ */
+export function liveStatsText({
+  mode = LIVE_MODE_LIVE,
+  points = 0,
+  cells = 0,
+  gridRes = 0,
+  fillRatio = 0,
+  last = null,
+} = {}) {
+  const word = LIVE_MODE_WORDS[mode] || LIVE_MODE_WORDS[LIVE_MODE_LIVE];
+  const count = Math.max(0, Math.floor(Number(points) || 0));
+  if (count <= 0) return `${word}: ölçüm noktası yok`;
+  const filled = Math.max(0, Math.floor(Number(cells) || 0));
+  const res = Math.max(0, Math.floor(Number(gridRes) || 0));
+  const total = res > 0 ? res * res : 0;
+  const ratio = Number(fillRatio);
+  const percent = total > 0 && Number.isFinite(ratio)
+    ? ` (%${Math.round(ratio * 100)})`
+    : "";
+  const cellText = total > 0 ? `${filled}/${total} hücre${percent}` : `${filled} hücre`;
+  const x = metre(last?.x);
+  const y = metre(last?.y);
+  const lastText = x !== null && y !== null ? ` · son ${x} · ${y} m` : "";
+  return `${word}: ${count} nokta · ${cellText}${lastText}`;
+}
+
+/**
+ * Oynatmanın gösterdiği ilerleme: "oynatma: 60/412 nokta (%15)".
+ * @param {{played?:number, total?:number}} [input]
+ */
+export function playbackProgressText({ played = 0, total = 0 } = {}) {
+  const done = Math.max(0, Math.floor(Number(played) || 0));
+  const all = Math.max(0, Math.floor(Number(total) || 0));
+  if (all <= 0) return "oynatma: kayıtta ölçüm noktası yok";
+  const percent = Math.round((done / all) * 100);
+  return `oynatma: ${done}/${all} nokta (%${percent})`;
+}
+
+/**
+ * Yüklenen kaydın künyesi — dosya · boyut · okunan nokta sayısı.
+ *
+ * Kırpma varsa AÇIKÇA söylenir (dosya diskte daha büyük): sessiz kırpma
+ * "kayıt bu kadarmış" yanılgısı üretirdi.
+ *
+ * @param {{fileName?:string, bytes?:number, totalBytes?:number, truncated?:boolean,
+ *   pointCount?:number}} [input]
+ */
+export function replayFileText({
+  fileName = "",
+  bytes = 0,
+  totalBytes = 0,
+  truncated = false,
+  pointCount = 0,
+} = {}) {
+  const name = String(fileName ?? "").trim() || "bilinmiyor";
+  const points = Math.max(0, Math.floor(Number(pointCount) || 0));
+  if (points <= 0) return `${name} · ölçüm noktası okunamadı`;
+  const parts = [name, formatRecordBytes(bytes)];
+  if (truncated) {
+    parts.push(`⚠ yalnız ilk ${formatRecordBytes(bytes)} okundu (dosya ${formatRecordBytes(totalBytes)})`);
+  }
+  parts.push(`${points} ölçüm noktası`);
+  return parts.join(" · ");
+}
+
+/**
+ * Metraj çerçevesinin nereden geldiğini yazan not (panel cümle kurmaz).
+ *
+ * @param {{widthM?:number, lengthM?:number, source?:string,
+ *   liveWidthM?:number, liveLengthM?:number,
+ *   measuredWidthM?:number, measuredLengthM?:number}} [input]
+ *   `source`: "hybrid" (HİBRİT ayarı/arayüz belleği) · "fallback" (varsayılan) ·
+ *   "recording" (oynatma: çerçeve kaydın ÖLÇÜLEN sınırlarına büyütüldü) ·
+ *   "measured" (CANLI akış: pencere cihaz noktalarının ölçülen sınırından;
+ *   `measured*` ölçülen açıklığı yazar — pencere = açıklık + kenar payı)
+ *   `pinSkipped`: sabitlenmiş yön hedef doluluğu tutturamadığı için serbest
+ *   kaldıysa `viewFit.planDirectionFor`nun ölçtüğü sebep.
+ *   `fillShort`: hiçbir aday hedef doluluğa ulaşamadıysa ölçülen en dolu + hedef
+ *   (dar tuvalde bant kalır).
+ *
+ *   İki sebep AYNI satırda tek kısa ekte toplanır (`framingClause`): satır en
+ *   fazla iki satır kalsın diye ayrı ayrı cümle kurulmaz. Ölçü TEK sözcükle
+ *   nitelenir ("dikey %45") ve değişen şeyin HARİTA YÖNÜ olduğu açıkça yazılır;
+ *   "dikey doluluk / en dolu bakış seçildi" gibi uzun açıklamalar yazılmaz.
+ *
+ *   SATIR BÜTÇESİ (0.4.405'te ölçüldü, 0.4.406'da tarayıcıda kilitlendi):
+ *   `#live-frame-note` 0.58rem yazıyla dar pencerede ~218 px'e iniyor ve iki
+ *   satıra sığan en uzun cümle ~129 karakter. SINIR GENİŞLİKTİR, pencere değil:
+ *   not ≥219 px'te her cümle 2 satır (320 px viewport → 235 px), 215 px'te
+ *   (temiz oturumda belge kaydırma çubuğu 15 px alır) 129'luk cümle 3 satır —
+ *   `npm run test:e2e:live-note` bunu gerçek tarayıcıda ölçer. Bu yüzden hedef her yüzdenin
+ *   yanına değil BİR kez yazılır ("hedef %75 altı"), çerçevenin kaynağı kısa
+ *   sözcüklerle anılır ("kayıttan" · "cihazdan") ve "sabit kalmadı + yeni yön
+ *   seçildi" tek sözcüğe iner ("harita yönü değişti") — yoksa satır üçe
+ *   bölünüyordu (ölçüldü: 171 karakter, 3 satır). Yeni sözcük eklerken
+ *   `liveStream.test.js`teki bütçe testine bak.
+ */
+
+/** Yüzde (ölçülemeyen değer `null` — 0 yazılmaz). */
+function fillPercent(fill) {
+  const height = Number(fill?.height);
+  return Number.isFinite(height) ? Math.round(height * 100) : null;
+}
+
+/**
+ * Kadraj teşhisi — TEK kısa ek (iki sebep varsa birlikte, ~80 karakteri geçmez;
+ * hedef %75 her yüzdenin yanında değil BİR kez yazılır).
+ *
+ * @param {{pinSkipped?:object|null, fillShort?:object|null}} [input]
+ * @returns {string} satır eki (sebep yoksa boş)
+ */
+function framingClause({ pinSkipped = null, fillShort = null } = {}) {
+  const pin = pinSkipped && typeof pinSkipped === "object" ? pinSkipped : null;
+  const short = fillShort && typeof fillShort === "object" ? fillShort : null;
+  if (!pin && !short) return "";
+  const targetRaw = Number(pin?.targetFill ?? short?.targetFill);
+  const target = Number.isFinite(targetRaw) ? Math.round(targetRaw * 100) : null;
+  const pinFill = pin ? fillPercent(pin.fill) : null;
+  const best = short ? fillPercent(short.fill) : null;
+  const below = (value) => (value === null || target === null ? "" : ` < hedef %${target}`);
+  // Hedef BİR kez yazılır: her yüzdenin yanına "< hedef %75" eklemek dar
+  // panelde satırı üçe bölüyordu (ölçüldü: 171 karakter → 3 satır).
+  const missText = target === null ? "hedef doluluk altı" : `hedef %${target} altı`;
+  if (pin && short) {
+    // İki yüzde YAN YANA geldiğinde etiket zorunlu: hangisi sabit denemesi,
+    // hangisi seçilen yön — "dikey" ikisini birden niteler (tek sözcük, tek kez).
+    // İkisi de ölçülemediyse iki "ölçülemedi" yazılmaz (aynı olgu tek kez).
+    if (pinFill === null && best === null) {
+      return ` · harita yönü değişti, ${missText} (dikey ölçülemedi)`;
+    }
+    const pinText = pinFill === null ? "sabit ölçülemedi" : `sabit %${pinFill}`;
+    const bestText = best === null ? "seçilen ölçülemedi" : `seçilen %${best}`;
+    // "değişti": sabit denemesi tutmadı ve plan yeni yön seçti — "sabit"
+    // sözcüğü parantezde kalır (hangi sayının sabit denemesi olduğu okunur)
+    // ve satır dar panelde iki satıra sığar.
+    return ` · harita yönü değişti, ${missText} (dikey ${pinText} · ${bestText})`;
+  }
+  if (pin) {
+    // "değişti" hem "sabit kalmadı" hem "yeni yön seçildi" demek: iki cümleyi
+    // ayrı yazmak dar panelde satırı üçe bölüyordu (262 px panel ölçümü).
+    return pinFill === null
+      ? " · harita yönü değişti (doluluk ölçülemedi)"
+      : ` · harita yönü değişti (dikey %${pinFill}${below(pinFill)})`;
+  }
+  return best === null
+    ? ` · ${missText} (dikey ölçülemedi)`
+    : ` · ${missText} (dikey %${best})`;
+}
+
+export function liveFrameNoteText({
+  widthM = 0,
+  lengthM = 0,
+  source = "hybrid",
+  liveWidthM = 0,
+  liveLengthM = 0,
+  measuredWidthM = 0,
+  measuredLengthM = 0,
+  pinSkipped = null,
+  fillShort = null,
+} = {}) {
+  const pin = framingClause({ pinSkipped, fillShort });
+  // Çerçeve kenarı POZİTİF olmalı: 0 ya da negatif değer "ölçüldü" sayılmaz
+  // (aksi hâlde "0.0 × 0.0 m" gibi okunamaz bir çerçeve iddiası çıkardı).
+  const positive = (value) => (Number(value) > 0 ? metre(value, 1) : null);
+  const w = positive(widthM);
+  const l = positive(lengthM);
+  if (w === null || l === null) return "Çerçeve okunamadı — canlı yüzey kurulamaz";
+  if (source === "measured") {
+    // Pencere = ölçülen açıklık + kenar payı: açıklık ayrı yazılır, yoksa
+    // "5,1 × 5,1 m" penceresi ölçümün kendisi gibi okunurdu.
+    const mw = positive(measuredWidthM);
+    const ml = positive(measuredLengthM);
+    const measured = mw !== null && ml !== null ? ` (ölçülen ${mw} × ${ml} m)` : "";
+    // "cihazdan": kaynak cihaz verisidir; parantez ölçülen açıklığı zaten yazar.
+    return `Çerçeve ${w} × ${l} m · cihazdan${measured}${pin}`;
+  }
+  if (source === "recording") {
+    // Hangi çerçevenin çizildiği ve operatörün canlı tercihinin DEĞİŞMEDİĞİ
+    // aynı satırda yazılır: yoksa "6 × 8 m" diyen bir satırın altında 12 m'lik
+    // bir harita görünürdü.
+    const lw = positive(liveWidthM);
+    const ll = positive(liveLengthM);
+    const live = lw !== null && ll !== null ? ` (canlı tercih ${lw} × ${ll} m)` : "";
+    // "kayıttan": çerçevenin kaydın ÖLÇÜLEN sınırından kurulduğu sayılarla
+    // zaten görünüyor; uzun sözcük dar panelde satırı üçe bölüyordu.
+    return `Çerçeve ${w} × ${l} m · kayıttan${live}${pin}`;
+  }
+  // "HİBRİT en × boy": ölçünün girileceği yer kalır, buyruk cümlesi ("girin")
+  // satırı 262 px panelde üçe böldüğü için düşüldü.
+  const sourceText = source === "fallback"
+    ? "varsayılan (HİBRİT en × boy)"
+    : "HİBRİT metraj çerçevesi";
+  return `Çerçeve ${w} × ${l} m · ${sourceText}${pin}`;
+}
+
+/**
+ * Bağlantı satırı: canlı akış için gereken taşıma/port bilgisi.
+ *
+ * `health` verilirse (`ui/device/deviceSession.js` → `health()`), aynı satıra
+ * ÖLÇÜLEN paket hızı / sessizlik / yeniden bağlanma durumu eklenir. Tek
+ * kaynak: ölçer cihaz oturumundadır, burada ikinci bir hız hesabı yoktur.
+ *
+ * @param {{connected?:boolean, transport?:string, port?:string, baud?:number,
+ *   deviceName?:string, messageCount?:number}} [status]
+ * @param {{clause?:string}|null} [health]
+ */
+export function liveLinkText(status = {}, health = null) {
+  const s = status || {};
+  if (!s.connected) {
+    // Kopmadan sonra oturum yeniden bağlanmayı deniyorsa satır bunu SÖYLER:
+    // "Bağlı değil" yazıp sessizce beklemek operatörü yanıltırdı.
+    const clause = String(health?.clause || "").trim();
+    return clause
+      ? `${clause} — CİHAZ BAĞLANTISI (ARAÇLAR) sekmesinden izleyin`
+      : "Bağlı değil — CİHAZ BAĞLANTISI (ARAÇLAR) sekmesinden bağlanın";
+  }
+  const transport = String(s.transport || "").trim();
+  const port = String(s.port || "").trim();
+  const name = String(s.deviceName || "").trim();
+  const packets = Number(s.messageCount) || 0;
+  const where = transport === "serial"
+    ? `seri ${port || "port"}${Number(s.baud) > 0 ? ` · ${Number(s.baud)}` : ""}`
+    : `BLE ${name || "cihaz"}`;
+  const clause = String(health?.clause || "").trim();
+  const base = `Bağlı: ${where}${packets > 0 ? ` · ${packets} paket` : ""}`;
+  return clause ? `${base} · ${clause}` : base;
+}
+
+/**
+ * Kayıt noktaları metraj çerçevesine SĞMIYORSA tek satır uyarı (yoksa "").
+ *
+ * Sayı `buildDataGrid`in KENDİ çıktısından (`stats.outside`) okunur — panel
+ * ikinci bir "çerçeve dışında mı" hesabı yapmaz. Ölçüldü (gerçek 12 kanallı
+ * kayıt, 3 280 nokta, 6 × 8 m çerçeve): veri çerçeveye ORTALANDIĞI için yalnız
+ * 483 nokta dışarıda kalıyor; çerçeveyi mutlak (0…6 / 0…8) sanan bir kontrol
+ * 3 267 noktayı "dışarıda" diye yazıp operatörü boşuna çerçeve değiştirmeye
+ * iter. Panel çerçeveyi DEĞİŞTİRMEZ (karar HİBRİT'te); yalnız ölçüyü ve ne
+ * yapılacağını yazar.
+ *
+ * @param {{stats?:{points?:number,outside?:number,bounds?:Object,
+ *   cellWidthM?:number,cellLengthM?:number}|null,
+ *   frame?:{widthM?:number,lengthM?:number}|null,
+ *   fit?:{fitted?:boolean,reason?:string,
+ *     liveFrame?:{widthM?:number,lengthM?:number}}|null}} [input]
+ */
+export function replayFrameNote({ stats = null, frame = null, fit = null } = {}) {
+  const total = Math.max(0, Math.floor(Number(stats?.points) || 0));
+  const outside = Math.max(0, Math.floor(Number(stats?.outside) || 0));
+  const width = Number(frame?.widthM);
+  const length = Number(frame?.lengthM);
+  if (!total || !(width > 0) || !(length > 0)) return "";
+  const m = (v) => Number(v).toFixed(2);
+  const parts = [];
+  if (fit?.fitted) {
+    // Çerçeve kaydın ölçüsüne BÜYÜTÜLDÜ: hangi ölçü ve canlı tercihin
+    // değişmediği yazılır (kaydın tamamı artık 2B ve 3B'de).
+    const live = fit.liveFrame;
+    const lw = Number(live?.widthM);
+    const ll = Number(live?.lengthM);
+    parts.push(
+      `çerçeve kaydın ölçüsünden kuruldu (${m(width)} × ${m(length)} m)` +
+      (lw > 0 && ll > 0 ? ` — canlı tercih ${m(lw)} × ${m(ll)} m değişmedi` : ""),
+    );
+  }
+  if (fit?.reason) parts.push(`⚠ ${fit.reason}`);
+  if (outside > 0) {
+    const b = stats?.bounds || {};
+    const spanX = Number(b.xMax) - Number(b.xMin);
+    const spanY = Number(b.yMax) - Number(b.yMin);
+    const spanOk = Number.isFinite(spanX) && Number.isFinite(spanY);
+    parts.push(
+      `${outside}/${total} nokta metraj çerçevesinin dışında kaldı (veri çerçeveye ortalanır)` +
+      (spanOk
+        ? ` — kayıt x ${m(b.xMin)}…${m(b.xMax)} m / y ${m(b.yMin)}…${m(b.yMax)} m (${m(spanX)} × ${m(spanY)} m)`
+        : "") +
+      ` · çerçeve ${m(width)} × ${m(length)} m; HİBRİT'te metraj çerçevesini kaydın alanına göre girin`,
+    );
+  }
+  if (!parts.length) return "";
+  const cellW = Number(stats?.cellWidthM);
+  const cellL = Number(stats?.cellLengthM);
+  const cellText = cellW > 0 && cellL > 0 ? ` · hücre ${m(cellW)} × ${m(cellL)} m` : "";
+  return parts.join(" · ") + cellText;
+}
+
+/**
+ * Oynatma sırasında canlı akışın yok sayıldığını söyleyen tek satır
+ * (iki kaynağın aynı sahneyi itmesi karışık bir yüzey üretirdi).
+ */
+export function replayModeNoteText(mode = LIVE_MODE_LIVE) {
+  if (mode === LIVE_MODE_REPLAY) {
+    return "mod: oynatma — canlı akış sahneye yazılmaz (⏸ sonra canlıya döner)";
+  }
+  return "mod: canlı — cihaz akışı sahneye yazılır; analiz HİBRİT sekmesinde koşar";
+}

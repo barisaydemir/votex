@@ -1,0 +1,105 @@
+/**
+ * liveFeed.js — CANLI akış turunun sahibi: cihazdan nokta oku, çizilecek dilimi
+ * seç, yüzeye devret.
+ *
+ * Neden ayrı: panel düğme basar, metin yazar ve zamanlayıcıyı çevirir; "bu turda
+ * ne çizilecek" kararı (mod kapısı · sahne dışarıdan kaldırıldı mı · kayıt
+ * yüzeyi korunmalı mı · nokta sayısı değişti mi · pencere ne kadar) tek yerde
+ * durur ve başsız ölçülebilir. DOM'a ve `setInterval`e BURADAN dokunulmaz: tur
+ * yalnız çağrılır.
+ *
+ * Sözleşmeler:
+ *  - OYNATMA sürerken canlı tur SUSAR (iki kaynağın aynı sahneye yazması
+ *    karışık bir yüzey üretirdi).
+ *  - CANLI PENCERE ÖLÇÜLEN VERİDEN kurulur (`frameScale.liveFrameFromBounds`):
+ *    cihaz koordinatı gerçek metredir, operatörün tahmini EN/BOY kullanılmaz.
+ *    Bu kural YALNIZ canlı yoldadır — görüntü/CSV ve oynatma çerçevesi değişmez;
+ *    operatörün kayıtlı çerçevesi de YAZILMAZ. Veri yokken (ya da ölçü birim
+ *    şüphesiyle reddedilirse) operatörün çerçevesi çizilir.
+ *  - Cihazdan veri YOKKEN yüklü kaydın yüzeyi SİLİNMEZ: kayıt elde durur,
+ *    temizleme operatörün 🔄 düğmesindedir. Sahne dışarıdan kaldırılmışsa
+ *    (sekmeden çıkış) kayıt yüzeyi KENDİ planıyla yeniden kurulur.
+ *  - Aynı nokta sayısıyla gelen tur sahneyi boşuna tazelemez; sahne
+ *    kaldırılmışsa nokta sayısı aynı olsa da yüzey yeniden kurulur.
+ *  - Okuma hatası nokta uydurmaz: tur atlanır, hata çağırana döner.
+ */
+
+import { dataPointBounds } from "../hybrid/dataGrid.js";
+import { liveFrameFromBounds } from "../hybrid/frameScale.js";
+import { LIVE_MODE_LIVE } from "./liveStream.js";
+
+/**
+ * CANLI girdi kutusunun boş hâli.
+ * @returns {{points:Array, count:number}} `count:-1` = henüz tur atılmadı
+ */
+export function emptyFeed() {
+  return { points: [], count: -1 };
+}
+
+/** Kutuyu boşalt (temizle düğmesi / oynatma başlangıcı). */
+export function resetFeed(feed) {
+  if (!feed) return;
+  feed.points = [];
+  feed.count = -1;
+}
+
+/**
+ * Bir canlı tur at.
+ *
+ * @param {{feed:object, readPoints?:() => Array, mode?:string,
+ *   sceneMissing?:boolean, held?:{points?:Array, plan?:object}|null,
+ *   surface?:{reflow?:() => void, draw?: (points:Array, spec:object|null) => void}|null,
+ *   render?:() => void}} [input]
+ *   `held`: canlı veri yokken sahneyi tutan kayıt (yüklü kayıt yoksa null).
+ *   `surface`: çizim portu (`liveSurface`); `render`: sayaç satırı.
+ * @returns {{drawn:boolean, reason:string, points?:number, frame?:object|null,
+ *   error?:*}} — `reason`: `no-feed` · `replay` · `no-reader` · `read-error` ·
+ *   `hold` · `unchanged` · `live`; `frame`: canlı pencerede çizilen çerçeve
+ *   (ölçüm yokken null = operatörün çerçevesi)
+ */
+export function runLiveTurn({
+  feed,
+  readPoints = null,
+  mode = LIVE_MODE_LIVE,
+  sceneMissing = false,
+  held = null,
+  surface = null,
+  render = null,
+} = {}) {
+  if (!feed) return { drawn: false, reason: "no-feed" };
+  if (mode !== LIVE_MODE_LIVE) return { drawn: false, reason: "replay" };
+  if (typeof readPoints !== "function") return { drawn: false, reason: "no-reader" };
+  let value;
+  try {
+    value = readPoints();
+  } catch (error) {
+    return { drawn: false, reason: "read-error", error };
+  }
+  feed.points = Array.isArray(value) ? value : [];
+  const points = feed.points;
+  const heldPoints = Array.isArray(held?.points) ? held.points : [];
+
+  if (points.length === 0 && heldPoints.length > 0) {
+    feed.count = 0;
+    if (sceneMissing) {
+      surface?.reflow?.();
+      // Yeniden kurulan yüzey KAYDIN çerçevesiyle kurulur; operatörün küçük
+      // çerçevesine sıkışsaydı verinin bir kısmı yine görünmezdi.
+      surface?.draw?.(heldPoints, held?.plan ?? null);
+    }
+    render?.();
+    return { drawn: !!sceneMissing, reason: "hold", points: 0 };
+  }
+
+  if (points.length === feed.count && !sceneMissing) return { drawn: false, reason: "unchanged" };
+  feed.count = points.length;
+  const window = liveFrameFromBounds(dataPointBounds(points));
+  surface?.draw?.(
+    points,
+    window.frame
+      ? { frame: window.frame, source: "measured" }
+      : { frame: null, source: "operator" },
+  );
+  render?.();
+  return { drawn: true, reason: "live", points: points.length, frame: window.frame };
+}

@@ -1,0 +1,346 @@
+/**
+ * liveSurface.js — EKRANIN sahibi: hangi nokta dilimi, hangi çerçeve ve hangi
+ * ızgarayla 3B yüzeye iner (DOM'suz; kutu ve sahne DIŞARIDAN verilir).
+ *
+ * Neden ayrı: `liveScene` three.js gövdelerini kurar, `liveFeed` canlı turu
+ * yönetir, `liveRecording` yüklenmiş kaydı taşır. "Ekranda ne var" (çizilen
+ * çerçeve · kaynağı · hücreler · sayaç verisi · kadraj) bu üçünün kesişimidir;
+ * iki yol da (CANLI + OYNATMA) AYNI çizimden geçer — çerçeve ve ızgara ikinci
+ * bir yerde hesaplanmaz.
+ *
+ * Sözleşmeler:
+ *  - Çerçeve ÇAĞIRANDAN gelir: CANLI yol ölçülen pencereler (`frameScale` →
+ *    `liveFrameFromBounds`, kaynak `"measured"`), veri yokken operatörün
+ *    çerçevesi (`"operator"`); OYNATMA kaydın planı (`"recording"`). Bu modül
+ *    çerçeve SEÇMEZ, yalnız çizer ve kaynağını kutuya yazar.
+ *  - Izgara çözünürlüğü `surface.gridRes`te saklanır ve PENCERE DEĞİŞMEDİKÇE
+ *    yeniden çözülmez: her turda yeniden çözülseydi hücre ızgarası kayar,
+ *    yüzey zıplardı. Pencere büyüyünce hücre boyu yeni pencereye göre kurulur
+ *    (yoksa hücreler tarama büyüdükçe kabalaşırdı).
+ *  - Kadraj İLK dolan yüzeyde ve pencere BÜYÜDÜĞÜNDE YUMUŞAK bir uçuşla
+ *    kurulur. Canlı pencere ölçülen sınıra TAM oturduğu için (`liveFrameFromBounds`)
+ *    hemen her turda biraz büyür — ani tazeleme sahayı zıplatırdı, uçuş ise
+ *    hedefe kare kare yaklaşır. Operatörün bakış açısı korunur, yalnız
+ *    uzaklık/merkez değişir. Küçülmede kamera KIPIRDAMAZ (kural: `viewFit.boxExtendsOutside`
+ *    mantığı). Uçuş TEK sahipte: `surface.flight`; yeni pencere gelirse ŞU
+ *    ANKİ pozdan yeniden hedeflenir, temizlikte (`reflowSurface` /
+ *    `cancelFramingGlide`) durdurulur. `refitSurface` (🎯) operatörün kendi
+ *    isteğidir: ANİNDE kurar.
+ *  - Sahne yoksa (görüntüleyici kurulmamış) kutu yine yazılır, çizim atlanır:
+ *    sayaç satırı ölçülen hücreleri söyler, sahne kurulunca yüzey gelir.
+ */
+
+import { buildDataGrid, suggestDataGridRes } from "../hybrid/dataGrid.js";
+import { normaliseFrame } from "../hybrid/frameScale.js";
+import { applyFramingRange } from "../hybrid/viewFit.js";
+import { applyLiveFraming, liveFraming, updateLiveScene } from "./liveScene.js";
+import { lastMeasurementPoint } from "./liveStream.js";
+
+/** Eşitlik payı: pencere ancak GERÇEKTEN büyüdüğünde kadraj tazelenir. */
+const FRAME_GROWTH_EPS_M = 1e-6;
+/** Yumuşak kadraj uçuşunun süresi (ms) — okunur bir geçiş, bekleme değil. */
+const FRAMING_GLIDE_MS = 520;
+/** Hedefe bu kadar yaklaşınca uçuş biter (m). */
+const FRAMING_GLIDE_EPS_M = 0.01;
+
+function nowMs() {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
+/**
+ * Uçuş eğrisi (smoothstep): yavaş başlar, ortada hızlanır, oturur.
+ *
+ * Seçim uçuşu (`labels.flyCameraTo`) hızlı başlayan ease-out kullanır; taramanın
+ * ortasında kadraj hedefe yaklaşırken ilk karede sıçramaması için burada giriş
+ * de yumuşak (ölçüldü: ease-out ilk karede mesafenin %9'unu alıyordu).
+ */
+function glideEase(u) {
+  return u * u * (3 - 2 * u);
+}
+
+/**
+ * Ekran kutusunun boş hâli — `source:null` = henüz yüzey çizilmedi.
+ * @returns {{frame:object|null, source:string|null, gridRes:number, cells:Array,
+ *   stats:object|null, framed:boolean, framedFrame:object|null,
+ *   flight:object|null}}
+ */
+export function emptySurface() {
+  return {
+    frame: null,
+    source: null,
+    gridRes: 0,
+    cells: [],
+    stats: null,
+    framed: false,
+    framedFrame: null,
+    flight: null,
+    // Son kadrajda sabit yön kullanılamadıysa / hedef doluluk tutturulamadıysa
+    // ÖLÇÜLEN sebep (satır yazar).
+    pinSkipped: null,
+    fillShort: null,
+  };
+}
+
+/**
+ * Izgara çözünürlüğü ve kadraj yeniden çözülsün: sahne SIFIRDAN kuruluyor
+ * (oynatma başlangıcı, sahnesi dışarıdan kaldırılmış canlı tur).
+ */
+export function reflowSurface(surface) {
+  if (!surface) return;
+  cancelFramingGlide(surface);
+  surface.gridRes = 0;
+  surface.framed = false;
+  surface.framedFrame = null;
+  // Yeni kadraj kurulacak: eski "sabit yön kullanılamadı / hedef tutmadı"
+  // sebepleri taşınmaz.
+  surface.pinSkipped = null;
+  surface.fillShort = null;
+}
+
+/**
+ * Çalışan kadraj uçuşunu durdur (kamera olduğu yerde kalır).
+ *
+ * Temizlik/sahne değişimi bunu ÇAĞIRMALI: arka planda koşan bir uçuş, kutusu
+ * değiştirilmiş sahneye kamera taşımaya devam ederdi.
+ * @returns {boolean} durdurulacak bir uçuş var mıydı
+ */
+export function cancelFramingGlide(surface) {
+  if (!surface || !surface.flight) return false;
+  surface.flight = null;
+  return true;
+}
+
+/**
+ * Kadrajı YUMUŞAK taşı: kare kare hedef poza yaklaş (ani zoom-out yok).
+ *
+ * Pencere bir daha büyürse uçuş ŞU ANKİ pozdan yeniden hedeflenir — sıfırdan
+ * başlatmak kamerayı geri sıçratırdı. `far`/sis zarfı başlangıçta hedefin
+ * ölçüsüne kurulur (uçuş sırasında içerik kırpılmasın).
+ *
+ * @returns {boolean} uçuş başlatıldı mı (rAF yoksa false → çağıran ANİNDE kurar)
+ */
+export function startFramingGlide(surface, framing, { stage = null, invalidate = null } = {}) {
+  const camera = stage?.camera;
+  const scene = stage?.scene;
+  if (!surface || !camera?.position || !scene || !framing?.fitted || !framing.position) return false;
+  if (typeof globalThis.requestAnimationFrame !== "function") return false;
+  const controls = stage.controls || null;
+  cancelFramingGlide(surface);
+  applyFramingRange(scene, camera, framing);
+  const flight = {
+    camera,
+    controls,
+    invalidate,
+    startedAt: nowMs(),
+    from: {
+      position: camera.position.clone(),
+      target: (controls?.target || framing.center).clone(),
+    },
+    to: {
+      position: framing.position.clone(),
+      target: framing.center.clone(),
+    },
+  };
+  surface.flight = flight;
+  const step = (now) => {
+    if (surface.flight !== flight) return; // iptal edildi (temizlik / 🎯 / yeniden hedef)
+    const raw = (Number(now) - flight.startedAt) / FRAMING_GLIDE_MS;
+    const u = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw)) : 1;
+    const e = glideEase(u);
+    camera.position.lerpVectors(flight.from.position, flight.to.position, e);
+    if (controls?.target) controls.target.lerpVectors(flight.from.target, flight.to.target, e);
+    controls?.update?.();
+    camera.lookAt(controls?.target || flight.to.target);
+    invalidate?.();
+    const settled = u >= 1 || camera.position.distanceTo(flight.to.position) <= FRAMING_GLIDE_EPS_M;
+    if (settled) {
+      surface.flight = null;
+      return;
+    }
+    globalThis.requestAnimationFrame(step);
+  };
+  globalThis.requestAnimationFrame(step);
+  return true;
+}
+
+/** Operatörün ŞU ANKİ bakış yönü (kamera − hedef) — kadraj tazelenirken korunur. */
+function viewDirectionOf(camera, controls) {
+  const target = controls?.target;
+  if (!camera?.position || !target) return null;
+  const x = Number(camera.position.x) - Number(target.x);
+  const y = Number(camera.position.y) - Number(target.y);
+  const z = Number(camera.position.z) - Number(target.z);
+  if (![x, y, z].every(Number.isFinite)) return null;
+  if (Math.hypot(x, y, z) < 1e-6) return null;
+  return { x, y, z };
+}
+
+/**
+ * Son ölçüm noktasını HÜCRE uzayına çevir (sahnedeki "güncel konum" işareti).
+ *
+ * Yerleştirme tek kaynaktan (`buildDataGrid` → `stats.origin`) okunur: veri
+ * çerçeve içinde 1 m = 1 m oranıyla ortalanır. Ölçümü metre sanıp hücre gibi
+ * çarpan yol, işareti haritanın yüzlerce metre uzağına koyuyordu; kadraj da
+ * içeriği o işarete göre kurduğu için harita küçücük kalıyordu.
+ * @returns {{x:number,y:number}|null} hücre uzayı (0..1)
+ */
+function markCell(last, stats, frame) {
+  const origin = stats?.origin;
+  if (!last || !origin) return null;
+  const x = (Number(last.x) - origin.x) / frame.widthM;
+  const y = (Number(last.y) - origin.y) / frame.lengthM;
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
+/** Pencere, kadrajın kurulduğu pencereden BÜYÜDÜ mü? (küçülme kadrajı oynatmaz) */
+function windowGrew(frame, framedFrame) {
+  if (!framedFrame) return true;
+  return Number(frame.widthM) > Number(framedFrame.widthM) + FRAME_GROWTH_EPS_M
+    || Number(frame.lengthM) > Number(framedFrame.lengthM) + FRAME_GROWTH_EPS_M;
+}
+
+/**
+ * Nokta dilimini yüzeye indir: ızgara → sahne → sayaç verisi.
+ *
+ * @param {{surface:object|null, stage?:{scene?:object|null, camera?:object,
+ *   controls?:object}|null, points?:Array, frame?:object|null, gridRes?:number,
+ *   source?:string, liveFrame?:() => object, pinnedAzimuth?:object|null,
+ *   invalidate?:() => void}} input
+ *   `frame` verilmezse `liveFrame()` okunur (operatörün çerçevesi — veri yokken).
+ *   `pinnedAzimuth`: önceki yüklemede seçilmiş harita yönü (panel arayüz
+ *   belleğinden okur) — kadraj kuralınin aynı yönde kalmasını sağlar.
+ * @returns {{frame:object|null, source:string|null, cells:Array,
+ *   stats:object|null, reframed:boolean, planAzimuth:object|null,
+ *   pinSkipped:object|null, fillShort:object|null}}
+ *   — kutuya yazılanın aynısı (ölçüm için); `planAzimuth` bu turda planın
+ *   SEÇTİĞİ yatay yön (saklanacak değer), plan koşmadıysa `null`; `pinSkipped`
+ *   sabitlenmiş yön hedef doluluğu tutturamadıysa ölçülen sebep; `fillShort`
+ *   hiçbir aday hedef doluluğa ulaşamadıysa ölçülen en dolu + hedef.
+ */
+export function drawSurface({
+  surface,
+  stage = null,
+  points = [],
+  frame = null,
+  gridRes = 0,
+  source = "operator",
+  liveFrame = null,
+  pinnedAzimuth = null,
+  invalidate = null,
+} = {}) {
+  const empty = {
+    frame: null,
+    source: null,
+    cells: [],
+    stats: null,
+    reframed: false,
+    planAzimuth: null,
+    pinSkipped: null,
+    fillShort: null,
+  };
+  if (!surface) return empty;
+  const list = Array.isArray(points) ? points : [];
+  const resolvedFrame = frame
+    ? normaliseFrame(frame)
+    : (typeof liveFrame === "function" ? normaliseFrame(liveFrame()) : normaliseFrame(null));
+  // Satırın okuyacağı TEK gerçek: bu turda hangi çerçeve çizildi ve nereden geldi.
+  surface.frame = resolvedFrame;
+  surface.source = String(source || "operator");
+  // PENCERE DEĞİŞTİYSE hücre boyu yeniden çözülür (canlı pencere her turda
+  // büyüyebilir; eski çözünürlük kalsaydı hücreler tarama büyüdükçe kabalaşırdı).
+  // Pencere aynıyken ızgara SABİTTİR: hücre boyu turlar arasında kaymaz.
+  const windowChanged = !surface.framed || windowGrew(resolvedFrame, surface.framedFrame);
+  if (windowChanged) surface.gridRes = 0;
+  if (surface.gridRes <= 0) {
+    surface.gridRes = Number(gridRes) > 0 ? Number(gridRes) : suggestDataGridRes({ points: list, frame: resolvedFrame });
+  }
+  const grid = buildDataGrid({ points: list, frame: resolvedFrame, gridRes: surface.gridRes });
+  surface.cells = grid.cells;
+  surface.stats = grid.stats;
+  const scene = stage?.scene;
+  if (!scene) {
+    return {
+      frame: resolvedFrame,
+      source: surface.source,
+      cells: grid.cells,
+      stats: grid.stats,
+      reframed: false,
+      planAzimuth: null,
+      pinSkipped: surface.pinSkipped || null,
+      fillShort: surface.fillShort || null,
+    };
+  }
+  updateLiveScene(scene, {
+    cells: grid.cells,
+    frame: resolvedFrame,
+    gridRes: grid.gridRes || surface.gridRes,
+    lastCell: markCell(lastMeasurementPoint(list), grid.stats, resolvedFrame),
+  });
+  // Kadraj: yüzey ilk dolduğunda ve pencere BÜYÜDÜĞÜNDE, her zaman YUMUŞAK
+  // (kamera hedef poza kare kare yaklaşır). Bakış yönü korunur ki operatörün
+  // döndürdüğü sahne her yeni alanda baştan kurulmasın.
+  let reframed = false;
+  let planAzimuth = null;
+  const shouldFrame = grid.cells.length > 0 && windowChanged;
+  if (shouldFrame) {
+    // İLK kadrajın YÖNÜ içerikten türetilir (yükseliş + azimut → `liveFraming`
+    // plan kuralı); sonraki tazelemeler operatörün (artık var olan) yönünü korur.
+    const direction = surface.framed ? viewDirectionOf(stage.camera, stage.controls) : null;
+    const framing = liveFraming(scene, stage.camera, direction, { pinnedAzimuth });
+    planAzimuth = direction ? null : (framing.azimuth || null);
+    // Sabitlenmiş yön hedefi tutturamadıysa SEBEP ekranda kalır (kamera döndüyse
+    // sebebi yazılır); tuttuysa/denenmediyse `null`.
+    surface.pinSkipped = framing?.planPin || null;
+    // Hiçbir aday hedef doluluğa ulaşamadıysa (ör. dar tuval) en dolu bakış
+    // seçilir — bant kalır, sebebi ve ÖLÇÜLEN doluluk satıra yazılır.
+    surface.fillShort = framing?.planFillShort || null;
+    // rAF yoksa (tarayıcı dışı koşum) uçuş kurulamaz → kadraj ANİNDE kurulur.
+    reframed = startFramingGlide(surface, framing, { stage, invalidate })
+      || applyLiveFraming(scene, stage.camera, stage.controls, framing);
+    surface.framed = true;
+    surface.framedFrame = { widthM: resolvedFrame.widthM, lengthM: resolvedFrame.lengthM };
+  }
+  invalidate?.();
+  return {
+    frame: resolvedFrame,
+    source: surface.source,
+    cells: grid.cells,
+    stats: grid.stats,
+    reframed,
+    planAzimuth,
+    pinSkipped: surface.pinSkipped || null,
+    fillShort: surface.fillShort || null,
+  };
+}
+
+/**
+ * Kadrajı yeniden kur (🎯 düğmesi). Sahne yoksa hiçbir şey yapılmaz.
+ *
+ * Sabit yön kullanılmaz (operatörün baktığı yön korunur): varsa bekleyen
+ * "sabit tutulamadı" sebebi TEMİZLENİR — satır yeni pozun sebebini yazmasın.
+ * @returns {boolean} kadraj kuruldu mu
+ */
+export function refitSurface({ surface, stage = null, invalidate = null } = {}) {
+  const scene = stage?.scene;
+  if (!surface || !scene) return false;
+  // 🎯 operatörün kendi isteğidir: koşan uçuş varsa durur, kadraj ANİNDE kurulur.
+  cancelFramingGlide(surface);
+  const fitted = applyLiveFraming(
+    scene,
+    stage.camera,
+    stage.controls,
+    liveFraming(scene, stage.camera, viewDirectionOf(stage.camera, stage.controls)),
+  );
+  surface.framed = true;
+  surface.framedFrame = surface.frame
+    ? { widthM: surface.frame.widthM, lengthM: surface.frame.lengthM }
+    : null;
+  // Bu kadraj operatörün yönünden kuruldu (sabit denenmedi): eski "sabit yön
+  // tutulamadı / hedef tutmadı" sebepleri artık bu pozun açıklaması DEĞİL.
+  surface.pinSkipped = null;
+  surface.fillShort = null;
+  invalidate?.();
+  return fitted;
+}

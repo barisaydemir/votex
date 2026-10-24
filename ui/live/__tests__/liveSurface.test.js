@@ -1,0 +1,489 @@
+import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
+import {
+  cancelFramingGlide,
+  drawSurface,
+  emptySurface,
+  reflowSurface,
+  refitSurface,
+} from "../liveSurface.js";
+import * as THREE from "three";
+import {
+  LIVE_LAST_MARK_NAME,
+  LIVE_SURFACE_NAME,
+  liveFraming,
+  liveSceneGroup,
+} from "../liveScene.js";
+import { FRAME_FALLBACK_M } from "../../hybrid/frameScale.js";
+import {
+  clearHybridStage,
+  flushFrames,
+  installDomStubs,
+  makeHybridStage,
+  restoreDomStubs,
+} from "../../hybrid/__tests__/helpers/headlessScene.js";
+
+/**
+ * EKRANIN tek çizim yolu: çerçeve → ızgara → sahne → kadraj.
+ *
+ * Burada ölçülen: CANLI ve OYNATMA yolunun AYNI çizimden geçtiği, çerçevenin
+ * hangi kaynaktan geldiğinin kutuya yazıldığı, ızgara çözünürlüğünün turdan
+ * tura kaymadığı, kadrajın ilk dolan yüzeyde ve pencere BÜYÜDÜĞÜNDE kurulduğu
+ * (küçülmede kıpırdamadığı) ve sahne yokken kutunun yine yazıldığı.
+ */
+const point = (x, y, magnetic = 120) => ({ x, y, magnetic });
+const operator = () => ({ widthM: 20, lengthM: 10 });
+
+/** Kadraj uçuşu `requestAnimationFrame` ister: kare kuyruğu kurulur. */
+beforeEach(() => installDomStubs());
+
+afterEach(() => {
+  clearHybridStage();
+  restoreDomStubs();
+});
+
+describe("drawSurface", () => {
+  it("CANLI yol: ölçülen pencere çizilir, kaynağı kutuya yazılır", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    const invalidate = vi.fn();
+    const out = drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: [point(0, 0), point(5, 5)],
+      frame: { widthM: 7, lengthM: 7 },
+      source: "measured",
+      invalidate,
+    });
+    expect(out.source).toBe("measured");
+    expect(surface.source).toBe("measured");
+    expect(surface.frame).toEqual({ widthM: 7, lengthM: 7, square: true });
+    expect(surface.gridRes).toBeGreaterThan(0);
+    expect(surface.cells.length).toBeGreaterThan(0);
+    expect(surface.stats.points).toBe(2);
+    expect(liveSceneGroup(scene).getObjectByName(LIVE_SURFACE_NAME)).toBeTruthy();
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("çerçeve verilmezse operatörün çerçevesi okunur (veri yokken)", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: [point(1, 1)],
+      liveFrame: operator,
+      source: "operator",
+    });
+    expect(surface.frame).toEqual({ widthM: 20, lengthM: 10, square: false });
+    expect(surface.source).toBe("operator");
+  });
+
+  it("çerçeve okuyucusu da yoksa varsayılan kare kenarı kullanılır (tek kaynak)", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    drawSurface({ surface, stage: { scene, camera, controls }, points: [point(1, 1)] });
+    expect(surface.frame).toEqual({
+      widthM: FRAME_FALLBACK_M,
+      lengthM: FRAME_FALLBACK_M,
+      square: true,
+    });
+  });
+
+  it("pencere değişmedikçe ızgara çözünürlüğü korunur (hücre boyu kaymaz)", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0)], liveFrame: operator });
+    const res = surface.gridRes;
+    // Nokta sayısı artıyor, pencere aynı: ızgara kaymamalı.
+    drawSurface({ surface, stage, points: [point(0, 0), point(9, 9), point(15, 4)], liveFrame: operator });
+    expect(surface.gridRes).toBe(res);
+  });
+
+  it("pencere büyüyünce ızgara YENİ pencereye göre çözülür (hücre kabalaşmaz)", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    // Ölçüm aralığı 1 m: küçük pencerede hücre ~1 m, büyük pencerede de öyle.
+    const grid = (n) => Array.from({ length: n }, (_, i) => point(i, i % 2));
+    drawSurface({ surface, stage, points: grid(3), frame: { widthM: 3, lengthM: 3 }, source: "measured" });
+    drawSurface({ surface, stage, points: grid(30), frame: { widthM: 30, lengthM: 30 }, source: "measured" });
+    // Pencere 10× büyüdü, ölçüm aralığı 1 m: hücre yine ~1 m. Çözünürlük
+    // yeniden çözülmeseydi 30 / 12 (en küçük ızgara) = 2,5 m olurdu.
+    expect(surface.stats.cellWidthM).toBeLessThan(1.5);
+  });
+
+  it("güncel konum işareti HARİTANIN İÇİNDE kalır (metre ↔ hücre birimi karışmaz)", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    // Ölçülen tarama 12,3 × 14,6 m ve pencere 15 × 15 m: işaret birkaç metre
+    // içeride olmalı. Metre sanılıp hücre gibi çarpılsaydı yüzlerce metre uzağa
+    // düşer, kadraj da onu içine almak için haritayı küçücük bırakırdı.
+    const points = [point(0.9, 0), point(13.19, 12.47)];
+    drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points,
+      frame: { widthM: 15, lengthM: 15 },
+      source: "measured",
+    });
+    const mark = liveSceneGroup(scene).getObjectByName(LIVE_LAST_MARK_NAME);
+    expect(mark.visible).toBe(true);
+    expect(Math.abs(mark.position.x)).toBeLessThanOrEqual(15);
+    expect(Math.abs(mark.position.z)).toBeLessThanOrEqual(15);
+    // Son nokta (13,19 · 12,47) sağ-üst köşede: merkeze göre pozitif tarafta.
+    expect(mark.position.x).toBeGreaterThan(0);
+    expect(mark.position.z).toBeGreaterThan(0);
+    // Kadraj içeriği (işaret dahil) haritayla sınırlıdır.
+    flushFrames(4, performance.now() + 5000);
+    expect(camera.position.distanceTo(controls.target)).toBeLessThan(60);
+  });
+
+  it("OYNATMA yolu: planın çerçevesi/ızgarası ve kaynağı kullanılır", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    const out = drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: [point(0, 0), point(11, 13)],
+      // CANLI pencere 20 × 10 m; kayıt daha büyük → plan 12,4 × 14,7 m getirir.
+      frame: { widthM: 12.4, lengthM: 14.7 },
+      gridRes: 96,
+      source: "recording",
+      liveFrame: operator,
+    });
+    expect(out.source).toBe("recording");
+    expect(surface.source).toBe("recording");
+    expect(surface.frame).toEqual({ widthM: 12.4, lengthM: 14.7, square: false });
+    expect(surface.gridRes).toBe(96);
+    // Çizilen zemin plakası da PLANIN ölçüsünü taşır.
+    const ground = liveSceneGroup(scene).getObjectByName("liveGround");
+    ground.geometry.computeBoundingBox();
+    expect(ground.geometry.boundingBox.max.x - ground.geometry.boundingBox.min.x).toBeCloseTo(12.4);
+  });
+
+  it("kadraj ilk dolan yüzeyde YUMUŞAK kurulur (sıçrama yok)", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    const start = camera.position.clone();
+    drawSurface({ surface, stage, points: [point(0, 0), point(4, 4)], frame: { widthM: 7, lengthM: 7 }, source: "measured" });
+    expect(surface.framed).toBe(true);
+    // Çizim kamerayı kıpırdatmaz: ilk kare çizilene kadar eski pozda kalır.
+    expect(camera.position.distanceTo(start)).toBe(0);
+    expect(surface.flight).not.toBeNull();
+    const t0 = performance.now();
+    flushFrames(1, t0 + 60);
+    const moved = camera.position.distanceTo(start);
+    expect(moved).toBeGreaterThan(0);
+    flushFrames(4, t0 + 5000);
+    expect(surface.flight).toBeNull();
+    // 60 ms'de yolun tamamı alınmaz: ilk kareler adımlıdır, tek karede sıçrama yok.
+    expect(moved).toBeLessThan(camera.position.distanceTo(start));
+  });
+
+  it("kadraj kurulduktan sonra pencere aynıyken kamera kıpırdamaz", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(4, 4)], frame: { widthM: 7, lengthM: 7 }, source: "measured" });
+    expect(surface.framed).toBe(true);
+    flushFrames(4, performance.now() + 5000);
+    const afterFirst = camera.position.clone();
+    drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(6, 3), point(6.5, 6.5)],
+      frame: { widthM: 7, lengthM: 7 },
+      source: "measured",
+    });
+    expect(camera.position.equals(afterFirst)).toBe(true);
+  });
+
+  it("İLK kadraj yükselişi İÇERİKTEN türetilir, büyüme o yönü korur", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 513, height: 363 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(12, 14)], frame: { widthM: 12.39, lengthM: 14.67 }, source: "measured" });
+    flushFrames(4, performance.now() + 5000); // ilk kadraj otursun
+    const done = camera.position.clone().sub(controls.target).normalize();
+    // Hedef: dikey doluluk ≥ %75 (kameranın GERÇEK projeksiyonuyla ölçülür).
+    const ys = [];
+    for (const x of [-6.195, 6.195]) {
+      for (const z of [-7.335, 7.335]) ys.push(new THREE.Vector3(x, -0.02, z).project(camera).y);
+    }
+    const fillY = (Math.max(...ys) - Math.min(...ys)) / 2;
+    expect(fillY).toBeGreaterThanOrEqual(0.75);
+    // İlk kadraj = plan kuralının kendisi (ikinci bir yön kararı yok).
+    const planned = liveFraming(scene, camera, null).direction;
+    const want = new THREE.Vector3(planned.x, planned.y, planned.z).normalize();
+    expect(done.dot(want)).toBeGreaterThan(0.999);
+    // Pencere büyüyünce operatörün (artık plan bakışı olan) yönü KORUNUR.
+    drawSurface({ surface, stage, points: [point(0, 0), point(16, 14)], frame: { widthM: 17, lengthM: 15 }, source: "measured" });
+    flushFrames(4, performance.now() + 12000);
+    const after = camera.position.clone().sub(controls.target).normalize();
+    expect(after.dot(done)).toBeCloseTo(1, 3);
+  });
+
+  it("sabitlenmiş yön ilk kadrajda kullanılır ve seçilen yön geri bildirilir", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 513, height: 363 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    const out = drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(12, 14)],
+      frame: { widthM: 12.39, lengthM: 14.67 },
+      source: "measured",
+      pinnedAzimuth: { x: 0, z: 1 },
+    });
+    expect(out.planAzimuth).toEqual({ x: 0, z: 1 });
+    flushFrames(4, performance.now() + 5000);
+    const dir = camera.position.clone().sub(controls.target);
+    expect(Math.atan2(dir.z, dir.x)).toBeCloseTo(Math.PI / 2, 2);
+    // Plan koşmayan tazelemede yön BİLDİRİLMEZ (saklanacak yeni seçim yok).
+    const again = drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(16, 14)],
+      frame: { widthM: 17, lengthM: 15 },
+      source: "measured",
+    });
+    expect(again.planAzimuth).toBeNull();
+    // Sabit tuttuğu için "düşürüldü" sebebi YOK.
+    expect(out.pinSkipped).toBeNull();
+    expect(surface.pinSkipped).toBeNull();
+  });
+
+  it("sabit yön hedefi tutturamazsa sebebi kutuya yazılır, yeni kadrajda silinir", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 513, height: 363 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    // 40 × 8 m ince harita + uzun eksene bakan sabit: dikeyde hedef tutmaz
+    // (ölçüldü: %25 < %75) — yön yeniden seçilir, sebep satır için saklanır.
+    const out = drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(40, 8)],
+      frame: { widthM: 40.1, lengthM: 8.1 },
+      source: "recording",
+      pinnedAzimuth: { x: 0, z: 1 },
+    });
+    expect(out.pinSkipped).toBeTruthy();
+    expect(out.pinSkipped.azimuth).toEqual({ x: 0, z: 1 });
+    expect(out.pinSkipped.fill.height).toBeLessThan(0.75);
+    expect(out.pinSkipped.targetFill).toBeCloseTo(0.75, 6);
+    expect(surface.pinSkipped).toBe(out.pinSkipped);
+    expect(out.planAzimuth).not.toEqual({ x: 0, z: 1 });
+    // 🎯 operatörün yönüyle kuruldu: eski "sabit düştü" sebebi yeni pozun
+    // açıklaması değil, temizlenir.
+    expect(refitSurface({ surface, stage })).toBe(true);
+    expect(surface.pinSkipped).toBeNull();
+    // Sahne baştan kurulacaksa da eski sebep taşınmaz: ızgara/kadraj sıfırlanır,
+    // yeni kadrajda sabit yine düşerse sebep YENİDEN yazılır, sonra silinir.
+    reflowSurface(surface);
+    expect(surface.pinSkipped).toBeNull();
+    const again = drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(40, 8)],
+      frame: { widthM: 40.1, lengthM: 8.1 },
+      source: "recording",
+      pinnedAzimuth: { x: 0, z: 1 },
+    });
+    expect(again.pinSkipped).toBeTruthy();
+    reflowSurface(surface);
+    expect(surface.pinSkipped).toBeNull();
+  });
+
+  it("hiçbir aday hedef doluluğa ulaşamazsa ölçülen en dolu kutuya yazılır", () => {
+    // İnce tuval (300 × 700 → oran ~0,43): 75% dikey doluluk HİÇBİR yönde
+    // tutmuyor — en dolu açı seçilir, bant kalır ve sebebi saklanır.
+    const { scene, camera, controls } = makeHybridStage({ width: 300, height: 700 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    const out = drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(12, 14)],
+      frame: { widthM: 12.4, lengthM: 14.7 },
+      source: "recording",
+      pinnedAzimuth: { x: 1, z: 0 },
+    });
+    expect(out.fillShort).toBeTruthy();
+    expect(out.fillShort.fill.height).toBeLessThan(0.75);
+    expect(out.fillShort.targetFill).toBeCloseTo(0.75, 6);
+    expect(surface.fillShort).toBe(out.fillShort);
+    // Sabit de düşmüş olabilir: iki sebep AYRI alanda durur (biri diğerini ezmez).
+    expect(out.pinSkipped).toBeTruthy();
+    expect(out.pinSkipped.fill.height).toBeLessThan(out.fillShort.fill.height);
+    // 🎯 operatörün yönüyle kurar: iki sebep de temizlenir.
+    refitSurface({ surface, stage });
+    expect(surface.fillShort).toBeNull();
+    expect(surface.pinSkipped).toBeNull();
+  });
+
+  it("pencere BÜYÜYÜNCE kadraj YUMUŞAK tazelenir (ani zoom-out yok)", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(1, 1)], frame: { widthM: 2, lengthM: 2 }, source: "measured" });
+    flushFrames(4, performance.now() + 5000); // ilk kadraj otursun
+    const near = camera.position.distanceTo(controls.target);
+    const direction = camera.position.clone().sub(controls.target).normalize();
+    const out = drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(12, 14)],
+      frame: { widthM: 15, lengthM: 15 },
+      source: "measured",
+    });
+    expect(out.reframed).toBe(true);
+    expect(surface.framedFrame).toEqual({ widthM: 15, lengthM: 15 });
+    // Uçuş KURULDU ama kamera henüz kıpırmadı: ilk karede sıçrama yok.
+    expect(surface.flight).not.toBeNull();
+    expect(camera.position.distanceTo(controls.target)).toBeCloseTo(near, 6);
+    // İlk kare (60 ms): biraz uzaklaşır, hedefe varmaz.
+    const t0 = performance.now();
+    flushFrames(1, t0 + 60);
+    const mid = camera.position.distanceTo(controls.target);
+    expect(mid).toBeGreaterThan(near);
+    expect(surface.flight).not.toBeNull();
+    // Uçuş sonu: tüm tarama kadraja girer ve bakış YÖNÜ korunur.
+    flushFrames(4, t0 + 5000);
+    expect(surface.flight).toBeNull();
+    expect(camera.position.distanceTo(controls.target)).toBeGreaterThan(mid);
+    const after = camera.position.clone().sub(controls.target).normalize();
+    expect(after.dot(direction)).toBeCloseTo(1, 6);
+  });
+
+  it("uçuş sırasında pencere bir daha büyürse ŞU ANKİ pozdan yeniden hedeflenir", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(1, 1)], frame: { widthM: 2, lengthM: 2 }, source: "measured" });
+    flushFrames(4, performance.now() + 5000); // ilk kadraj otursun
+    drawSurface({ surface, stage, points: [point(0, 0), point(6, 7)], frame: { widthM: 7, lengthM: 7 }, source: "measured" });
+    const t0 = performance.now();
+    flushFrames(1, t0 + 120);
+    const midFlight = camera.position.clone();
+    drawSurface({ surface, stage, points: [point(0, 0), point(12, 14)], frame: { widthM: 15, lengthM: 15 }, source: "measured" });
+    // Yeniden hedefleme kamerayı geri sıçratmaz: aynı pozdan devam eder.
+    expect(camera.position.distanceTo(midFlight)).toBe(0);
+    expect(surface.flight).not.toBeNull();
+    flushFrames(4, t0 + 5000);
+    expect(surface.flight).toBeNull();
+  });
+
+  it("temizlik uçuşu durdurur (kamera eski hedefe taşınmaya devam etmez)", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(1, 1)], frame: { widthM: 2, lengthM: 2 }, source: "measured" });
+    drawSurface({ surface, stage, points: [point(0, 0), point(12, 14)], frame: { widthM: 15, lengthM: 15 }, source: "measured" });
+    expect(surface.flight).not.toBeNull();
+    expect(cancelFramingGlide(surface)).toBe(true);
+    expect(cancelFramingGlide(surface)).toBe(false);
+    const parked = camera.position.clone();
+    flushFrames(4, performance.now() + 5000);
+    expect(camera.position.distanceTo(parked)).toBe(0);
+    // Yeniden çizim ızgarayı/kadrajı yeniden çözerken uçuş bırakmaz.
+    reflowSurface(surface);
+    expect(surface.flight).toBeNull();
+  });
+
+  it("pencere KÜÇÜLÜNCE kadraj kıpırdamaz (operatörün zoom'u ezilmez)", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(12, 12)], frame: { widthM: 15, lengthM: 15 }, source: "measured" });
+    flushFrames(4, performance.now() + 5000); // kadraj otursun
+    const wide = camera.position.clone();
+    const out = drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(1, 1)],
+      frame: { widthM: 2, lengthM: 2 },
+      source: "operator",
+    });
+    expect(out.reframed).toBe(false);
+    expect(camera.position.equals(wide)).toBe(true);
+  });
+
+  it("sahne yoksa kutu yazılır ama çizim atlanır (sayaç ölçüleni söyler)", () => {
+    const surface = emptySurface();
+    const invalidate = vi.fn();
+    const out = drawSurface({
+      surface,
+      stage: null,
+      points: [point(0, 0), point(3, 3)],
+      frame: { widthM: 5, lengthM: 5 },
+      source: "measured",
+      invalidate,
+    });
+    expect(out.cells.length).toBeGreaterThan(0);
+    expect(surface.stats.points).toBe(2);
+    expect(surface.framed).toBe(false);
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it("boş nokta listesi yüzey ve kadraj kurmaz (uydurma düzlem yok)", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    drawSurface({ surface, stage: { scene, camera, controls }, points: [], liveFrame: operator });
+    expect(surface.cells).toEqual([]);
+    expect(liveSceneGroup(scene).getObjectByName(LIVE_SURFACE_NAME)).toBeUndefined();
+    expect(surface.framed).toBe(false);
+  });
+});
+
+describe("reflowSurface", () => {
+  it("ızgara ve kadrajı sıfırlar: sonraki çizim ikisini de yeniden çözer", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(1, 0)], liveFrame: operator });
+    const before = surface.gridRes;
+    reflowSurface(surface);
+    expect(surface.gridRes).toBe(0);
+    expect(surface.framed).toBe(false);
+    expect(surface.framedFrame).toBeNull();
+    // Yeni pencere çok daha büyük: ızgara yeniden çözüldüğü için çözünürlük artar.
+    drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(1, 0)],
+      frame: { widthM: 60, lengthM: 60 },
+      source: "measured",
+    });
+    expect(surface.gridRes).toBeGreaterThan(before);
+    expect(surface.framed).toBe(true);
+  });
+
+  it("kutu yoksa sessizce geçer", () => {
+    expect(() => reflowSurface(null)).not.toThrow();
+  });
+});
+
+describe("refitSurface", () => {
+  it("kadrajı yeniden kurar (🎯 düğmesi) ve kare ister", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: [point(0, 0), point(5, 5)],
+      frame: { widthM: 7, lengthM: 7 },
+      source: "measured",
+    });
+    const invalidate = vi.fn();
+    expect(refitSurface({ surface, stage: { scene, camera, controls }, invalidate })).toBe(true);
+    expect(surface.framed).toBe(true);
+    expect(surface.framedFrame).toEqual({ widthM: 7, lengthM: 7 });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("sahne yoksa false döner (uydurma kadraj yok)", () => {
+    expect(refitSurface({ surface: emptySurface(), stage: null })).toBe(false);
+  });
+});
