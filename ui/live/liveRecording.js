@@ -28,6 +28,7 @@ import { buildDataGrid, dataPointBounds, suggestDataGridRes } from "../hybrid/da
 import {
   FRAME_FALLBACK_M,
   fitFrameToBounds,
+  liveFrameFromBounds,
   normaliseFrame,
 } from "../hybrid/frameScale.js";
 import { LIVE_MODE_LIVE, playbackSteps, replayFrameNote } from "./liveStream.js";
@@ -43,33 +44,51 @@ export const RECORDING_FALLBACK_FRAME_M = FRAME_FALLBACK_M;
  *
  * @param {{points?:Array, liveFrame?:object|null, fallbackM?:number}} [input]
  *   `liveFrame`: operatörün çerçevesi (HİBRİT). Kayıt ondan büyükse plan
- *   büyütür; küçükse DOKUNMAZ.
+ *   büyütür; küçükse DOKUNMAZ. VERİLMEZSE (kayıtlı tercih yok) taban kaydın
+ *   kendi ölçülen sınırıdır — 30 m varsayılanı yalnız sınır okunamazsa kullanılır.
  * `source:"recording"` planı aynı zamanda ÇİZİM NİYETİDİR: `liveSurface.drawSurface`
  * hangi çerçevenin çizildiğini bundan yazar (CANLI yol `"measured"`/`"operator"`
  * kullanır). İkinci bir "hangi yol çiziyor" bayrağı yazma.
  *
  * @returns {{source:"recording", frame:{widthM:number,lengthM:number,square:boolean},
- *   fitted:boolean, liveFrame:{widthM:number,lengthM:number,square:boolean},
+ *   basis:"operator"|"recording"|"fallback", fitted:boolean,
+ *   liveFrame:{widthM:number,lengthM:number,square:boolean}|null,
  *   gridRes:number, steps:number[], frameNote:string}}
  */
 export function planRecording({ points = [], liveFrame = null, fallbackM = RECORDING_FALLBACK_FRAME_M } = {}) {
   const list = Array.isArray(points) ? points : [];
-  const base = normaliseFrame(liveFrame, { fallbackM });
-  const fit = fitFrameToBounds(base, dataPointBounds(list), { fallbackM });
+  const bounds = dataPointBounds(list);
+  // Çerçevenin SAHİBİ burasıdır (tek karar):
+  //   operatör tercihi VAR  → o korunur; kayıt büyükse yalnız BÜYÜR.
+  //   operatör tercihi YOK  → 30 m varsayılanı KULLANILMAZ; taban kaydın KENDİ
+  //     ölçülen sınırıdır (`liveFrameFromBounds` — canlı pencerenin kuralı).
+  //     Yoksa kayıt büyük pencerede küçük kalır ve hücreler kabalaşır (ölçüldü:
+  //     3 280 nokta, 836 hücre → 314; düşük bölgeler simetri kapısına ulaşamaz).
+  const preferred = liveFrame === null || liveFrame === undefined
+    ? null
+    : normaliseFrame(liveFrame, { fallbackM });
+  const measured = preferred ? null : liveFrameFromBounds(bounds);
+  const base = preferred ?? measured?.frame ?? normaliseFrame(null, { fallbackM });
+  const basis = preferred ? "operator" : (measured?.frame ? "recording" : "fallback");
+  const fit = fitFrameToBounds(base, bounds, { fallbackM });
   const gridRes = suggestDataGridRes({ points: list, frame: fit.frame });
   // Not ızgaranın KENDİ sayısını yazar: yerleştirme kuralı `buildDataGrid`te.
   const layout = buildDataGrid({ points: list, frame: fit.frame, gridRes });
   return {
     source: "recording",
     frame: fit.frame,
+    // Çerçevenin nereden geldiği TEK yerde yazılır (not ve satır bunu okur).
+    basis,
     fitted: fit.fitted,
-    liveFrame: base,
+    // `liveFrame` YALNIZ gerçek operatör tercihidir; tercih yoksa `null`
+    // (kayıttan kurulan çerçeve "canlı tercih" diye sunulmaz).
+    liveFrame: preferred,
     gridRes: layout.gridRes,
     steps: playbackSteps(list.length),
     frameNote: replayFrameNote({
       stats: layout.stats,
       frame: fit.frame,
-      fit: { ...fit, liveFrame: base },
+      fit: { ...fit, liveFrame: preferred, basis },
     }),
   };
 }
@@ -104,7 +123,9 @@ export function createRecording({
     // Çözüm künyesi: not hangi eşlemenin uygulandığını BURADAN yazar.
     roles: roles || { applied: false, columnCount: 0 },
     plan: planRecording({ points: list, liveFrame, fallbackM }),
-    playback: { mode: LIVE_MODE_LIVE, index: 0, timer: null },
+    // `speed`: oynatma çarpanı (1× varsayılan). Kare aralığını panel çevirir
+    // (`liveStream.playbackIntervalMs`) — modül karar VERMEZ, durumu taşır.
+    playback: { mode: LIVE_MODE_LIVE, index: 0, timer: null, speed: 1 },
   };
 }
 

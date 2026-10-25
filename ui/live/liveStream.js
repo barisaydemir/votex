@@ -39,9 +39,41 @@ export const LIVE_MODE_WORDS = Object.freeze({
 export const PLAYBACK_TICKS_DEFAULT = 48;
 /** Kare aralığı (ms) — sahne her karede bir kez tazelenir. */
 export const PLAYBACK_TICK_MS = 120;
+/**
+ * Oynatma hızları (çarpan) — operatörün seçebileceği TEK liste.
+ * 0,5× = yavaş (kaydı inceleyerek izleme), 1× = varsayılan akış, 2×/4× = hızlı.
+ */
+export const PLAYBACK_SPEEDS = Object.freeze([0.5, 1, 2, 4]);
+/** Yavaşlatmada bile kare aralığının üst sınırı (ms): "çok yavaş" donuk görünmesin. */
+export const PLAYBACK_MAX_INTERVAL_MS = 400;
 /** Kare sayısı sınırları: 1 kare = tek seferde bas, çok kare = gereksiz yük. */
 export const PLAYBACK_TICKS_MIN = 2;
 export const PLAYBACK_TICKS_MAX = 600;
+
+/**
+ * Hız çarpanını kare aralığına çevir (sahne tazeleme sıklığı).
+ *
+ * TEK kural: hız = 1/aralık. Bilinmeyen/geçersiz çarpan 1× sayılır (uydurma
+ * hız yok) ve alt sınır 1 ms'dir (setInterval(0) sonsuz döngü olurdu).
+ *
+ * @param {number} speed — `PLAYBACK_SPEEDS` içindeki çarpan
+ * @param {number} [baseMs=PLAYBACK_TICK_MS] — 1× aralığı
+ * @returns {number} ms
+ */
+export function playbackIntervalMs(speed = 1, baseMs = PLAYBACK_TICK_MS) {
+  const base = Number(baseMs) > 0 ? Number(baseMs) : PLAYBACK_TICK_MS;
+  const raw = Number(speed);
+  const factor = Number.isFinite(raw) && raw > 0 ? raw : 1;
+  return Math.max(1, Math.min(PLAYBACK_MAX_INTERVAL_MS, Math.round(base / factor)));
+}
+
+/** Hız çarpanının satır sözcüğü: "1×" · "0.5×" (panel kendi biçimini yazmaz). */
+export function playbackSpeedText(speed = 1) {
+  const raw = Number(speed);
+  const factor = Number.isFinite(raw) && raw > 0 ? raw : 1;
+  const text = Number.isInteger(factor) ? String(factor) : String(factor).replace(".", ",");
+  return `${text}×`;
+}
 
 /**
  * Kademeli oynatma planı: her karede çizilecek TOPLAM nokta sayısı.
@@ -419,7 +451,13 @@ export function replayFrameNote({ stats = null, frame = null, fit = null } = {})
   if (!total || !(width > 0) || !(length > 0)) return "";
   const m = (v) => Number(v).toFixed(2);
   const parts = [];
-  if (fit?.fitted) {
+  if (fit?.basis === "recording") {
+    // Kayıtlı canlı tercih YOK: çerçeve kaydın kendi ölçüsünden kuruldu (30 m
+    // varsayılanı haritayı küçültüyordu). Tercih varmış gibi yazılmaz.
+    parts.push(
+      `çerçeve kaydın ölçüsünden kuruldu (${m(width)} × ${m(length)} m) — kayıtlı canlı tercih yok`,
+    );
+  } else if (fit?.fitted) {
     // Çerçeve kaydın ölçüsüne BÜYÜTÜLDÜ: hangi ölçü ve canlı tercihin
     // değişmediği yazılır (kaydın tamamı artık 2B ve 3B'de).
     const live = fit.liveFrame;
@@ -459,5 +497,7 @@ export function replayModeNoteText(mode = LIVE_MODE_LIVE) {
   if (mode === LIVE_MODE_REPLAY) {
     return "mod: oynatma — canlı akış sahneye yazılmaz (⏸ sonra canlıya döner)";
   }
-  return "mod: canlı — cihaz akışı sahneye yazılır; analiz HİBRİT sekmesinde koşar";
+  // Analiz artık bu sekmede de koşar (🔎 · eş zamanlı, aynı motor): cümle
+  // "yalnız gösterim" demez.
+  return "mod: canlı — cihaz akışı sahneye yazılır; analiz aynı HİBRİT motorunu çağırır";
 }

@@ -28,7 +28,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 VOTEX = HERE.parent.parent
-DTA_SRC = Path(r"D:\surface-z\Surface-z")
+DTA_SRC = VOTEX / "Derin_Tarama_Asistan"
 STAGING = HERE / "staging"
 DIST = HERE / "dist"
 # Workspace kökü (C:\votex\target) veya src-tauri/target — hangisi doluysa
@@ -49,7 +49,19 @@ def _resolve_release_dir() -> Path:
 RELEASE = _resolve_release_dir()
 BUNDLE_NSIS = RELEASE / "bundle" / "nsis"
 ISS = HERE / "DFT_Suite.iss"
-PACKAGE_VERSION = "0.4.173"
+PACKAGE_VERSION = "0.4.396"
+
+# Her tauri derlemesi kendi ikili kopyasını bırakır (scripts/snapshot_app_binary.mjs):
+#   elic    → votex-elic.exe      (Votex: GÖRÜNTÜ/CSV/HİBRİT)
+#   artemis → votex-artemis.exe   (VotexArtemis: LEGACY3DMAG)
+# İki derleme de aynı adı (votex.exe) ürettiği için paketleme paylaşılan dosyayı
+# DEĞİL, moda özel kopyayı stage eder — yanlış modun arayüzü pakete giremez.
+ELIC_SNAPSHOT = "votex-elic.exe"
+ARTEMIS_SNAPSHOT = "votex-artemis.exe"
+
+# Derleme/paketleme modu — tek sözlük: ui/app/appMode.js (VITE_APP_MODE)
+APP_MODE_ELIC = "elic"
+APP_MODE_ARTEMIS = "artemis"
 
 ISCC_CANDIDATES = [
     Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Inno Setup 6" / "ISCC.exe",
@@ -114,6 +126,48 @@ UI_VOID_TAGS = frozenset(
 UI_LAYOUT_MAIN_CLASS = "layout"
 UI_LAYOUT_CHILDREN = ("panel-ops", "panel-stage", "panel-intel")
 
+# ── Modül sahipliği kaydı (paketleme aynası) ────────────────────────────────
+# ui/app/appMode.js → MODULE_REGISTRY'nin bu taraftaki aynasıdır; testler
+# (ui/app/__tests__/appMode.test.js) iki tarafın ayrışmasını engeller.
+# Elle güncelleme gerekirse ÖNCE appMode.js, sonra burası.
+RAIL_MODULES_BY_MODE = {
+    APP_MODE_ELIC: ("image", "csv", "hybrid", "live", "tools", "sys"),
+    APP_MODE_ARTEMIS: ("legacy", "tools", "sys"),
+}
+# Kayıtlı tüm modüller (moda bağlı olmayan birleşim).
+RAIL_MODULES_ALL = tuple(
+    dict.fromkeys(mod for mods in RAIL_MODULES_BY_MODE.values() for mod in mods)
+)
+
+# Bu modun çalışması için index.html'de BULUNMASI ZORUNLU çapa id'leri.
+MODE_REQUIRED_MARKUP = {
+    APP_MODE_ELIC: (
+        "votex-ray",
+        "panel-fold-zone",
+        "ops-core-a",
+        "ops-core-b",
+        "csv-fold",
+        "unified-fold",
+        "live-fold",
+    ),
+    APP_MODE_ARTEMIS: ("votex-ray", "panel-fold-zone", "legacy-dik-box"),
+}
+
+# Bu modun çalışması için depoda BULUNMASI ZORUNLU kaynak dosyalar (depo göreli).
+# Artemis girdileri = modül girişi + appMode.SHARED_CORE.legacy: VOTEX arşivden
+# eski LEGACY3DMAG vakasını açabildiği için o dosyalar ortak çekirdektir.
+MODE_REQUIRED_ENTRIES = {
+    APP_MODE_ELIC: ("ui/ui/csvPanel.js", "ui/hybrid/unifiedPanel.js", "ui/live/livePanel.js"),
+    APP_MODE_ARTEMIS: (
+        "ui/ui/legacyDikPanel.js",
+        "ui/viewer/legacyDikModel.js",
+        "ui/viewer/legacyCaseStore.js",
+        "ui/viewer/legacyCasePackage.js",
+        "ui/viewer/legacyDikOverlay.js",
+        "ui/ui/archive.js",
+    ),
+}
+
 
 class _UiHtmlProbe(HTMLParser):
     """Yığın tabanlı etiket izleyici + main.layout çocuk kaydı."""
@@ -125,11 +179,19 @@ class _UiHtmlProbe(HTMLParser):
         self.layout_children: list[str] = []
         self.layout_seen = False
         self._layout_depth: int | None = None
+        # Mod sözleşmesi için: ray butonları (data-mod) + tüm id çapaları
+        self.data_mods: list[str] = []
+        self.ids: set[str] = set()
 
     def handle_starttag(self, tag: str, attrs) -> None:
         if tag in UI_VOID_TAGS:
             return
         line = self.getpos()[0]
+        attr_map = dict(attrs)
+        if attr_map.get("id"):
+            self.ids.add(attr_map["id"])
+        if attr_map.get("data-mod"):
+            self.data_mods.append(attr_map["data-mod"])
         depth = len(self.stack)
         if tag == "main":
             if UI_LAYOUT_MAIN_CLASS in (dict(attrs).get("class") or "").split():
@@ -181,19 +243,65 @@ def ui_health_errors(html: str) -> list[str]:
     return errors
 
 
-def ui_health_targets() -> list[Path]:
+def ui_mode_errors(html: str, app_mode: str = APP_MODE_ELIC) -> list[str]:
+    """Mod sözleşmesi: ray butonları kayıtlı mı, bu modun çapaları duruyor mu?
+
+    Yanlış moda ait arayüzü paketlemeyi ve moda özel modülün ihtiyaç duyduğu
+    arayüz çapaları (ör. LEGACY3DMAG'in JSON kutusu) silinmiş bir kurulumu
+    üretmeyi engeller.
+    """
+    mode = app_mode if app_mode in RAIL_MODULES_BY_MODE else APP_MODE_ELIC
+    probe = _UiHtmlProbe()
+    probe.feed(html)
+    probe.close()
+    errors: list[str] = []
+    for mod in sorted(set(probe.data_mods)):
+        if mod not in RAIL_MODULES_ALL:
+            errors.append(
+                f'ray butonu data-mod="{mod}" modül kaydında yok — '
+                "ui/app/appMode.js MODULE_REGISTRY'ye sahibiyle birlikte ekleyin"
+            )
+    missing = [anchor for anchor in MODE_REQUIRED_MARKUP[mode] if anchor not in probe.ids]
+    if missing:
+        errors.append(
+            f"{mode} modunun arayüz çapaları eksik: #"
+            + " · #".join(missing)
+            + " — bu modun kurulumu boş panel ile paketlenirdi"
+        )
+    return errors
+
+
+def ui_mode_entry_errors(app_mode: str = APP_MODE_ELIC) -> list[str]:
+    """Modun zorunlu kaynak dosyaları depoda duruyor mu? (silinme/yeniden adlandırma)"""
+    mode = app_mode if app_mode in MODE_REQUIRED_ENTRIES else APP_MODE_ELIC
+    missing = [
+        rel for rel in MODE_REQUIRED_ENTRIES[mode] if not (VOTEX / rel).is_file()
+    ]
+    if missing:
+        return [f"{mode} modunun zorunlu dosyaları yok: " + " · ".join(missing)]
+    return []
+
+
+def ui_health_targets(app_mode: str = APP_MODE_ELIC) -> list[Path]:
     targets = [VOTEX / "index.html"]
-    dist_html = VOTEX / "dist" / "index.html"
+    dist_html = VOTEX / (
+        "dist-artemis" if app_mode == APP_MODE_ARTEMIS else "dist"
+    ) / "index.html"
     if dist_html.is_file():
         targets.append(dist_html)
     return targets
 
 
-def ui_health_check(paths: list[Path] | None = None) -> None:
+def ui_health_check(
+    paths: list[Path] | None = None, app_mode: str = APP_MODE_ELIC
+) -> None:
     """Zorunlu paketleme öncesi kontrol — hata varsa paketleme durur."""
-    log("UI sağlık kontrolü (zorunlu): tag dengesi + panel düzeni sözleşmesi")
+    log(
+        "UI sağlık kontrolü (zorunlu): tag dengesi + panel düzeni "
+        "+ mod sözleşmesi"
+    )
     failed = False
-    for path in paths or ui_health_targets():
+    for path in paths or ui_health_targets(app_mode):
         try:
             label = str(path.resolve().relative_to(VOTEX))
         except ValueError:
@@ -202,13 +310,17 @@ def ui_health_check(paths: list[Path] | None = None) -> None:
             log(f"  ✗ bulunamadı: {label}")
             failed = True
             continue
-        errors = ui_health_errors(path.read_text(encoding="utf-8"))
+        html = path.read_text(encoding="utf-8")
+        errors = ui_health_errors(html) + ui_mode_errors(html, app_mode)
         if errors:
             failed = True
             for err in errors:
                 log(f"  ✗ {label}: {err}")
         else:
-            log(f"  ✓ {label}: etiket dengesi + panel düzeni sözleşmesi OK")
+            log(f"  ✓ {label}: etiket dengesi + panel düzeni + mod sözleşmesi OK")
+    for err in ui_mode_entry_errors(app_mode):
+        failed = True
+        log(f"  ✗ {err}")
     if failed:
         raise SystemExit(
             "Arayüz sağlık kontrolü BAŞARISIZ — paketleme durduruldu. "
@@ -255,26 +367,36 @@ New-Item -ItemType Directory -Force -Path $dft | Out-Null
     return rt
 
 
-def build_tauri() -> None:
+def build_tauri(app_mode: str = APP_MODE_ELIC) -> None:
     npm = shutil.which("npm")
     if not npm:
         raise SystemExit("npm yok — build PC'de Node gerekli")
-    run([npm, "run", "build:installer"], cwd=VOTEX)
+    script = "build:installer:artemis" if app_mode == APP_MODE_ARTEMIS else "build:installer"
+    run([npm, "run", script], cwd=VOTEX)
 
 
-def stage_votex(staging_votex: Path) -> Path | None:
+def stage_votex(
+    staging_votex: Path,
+    dest_name: str = "Votex.exe",
+    snapshot: str = ELIC_SNAPSHOT,
+) -> Path | None:
+    """Moda özel ikili kopyasını staging'e al (paylaşılan votex.exe KULLANILMAZ)."""
     staging_votex.mkdir(parents=True, exist_ok=True)
     release = _resolve_release_dir()
     log(f"Release: {release}")
-    exe = None
-    for name in ("votex.exe", "Votex.exe"):
-        p = release / name
-        if p.is_file():
-            exe = p
-            break
-    if not exe:
-        raise SystemExit(f"Votex.exe yok: {release} — önce tauri build")
-    shutil.copy2(exe, staging_votex / "Votex.exe")
+    exe = release / snapshot
+    if not exe.is_file():
+        hint = (
+            "npm run build:installer:artemis"
+            if snapshot == ARTEMIS_SNAPSHOT
+            else "npm run build:installer"
+        )
+        raise SystemExit(
+            f"{snapshot} yok: {release} — önce '{hint}' çalıştırın "
+            "(tauri derlemesi bu mod kopyasını üretir)"
+        )
+    log(f"İkili kaynağı: {exe.name} ({exe.stat().st_size / (1024 * 1024):.1f} MB)")
+    shutil.copy2(exe, staging_votex / dest_name)
     # UI assets for some builds
     for name in ("resources",):
         src = release / name
@@ -290,21 +412,40 @@ def stage_votex(staging_votex: Path) -> Path | None:
 
 
 def stage_dta(dest: Path) -> None:
-    # reuse prepare_installer.stage_dta logic via import
+    # Reuse the canonical repo-local DTA source for all package assets.
     sys.path.insert(0, str(HERE))
-    from prepare_installer import stage_dta as _stage
+    import prepare_installer
 
-    _stage(dest)
+    prepare_installer.DTA_SRC = DTA_SRC
+    prepare_installer.stage_dta(dest)
+
+
+def build_prob_engine() -> None:
+    """Build the standalone VPE executable; Tauri's cargo build only links its library."""
+    cargo = shutil.which("cargo")
+    if not cargo:
+        raise SystemExit("cargo yok — VPE hesap motoru derlenemedi")
+    run([cargo, "build", "--release", "-p", "votex_prob"], cwd=VOTEX)
+
+
+def validate_staged_components(staging: Path) -> None:
+    """Reject installer staging that would require Python or VPE from the target PC."""
+    sys.path.insert(0, str(HERE))
+    import prepare_installer
+
+    prepare_installer.DTA_SRC = DTA_SRC
+    dta_dir = staging / "DTA"
+    python_exe = dta_dir / "runtime" / "python312-amd64" / "python.exe"
+    prob_exe = staging / "VOTEX" / "VotexProb.exe"
+    if not python_exe.is_file():
+        raise SystemExit(f"Gömülü Python eksik; setup derlenmedi: {python_exe}")
+    if not prob_exe.is_file():
+        raise SystemExit(f"VPE eksik; setup derlenmedi: {prob_exe}")
+    prepare_installer.validate_embedded_runtime(dta_dir)
 
 
 def stage_prob_engine(dest: Path) -> None:
-    """VotexProb hesap motorunu Artemis staging'ine kopyalar.
-
-    Artemis profili DTA yerine motor-odaklıdır: localhost hesap motoru
-    (VotexProb.exe, 127.0.0.1:18766) kurulumda hazır bulunur; VotexArtemis
-    onu kendi klasöründen çalıştırır (port çakışması yok — DFT Suite'teki
-    full VOTEX zaten 18765 köprüsünü taşır).
-    """
+    """Build release çıktısındaki VPE executable'ını uygulama klasörüne kopyala."""
     release = _resolve_release_dir()
     prob = None
     for name in ("VotexProb.exe", "votex_prob.exe"):
@@ -362,8 +503,8 @@ def build_artemis_setup(args) -> int:
       klasörü, eski kurulumlara dokunmayan [Code] bölümü.
     - Çıktı: dist/VotexArtemis_Setup_<sürüm>.exe + KURULUM_PAKETLERI.
     """
-    # Zorunlu: paketleme başlamadan arayüz sağlık kontrolü (aynı sözleşme)
-    ui_health_check()
+    # Zorunlu: paketleme başlamadan arayüz sağlık kontrolü — Artemis çıktısını denetle
+    ui_health_check(app_mode=APP_MODE_ARTEMIS)
 
     iscc = find_iscc()
     log(f"ISCC: {iscc}")
@@ -381,20 +522,19 @@ def build_artemis_setup(args) -> int:
     shutil.copytree(rt, ARTEMIS_STAGING / "runtimes")
 
     if not args.skip_tauri:
-        log("Tauri NSIS / release build…")
-        build_tauri()
+        log("Tauri NSIS / release build (VotexArtemis profili)…")
+        build_tauri(APP_MODE_ARTEMIS)
     else:
         log("Tauri build atlandı (--skip-tauri)")
+    build_prob_engine()
 
     app_stage = ARTEMIS_STAGING / "VotexArtemis"
-    stage_votex(app_stage)
-    # Ayrı program kimliği: exe adını değiştir (Tauri votex.exe üretir)
-    src_exe = app_stage / "Votex.exe"
-    if src_exe.is_file():
-        shutil.move(str(src_exe), str(app_stage / "VotexArtemis.exe"))
-        log("Votex.exe -> VotexArtemis.exe olarak adlandırıldı")
-    else:
-        raise SystemExit("staging Votex.exe yok — tauri build çıktısı eksik")
+    stage_votex(app_stage, dest_name="VotexArtemis.exe", snapshot=ARTEMIS_SNAPSHOT)
+    # Ayrı program kimliği: ikili staging'e doğrudan VotexArtemis.exe adıyla yazıldı
+    src_exe = app_stage / "VotexArtemis.exe"
+    if not src_exe.is_file():
+        raise SystemExit("staging VotexArtemis.exe yok — tauri build çıktısı eksik")
+    log(f"Ayrı program ikilisi hazır: {src_exe.name}")
 
     # Hesap motoru: DTA yok — Artemis profili motoru (VotexProb.exe) taşır
     stage_prob_engine(ARTEMIS_STAGING / "ProbEngine")
@@ -457,8 +597,10 @@ def write_info() -> None:
 
 Bu tek paket şunları kurar:
   • VOTEX (Tauri) + Node.js + Rust + WebView2 + VC++
-  • Derin Tarama Asistan (DTA, Python)
+  • VotexProb hesap motoru (VPE), VOTEX klasörüne kurulur
+  • Derin Tarama Asistan (DTA), kendi gömülü Python 3.12 runtime'ı ve bağımlılıklarıyla kurulur
 
+Hedef bilgisayara ayrıca Python kurulması gerekmez.
 Kurulum yönetici izni ister ve birkaç dakika sürebilir.
 Mevcut VOTEX/DFT Suite kurulumu otomatik kaldırılır, sonra bu sürüm kurulur.
 Kullanıcı arşivleri ve %APPDATA% ayarları korunur.
@@ -485,6 +627,12 @@ def main() -> int:
         help="staging silinmez; VoteX'e dokunulmaz, sadece mevcut DTA+VOTEX ile Setup derlenir",
     )
     ap.add_argument(
+        "--app-mode",
+        choices=(APP_MODE_ELIC, APP_MODE_ARTEMIS),
+        default=APP_MODE_ELIC,
+        help="--check-ui için mod sözleşmesi (varsayılan elic / Votex)",
+    )
+    ap.add_argument(
         "--check-ui",
         nargs="*",
         metavar="HTML",
@@ -495,11 +643,13 @@ def main() -> int:
         return build_artemis_setup(args)
 
     if args.check_ui is not None:
-        ui_health_check([Path(p) for p in args.check_ui] or None)
+        ui_health_check(
+            [Path(p) for p in args.check_ui] or None, app_mode=args.app_mode
+        )
         return 0
 
     # Zorunlu: paketleme başlamadan arayüz sağlık kontrolü
-    ui_health_check()
+    ui_health_check(app_mode=args.app_mode)
 
     iscc = find_iscc()
     log(f"ISCC: {iscc}")
@@ -509,6 +659,10 @@ def main() -> int:
     if args.keep_staging:
         if not (STAGING / "DTA" / "launcher.py").is_file():
             raise SystemExit("staging\\DTA yok — önce --repair-staging-dta veya tam stage")
+        if not (STAGING / "DTA" / "runtime" / "python312-amd64" / "python.exe").is_file():
+            raise SystemExit("staging\\DTA gömülü Python içermiyor — staging yenilenmeli")
+        if not (STAGING / "VOTEX" / "VotexProb.exe").is_file():
+            stage_prob_engine(STAGING / "VOTEX")
         log("staging korundu (VoteX yeniden kopyalanmadı)")
         write_info()
     else:
@@ -526,10 +680,13 @@ def main() -> int:
             build_tauri()
         else:
             log("Tauri build atlandı")
+        build_prob_engine()
 
         rt = HERE / "payload" / "runtimes"
         shutil.copytree(rt, STAGING / "runtimes")
         stage_votex(STAGING / "VOTEX")
+        # Package VPE beside Votex.exe so installed builds can locate and launch it.
+        stage_prob_engine(STAGING / "VOTEX")
         stage_dta(STAGING / "DTA")
         # DTA yorum kılavuzu (schema/VOTEX_EKRAN.md) pakete girsin —
         # stage_dta yalnız actions/core/memory/config klasörlerini kopyalar.
@@ -541,6 +698,9 @@ def main() -> int:
         except Exception as exc:
             log(f"schema stage atlandı: {exc}")
         write_info()
+
+    # Refuse to compile a setup that will ask the target machine for Python or omit VPE.
+    validate_staged_components(STAGING)
 
     # Inno OutputDir relative to iss location
     log("Inno Setup derleniyor -> tek Setup.exe...")

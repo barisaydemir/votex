@@ -3,17 +3,25 @@ import * as THREE from "three";
 import {
   LIVE_LAST_MARK_NAME,
   LIVE_SCENE_NAME,
+  LIVE_STRUCTURES_NAME,
   LIVE_SURFACE_NAME,
   LIVE_PLAN,
   applyLiveFraming,
   cellToScenePoint,
   clearLiveScene,
+  clearLiveStructureFocus,
+  clearLiveStructures,
+  focusLiveStructure,
+  focusLiveStructures,
   frameLiveScene,
   liveFraming,
   liveSceneGroup,
+  liveStructuresGroup,
+  showLiveStructures,
   updateLiveScene,
 } from "../liveScene.js";
 import { VIEW_DIRECTION, contentBoxForWorld, contentFraming } from "../../hybrid/viewFit.js";
+import { STRUCTURE_COLORS } from "../../hybrid/structureMeshes.js";
 import { WORLD_HYBRID } from "../../app/worldLayers.js";
 import {
   clearHybridStage,
@@ -305,4 +313,207 @@ describe("clearLiveScene", () => {
     expect(clearLiveScene(scene)).toBe(false);
     expect(clearLiveScene(null)).toBe(false);
   });
+
+  it("analiz gövdeleri de canlı sahneyle birlikte gider (yarım kalmaz)", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    showLiveStructures(scene, [{ type: "chamber", shape: "tombRoom", x: 0, y: -2, z: 0, widthM: 2.4, lengthM: 2.0 }]);
+    expect(liveStructuresGroup(scene)).not.toBeNull();
+    clearLiveScene(scene);
+    expect(liveStructuresGroup(scene)).toBeNull();
+  });
+});
+
+describe("showLiveStructures", () => {
+  it("her tespiti ÖLÇÜLEN konum ve derinlikte, türüne göre gövde olarak koyar", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const detections = [
+      { type: "metal", shape: "metal", x: 1.2, y: -3.4, z: -0.8, widthM: 0.9, lengthM: 0.6, metalClass: "oxidized" },
+      { type: "chamber", shape: "tombRoom", x: -2.0, y: -5.1, z: 1.5, depthKnown: true, widthM: 2.6, lengthM: 2.2 },
+    ];
+    const out = showLiveStructures(scene, detections);
+    expect(out.bodies).toBe(2);
+    const group = liveStructuresGroup(scene);
+    expect(group.name).toBe(LIVE_STRUCTURES_NAME);
+    // Canlı sahnenin İÇİNDE: sekmeden çıkış tek yerden temizler.
+    expect(liveSceneGroup(scene).getObjectByName(LIVE_STRUCTURES_NAME)).toBe(group);
+    expect(group.userData.votexLayer).toBe(WORLD_HYBRID);
+    detections.forEach((det, i) => {
+      const body = group.children[i];
+      expect(body.position.x).toBe(det.x);
+      expect(body.position.y).toBe(det.y);
+      expect(body.position.z).toBe(det.z);
+      // Satır ↔ gövde bağı kaynak tespitle kurulur (kopya değil).
+      expect(body.userData.structure).toBe(det);
+      expect(body.userData.live).toBe(true);
+    });
+  });
+
+  it("yeni analiz önceki gövdeleri bırakmaz (kopya birikmez)", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    showLiveStructures(scene, [
+      { type: "metal", shape: "metal", x: 0, y: -2, z: 0, widthM: 0.8, lengthM: 0.8 },
+      { type: "void", shape: "unknown", x: 1, y: -2, z: 1, widthM: 0.8, lengthM: 0.8 },
+    ]);
+    const out = showLiveStructures(scene, [
+      { type: "chamber", shape: "tombRoom", x: -1, y: -4, z: -1, widthM: 2.2, lengthM: 2.0 },
+    ]);
+    expect(out.bodies).toBe(1);
+    expect(liveStructuresGroup(scene).children.length).toBe(1);
+  });
+
+  it("canlı sahne yoksa gövde kurmaz (sahne uydurmaz)", () => {
+    const { scene } = makeHybridStage();
+    const out = showLiveStructures(scene, [{ type: "metal", x: 0, y: -1, z: 0 }]);
+    expect(out.group).toBeNull();
+    expect(out.bodies).toBe(0);
+    expect(liveStructuresGroup(scene)).toBeNull();
+    expect(clearLiveStructures(scene)).toBe(false);
+  });
+
+  it("odak gövdeyi bulur, vurgular ve kamera için ÖLÇÜLEN çapayı verir", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const metal = { type: "metal", shape: "metal", x: 1.5, y: -2.75, z: -1.25, widthM: 1.4, lengthM: 0.6 };
+    const room = { type: "chamber", shape: "tombRoom", x: -1, y: -4, z: 1, widthM: 3, lengthM: 2.4 };
+    showLiveStructures(scene, [metal, room]);
+    const group = liveStructuresGroup(scene);
+    // Gövde grup olabilir (tel kabuk + hale + çekirdek): görünüm ilk materyalden okunur.
+    const styleOf = (body) => {
+      let found = null;
+      body.traverse((part) => {
+        if (!found && part.material) found = part.material;
+      });
+      return found;
+    };
+    const normal = styleOf(group.children[0]).emissiveIntensity;
+
+    const hit = focusLiveStructure(scene, metal);
+    expect(hit).not.toBeNull();
+    expect(hit.mesh.userData.structure).toBe(metal);
+    expect(hit.position.x).toBe(metal.x);
+    expect(hit.position.y).toBe(metal.y);
+    expect(hit.position.z).toBe(metal.z);
+    // Yarıçap ölçülen ayak izinden: en uzun kenarın yarısı.
+    expect(hit.radiusM).toBeCloseTo(0.7, 6);
+    // Seçilen parlıyor, öteki normal kalıyor.
+    expect(styleOf(group.children[0]).emissiveIntensity).toBeGreaterThan(normal);
+    expect(styleOf(group.children[1]).emissiveIntensity).toBeCloseTo(normal, 6);
+    expect(group.children[0].userData.highlighted).toBe(true);
+    expect(group.children[1].userData.highlighted).toBe(false);
+
+    // Başka gövdeye geçiş: önceki normale döner.
+    const other = focusLiveStructure(scene, room);
+    expect(other.mesh.userData.structure).toBe(room);
+    expect(styleOf(group.children[0]).emissiveIntensity).toBeCloseTo(normal, 6);
+    expect(styleOf(group.children[1]).emissiveIntensity).toBeGreaterThan(normal);
+
+    // Temizlik: hepsi normal görünüme döner.
+    expect(clearLiveStructureFocus(scene)).toBe(true);
+    expect(group.children.every((body) => body.userData.highlighted === false)).toBe(true);
+    expect(clearLiveStructureFocus(null)).toBe(false);
+  });
+
+  it("sahnede olmayan tespit için odak UYDURMAZ", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    showLiveStructures(scene, [{ type: "metal", shape: "metal", x: 0, y: -1, z: 0, widthM: 0.7, lengthM: 0.7 }]);
+    expect(focusLiveStructure(scene, { type: "metal", x: 9, y: -1, z: 9 })).toBeNull();
+    expect(focusLiveStructure(scene, null)).toBeNull();
+    // Gövde grubu hiç yokken de sessiz.
+    clearLiveScene(scene);
+    expect(focusLiveStructure(scene, { type: "metal" })).toBeNull();
+    expect(clearLiveStructureFocus(scene)).toBe(false);
+  });
+
+  it("ÇOKLU seçim: seçilenler birlikte parlar, çapa hepsini kapsar", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const near = { type: "metal", shape: "metal", x: 0, y: -2, z: 0, widthM: 0.8, lengthM: 0.8 };
+    const far = { type: "metal", shape: "metal", x: 4, y: -2, z: 2, widthM: 0.8, lengthM: 0.8 };
+    const other = { type: "chamber", shape: "tombRoom", x: 9, y: -4, z: 9, widthM: 2, lengthM: 2 };
+    showLiveStructures(scene, [near, far, other]);
+    const group = liveStructuresGroup(scene);
+
+    const hit = focusLiveStructures(scene, [near, far]);
+    expect(hit).not.toBeNull();
+    expect(hit.count).toBe(2);
+    expect(hit.meshes.length).toBe(2);
+    // İkisi birlikte vurgulanır, seçime girmeyen normal kalır.
+    expect(group.children.map((body) => body.userData.highlighted)).toEqual([true, true, false]);
+    expect(group.userData.selected).toEqual([0, 1]);
+
+    // Çapa = ÖLÇÜLEN ayak izleriyle sınır kutusunun merkezi (0..4, 0..2).
+    expect(hit.position.x).toBeCloseTo(2, 6);
+    expect(hit.position.z).toBeCloseTo(1, 6);
+    expect(hit.position.y).toBeCloseTo(-2, 6);
+    // Yarıçap = kutunun yatay köşegeninin yarısı (kutu 4,8 × 2,8).
+    expect(hit.radiusM).toBeCloseTo(Math.hypot(4.8 / 2, 2.8 / 2), 6);
+    // Tek gövde seçiminden BÜYÜK: kamera grubu görmek için uzaklaşır.
+    expect(hit.radiusM).toBeGreaterThan(focusLiveStructure(scene, near).radiusM);
+  });
+
+  it("ÇOKLU seçim bilinmeyen tespitleri yok sayar, hiçbiri yoksa odak uydurmaz", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const metal = { type: "metal", shape: "metal", x: 1, y: -2, z: 1, widthM: 0.8, lengthM: 0.8 };
+    showLiveStructures(scene, [metal]);
+    const group = liveStructuresGroup(scene);
+
+    const hit = focusLiveStructures(scene, [{ type: "metal", x: 9, z: 9 }, metal]);
+    expect(hit.count).toBe(1);
+    expect(group.children[0].userData.highlighted).toBe(true);
+    expect(focusLiveStructures(scene, [{ type: "metal" }])).toBeNull();
+    expect(focusLiveStructures(scene, [])).toBeNull();
+    clearLiveScene(scene);
+    expect(focusLiveStructures(scene, [metal])).toBeNull();
+  });
+
+  it("gövde temizlenebilir ve ikinci çağrı false döner", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    showLiveStructures(scene, [{ type: "metal", shape: "metal", x: 0, y: -1, z: 0, widthM: 0.7, lengthM: 0.7 }]);
+    expect(clearLiveStructures(scene)).toBe(true);
+    expect(liveStructuresGroup(scene)).toBeNull();
+    expect(clearLiveStructures(scene)).toBe(false);
+  });
+  it("boşluk gövdesi MAVİ paletten çizilir (odayla aynı ton değil)", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const voidDet = { type: "void", shape: "unknown", x: 0, y: -2, z: 0, widthM: 1.1, lengthM: 0.8 };
+    const roomDet = { type: "chamber", shape: "tombRoom", x: 2.4, y: -2, z: 0, widthM: 3, lengthM: 2.4 };
+    showLiveStructures(scene, [voidDet, roomDet]);
+    const group = liveStructuresGroup(scene);
+    const colorOf = (body) => {
+      let found = null;
+      body.traverse((part) => {
+        if (!found && part.material) found = part.material;
+      });
+      return found.color.getHex();
+    };
+    // Palet TEK kaynak: gövde rengi `STRUCTURE_COLORS.void`.
+    expect(colorOf(group.children[0])).toBe(STRUCTURE_COLORS.void);
+    expect(STRUCTURE_COLORS.void).not.toBe(STRUCTURE_COLORS.chamber);
+    // Mavi: mavi bileşen kırmızıdan büyük ve ton doygun (gri-mavi değil).
+    const c = STRUCTURE_COLORS.void;
+    expect((c >> 16) & 0xff).toBeLessThan((c >> 8) & 0xff);
+    expect((c >> 8) & 0xff).toBeLessThan(c & 0xff);
+    expect(c & 0xff).toBeGreaterThan(200);
+  });
+
+  it("metal gövdesi KIRMIZI, boşluk MAVİ — iki sınıf renkle karışmaz", () => {
+    // Operatör kuralı: boşluk mavi, metal kırmızı. Renk TEK paletten
+    // (`structureMeshes.STRUCTURE_COLORS`); sahne kendi rengini seçmez.
+    const metal = STRUCTURE_COLORS.metal;
+    const red = (metal >> 16) & 0xff;
+    const green = (metal >> 8) & 0xff;
+    const blue = metal & 0xff;
+    expect(red).toBeGreaterThan(200);
+    expect(red).toBeGreaterThan(blue + 100);
+    expect(red).toBeGreaterThan(green + 100);
+    expect(STRUCTURE_COLORS.void).not.toBe(metal);
+  });
+
 });

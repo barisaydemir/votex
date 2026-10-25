@@ -1,0 +1,240 @@
+/**
+ * liveAnalysis.test.js — CANLI 3D analiz adımı: EKRANDAKİ hücreler HİBRİT'in
+ * motorundan geçer, satır metni tek kaynaktan gelir, veri değişince satır
+ * yeniden analiz ister.
+ *
+ * Ölçülen iddialar:
+ *  - Adım KENDİ tespit kuralını yazmaz: sonuç, `structureTiers` + `sensitivity`
+ *    doğrudan çağrıldığında çıkan kümeyle BİREBİR aynıdır.
+ *  - Eşik hassasiyetten gelir (`calculateSensitivityParameters`), panelde ikinci
+ *    bir eşik yoktur.
+ *  - Tespitler ölçülen çerçevenin içinde ve derinliği ölçülmüş olarak döner.
+ *  - Boş hücrede tespit uydurulmaz; satır sebebi söyler.
+ */
+import { describe, expect, it } from "vitest";
+import { buildDataGrid, suggestDataGridRes } from "../../hybrid/dataGrid.js";
+import { analyzeDepth } from "../../hybrid/depthAnalysis.js";
+import { robustDisplayRange } from "../../hybrid/gridRender.js";
+import { calculateSensitivityParameters, tieredStructureSets } from "../../hybrid/sensitivity.js";
+import { buildStructureDetections } from "../../hybrid/structureTiers.js";
+import { formatObjectCounts, objectRows } from "../../hybrid/objectSummary.js";
+import {
+  AUTO_ANALYZE_MIN_INTERVAL_MS,
+  LIVE_ANALYSIS_SENSITIVITY,
+  analyzeLiveCells,
+  liveAnalysisNoteText,
+  liveAnalysisText,
+  shouldAutoAnalyze,
+} from "../liveAnalysis.js";
+
+const FRAME = { widthM: 6.6, lengthM: 6.6 };
+const SPAN_M = 6;
+
+/**
+ * Sentetik tarama: 0,25 m aralıklı düz ızgara, sabit taban + küçük gürültü.
+ * `hot` güçlü POZİTİF tepe (metal), `hollow` geniş NEGATİF çukur (boşluk/oda).
+ */
+function scan({ hot = null, hollow = null } = {}) {
+  const points = [];
+  const step = 0.25;
+  for (let y = -SPAN_M / 2; y <= SPAN_M / 2 + 1e-9; y += step) {
+    for (let x = -SPAN_M / 2; x <= SPAN_M / 2 + 1e-9; x += step) {
+      let magnetic = 100 + (((Math.round(x * 8) + Math.round(y * 8)) % 3) - 1);
+      if (hot) {
+        const d = Math.hypot(x - hot.x, y - hot.y);
+        magnetic += hot.peak * Math.exp(-(d * d) / (2 * hot.sigma * hot.sigma));
+      }
+      if (hollow) {
+        const d = Math.hypot(x - hollow.x, y - hollow.y);
+        magnetic += hollow.peak * Math.exp(-(d * d) / (2 * hollow.sigma * hollow.sigma));
+      }
+      points.push({ x, y, magnetic });
+    }
+  }
+  return points;
+}
+
+function gridOf(options) {
+  const points = scan(options);
+  const gridRes = suggestDataGridRes({ points, frame: FRAME });
+  return { points, gridRes, cells: buildDataGrid({ points, frame: FRAME, gridRes }).cells };
+}
+
+describe("analyzeLiveCells", () => {
+  it("boş hücrede tespit uydurmaz, sebebi satıra yazar", () => {
+    const result = analyzeLiveCells({ cells: [], frame: FRAME, gridRes: 16 });
+    expect(result.cells).toBe(0);
+    expect(result.detections).toEqual([]);
+    expect(result.rows).toEqual([]);
+    expect(result.text).toContain("çizilmiş hücre yok");
+    // Henüz koşmadı ile "koştu ama hücre yok" AYRI cümlelerdir.
+    expect(liveAnalysisNoteText({ analysis: null })).toContain("henüz koşmadı");
+    expect(liveAnalysisNoteText({ analysis: result, cellsNow: 0 })).toContain("çizilmiş hücre yok");
+  });
+
+  it("HİBRİT motorunu çağırır: sonuç doğrudan çağrıyla birebir aynı", () => {
+    const { cells, gridRes } = gridOf({
+      hot: { x: 1.2, y: 1.0, peak: 900, sigma: 0.5 },
+      hollow: { x: -1.6, y: -1.2, peak: -700, sigma: 1.1 },
+    });
+    const result = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+
+    // Aynı girdi, aynı eşik: ikinci bir kural eklenmiş olsaydı bu eşitlik bozulurdu.
+    const parameters = calculateSensitivityParameters(LIVE_ANALYSIS_SENSITIVITY);
+    const depth = analyzeDepth({
+      fusionGrid: cells,
+      gridRes,
+      ntRange: robustDisplayRange(cells.map((c) => c.magnetic)),
+    });
+    const expected = tieredStructureSets(buildStructureDetections({
+      fusionGrid: cells,
+      depthResult: depth,
+      frameWidthM: FRAME.widthM,
+      frameLengthM: FRAME.lengthM,
+      gridRes,
+      sensitivityParams: { seedZ: parameters.seedZ },
+    }), LIVE_ANALYSIS_SENSITIVITY).kept;
+
+    expect(result.detections).toEqual(expected);
+    expect(result.parameters.seedZ).toBe(parameters.seedZ);
+    expect(result.detections.length).toBeGreaterThan(0);
+    // Güçlü pozitif tepe metal olarak okunur (tür kararı motorda).
+    expect(result.detections.some((d) => d.type === "metal")).toBe(true);
+  });
+
+  it("satırlar objectSummary'den gelir (CANLI kendi tür sözcüğünü yazmaz)", () => {
+    const { cells, gridRes } = gridOf({ hot: { x: 0.6, y: 0.4, peak: 900, sigma: 0.6 } });
+    const result = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+    const direct = objectRows(result.detections);
+
+    expect(result.rows.length).toBe(result.detections.length);
+    expect(result.rows).toEqual(direct.rows);
+    const counts = formatObjectCounts(result.rows);
+    expect(counts.length).toBeGreaterThan(0);
+    expect(result.text).toContain(counts);
+    // Satırda eşik de yazılır: hangi σ'da koştuğu okunur.
+    expect(result.text).toContain(`${result.parameters.seedZ.toFixed(2)}σ`);
+    expect(result.text).toContain(`%${LIVE_ANALYSIS_SENSITIVITY}`);
+  });
+
+  it("tespitler ölçülen çerçevenin içinde ve derinliği ölçülmüş", () => {
+    const { cells, gridRes } = gridOf({
+      hot: { x: -1.0, y: 1.4, peak: 800, sigma: 0.5 },
+      hollow: { x: 1.5, y: -0.8, peak: -650, sigma: 1.0 },
+    });
+    const result = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+    expect(result.detections.length).toBeGreaterThan(0);
+    for (const det of result.detections) {
+      expect(Math.abs(det.x)).toBeLessThanOrEqual(FRAME.widthM / 2);
+      expect(Math.abs(det.z)).toBeLessThanOrEqual(FRAME.lengthM / 2);
+      // Derinlik modeli çalıştı: her tespit ölçülmüş derinlik taşır.
+      expect(det.depthKnown).toBe(true);
+      expect(det.depth).toBeGreaterThan(0);
+      expect(det.y).toBeLessThan(0);
+    }
+  });
+
+  it("veri değişince satır yeniden analiz ister (eski sonuç sessizce yapışmaz)", () => {
+    const { cells, gridRes } = gridOf({ hot: { x: 0.5, y: 0.5, peak: 850, sigma: 0.5 } });
+    const result = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+    const same = liveAnalysisNoteText({ analysis: result, cellsNow: result.cells });
+    expect(same).toBe(result.text);
+    const changed = liveAnalysisNoteText({ analysis: result, cellsNow: result.cells + 7 });
+    expect(changed).toContain(`veri değişti (${result.cells} → ${result.cells + 7} hücre)`);
+    expect(changed).toContain("yeniden analiz edin");
+    // Sıfır hücreye düşen sahne "aynı" sayılmaz.
+    expect(liveAnalysisNoteText({ analysis: result, cellsNow: 0 })).toContain("veri değişti");
+  });
+
+  it("eşik yalnız hassasiyetten türer (varsayılan %50)", () => {
+    const { cells, gridRes } = gridOf({ hot: { x: 0, y: 0, peak: 900, sigma: 0.5 } });
+    const atDefault = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+    const strict = analyzeLiveCells({ cells, frame: FRAME, gridRes, sensitivity: 5 });
+    expect(atDefault.sensitivity).toBe(50);
+    expect(strict.sensitivity).toBe(5);
+    // Daha katı hassasiyet daha yüksek σ tohumu ister → aynı veri daha az tespit.
+    expect(strict.parameters.seedZ).toBeGreaterThan(atDefault.parameters.seedZ);
+    expect(strict.detections.length).toBeLessThanOrEqual(atDefault.detections.length);
+  });
+
+  it("metin boş listede 'eşiği geçen yapı yok' der (uydurma satır yok)", () => {
+    const text = liveAnalysisText({ cells: 400, rows: [], parameters: { seedZ: 1.75 }, sensitivity: 50 });
+    expect(text).toContain("400 hücre");
+    expect(text).toContain("1.75σ");
+    expect(text).toContain("eşiği geçen yapı yok");
+    expect(text).not.toContain("derinlik");
+  });
+});
+
+describe("eş zamanlı analiz kapısı", () => {
+  it("hücre yoksa / aynı hücrede / aralık dolmadan koşmaz", () => {
+    expect(shouldAutoAnalyze({ cells: 0, analyzedCells: null, nowMs: 1000 })).toEqual({
+      run: false,
+      reason: "no-cells",
+    });
+    expect(shouldAutoAnalyze({ cells: 120, analyzedCells: 120, nowMs: 5000 })).toEqual({
+      run: false,
+      reason: "same-cells",
+    });
+    const throttled = shouldAutoAnalyze({
+      cells: 140,
+      analyzedCells: 120,
+      lastMs: 1000,
+      nowMs: 1000 + AUTO_ANALYZE_MIN_INTERVAL_MS - 1,
+    });
+    expect(throttled).toEqual({ run: false, reason: "throttled" });
+  });
+
+  it("veri büyüdü ve aralık doldu → koşar", () => {
+    expect(
+      shouldAutoAnalyze({
+        cells: 140,
+        analyzedCells: 120,
+        lastMs: 1000,
+        nowMs: 1000 + AUTO_ANALYZE_MIN_INTERVAL_MS,
+      }),
+    ).toEqual({ run: true, reason: "run" });
+    // Hiç koşmadıysa beklemez (ilk veri anında tazelenir).
+    expect(shouldAutoAnalyze({ cells: 12, analyzedCells: null, lastMs: null, nowMs: 5 })).toEqual({
+      run: true,
+      reason: "run",
+    });
+  });
+
+  it("operatör bir satır seçtiyse ERTELENİR (seçim ve kamera altüst olmaz)", () => {
+    expect(
+      shouldAutoAnalyze({
+        cells: 200,
+        analyzedCells: 120,
+        lastMs: 0,
+        nowMs: 10_000,
+        selectionActive: true,
+      }),
+    ).toEqual({ run: false, reason: "selection" });
+  });
+});
+
+describe("eş zamanlı analiz satırı", () => {
+  const analysis = { cells: 100, text: "analiz: 100 hücre · %50 · 1.75σ" };
+
+  it('açıkken "yeniden analiz edin" denmez, tazeleme söylenir', () => {
+    const text = liveAnalysisNoteText({ analysis, cellsNow: 140, auto: true });
+    expect(text).toContain("veri değişti (100 → 140 hücre)");
+    expect(text).toContain("eş zamanlı tazeleniyor");
+    expect(text).not.toContain("yeniden analiz edin");
+  });
+
+  it("seçim varsa tazelemenin ERTELENDİĞİ söylenir", () => {
+    const text = liveAnalysisNoteText({ analysis, cellsNow: 140, auto: true, selectionActive: true });
+    expect(text).toContain("seçim açık, tazeleme seçim bitince");
+  });
+
+  it("kapalıyken eski davranış: yeniden analiz edin", () => {
+    expect(liveAnalysisNoteText({ analysis, cellsNow: 140 })).toContain("yeniden analiz edin");
+  });
+
+  it("henüz koşmadıysa anahtarın durumunu yazar", () => {
+    expect(liveAnalysisNoteText({ analysis: null })).toContain("henüz koşmadı");
+    expect(liveAnalysisNoteText({ analysis: null, auto: true })).toContain("eş zamanlı");
+  });
+});

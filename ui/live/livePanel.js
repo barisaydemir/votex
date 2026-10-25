@@ -6,7 +6,12 @@
  *   HİBRİT   — analiz yeri: ızgara, derinlik, yapı tespiti, obje listesi.
  *   CANLI 3D — gösterim: son analizin metraj çerçevesinde canlı ölçüm yüzeyi
  *              büyür, oturum kaydı tutulur, kayıt baştan oynatılır.
- * Ağır hesap burada KOŞMAZ (300 ms'lik akışta yapı tespiti sahneyi kilitlerdi).
+ * Ağır hesap AKIŞTA SINIRSIZ KOŞMAZ: EKRANDAKİ hücreler HİBRİT'in motoruna
+ * verilir (`liveAnalysis.analyzeLiveCells` — ikinci bir tespit kuralı yok) ve
+ * sonuç yapı listesine + 3B gövdelere yazılır. İki giriş var: 🔎 (elle; kadrajı
+ * da kurar) ve 🔁 eş zamanlı (en çok 700 ms'de bir, yalnız hücre sayısı
+ * değişince ve satır seçili değilken — `liveAnalysis.shouldAutoAnalyze`).
+ * Otomatik tazeleme kameraya/seçime DOKUNMAZ (`runLiveAnalysis({refit:false})`).
  *
  * DURUM SAHİPLERİ (üç kutu, buluşma noktası tek: `liveSurface.drawSurface`):
  *   `panel.live`      → CANLI yolun girdisi (`liveFeed.emptyFeed`); turu
@@ -18,6 +23,9 @@
  *   `panel.scene`     → EKRANDA ne var (`liveSurface.emptySurface`): çizilen
  *                       çerçeve ve kaynağı (`live`|`recording`), hücreler, ızgara,
  *                       kadraj kuruldu mu. Yazan tek yer `drawSurface`dir.
+ *   `panel.analysis`  → 🔎 Analiz'in ANLIK GÖRÜNTÜSÜ (`liveAnalysis.analyzeLiveCells`):
+ *                       tespitler + satırlar + kaç hücrede koştuğu. Çizilen hücre
+ *                       sayısı değişince satır "yeniden analiz edin" der.
  * Paneller arası bağlantı/kayıt durumu BURADA TUTULMAZ (`deviceSession`).
  *
  * Tek kaynaklar (paralel kural yazma):
@@ -36,10 +44,19 @@
  *                   OYNATMA: `frameScale.fitFrameToBounds` (kayıt büyükse
  *                   büyür; canlı tercih YAZILMAZ)
  *   kayıt durumu  → Rust `session_record` + `ui/device/sessionRecord.js` metinleri
+ *   oynatma hızı  → `ui/live/liveStream.js` (`PLAYBACK_SPEEDS` · `playbackIntervalMs`;
+ *                   hız kaydın `playback.speed`inde taşınır)
+ *   kamera açısı  → `ui/live/liveViewAngle.js` (yükseliş ön ayardan, AZİMUT
+ *                   kameranın yatay yönünden; ekrandaki açı ÖLÇÜLÜR)
+ *   eş zamanlı    → `ui/live/liveAnalysis.js` (`shouldAutoAnalyze`: hücre · seçim ·
+ *                   aralık kapıları; panel yalnız bağlar)
  *   oynatma       → `ui/live/liveRecording.js` (plan) + `ui/live/liveStream.js`
  *                   (metinler, kare adımları)
  *   sahne         → `ui/live/liveScene.js` (gövdeler) + `ui/live/liveSurface.js`
  *                   (kadraj: yumuşak uçuş; 🎯 düğmesi ANİNDE kurar)
+ *   odak          → `ui/live/liveFocusCamera.js` (derinlik aralığı → kamera pozu)
+ *                   + `ui/live/liveDepthScale.js` (aynı aralığın HUD ölçeği;
+ *                   bant + gövde çentikleri, çizim `ui/ui/stageHud.js`te)
  */
 
 import { $, state } from "../app/state.js";
@@ -59,6 +76,7 @@ import {
   emptySurface,
   reflowSurface,
   refitSurface,
+  viewDirectionOf,
 } from "./liveSurface.js";
 import {
   recordFolderButton,
@@ -88,24 +106,58 @@ import { recordingDeviceMapping } from "../device/deviceProfile.js";
 import {
   LIVE_MODE_LIVE,
   LIVE_MODE_REPLAY,
-  PLAYBACK_TICK_MS,
+  PLAYBACK_SPEEDS,
   lastMeasurementPoint,
   liveFrameNoteText,
   liveLinkText,
   liveStatsText,
+  playbackIntervalMs,
   playbackProgressText,
   pointsFromRecordingBase64,
   replayFileText,
   replayModeNoteText,
   replayRolesNote,
 } from "./liveStream.js";
-import { clearLiveScene, liveSceneGroup } from "./liveScene.js";
+import {
+  clearLiveScene,
+  clearLiveStructureFocus,
+  clearLiveStructures,
+  focusLiveStructures,
+  liveSceneGroup,
+  liveStructuresGroup,
+  showLiveStructures,
+} from "./liveScene.js";
+import { analyzeLiveCells, liveAnalysisNoteText, shouldAutoAnalyze } from "./liveAnalysis.js";
+import { LIVE_VIEW_ANGLES, activeViewAngle } from "./liveViewAngle.js";
+import { clampListCursor, listActivationKey, listNavigateKey, listTabIndex } from "./liveListNav.js";
+import {
+  formatDepthRange,
+  formatObjectCounts,
+  formatObjectRow,
+  formatObjectSize,
+  objectCardTitle,
+} from "../hybrid/objectSummary.js";
+// Odak kuralı TEK: kamera uçuşu uygulamanın kendi yolu (`viewer/labels`),
+// derinlik hizası da HİBRİT satır odağıyla aynı sabitten (`sceneScale`).
+// Çoklu seçimin derinlik/kamera kararı tek sahipte: `liveFocusCamera`.
+import { clearSelectionMarker, flyCameraTo, flyCameraToPose } from "../viewer/labels.js";
+import { focusLevelY } from "../hybrid/sceneScale.js";
+import { focusCameraForDepths } from "./liveFocusCamera.js";
+import { depthScaleForFocus } from "./liveDepthScale.js";
+import {
+  clearStageDepthFocus,
+  setStageDepthFocus,
+  setStageHudVisible,
+} from "../ui/stageHud.js";
+import { setStatus } from "../app/status.js";
 
 /** Akış yoklaması: cihaz verisi ~300 ms'de bir gelir; daha sık bakmak boşa iş. */
 const LIVE_TICK_MS = 250;
 
 let _bound = false;
 let _timer = null;
+/** Escape dinleyicisi — panel kapatılınca bırakılır (ikinci bir kapanış yolu yok). */
+let _onKeyDown = null;
 /** Oturum abonelikleri — panel kapatildiğinda bırakılır (çift basım yok). */
 let _unsubs = [];
 
@@ -124,6 +176,27 @@ const panel = {
   recording: null,
   /** EKRAN: en son çizilen çerçeve/kaynak + hücreler + kadraj (`liveSurface`). */
   scene: emptySurface(),
+  /** ANALİZ: 🔎 Analiz'in anlık görüntüsü (`liveAnalysis`; null = koşmadı). */
+  analysis: null,
+  /**
+   * Eş zamanlı analizin son koşum anı (ms). Aralık/kapı kuralı tek yerde
+   * (`liveAnalysis.shouldAutoAnalyze`); burada yalnız zaman damgası taşınır.
+   */
+  autoAnalyzedMs: null,
+  /**
+   * Operatörün kamera açısı TERCİHİ (`liveViewAngle` kimliği; null = otomatik).
+   * Kadraj kurulurken okunur; EKRANDAKİ açı bundan değil KAMERADAN ölçülür
+   * (`renderViewAngle`) — sahneyi elle döndüren operatöre "seçili" denmez.
+   */
+  viewAngle: null,
+  /** SEÇİLİ satırların tespit indeksleri ([] = seçim yok; sıra = seçim sırası). */
+  selectedIndices: [],
+  /** Aralık seçiminin ÇAPASI: listedeki DOM sırası (`null` = çapa yok). */
+  selectionAnchor: null,
+  /** KLAVYE imlecinin listedeki SIRASI (DOM sırası, tespit indeksi değil). */
+  listFocusIndex: null,
+  /** Odaktan ÖNCEKİ kamera pozu (seçim bırakılınca oraya dönülür). */
+  focusReturn: null,
   // Girdi kaynakları: varsayılanlar cihaz köprüsü + Rust komutu; başsız test
   // GERÇEK panel yolunu koşabilmek için kendi okuyucularını verir (ikinci bir
   // akış/okuma yolu yazılmaz).
@@ -158,6 +231,12 @@ function liveFrame() {
   return { frame: normaliseFrame(null), source: "fallback" };
 }
 
+/** Kayıtlı operatör tercihi (yoksa `null`) — kayıt planına geçen tek değer. */
+function livePreferenceFrame() {
+  const live = liveFrame();
+  return live.source === "hybrid" ? live.frame : null;
+}
+
 /**
  * Önceki yüklemede SEÇİLMİŞ harita yönü (arayüz belleği) — harita kayıtlar
  * arasında dönmesin. Kayıt yoksa `null` (seçim serbest: `viewFit` adayları).
@@ -180,7 +259,11 @@ function drawnFrame() {
   const live = liveFrame();
   const { frame, source, stats } = panel.scene;
   if (!frame) return live;
-  if (source === "recording") return { frame, source: "recording", liveFrame: live.frame };
+  // Kayıtlı canlı tercih YOKSA "canlı tercih 30 × 30 m" yazılmaz: çerçeve
+  // kaydın kendi ölçüsünden kurulmuştur (`liveRecording.planRecording`).
+  if (source === "recording") {
+    return { frame, source: "recording", liveFrame: live.source === "hybrid" ? live.frame : null };
+  }
   if (source === "measured") {
     // Pencere BASAMAKLIDIR: gerçek açıklık ölçüden ayrı yazılır.
     const bounds = stats?.bounds;
@@ -415,6 +498,418 @@ function renderReplay() {
   }
   const stopBtn = $("btn-live-replay-stop");
   if (stopBtn) stopBtn.disabled = !recording?.playback?.timer;
+  // Hız seçicisi kaydın kendi hızını gösterir. OYNATILACAK KAYIT YOKKEN
+  // devre dışıdır: etkin görünüp seçimi sessizce geri alan bir kontrol
+  // operatörü yanıltırdı.
+  const speedEl = $("live-replay-speed");
+  if (speedEl) {
+    const speed = Number(recording?.playback?.speed) > 0 ? Number(recording.playback.speed) : 1;
+    speedEl.value = String(speed);
+    speedEl.disabled = !recording;
+  }
+}
+
+/**
+ * 🔎 Analiz bölümünü bas: düğme durumu, yapı listesi ve ÖLÇÜLEN satır.
+ *
+ * Satırlar `objectSummary.formatObjectRow`dan gelir — CANLI 3D kendi
+ * tür/sınıf sözcüğünü YAZMAZ (HİBRİT listesiyle aynı metin). Liste tespit
+ * kalmadıysa boşalır; satır da durumu söyler (`liveAnalysisNoteText`).
+ */
+function renderAnalysis() {
+  const analysis = panel.analysis;
+  const cells = panel.scene.cells.length;
+  const button = $("btn-live-analyze");
+  if (button) {
+    button.disabled = cells === 0;
+    button.title = cells > 0
+      ? `Ekrandaki ${cells} hücreyi HİBRİT motoruna ver (eşik ve sonuç satırda yazılır)`
+      : "Analiz edilecek hücre yok — önce canlı veri ya da kayıt gelmeli";
+  }
+  const listEl = $("live-structure-list");
+  if (listEl) {
+    // Liste yeniden KURULUR (innerHTML boşaltma): klavye imleci kaybolmasın
+    // diye odak listedeyse aynı satıra geri verilir. İmleç DOM sırasıdır.
+    const hadFocus = !!document.activeElement && listEl.contains?.(document.activeElement) === true;
+    panel.listFocusIndex = clampListCursor(panel.listFocusIndex, (analysis?.rows || []).length);
+    listEl.innerHTML = "";
+    const rows = analysis?.rows || [];
+    const items = [];
+    for (const [index, row] of rows.entries()) {
+      const item = document.createElement("li");
+      item.textContent = formatObjectRow(row, index + 1);
+      // Boşluk satırı MAVİ (3B gövdesiyle aynı aile; renk `styles.css`te).
+      if (row.type === "void") item.classList?.add("obj-row-void");
+      // Seçili satırlar işaretlidir; tıklama 3B'de gövdeleri vurgular.
+      const selected = panel.selectedIndices.includes(row.index);
+      if (selected) item.classList?.add("active");
+      // Klavye: listede TEK Tab durağı (roving tabindex), seçim `aria-selected`.
+      item.tabIndex = listTabIndex(index, panel.listFocusIndex);
+      item.setAttribute?.("role", "option");
+      item.setAttribute?.("aria-selected", selected ? "true" : "false");
+      item.addEventListener?.("click", (event) => activateRowAt(index, event || {}));
+      listEl.appendChild(item);
+      items.push(item);
+    }
+    if (hadFocus && panel.listFocusIndex !== null) items[panel.listFocusIndex]?.focus?.();
+  }
+  const noteEl = $("live-analysis-note");
+  if (noteEl) {
+    noteEl.textContent = liveAnalysisNoteText({
+      analysis,
+      cellsNow: cells,
+      // Eş zamanlı analiz açıkken "yeniden analiz edin" denmez: tazelemeyi
+      // panel yapar (seçim varsa ertelendiğini söyler).
+      auto: autoAnalyzeEnabled(),
+      selectionActive: panel.selectedIndices.length > 0,
+    });
+  }
+}
+
+/**
+ * Listedeki klavye hareketi: ok/Home/End/PageUp/PageDown İMLECİ taşır,
+ * Enter/Boşluk seçer (adım kuralı `liveListNav`).
+ *
+ * İmleç taşımak SEÇİM yapmaz — her ok basışında kamera objeden objeye göç
+ * etseydi liste gezilemezdi. Seçim satırın `click` dinleyicisinden geçer
+ * (ikinci basım odağı bırakır): klavye için ikinci bir seçim kuralı yok.
+ * Escape burada ele alınmaz; panelin pencere dinleyicisi odağı bırakır.
+ */
+function onListKeyDown(event) {
+  const listEl = event?.currentTarget;
+  const items = [...(listEl?.children || [])];
+  if (items.length === 0) return;
+  const position = items.indexOf(event?.target);
+  if (position < 0) return;
+  const move = listNavigateKey(event.key, position, items.length);
+  if (move !== null) {
+    event.preventDefault?.();
+    // Shift basılıysa imleçle birlikte ARALIK seçilir (Shift+tıkla aynı kural).
+    moveListCursor(move, { extend: event.shiftKey === true });
+    return;
+  }
+  if (listActivationKey(event.key)) {
+    event.preventDefault?.();
+    // Ctrl/Cmd satırı seçime ekler/çıkarır; düz Enter tıklamanın kendisidir.
+    activateRowAt(position, event);
+  }
+}
+
+/** İmleci taşı (tabindex + DOM odağı) — `extend` ise seçim de uzatılır. */
+function moveListCursor(move, { extend = false } = {}) {
+  const listEl = $("live-structure-list");
+  const items = [...(listEl?.children || [])];
+  if (items.length === 0) return;
+  const previous = panel.listFocusIndex;
+  panel.listFocusIndex = move;
+  for (const [index, item] of items.entries()) item.tabIndex = listTabIndex(index, move);
+  items[move]?.focus?.();
+  if (!extend) return;
+  // Çapa yoksa imlecin ÖNCEKİ yeri çapa olur (ilk Shift+Ok tek satır seçer).
+  const anchor = panel.selectionAnchor ?? (Number.isInteger(previous) ? previous : move);
+  panel.selectionAnchor = anchor;
+  selectRowRange(anchor, move);
+}
+
+/**
+ * Liste satırını etkinleştir — SEÇİMİN TEK GİRİŞİ (tık ve klavye buraya gelir).
+ *
+ * Kurallar farenin ve klavyenin AYNISI:
+ *   düz        → yalnız bu satır seçilir; TEK seçili satıra tekrar basmak bırakır
+ *   Shift      → çapadan bu satıra kadar ARALIK (listede görünen sıra)
+ *   Ctrl/Cmd   → satırı seçime EKLE/ÇIKAR (öteki seçimler kalır)
+ */
+function activateRowAt(position, modifier = {}) {
+  const rows = panel.analysis?.rows || [];
+  const row = rows[position];
+  if (!row) return;
+  const previous = panel.listFocusIndex;
+  panel.listFocusIndex = position;
+  const additive = modifier.ctrlKey === true || modifier.metaKey === true;
+  if (modifier.shiftKey === true) {
+    const anchor = panel.selectionAnchor ?? (Number.isInteger(previous) ? previous : position);
+    panel.selectionAnchor = anchor;
+    selectRowRange(anchor, position);
+    return;
+  }
+  if (additive) {
+    toggleRowSelection(row.index, position);
+    return;
+  }
+  // Düz tık: zaten TEK seçili olan satıra basmak odağı bırakır.
+  if (panel.selectedIndices.length === 1 && panel.selectedIndices[0] === row.index) {
+    clearLiveFocus();
+    return;
+  }
+  applySelection([row.index], { anchor: position });
+}
+
+/** Ctrl/Cmd: satırı seçime ekle ya da çıkar (öteki seçimler korunur). */
+function toggleRowSelection(rowIndex, domIndex) {
+  const next = panel.selectedIndices.includes(rowIndex)
+    ? panel.selectedIndices.filter((index) => index !== rowIndex)
+    : [...panel.selectedIndices, rowIndex];
+  applySelection(next, { anchor: domIndex });
+}
+
+/** Shift: çapadan imlece kadar listedeki aralık seçilir (görünen sıra). */
+function selectRowRange(anchorDom, cursorDom) {
+  const rows = panel.analysis?.rows || [];
+  const from = Math.max(0, Math.min(anchorDom, cursorDom));
+  const to = Math.min(rows.length - 1, Math.max(anchorDom, cursorDom));
+  applySelection(rows.slice(from, to + 1).map((row) => row.index), { anchor: anchorDom });
+}
+
+/**
+ * Seçimi sahneye ve kadraja uygula — seçim durumunun TEK yazıcısı.
+ *
+ * Gövdeler TEK çağrıda birlikte vurgulanır (`liveScene.focusLiveStructures`) ve
+ * kamera çapası SEÇİLENLERİN TAMAMINI kapsar: merkez ölçülen sınır kutusundan,
+ * yarıçap yatay köşegenin yarısından gelir (operatör kararı: “seçilenlerin
+ * tamamı kadraja”). Seçim boşsa odak bırakılır — ayrı bir temizleme yolu yok.
+ */
+function applySelection(indices, { anchor = null } = {}) {
+  const rows = panel.analysis?.rows || [];
+  const unique = [];
+  for (const index of indices) {
+    if (!rows.some((row) => row.index === index)) continue;
+    if (!unique.includes(index)) unique.push(index);
+  }
+  if (unique.length === 0) {
+    clearLiveFocus();
+    return;
+  }
+  if (Number.isInteger(anchor) && anchor >= 0) panel.selectionAnchor = anchor;
+  panel.selectedIndices = unique;
+  // Geri dönüş pozu SEÇİMDEN ÖNCE alınır (seçim değiştikçe ilk poz korunur).
+  if (!panel.focusReturn && state.camera && state.controls) {
+    panel.focusReturn = {
+      position: state.camera.position.clone(),
+      target: state.controls.target.clone(),
+      // Odak HUD'u açar: odaktan ÖNCEKİ görünürlük de geri dönüşün parçası.
+      hud: document.getElementById?.("stage-hud")?.classList?.contains?.("visible") === true,
+    };
+  }
+  // Koşan kadraj uçuşu eski hedefe aittir: durdurulmazsa kamera sallanır.
+  cancelFramingGlide(panel.scene);
+  const detections = unique
+    .map((index) => panel.analysis?.detections?.[index])
+    .filter(Boolean);
+  const hit = state.scene ? focusLiveStructures(state.scene, detections) : null;
+  if (!hit) {
+    renderAnalysis();
+    invalidate();
+    return;
+  }
+  const selectedRows = rows.filter((row) => unique.includes(row.index));
+  const depths = selectedRows
+    .map((row) => Number(row.depthM))
+    .filter((depth) => Number.isFinite(depth));
+  // Hedef = seçimin DERİNLİK ORTASI, kamera yüksekliği = aralık sığsın diye
+  // ölçülen pay (tek objede taban yükseklik korunur: aralık sıfır).
+  const focus = focusCameraForDepths(depths, {
+    radiusM: hit.radiusM,
+    fovDeg: Number(state.camera?.fov) || undefined,
+  });
+  const depthKnown = focus.mid !== null;
+  const point = hit.position.clone();
+  if (depthKnown) point.y = focusLevelY(focus.mid, hit.position.y);
+  const lastRow = selectedRows[selectedRows.length - 1] || rows[0];
+  const title = unique.length === 1
+    ? `${objectCardTitle(lastRow, rows.indexOf(lastRow) + 1)} · ${formatObjectSize(lastRow)}`
+    : `${unique.length} obje · ${formatObjectCounts(selectedRows)} · ${formatDepthRange(focus)}${focus.fits ? "" : " \u00b7 aral\u0131k s\u0131\u011fmad\u0131"}`;
+  flyCameraTo(point, hit.radiusM, title, depthKnown ? { heightScale: focus.heightScale } : undefined);
+  // Kamera aralığı sığdırır ama gövde başına hiza kuramaz: ölçek hangi gövdenin
+  // hangi derinlikte olduğunu gösterir (uçuşla birlikte görünür).
+  applyDepthScale(selectedRows);
+  renderAnalysis();
+}
+
+/**
+ * Seçimin DERİNLİK ÖLÇEĞİNİ HUD'a ver — odak uçuşuyla birlikte görünür.
+ *
+ * Ölçek modeli `liveDepthScale`ten gelir (bant + gövde çentikleri); kamera
+ * kararı aynı kuraldan (`focusCameraForDepths`) okunur, ayrı min/max yok.
+ * Tek derinlikte/ölçümsüz seçimde ölçek çizilmez (uydurma bant yok) ve HUD
+ * görünürlüğü eski hâline bırakılır.
+ *
+ * @param {Array} selectedRows — seçili satırlar (`depthM` ölçülen derinlik)
+ */
+function applyDepthScale(selectedRows = []) {
+  const depths = selectedRows
+    .map((row) => Number(row.depthM))
+    .filter((depth) => Number.isFinite(depth));
+  const model = depthScaleForFocus(focusCameraForDepths(depths), depths);
+  if (!model.visible) {
+    clearStageDepthFocus();
+    return;
+  }
+  setStageHudVisible(true);
+  setStageDepthFocus(model);
+}
+
+/**
+ * Odağı bırak: seçim + vurgu temizlenir, kamera ODAKTAN ÖNCEKİ poza döner.
+ *
+ * Tek kapanış yolu: satıra ikinci basım ve Escape ikisi de buraya gelir.
+ * Kamera dönüşü de aynı uçuş kuralından (`labels.flyCameraToPose`) geçer;
+ * seçim halkası ve sahne künyesi kaldırılır — geride "seçili" iz kalmaz.
+ *
+ * @param {{restoreCamera?:boolean}} [opts] — `restoreCamera:false` kamera
+ *   uçuşunu atlar: çağıran kamerayı zaten yeniden kuracaksa (🔎 Analiz kadraja
+ *   oturur) odağa dönüş uçuşu boşa gider ve kadraj uçuşuyla çatışır.
+ * @returns {boolean} bırakılacak bir odak var mıydı
+ */
+function clearLiveFocus({ restoreCamera = true } = {}) {
+  const had = panel.selectedIndices.length > 0;
+  panel.selectedIndices = [];
+  panel.selectionAnchor = null;
+  // Odak ölçeği seçimle birlikte gider (HUD'da "seçim var" izi kalmaz).
+  clearStageDepthFocus();
+  if (state.scene) clearLiveStructureFocus(state.scene);
+  const back = panel.focusReturn;
+  panel.focusReturn = null;
+  if (back) {
+    // Yalnız bir odak kurduysak halka/künye de bizimdir (başka panelin
+    // seçimini kaldırmayalım: `back` varken bu halka odakta kurulmuştu).
+    if (restoreCamera) flyCameraToPose(back.position, back.target);
+    clearSelectionMarker();
+    setStageHudVisible(back.hud === true);
+  }
+  renderAnalysis();
+  if (had) setStatus("Odak kaldırıldı — canlı görünüm");
+  invalidate();
+  return had;
+}
+
+/**
+ * 🔎 Analiz: EKRANDAKİ hücreleri aynı motora ver, listeyi ve gövdeleri kur.
+ *
+ * Karar/hesap `liveAnalysis.analyzeLiveCells`te (HİBRİT'in eşiği, tespit
+ * kuralları ve derinlik modeli); burada yalnız bağlanır. Gövdeler kadraja
+ * girer: kamera operatörün 🎯 düğmesiyle AYNI yoldan (mevcut bakış yönü
+ * korunarak) yeniden kurulur — yeni bir kadraj kuralı yok.
+ *
+ * @param {{refit?:boolean}} [options] — `refit:false` (eş zamanlı tazeleme)
+ *   kameraya DOKUNMAZ: arka planda yenilenen tespitler operatörün seçtiği
+ *   açıyı/odağı sıfırlamaz.
+ */
+function runLiveAnalysis({ refit = true } = {}) {
+  // Eski odak YENİ tespitlere taşınmaz: seçim, geri dönüş pozu ve klavye imleci
+  // bırakılır — yoksa durum satırı "Odak: 18. METAL" derken liste seçimsiz
+  // kalıyordu ve gövde vurgusu eski nesneye aitti (ölçüldü). Kamera uçuşu YOK:
+  // aşağıda kadraj zaten yeniden kurulur.
+  if (panel.selectedIndices.length > 0 || panel.focusReturn) clearLiveFocus({ restoreCamera: false });
+  // Seçim yokken de eski ölçek kalmasın (analiz yeni nesneler üretir).
+  clearStageDepthFocus();
+  panel.analysis = analyzeLiveCells({
+    cells: panel.scene.cells,
+    frame: panel.scene.frame,
+    gridRes: panel.scene.gridRes,
+  });
+  // Yeni sonuç = yeni nesneler: eski seçim/geri dönüş pozu ve KLAVYE imleci
+  // taşınmaz (Tab yeniden ilk satırdan başlar).
+  panel.selectedIndices = [];
+  panel.selectionAnchor = null;
+  panel.listFocusIndex = null;
+  panel.focusReturn = null;
+  if (state.scene) {
+    showLiveStructures(state.scene, panel.analysis.detections);
+    if (refit && panel.analysis.detections.length > 0) {
+      refitSurface({ surface: panel.scene, stage: stage(), invalidate });
+    }
+  }
+  renderAnalysis();
+  renderStatus();
+  invalidate();
+}
+
+/**
+ * Eş zamanlı analiz anahtarı açık mı?
+ *
+ * Anahtar DOM'dadır (tek gerçek); kontrol yoksa AÇIK sayılır — operatör bu
+ * özelliği istedi ve varsayılan akış "veri geldikçe tazelenir"dir.
+ */
+function autoAnalyzeEnabled() {
+  const el = $("live-auto-analyze");
+  return el ? el.checked !== false : true;
+}
+
+/**
+ * Eş zamanlı analiz: veri büyüdükçe tespitleri KENDİLİĞİNDEN tazele.
+ *
+ * Karar tek yerde (`liveAnalysis.shouldAutoAnalyze`): hücre yoksa / operatör
+ * bir satır seçtiyse (ERTELENİR) / hücre sayısı değişmediyse / son tazelemeden
+ * bu yana 700 ms geçmediyse koşmaz. Kamera oynatılmaz (`refit:false`):
+ * arka plan tazelemesi seçilen açıyı ve odağı sıfırlamaz.
+ *
+ * @returns {{run:boolean, reason:string}|null} karar (anahtar kapalıysa null)
+ */
+function maybeAutoAnalyze() {
+  if (!autoAnalyzeEnabled()) return null;
+  const decision = shouldAutoAnalyze({
+    cells: panel.scene.cells.length,
+    analyzedCells: panel.analysis ? panel.analysis.cells : null,
+    lastMs: panel.autoAnalyzedMs,
+    nowMs: Date.now(),
+    selectionActive: panel.selectedIndices.length > 0,
+  });
+  if (decision.run) {
+    panel.autoAnalyzedMs = Date.now();
+    runLiveAnalysis({ refit: false });
+    return decision;
+  }
+  // Bekleyen tazeleme SESSİZ kalmasın: satır "seçim açık, tazeleme seçim
+  // bitince" der (aynı sonuç için yeniden basım yapılmaz).
+  if (panel.analysis && decision.reason !== "same-cells" && decision.reason !== "no-cells") {
+    renderAnalysis();
+  }
+  return decision;
+}
+
+/**
+ * Hangi kamera açısı ön ayarı ekranda? Kamera durumun KENDİSİDİR: yön
+ * ölçülür (`liveViewAngle.activeViewAngle`), ayrı bir "seçili açı" bayrağı
+ * tutulmaz — operatör sahneyi döndürürse düğme kendiliğinden düşer.
+ */
+function renderViewAngle() {
+  const active = activeViewAngle(viewDirectionOf(state.camera, state.controls));
+  for (const angle of LIVE_VIEW_ANGLES) {
+    const el = $(`btn-live-angle-${angle.id}`);
+    if (!el) continue;
+    const on = active === angle.id;
+    el.classList?.toggle?.("active", on);
+    el.setAttribute?.("aria-pressed", on ? "true" : "false");
+  }
+}
+
+/**
+ * Operatörün seçtiği kamera açısını uygula (yükseliş ön ayardan, azimut
+ * korunur). Kadraj kurulacak içerik yoksa hiçbir şey uydurulmaz — sebep
+ * durum satırına yazılır.
+ */
+function applyViewAngle(id) {
+  // Tercih SONRAKİ kadrajlara da taşınır (kayıt yeniden yüklenirse aynı açı).
+  panel.viewAngle = id;
+  const fitted = refitSurface({ surface: panel.scene, stage: stage(), invalidate, viewAngle: id });
+  if (!fitted) setStatus("Kamera açısı: kadraj kurulacak içerik yok — önce canlı veri ya da kayıt gelmeli");
+  renderViewAngle();
+  renderStatus();
+}
+
+/**
+ * Oynatma hızını uygula. Oynatma SÜRERKEN anında etkilidir: zamanlayıcı yeni
+ * aralıkla yeniden kurulur (kare sayısı/plan değişmez).
+ */
+function applyReplaySpeed(value) {
+  const recording = panel.recording;
+  // Kayıt yokken hız yazılacak bir oynatma durumu da yok (seçici pasif).
+  if (!recording?.playback) return;
+  const raw = Number(value);
+  const speed = PLAYBACK_SPEEDS.includes(raw) ? raw : 1;
+  recording.playback.speed = speed;
+  if (recording.playback.timer) startReplayTimer();
+  renderReplay();
 }
 
 function renderAll() {
@@ -422,6 +917,8 @@ function renderAll() {
   renderRecord();
   renderLibrary();
   renderReplay();
+  renderAnalysis();
+  renderViewAngle();
 }
 
 // ── çizim portu: karar `liveSurface`te, panel yalnız bağlar ──
@@ -450,11 +947,19 @@ function draw(points, spec = null) {
     source: spec?.source || "operator",
     liveFrame: () => liveFrame().frame,
     pinnedAzimuth: pinned,
+    // Operatörün açı tercihi İLK kadraja uygulanır (yeni yükleme/oynatma
+    // başlangıcı sahneyi sıfırdan kurar; seçim kaybolmasın).
+    viewAngle: panel.viewAngle,
     invalidate,
   });
   // İlk seçilen yönü HATIRLA: sonraki yüklemelerde aynı yönde kalır (kilit
   // `viewFit.planDirectionFor.pinnedAzimuth`; panel ikinci bir kural yazmaz).
   if (!pinned && out?.planAzimuth) rememberLivePlanAzimuth(out.planAzimuth);
+  // Yeni veri = yeni hücre kümesi: analiz satırı "yeniden analiz edin" der
+  // (eski tespitler sessizce yeni veriye yapışmaz).
+  renderAnalysis();
+  // Eş zamanlı analiz: koşup koşmayacağına `shouldAutoAnalyze` karar verir.
+  maybeAutoAnalyze();
 }
 
 // ── kayıt ──
@@ -529,7 +1034,9 @@ export async function loadLiveRecording(path) {
         applied: !!decoded.rolesApplied,
         columnCount: decoded.columns.length,
       },
-      liveFrame: liveFrame().frame,
+      // Yalnız GERÇEK tercih plana girer; arayüz belleği boşsa `null` →
+      // çerçeve kaydın ölçülen sınırından kurulur.
+      liveFrame: livePreferenceFrame(),
     });
     renderReplay();
     renderStatus();
@@ -553,11 +1060,48 @@ function stopReplay() {
   renderStatus();
 }
 
+/** Oynatmanın bir karesi: dilim büyür, sahne + satır tazelenir. */
+function replayTick() {
+  const recording = panel.recording;
+  if (!recording) return;
+  recording.playback.index += 1;
+  draw(recordingSlice(recording), recording.plan);
+  renderStatus();
+  if (recording.playback.index >= recording.plan.steps.length - 1) {
+    const timer = recording.playback.timer;
+    recording.playback.timer = null;
+    if (timer) clearInterval(timer);
+    // Oynatma bitince mod CANLIYA döner: "oynatma" modunda kalıp canlı akışı
+    // yok saymak, kaydın bittiğini söylemeyen donuk bir ekran bırakırdı.
+    // Yüklü kayıt ELDE KALIR (`▶ Oynat` ile yeniden oynatılır).
+    recording.playback.mode = LIVE_MODE_LIVE;
+    renderStatus();
+    renderReplay();
+  }
+}
+
+/**
+ * Kare zamanlayıcısını (yeniden) kur — aralık TEK kuraldan: `playbackIntervalMs`.
+ *
+ * Oynatma sürerken hız değiştirilirse yalnız bu çağrılır: kare indeksi ve
+ * plan korunur, sadece aralık değişir.
+ */
+function startReplayTimer() {
+  const recording = panel.recording;
+  if (!recording) return;
+  const previous = recording.playback.timer;
+  if (previous) clearInterval(previous);
+  recording.playback.timer = setInterval(replayTick, playbackIntervalMs(recording.playback.speed));
+}
+
 function startReplay() {
   const recording = panel.recording;
   if (!recording || recording.points.length === 0 || recording.playback.timer) return;
   recording.playback.mode = LIVE_MODE_REPLAY;
   recording.playback.index = 0;
+  // Yeni oynatma = yeni anlık görüntü serisi: eski analiz zaman damgası
+  // taşınmaz (eş zamanlı tazeleme ilk karede hemen koşabilsin).
+  panel.autoAnalyzedMs = null;
   // Sahne baştan kurulur: oynatma bir "yeniden çizim"dir, canlı yüzeyin üstüne
   // eklenmez (karışık iki yüzey hangi ölçümün nerede olduğunu okutamazdı).
   if (state.scene) clearLiveScene(state.scene);
@@ -565,24 +1109,11 @@ function startReplay() {
   // Kaydın TAMAMIYLA çözülen ızgara: kareler arasında hücre boyu değişmez.
   reflowSurface(panel.scene);
   draw(recordingSlice(recording), recording.plan);
+  // ÖNCE zamanlayıcı yazılır, sonra düğmeler basılır: ters sırada `▶ Oynat`
+  // oynatma boyunca etkin, `⏹ Durdur` pasif kalıyordu (operatör durduramıyordu).
+  startReplayTimer();
   renderStatus();
   renderReplay();
-  recording.playback.timer = setInterval(() => {
-    recording.playback.index += 1;
-    draw(recordingSlice(recording), recording.plan);
-    renderStatus();
-    if (recording.playback.index >= recording.plan.steps.length - 1) {
-      const timer = recording.playback.timer;
-      recording.playback.timer = null;
-      if (timer) clearInterval(timer);
-      // Oynatma bitince mod CANLIYA döner: "oynatma" modunda kalıp canlı akışı
-      // yok saymak, kaydın bittiğini söylemeyen donuk bir ekran bırakırdı.
-      // Yüklü kayıt ELDE KALIR (`▶ Oynat` ile yeniden oynatılır).
-      recording.playback.mode = LIVE_MODE_LIVE;
-      renderStatus();
-      renderReplay();
-    }
-  }, PLAYBACK_TICK_MS);
 }
 
 /**
@@ -620,12 +1151,29 @@ function clearScene() {
   // Koşan kadraj uçuşu YENİ kutuya değil, eski kutuya aittir: durdurulmazsa
   // temizlenmiş sahneye kamera taşımaya devam ederdi.
   cancelFramingGlide(panel.scene);
+  const hadFocus = panel.selectedIndices.length > 0;
   if (state.scene) clearLiveScene(state.scene);
   resetFeed(panel.live);
   panel.scene = emptySurface();
   panel.recording = null;
+  // Analiz sahneyle birlikte gider: gövdesiz bir liste ve ölü seçim kalmaz.
+  clearStageDepthFocus();
+  panel.analysis = null;
+  panel.selectedIndices = [];
+  panel.selectionAnchor = null;
+  panel.listFocusIndex = null;
+  panel.autoAnalyzedMs = null;
+  // Açı tercihi temizlikle birlikte gider: sahne boşken "seçili açı" izi kalmasın.
+  panel.viewAngle = null;
+  // Odaktan kalan seçim halkası/künyesi de gider (sekmede "seçili" iz kalmaz).
+  if (hadFocus) {
+    clearSelectionMarker();
+    setStageHudVisible(false);
+  }
+  panel.focusReturn = null;
   renderReplay();
   renderStatus();
+  renderAnalysis();
   invalidate();
 }
 
@@ -648,7 +1196,12 @@ function refitScene() {
  * aynı koddan geçer.
  */
 export function tickLivePanel() {
-  if (!liveTabActive()) return;
+  if (!liveTabActive()) {
+    // Sekme kapalıyken odak ölçeği çizilmez: HUD başka bir yüzeyin (görüntü /
+    // hibrit) olabilir — canlı seçimin bandı oraya taşınmaz.
+    clearStageDepthFocus();
+    return;
+  }
   // Bağlantı/kayıt yoklaması YOK: ikisi de oturum olaylarıyla tazelenir.
   const turn = runLiveTurn({
     feed: panel.live,
@@ -666,6 +1219,23 @@ export function tickLivePanel() {
     render: renderStatus,
   });
   if (turn.error) console.warn("[live] cihaz noktaları okunamadı:", turn.error);
+  // Sahne dışarıdan kaldırılmışsa (sekmeden çıkış) yüzey yeniden kuruldu:
+  // analiz elde duruyorsa gövdeleri de geri konur — liste ile sahne ayrışmaz.
+  if (turn.drawn && panel.analysis && state.scene && !liveStructuresGroup(state.scene)) {
+    showLiveStructures(state.scene, panel.analysis.detections);
+    // Seçim duruyorsa vurgu da geri konur (liste "seçili" derken gövde sönük kalmasın).
+    const selected = panel.selectedIndices
+      .map((index) => panel.analysis.detections[index])
+      .filter(Boolean);
+    if (selected.length > 0) focusLiveStructures(state.scene, selected);
+  }
+  // Sekme dönüşünde ölçek de geri konur: seçim duruyorsa bant/çentikler aynı
+  // ölçümden yeniden kurulur (ikinci bir derinlik kuralı yok).
+  if (panel.selectedIndices.length > 0) {
+    applyDepthScale(
+      (panel.analysis?.rows || []).filter((row) => panel.selectedIndices.includes(row.index)),
+    );
+  }
 }
 
 /**
@@ -724,6 +1294,39 @@ export function bindLivePanel({
   $("btn-live-replay-stop")?.addEventListener("click", () => stopReplay());
   $("btn-live-clear")?.addEventListener("click", () => clearScene());
   $("btn-live-refit")?.addEventListener("click", () => refitScene());
+  $("btn-live-analyze")?.addEventListener("click", () => runLiveAnalysis());
+  // Kamera açısı ön ayarları: yükseliş ön ayardan, AZİMUT kameranın kendi
+  // yatay yönünden (harita kendiliğinden dönmez).
+  for (const angle of LIVE_VIEW_ANGLES) {
+    $(`btn-live-angle-${angle.id}`)?.addEventListener("click", () => applyViewAngle(angle.id));
+  }
+  // Oynatma hızı: seçim kaydın `playback.speed`ine yazılır; oynatma sürüyorsa
+  // zamanlayıcı yeni aralıkla yeniden kurulur (anında etki).
+  $("live-replay-speed")?.addEventListener("change", (event) => {
+    applyReplaySpeed(event?.target?.value ?? $("live-replay-speed")?.value);
+  });
+  // Eş zamanlı analiz: açılınca bekleyen tazeleme hemen koşar.
+  $("live-auto-analyze")?.addEventListener("change", () => {
+    renderAnalysis();
+    if (autoAnalyzeEnabled()) maybeAutoAnalyze();
+  });
+  // Liste klavyesi: ok/Home/End imleci taşır, Enter/Boşluk seçer (tıklamanın
+  // aynı yolu). Satırlar yeniden kurulsa da dinleyici listede durur.
+  $("live-structure-list")?.addEventListener("keydown", onListKeyDown);
+  // Escape: seçili odak varsa bırakır (satıra ikinci basımla AYNI fonksiyon).
+  // Bağlantı bir kez kurulur; panel kapanınca bırakılır (`stopLivePanel`).
+  if (!_onKeyDown) {
+    _onKeyDown = (event) => {
+      if (event?.key !== "Escape") return;
+      // Escape başka bir yüzeyin tuşudur (modal, çizim modu): yalnız CANLI 3D
+      // sekmesi açıkken ve gerçekten bir odak varken devralınır.
+      if (!liveTabActive()) return;
+      if (panel.selectedIndices.length === 0) return;
+      clearLiveFocus();
+      event.preventDefault?.();
+    };
+    globalThis.window?.addEventListener?.("keydown", _onKeyDown);
+  }
 
   // 3B görüntüleyici TEMBEL kurulur (CSV/arşiv yolları da `ensureViewer` çağırır).
   // CANLI 3D ilk açılan sekme olabilir: sahne yoksa yüzey hiç çizilemezdi —
@@ -777,5 +1380,17 @@ export function stopLivePanel() {
   resetFeed(panel.live);
   panel.recording = null;
   panel.scene = emptySurface();
+  panel.analysis = null;
+  panel.selectedIndices = [];
+  panel.selectionAnchor = null;
+  panel.listFocusIndex = null;
+  panel.focusReturn = null;
+  panel.autoAnalyzedMs = null;
+  panel.viewAngle = null;
+  clearStageDepthFocus();
+  if (_onKeyDown) {
+    globalThis.window?.removeEventListener?.("keydown", _onKeyDown);
+    _onKeyDown = null;
+  }
   _bound = false;
 }

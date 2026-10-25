@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import {
   LIVE_MODE_LIVE,
   LIVE_MODE_REPLAY,
+  PLAYBACK_SPEEDS,
   PLAYBACK_TICKS_DEFAULT,
   PLAYBACK_TICKS_MAX,
+  playbackIntervalMs,
+  playbackSpeedText,
   lastMeasurementPoint,
   liveFrameNoteText,
   liveLinkText,
@@ -394,5 +398,39 @@ describe("replayRolesNote — oynatma çözümünün tek metni", () => {
     });
     expect(out).toBe("kayıtta alan eşlemesi yok — ble için kayıtlı eşleme bulunamadı · ölçüm noktası yok");
     expect(replayRolesNote({})).toContain("çözülebilen ölçüm noktası yok");
+  });
+});
+
+describe("oynatma hızı", () => {
+  it("aralık = 120 ms ÷ çarpan; bilinmeyen çarpan 1× sayılır", () => {
+    expect(playbackIntervalMs(1)).toBe(120);
+    expect(playbackIntervalMs(2)).toBe(60);
+    expect(playbackIntervalMs(4)).toBe(30);
+    expect(playbackIntervalMs(0.5)).toBe(240);
+    // Geçersiz/okunamayan değer uydurma hız üretmez: 1×.
+    expect(playbackIntervalMs(0)).toBe(120);
+    expect(playbackIntervalMs("abc")).toBe(120);
+    expect(playbackIntervalMs(undefined)).toBe(120);
+    // Çok yavaşta bile kare aralığı üst sınırı aşmaz (donuk ekran yok).
+    expect(playbackIntervalMs(0.25)).toBe(400);
+  });
+
+  it("çarpan 1 ms'den küçük aralık üretmez", () => {
+    expect(playbackIntervalMs(1000)).toBe(1);
+  });
+
+  it("hız sözcüğü tek yerden: 1× · 0,5×", () => {
+    expect(playbackSpeedText(1)).toBe("1×");
+    expect(playbackSpeedText(4)).toBe("4×");
+    expect(playbackSpeedText(0.5)).toBe("0,5×");
+    expect(playbackSpeedText(0)).toBe("1×");
+  });
+
+  it("paneldeki hız seçenekleri PLAYBACK_SPEEDS listesiyle birebir (ikinci liste yok)", () => {
+    const html = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
+    const select = html.match(/<select id="live-replay-speed"[\s\S]*?<\/select>/);
+    expect(select).not.toBeNull();
+    const values = [...select[0].matchAll(/value="([^"]+)"/g)].map((m) => Number(m[1]));
+    expect(values).toEqual([...PLAYBACK_SPEEDS]);
   });
 });

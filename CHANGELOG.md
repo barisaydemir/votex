@@ -1,3 +1,1886 @@
+## 0.4.396 — 25 Ekim 2026
+
+### CANLI 3D oynatma çerçevesi kaydın ölçüsünden kurulur
+
+- Operatör çerçevesi (HİBRİT EN/BOY) hiç girilmemişken oynatma artık 30 m varsayılanına oturmuyor: taban kaydın kendi ÖLÇÜLEN sınırı (liveFrameFromBounds, 1 cm pay) oluyor, böylece kayıt 2B ızgarayı ve 3B yüzeyi tam dolduruyor.
+- Kayıtlı canlı tercih VARSA davranış aynı: tercih korunur, kayıt büyükse yalnız büyür; operatörün tercihi depoya yazılmaz ve canlı akış yolu değişmez. Plan hangi kaynağı kullandığını plan.basis (operator|recording|fallback) ile taşır; kadraj satırı bellek boşken 'canlı tercih 30 × 30 m' iddia etmez, 'kayıtlı canlı tercih yok' der.
+- Ölçüm: aynı beş gerçek kayıt, tercih yok — çerçeve 30 × 30 m → 12,39 × 14,67 / 4,07 × 2,90 / 5,83 × 6,45 / 6,47 × 9,53 / 12,07 × 13,19 m; hücre 314→843, 30→151, 104→192, 68→147, 433→1 125 (hücre boyu 0,31 → 0,13 m). Tercih varken 6 × 8 → 12,40 × 14,70 m · 836 hücre · dışarıda 0 nokta değişmedi. Tam JS paketi 2 597 test / 188 dosya.
+- Eşiği geçen düşük bölge 0 → 1 (önce %100'de 17 hücre, simetri %64, 5 sütun — sınıf geometrik ODA'dan BOŞLUK'a döndü); tespit sayıları da arttı (ör. 15 → 47 metal): ince ızgarada komşuluklar ayrışıyor, 'yeni obje bulundu' iddiası değil ve etiketsiz veride doğruluk iddiası yok.
+- VOTEX 0.4.396 Windows setup üretildi.
+
+## 0.4.395 — 25 Ekim 2026
+
+### Biçim sınıflandırması simetriye bağlandı
+
+- Boşluk/oda/tünel sınıfı artık ÖLÇÜLEN simetriden: simetrik düşük ODA, tek eksende asimetrik (tek yana kayan/eğimli) düşük TÜNEL, iki eksende asimetrik çentikli düşük BOŞLUK; eşik %85 (en asimetrik eksen), öteki eksen ≥ %90.
+- Güvenilirlik kapısı: bölge kısa eksende en az 5 sütuna yayılmadığında simetri yazılır ama sınıf DEĞİŞMEZ (kaba ızgarada simetrik/eğimli ayrımı ölçülemiyor) — gerekçe satırda 'yetersiz çözünürlük' der.
+- Liste satırı 'simetri %92', obje kartı 'Simetri' alanı yazar; ölçülmemişse alan yok. Metalde simetri ölçülmez (sınıfı yayılımdan). Boşluk MAVİ #1f5eff, metal KIRMIZI #ff4444 (tek palet, doğrulandı).
+- Boyut bantları (sandık/mezar/küp/oda-mezar) değişmedi — tek kaynak objectShape.SHAPE_BANDS.
+- Ölçüm: ekili saha (24/32/48/64 ızgara, 0–40 nT gürültü): ≥5 sütunda simetrik çukur %89–100, tek yana kayan %72–83; 4 sütunun altında çakışıyor (kapı bu yüzden var). Gerçek 5 kayıtta %50'de düşük bölge yok (24/2/5/6/42 metal), %100'de iki boşluk (%64 / %80); analiz 0,5–11,3 ms (836–1057 hücre).
+- Tam JS paketi 2 595 test / 188 dosya, build ve git diff --check temiz.
+- VOTEX 0.4.395 Windows setup üretildi.
+
+## 0.4.394 — 25 Ekim 2026
+
+### CANLI 3D hız · kamera açısı · eş zamanlı analiz · mavi boşluk
+
+- Oynatma hızı seçici (0,5× / 1× / 2× / 4×): kare aralığı 120 ms ÷ hız; oynatma sürerken de anında etkili, oynatılacak kayıt yokken pasif.
+- Kamera açısı üç ön ayar (Üstten 89° · Eğik 45° · Yan 22°): yükseliş ön ayardan gelir, azimut kameranın yatay yönünden — harita kendiliğinden dönmez; seçilen açı yeni yüklemede korunur.
+- Eş zamanlı analiz anahtarı (🔁): veri büyüdükçe tespitler en çok 700 ms'de bir tazelenir; kamera ve seçim korunur, satır seçiliyken tazeleme ertelenir ve sebebi yazılır.
+- Boşluk tespitleri mavi: 3B gövde paleti #1f5eff (odanın tonundan ayrı) ve liste satırı mavi şerit.
+- Ölçüm: gerçek kayıt 155 688 bayt / 3 280 nokta / 48 kare; tam analiz 13,5 ms (836 hücre, 24 metal); oynatma boyunca 7 otomatik tazeleme toplam 26 ms (en uzun 4,5 ms); 1× 5,64 s → 4× 1,41 s; açı dolulukları %89 / %64 / %42.
+- Tam JS paketi 2 576 test / 187 dosya, build ve git diff --check temiz.
+- VOTEX 0.4.394 Windows setup üretildi.
+
+## 0.4.393 — 25 Ekim 2026
+
+### CANLI 3D odak ölçeği dar tuval
+
+- Odak ölçeğinde dar tuval (<230 px) küme yazıları kısaldı ('×a·b') ve anlamı tek küçük açıklama satırıyla yazıldı: çubuğun sağında, ölçek yazılarıyla aynı puntoda (7,7 px), çakışma 0.
+- Derinlik okuması dar tuvalde kırpılıyordu ('Derinlik: 1.'); max-width + sarma ile tam değer görünür — 200 px 73x32 px sağ 191, 220 px 83x32 px sağ 211, geniş tuvalde tek satır kalır.
+- Çok çentikli seçimde çentikler px yuvasına toplanır ve '×N·M' etiketiyle yazılır; sığmayan yazı düşer (kırpık yazı gösterilmez).
+- Ölçüm: npm run test:e2e:live-depth üç gerçek kayıtta 46/46 çıkış 0 (kare 200 px: screenshots/live-depth-legend-200.png), tam JS paketi 2 550 test / 186 dosya, build ve git diff --check temiz.
+- VOTEX 0.4.393 Windows setup üretildi.
+
+## 0.4.392 — 24 Ekim 2026
+
+### CANLI 3D kadraj satırı dar panelde iki satırda
+
+- Kadraj teşhis satırı kısaltıldı: çerçeve etiketi 'Çerçeve', kaynak 'kayıttan'/'cihazdan', hedef bir kez ('hedef %75 altı'), iki taraf da ölçülemediyse tek 'dikey ölçülemedi'; 'harita yönü değişti' tek sözcükle söylenir. Operatörün istediği sabit/seçilen ayrımı ve harita yönü niteliği korundu.
+- Satır artık gerçek tarayıcıda kilitli: npm run test:e2e:live-note 360/320/300 px viewportta 13 cümlenin tamamını Range.getClientRects ile sayar. Ölçüldü: 320 px -> panel 284 / satır 235 px, hepsi 2 satır; 300 px -> panel 264 / satır 215 px (belge kaydırma çubuğu 15 px) ve 129/126 karakterlik iki cümle 3 satır. Eşik genişlik: not >=219 px'te tüm cümleler 2 satır, altında 3 satır tavanı kaydedilir (25/25).
+- e2e başlatıcısı uygulama yüklenmeden ölçüm yapmayı bıraktı (ray düğmeleri görünene kadar bekler, hata metni doğru alanı okur); bu düzeltme HİBRİT e2e'sini de onarır. Panel elementine inline genişlik yazarak dar koşul kurulamadığı ölçüldü, daraltma yalnız gerçek viewport ile yapılır.
+- Ölçüm: gerçek kayıt 155 688 bayt -> 3 280 nokta, çerçeve 12,4 x 14,7 m; tam JS paketi 181 dosya / 2 480 test, build ve git diff --check temiz.
+- VOTEX 0.4.392 Windows setup üretildi.
+
+## 0.4.391 — 24 Ekim 2026
+
+### CHANGELOG çakışma kapısı
+
+- Release, CHANGELOG'da aynı sürüm başlığı iki kez varsa (elle yazılmış hedef bölüm dahil) sürüm/derleme/yayından ÖNCE durur ve sürümü gerçek satır numarasıyla söyler; engellenen yolda dosya ve kanal değişmez.
+- Kapı ana yolda, kanal yayınında (--publish-only dahil) ve kanal doğrulamasında (--channel-check-only dahil) AYNI kararı okur; tarihsel 0.4.190/0.4.189/0.4.0 yinelemeleri engel değil, satırıyla uyarı olarak basılır.
+- Ölçüm: release.test.js 58 test (+6), tam paket 2359 test; elle 0.4.391 bölümü eklenmiş CHANGELOG'da dry-run exit 1 ve dosya hash'i değişmedi, kopya başlıkta --channel-check-only probe derlemeden durdu, --publish-only hedefe hiç dosya yazmadı.
+- VOTEX 0.4.391 Windows setup üretildi.
+
+## 0.4.390 — 23 Ekim 2026
+
+### CANLI 3D son kayıtlar listesi
+
+- Oynatma kutusuna son kayıtlar listesi ve 'Bu kaydı yükle' düğmesi: klasördeki en yeni 8 kayıt (Rust scan_library -> recent, yeniden eskiye) listeden seçilip dosya seçici açılmadan yüklenir; liste boşken düğme pasif ve sebep yazılır, seçim tazelenmede korunur. Ölçüm: Rust session_record 11 test, sessionRecord.test.js 37, livePanel.test.js 16, tam paket 177 dosya / 2351 test, build + cargo check temiz; canlı DOM'da 3 seçenekli liste (377x22 px), seçip yükle -> yalnız load_session_recording çağrıldı, durum '46 KB / 4 ölçüm noktası'.
+- VOTEX 0.4.390 Windows setup üretildi.
+
+## 0.4.389 — 23 Ekim 2026
+
+### CANLI 3D kayıt klasörü düğmesi
+
+- CANLI 3D kayıt satırının yanına '📂 Klasörü aç' düğmesi eklendi: kayıt klasörünü dosya gezgininde açar. Yol Rust'tan gelir (yeni komut session_recording_open_folder → session_record::open_dir); klasör henüz yoksa oluşturulmaz, düğme pasiftir ve sebep yazılır. Düğme durumu ve sonuç satırı tek kaynaktan (sessionRecord.recordFolderButton / recordFolderOpenText); başarıda yol, hatada Rust'ın sebebi yazılır. Ölçüm: Rust session_record 10 test, sessionRecord.test.js 34, livePanel.test.js 13, tam paket 177 dosya / 2346 test, build + cargo check temiz; tarayıcıda düğme satırın sağında (83×28 px) ve köprü yokken pasif. Başarılı gezgin açılışı ölçülmedi (test gerçek pencere açmaz).
+- VOTEX 0.4.389 Windows setup üretildi.
+
+## 0.4.388 — 23 Ekim 2026
+
+### CANLI 3D kayıt yolu satırı
+
+- CANLI 3D kayıt kutusuna yeni satır: kayıt klasörünün yolu ve klasördeki en yeni .bin dosyası (ad · boyut · tarih). Yol Rust'tan gelir (yeni salt-okunur komut session_recording_library → session_record::scan_library); JS %APPDATA% tahmini kurmaz.
+- Klasör yoksa 'henüz oluşmadı', künye complete:false ise '⚠ yarım', künye okunamazsa tarih/iddia yazılmaz; tarayıcı derlemesinde 'yalnız masaüstü uygulamasında' denir. Satır panel açılışında ve kayıt başlayınca/durunca tazelenir.
+- ÖLÇÜLDÜ: gerçek %APPDATA%/Votex/recordings (2 kayıt) → '… · 2 kayıt · son kayıt: cihaz-ble-20261021-150159-582.bin · 47.1 KB · 21.10.2026 18:03'. Rust session_record 9 test, sessionRecord.test.js 32, livePanel.test.js 11, tam paket 177 dosya / 2342 test, build ve cargo check temiz.
+- VOTEX 0.4.388 Windows setup üretildi.
+
+## 0.4.387 — 23 Ekim 2026
+
+### Etiket → tespit dönüşü denetimi
+
+- Yeni denetim: arşivdeki yapı etiketlerini okur, her birinin yeniden analizde aynı tespite dönüp dönmediğini ölçer (npm run labels:audit → reports/label-identity/latest.md|json). GÖRÜNTÜ etiketi ölçülen merkezle ±0,02 eşlenir; CSV/füzyon kaydı kaynak + girdi parmak izi + merkez + çerçeve ile doğrulanır ve kayıt turu ölçülür.
+- ÖLÇÜLDÜ (gerçek arşiv, 50 vaka): 1 GÖRÜNTÜ etiketi aynı tespite döndü (mesafe ~3e-8); CSV/füzyon etiketi 0 olduğu için o iddia ÖLÇÜLEMEDİ — arşiv bu tespitlerin listesini saklamıyor, 'kayıp' denmedi. Eşleme payı: 390 aynı tür çiftin 1'i ±0,02 içinde (en yakın 0,019).
+- Ölçüm: labelIdentityAudit.test.js 16 test, tam paket 177 dosya / 2336 test, build ve cargo check temiz.
+- VOTEX 0.4.387 Windows setup üretildi.
+
+## 0.4.386 — 23 Ekim 2026
+
+### CSV dilim ve füzyon tespitleri de işaretlenir
+
+- HİBRİT obje listesindeki CSV dilim yapıları ve füzyon tespitleri de ✓/✗ ile işaretlenir. Karar sıraya değil ölçüye bağlanır: kaynak (csv/füzyon) + girdi parmak izi + ölçülen merkez ve çerçeve arşiv kaydında (surface.json → structures.labels) durur; yeniden analizde index kaysa da karar aynı tespite döner, veri/kare değişince uygulanmaz. Etiketli sınama bu kayıtları ELIC yapılarıyla eşleştirmez, ayrı sayar.
+- VOTEX 0.4.386 Windows setup üretildi.
+
+## 0.4.383 — 23 Ekim 2026
+
+### Hibrit'te saha doğrulaması
+
+- HİBRİT obje listesi de ✓ Doğrulandı / ✗ Reddedildi verebiliyor: ELIC ölçülü satırlar GÖRÜNTÜ ile AYNI odak kimliğini taşır, karar aynı yoldan (applyStructureVerdict) arşiv paketine yazılır; CSV dilim ve füzyon satırları arşiv yapısı olmadığı için işaretsiz kalır ve kart nedeni yazar.
+- Doğrulama turu HİBRİT'te de çalışıyor: OBJELER başlığının altındaki '▶ Doğrulama turu' ekrandaki satırları sırayla gezer, Enter ✓ · X ✗ · Boşluk atla · Esc bitir; işaretli satır sorulmaz, iki yüzeyin turu aynı anda açık kalmaz, yeni analiz/görüntü turu kapatır.
+- Ölçüm: hybridVerdicts.test.js 10 + labelTour.test.js 23, tam paket 175 dosya / 2300 test, build ve cargo check temiz; canlı DOM (vite 1436) tam karar 19,4 ms · Enter 8 ms · Boşluk 0,6 ms, GÖRÜNTÜ kartı aynı kararı gösterdi.
+- VOTEX 0.4.383 Windows setup üretildi.
+
+## 0.4.382 — 23 Ekim 2026
+
+### Doğrulama turu: 328 yapıyı klavyeyle işaretle
+
+- Saha doğrulama kararları artık klavyeyle tek tek verilebiliyor: YAPILAR fold'undaki 'Doğrulama turu' ekrandaki kartları sırayla gezer, yapıyı 3B'de odaklar. Enter=doğrulandı, X=reddedildi, Boşluk=atla (karar değil), Esc=bitir. Karar kart düğmesiyle aynı yoldan (applyStructureVerdict) arşiv paketine yazılır; işaretli yapı turda sorulmaz, liste her karardan sonra yeniden çizilse de tur focusId ile devam eder. Form alanına yazarken (KOT/not) karar tuşu yutulmaz; yeni kare seçilince ve arşivden yeni kayıt yüklenince tur kapanır; bitişte arşiv kaydı yoksa 'pakete yazılamadı' açıkça yazılır. Ölçüm: labelTour.test.js 23 test, tam paket 174 dosya / 2290 test, canlı DOM'da Enter/X/Boşluk/Esc ve boş liste yolu doğrulandı.
+- VOTEX 0.4.382 Windows setup üretildi.
+
+## 0.4.381 — 23 Ekim 2026
+
+### Saha doğrulama kararları pakete yazılıyor
+
+- GÖRÜNTÜ yapı kartlarına ✓ Doğrulandı / ✗ Reddedildi düğmeleri eklendi; karar arşiv kaydının surface.json'ındaki structures.labels'a yazılıyor (tek sözlük: confirmed/rejected; aynı düğmeye ikinci basış geri alır). Kayıt yapının ÖLÇÜLEN normalize merkezini taşır, sıraya bağlı değildir; ölçü yoksa konum null kalır. Yeni etiketli sınama (labeled_structure_decisions_separate_measured_evidence) gerçek kararları okur, yapıyı ±0,02 konumla eşler, eşleşmeyeni sayar ve AUC ile ayrışma ölçer; eşik kararı tek yerde (label_calibration): her sınıfta 4+ etiket yoksa ölçülemedi, AUC 0,75 altındaysa eşik REDDEDİLİR ve hiçbir eşik dosyası yazılmaz. Ölçüldü: gerçek arşivde 0 etiket → 'ölçülemedi'; fikstürde (2 vaka · 12 etiket) 10 karar eşleşti, bilerek konmayan 2 karar 'yapı bulunamadı' diye yazıldı. Paket yazımı şema toleranslı (surface.json tip olarak çözülmez, yalnız labels değişir) ve archiveId dosyaya sızmaz. Rapor reports/structure-labels/latest.md. Rust lib 385 test (12 ignored), JS 173 dosya / 2267 test.
+- VOTEX 0.4.381 Windows setup üretildi.
+
+## 0.4.380 — 22 Ekim 2026
+
+### Etiketli sınama: adım 220 mi 300 mü? (etiket yerleştirilerek)
+
+- Doğrulanmış vaka arandı, YOK: Votex/archive 50 vakada etiket alanı yok; VotexArtemis/archive 50 vaka paketinde operator.observations/targetChecks 0 confirmed / 0 rejected (yalnız 48 reviewed, 0 not); map_hints.json etiket sayılmaz çünkü session_persist::save_work → hint_store::save_hints_for_map analizin KENDİ ipuçlarını kaydeder (döngüsel). Onun yerine etiket yapısal olarak kondu: ridge_cue_tuning_against_planted_structures her gerçek haritaya bilinen tünel (yeşil zemine açık yeşil-sarı ince şerit — motorun gerçek tünel kaynağı) ve bilinen oda (mavi dolgu + 3 px beyaz halka) yerleştirir, her ayar temiz/yerleştirilmiş haritada üretim yoluyla koşar. ÖLÇÜLDÜ (14 görüntü): yerleştirme YOKKEN yapı sayısı adım 110 → 18, 220 → 19, 300 → 26 (+7 fazla üretim); yakalama üç ayarda aynı (tünel 2/14 · oda 5/14 · yanlış sınıf 1). Yani adım 300'ün bedeli var kazancı yok; 0.4.379'da alınan 220 doğru nokta. Sınır: sentetik yerleştirme motorun ölçtüğü kenar/renk geçişini tam taklit etmeyebilir (tünel 2/14); yakalama oranı kalite notu değil, yalnız ayarlar arası karşılaştırma — en sağlam ölçü temiz haritadaki yapı sayısı. Rapor reports/wall-ring/latest.md. Rust lib 378 test (11 ignored), JS 2252, build temiz.
+- VOTEX 0.4.380 Windows setup üretildi.
+
+## 0.4.379 — 22 Ekim 2026
+
+### Sırt cue temsili: bütçe değil örnekleme ızgarası büyütüldü
+
+- Arşivde (14 tekil görüntü) sırt cue bütçesini 160'tan 320/640'a büyütmek bit-bit aynı sonucu verdi (553 cue · 44 sırt · 12 tünel · 6 oda) — tavan dayanmıyor, çünkü bir görüntüde yalnız ~3 sırt cue'su üretiliyor. Bağlayıcı sınır örnekleme adımıydı: 3 px'lik ince çizgi min(w,h)/110 ızgarasına çoğu zaman denk gelmiyordu. Adım 110 → 220 yapıldı. Ölçülen etki: sırt temsili %4,7 → %6,8, cue 553 → 599 (sırt 44 → 90, hepsi kapıya uygun ince bileşen, geniş bant 0), tünel 12 → 13 (yeni tünelin halkası %71 kapsama · 34 ince-çizgi vuruşu), oda/mezar/şaft 6 → 6, ayırt edicilik 0,64 → 0,67 (yapı halkası vs 200 rastgele aynı-boy halka). Daha sıkı seyrekleştirme (d0,015 → temsil %13,2) ve adım 300 (%23,7) ölçüldü ama tüneli 16/19'a çıkardığı ve bu kayıtların doğruluğu etiketsiz veride kanıtlanamadığı için ALINMADI. detect_wall_cues artık _with_ridge_tuning sarmalayıcısı: ölçüm ve üretim aynı algoritmayı koşar. Yeni test: ridge_sampling_step_not_budget_decides_which_lines_are_seen. Rust lib 378, JS 2252, build temiz.
+- `detect_wall_cues` artık `detect_wall_cues_with_ridge_tuning` sarmalayıcısı: ölçüm ile üretim AYNI algoritmayı koşar (ikinci çıkarım yolu yok).
+- VOTEX 0.4.379 Windows setup üretildi.
+
+## 0.4.378 — 22 Ekim 2026
+
+### Sırt cue'su yalnız ince çizgi: tünel/oda şişmesi kapatıldı
+
+- Işık sırtı geçişi yalnız ≤4 px ölçülen kalınlıktaki bileşenleri cue yapar; geniş parlak bantlar duvar kanıtı sayılmaz. Ölçüm (14 tekil görüntü, extract_validated karşılaştırması): sırt yüzünden üretilen 2 tünelden 1'i ve tek oda geniş banttı — tünel 13->12, oda 7->6, cue 573->553. Sırt adayları ana 140 cue listesini artık işgal etmiyor (10 gerçek cue'yu dışarı itiyordu).
+- VOTEX 0.4.378 Windows setup üretildi.
+
+## 0.4.377 — 22 Ekim 2026
+
+### Duvar cue tespiti ışık sırtını da tarar
+
+- Arşivde ölçüldü (14 tekil görüntü): bağımsız luminance sırtının yalnız %3,6'sı cue ile temsil ediliyordu, 8/14 görüntüde hiç non-green cue yoktu ve cue'ların 474/509'u yeşil hattı — kabul koşulu mavi boşluk/yeşil zemin arıyordu, düz haritadaki beyaz duvar çizgisi hiç işaretlenmiyordu. Ayrı sırt geçişi eklendi: luminance sırtı + yalnız ≥30 px bağlı bileşen (ölçüm: bileşen boyu p50 7 px, ≥30 px bileşenler sırt pikselinin %89'u), kendi bütçesi 160 ve 0,03 seyrekleştirme. Etki: cue 509 → 573, sırt temsili %3,6 → %5,2, non-green cue'su olmayan görüntü 8 → 4, oda/mezar/şaft 4 → 5 (2 oda halka taşıyor, z ≥ 2,58), tünel 11 → 13, metal 27 → 28, tünel halka AUC 0,84 → 0,85, duvar-only destekli tünel 4/12 → 7/13. Sınır: sırt tanımı luminance tabanlı; manyetik alanla aynı olduğu ve fazla tünel üretmediği etiketle kanıtlanmadı, temsil %5'te (bütçe 140+160/görüntü).
+- VOTEX 0.4.377 Windows setup üretildi.
+
+## 0.4.376 — 22 Ekim 2026
+
+### Oda iddiası ölçülen duvar halkası ister
+
+- Arşivde ölçüldü (14 tekil görüntü, 11 oda): ham halka sinyali odaları rastgele konumlardan ayırmıyordu (AUC 0,47–0,61) çünkü cue yoğunluğu görüntüden görüntüye değişiyor — 14 görüntünün 8'inde hiç duvar cue'su yok. Aynı görüntüde aynı boyutta 32 rastgele halkaya göre z ayrışıyor (AUC 0,84–0,91); 11 odanın 8'inde kapsama sıfır, z ≥ 1,96 geçen 3/11 (%27), rastgele konumlarda %1,3. Normal void yolundan gelen oda/mezar artık ölçülen halka ister (gerekçe wall_ring:z=…); kırmızı-iç kurtarmaları ve şaft yolu kendi kanıtını taşıdığı için kapı dışında. Etki: oda/mezar/şaft 12 → 4 (normal yoldan gelen 8 oda + 1 mezar → 0), tünel 12 → 11, metal 28 → 27. Sınır: arşiv 'mevcut cue'lar odaları işaretlemiyor' der; 'gerçek duvarlar hiç yakalanmıyor' olasılığı etiketsiz ayrılamaz.
+- VOTEX 0.4.376 Windows setup üretildi.
+
+## 0.4.375 — 22 Ekim 2026
+
+### Oda/mezar/şaft duvar desteği yalnız gerçek duvarlardan
+
+- Arşivde ölçüldü (14 tekil görüntü, 15 yapı): oda halka vuruşlarının 66/72'si (%92) yeşil hattı; yeşil hat çıkarılınca destek 0,276 → 0,059 ve üretimdeki 7 wall_support iddiasının 4'ü sıfırlanıyor (AUC 0,52 → 0,56, ikisi de şans). Kural tek: duvar kanıtı yalnız duvarlardan — legacy ve VPE aynı kaynağı okur, yeşil hat kendi adıyla (line_s) girer. Sınıf koşullu yol denendi ve bırakıldı (VPE kanıtı sınıf bilinmeden kurar, 8 parite testi kırıldı). Etki: oda/mezar/şaft 15 → 12, duvar destekli yapı 7 → 3, yeşil hat kaynaklı destek 0, tünel 11 → 12, metal 29 → 28. Sınır: halka desteği odaları rastgele konumlardan ayırmıyor — 'kanıt doğru kaynaktan geliyor' der, 'halka odaları buluyor' demez.
+- VOTEX 0.4.375 Windows setup üretildi.
+
+## 0.4.374 — 22 Ekim 2026
+
+### Tünel geometrisi ölçümden: genişlik çizgi kalınlığı, yükseklik renk bandı
+
+- Çizgi tünellerinde iki uydurma kaldırıldı. Genişlik artık 1.35 m bandı değil, ÖLÇÜLEN çizgi kalınlığı: duvar ipucunda çizgiye dik yönde kesintisiz çizgi-pikseli koşusu ölçülür (WallCue.thickness_px), segmente ortalaması taşınır ve piksel ölçeğiyle (görüntü genişliği / harita EN) metreye çevrilir. Kalınlık ya da ölçek yoksa tünel kaydı üretilmez.
+- Yükseklik tek bir güç değerinden türetilmiyor: çizginin DİK KESİTİNDEKİ renk bandı ölçülür (band_min/band_max); güçlü uç tavanı, zayıf uç tabanı verir. Bant aralığı yoksa yükseklik iddia edilmez (height:unmeasured).
+- Ölçüm (aynı 14 tekil arşiv görüntüsü): genişlik 0,82-2,21 m, yükseklik 0,90-3,71 m — koridor ölçeğinde. Tünel sayısı 11, tünelli harita 6/14, arayüzde TÜNEL 11 değişmedi.
+- Doğrulama: Rust lib 372 test (yeni: tunnel_width_is_measured_line_thickness, tunnel_height_comes_from_colour_band_not_from_strength), JS paketi 2252 test, build temiz, parite süpürmeleri sabit tohumlarla aynı.
+- VOTEX 0.4.374 Windows setup üretildi.
+
+## 0.4.373 — 22 Ekim 2026
+
+### Tünel geri geldi: beyaz çizgi duvar kanıtı sayılıyor
+
+- Operatör bilgisi: renk geçişleri ve beyaz çizgiler yapı duvarının manyetik yansımasıdır. 0.4.366'nın 'yeşil hat duvar değildir' varsayımı tersine çevrildi: build_tunnel_from_green_line çizginin ÖLÇÜLEN gücünü wall_support olarak yazıyor, üretim kapısı yeşil hat tünellerini yeniden üretiyor.
+- Arayüz sınıfı artık yalnız duvar kanıtına bakıyor: motor 'Koridor düzensiz' dese de obje TÜNEL sayılıyor ve düzensizlik Şekil gerekçesinde yazılıyor (biçim ölçüsü duvarın yokluğu değil).
+- Ölçüm (aynı 14 tekil arşiv görüntüsü, üretim yolu): tünel 4 -> 11, tünelli görüntü 3 -> 6/14, yeşil hat kaynaklı tünel 0 -> 7, duvar desteği sıfır tünel 0, arayüzde TÜNEL 4 (3 görüntü) -> 11 (6 görüntü).
+- Sınır: çizgi tünellerinin yüksekliği güçten, genişliği 1.35 m bandından türetilir — kanıt duvarın varlığıdır, geometri tahmindir; ölçüldü diye sunulmuyor.
+- Doğrulama: Rust lib 370 test, JS paketi 2252 test, build temiz; surface smoke testi tersine çevrildi (yeşil zemin + düz beyaz çizgi tünel üretir).
+- VOTEX 0.4.373 Windows setup üretildi.
+
+## 0.4.372 — 22 Ekim 2026
+
+### HİBRİT: başka kareye ait ELIC objeleri çizilmiyor
+
+- HİBRİT paneli ölçülü ELIC yapılarını state.surfaceState'ten okuyordu; bu GÖRÜNTÜ sekmesinin son analizidir. HİBRİT kendi görüntüsünü değiştirdiğinde o analiz önceki kareye aitti ve aynı odalar/tüneller/metaller her yeni haritada listeye + 3B sahneye yeniden ekleniyordu.
+- Kural tek yerde: ui/hybrid/elicScope.js — ELIC yapıları yalnız analiz edilen dosya adı ile yüklü görüntünün adı aynıysa kanıttır; farklıysa listeye girmez ve sebep yazılır. Ad okunamıyorsa eleme yapılmaz. Görüntü kimliği yüklemede yazılır (img.votexName); panel analiz, obje listesi ve canlı kademe tazelemesinde aynı kararı okur.
+- Ayrıca yeni görüntü seçimi HİBRİT'in 2D haritasını/listesini/3B sahnesini de temizler (clearAnalysisSurface) ve arşivden açma aynı kapıdan geçer.
+- Ölçüm: arşiv 14 tekil görüntü, 0,05 normalize ızgarada oda/tünel/metal için aynı konumda >=3 görüntüde tespit YOK (en yüksek 2/14) — motor tekrar etmiyor, tekrar bayat ELIC kanıtından geliyordu. elicScope testi 12, tam paket 2252 test, build temiz.
+- VOTEX 0.4.372 Windows setup üretildi.
+
+## 0.4.371 — 22 Ekim 2026
+
+### DTA 3B'de bağımsız kırmızı dili
+
+- Eski görüntüleyicide host'u geri çekilen metal kapalı küre/glow yerine açık tel kabuk + 6 yaylı kesikli taban halkasıyla çizilir; host'lu metaller eski gövdesini korur.
+- Bağımsızlık kararı TEK kaynaktan gelir (objectSummary.isIndependentRedAnomaly); host alanları olmayan eski kayıt bağımsız sayılmaz (kanıt yok).
+- Ölçüm: metalIndependent.test.js 4 test (bbox 1.2 × 0.6 × 0.9 m = ölçü, üretim makeMetal yolu, host'lu ayrı, eski kayıt ayrı dil almaz); tam JS paketi 2235 test geçti.
+- VOTEX 0.4.371 Windows setup üretildi.
+
+## 0.4.370 — 22 Ekim 2026
+
+### Bağımsız kırmızı anomali ayrı dil
+
+- Host'u geri çekilen metal listede 'BAĞIMSIZ KIRMIZI ANOMALİ' etiketiyle, kesikli/kırmızı satır şeridiyle ve sayaçta kendi kovasıyla ('2 metal · 2 bağımsız') görünür; kart 'Bağ' alanını yazar.
+- 3B'de bağımsız kayıt kapalı gövde değil: açık tel kabuk + 6 yaylı kesikli taban halkası; sürekli halka çizilmez, gövde ve halka ölçülen ayak izine oturur.
+- Ölçüm: objectSummary/metin+sayaç, GERÇEK panel HTML'i (obj-row-independent + '1 metal · 1 bağımsız'), sahne bayrağı (elicStructures), gövde bbox = ölçü; tam JS paketi 2231 test geçti.
+- VOTEX 0.4.370 Windows setup üretildi.
+
+## 0.4.369 — 22 Ekim 2026
+
+### 0.4.369 · Bağımsız kırmızı anomali: host'u düşen metal artık silinmiyor
+
+- Tünel kapısı, duvar kanıtı olmadığı için host'u geri çekilen metali listeden siliyordu (arşiv ölçümü: kapı öncesi 28 metalin 18'i, hepsi hostKind=tunnel). Artık metal korunuyor: host iddiası düşer, ölçülen ayak izi (rx/ry + metraj) geri yazılır, satır 'bağımsız (host yok)' der. İlk bağda host bulamayan kırmızı yine listelenmez (kırmızı yapı değildir). Ölçüm: metal 10 -> 28 (9'u bağımsız), morfoloji değişimi 0, 'Değerli metal' etiketi 2 -> 3; rapor reports/csv-kalibrasyon.md.
+- VOTEX 0.4.369 Windows setup üretildi.
+
+## 0.4.368 — 22 Ekim 2026
+
+### 0.4.368 · CSV ayarları ↔ hibrit ayrımı ölçüldü
+
+- CSV sekmesindeki kontrol çubuklarının hibrit obje bulmaya etkisi ölçüldü: tespit eşiği/min güç/σ/dilim/grid yalnız CSV katmanını yeniliyor, hibriti yalnız hassasiyet, CSV ağırlığı, çapraz doğrulama eşikleri ve metraj çerçevesi belirliyor (havuz boyutu yalnız çerçeve yedeği). Metal host etiketi yeniden çözümde çiftlenmiyor: arşivde 9 eşleşen metalin 8'inde 'tünel içi · room içi' vardı, düzeltmeyle 3'e indi. Ölçüm: 36 metal -> 10 (26'sı host'u düşen tünelle birlikte çıktı), morfoloji değişimi 0, 'Değerli metal' etiketi 2 -> 3; rapor reports/csv-kalibrasyon.md.
+- VOTEX 0.4.368 Windows setup üretildi.
+
+## 0.4.367 — 22 Ekim 2026
+
+### Tünel duvar desteği artık yeşil hattan gelmiyor
+
+- Duvar halkası ölçümü yeşil hat cue'larını da duvar sayıyordu; yani 0.4.366'da tünel kanıtından çıkarılan sinyal halka ölçümünden geri sızıyordu. Ölçüldü (14 tekil arşiv görüntüsü, 1800 rastgele konum): kalan 14 tünelin halka vuruşlarının 170/184'ü yeşil hat, yalnız 12'si mavi boşluğa komşu; tüm cue'larla ayırt edicilik AUC 0.80, yeşil hat çıkarılınca 0.57 (şans). Tünel sınıfında destek artık yalnız duvarlardan gelir (oda/mezar/şaft değişmedi). Etki: tünel 14 -> 4, tünelli görüntü 7 -> 3, arayüzde TÜNEL 10 · 6 görüntü -> 4 · 3 görüntü, duvar-only AUC 0.84. Rapor: reports/wall-ring/latest.md.
+- VOTEX 0.4.367 Windows setup üretildi.
+
+## 0.4.366 — 21 Ekim 2026
+
+### Yeşil hat artık tünel kanıtı değil
+
+- Yeşil hat tek ince açık çizgi: duvar çifti, genişlik ve yükseklik ölçmüyor (tünel yüksekliği çizgi gücünden türetiliyordu). Kanıt artık 0; üretim kapısı yeşil hat kaynaklı tüneli üretmiyor. Ölçüm (arşiv, SHA-256 ile tekilleştirilmiş): 51 vaka ama 14 tekil görüntü; 15 segmentin 6'sı görüntü kenarında, aynı konumda tekrar 0 -> sabit tarama çizgisi değil, görüntü içeriği ama duvar da değil. Etki: tünel 21 -> 14, yeşil hat kaynaklı 7 -> 0, arayüzde TÜNEL görünen değişmedi (10 · 6/14 görüntü) çünkü yeşil tüneller zaten Koridor düzensiz/KORİDOR ADAYI. Ayrıca önceki rapordaki 50 vaka sayıları mükerrer dosyalarla şişmişti; düzeltildi. Raporlar: reports/green-line/latest.md, reports/tunnel-audit/latest.md.
+- VOTEX 0.4.366 Windows setup üretildi.
+
+## 0.4.365 — 21 Ekim 2026
+
+### Duvarsız tünel iddiası artık üretilmiyor
+
+- Motor ölçülmüş duvar/zar desteği olmayan tünel kaydını hiç üretmiyor: kurtarma (rewrite:*), blok skoru, çıkarımsal oda bağlantısı ve derin katman yolları tünel yazmıyor; uydurma 0.35 destek sabitleri kaldırıldı. Arşivde 50 görüntü yeniden analiz edildi: tünel 173 -> 83, duvar desteği sıfır tünel 48 -> 0, arayüzde TÜNEL görünen 15/50 harita; 1792420398-b167e ve 1792420319-372139 artık 0 tünel. Ayrıntı: reports/tunnel-audit/latest.md.
+- VOTEX 0.4.365 Windows setup üretildi.
+
+## 0.4.364 — 21 Ekim 2026
+
+### Koridor adayı ve metal sınıfı motor kanıtına bağlandı
+
+- Her haritada tekrar eden tünel ve değerli metal iddiası ölçümle düzeltildi. Metal sınıfı eşlemesi tersine kurulmuştu: arşivde 50 vaka 93 metal sayıldı — motorun 'Demir veya Bakır' dediği 14/14 compact metal 'değerli metal olasılığı' yazılıyordu; compact/diffuse artık oksitlenmiş taban metal, yalnız core_halo (motor: 'Değerli metal') değerli olasılığı. Füzyon zincirinde hale bulunamaması artık sınıf üretmiyor (yokluk kanıt değil). Tünel iddiası duvar/zarf desteği ve motorun 'düzenli' koridor geometrisini ister; eksikse satır 'KORİDOR ADAYI' olur, gerekçeyi ve kurtarma izini yazar, tünel sayımına girmez (arşivde 25/50 haritada tünel iddiası düştü, 173 tünelin 48'i duvarsız). 2221 JS testi, build ve cargo check temiz.
+- VOTEX 0.4.364 Windows setup üretildi.
+
+## 0.4.363 — 21 Ekim 2026
+
+### Cihaz profili: esleme, birim ve alan olcusu tek kayitta
+
+- Cihaz her baglantida elle esleniyordu ve birim/alan olcusu oturumlar arasinda yasamiyordu; artik profil tek kayitta (roller + birim + alan olcusu) tutuluyor ve baglaninca kendiliginden uygulaniyor. Operatorun onayladigi 12 kanalli Votex profili (#2/#3 konum, #4/#5/#6 manyetik, birim cm, alan 4 x 3 m) yalniz olculen envanterle eslesen basliksiz akisa uygulaniyor.
+- VOTEX 0.4.363 Windows setup üretildi.
+
+## 0.4.362 — 21 Ekim 2026
+
+### Cihaz metin (CSV) akisi canli hatta okunuyor
+
+- Gercek ham dokum olculdu: cihaz JSON degil 12 alanli CSV satirlari gonderiyor ve birlestirici bunlarin tamamini bozuk sayip atiyordu; artik satir cerceveleri tek kural modulunden okunuyor, basliksiz sutunlar envanterle ayni #N adini tasiyor, alan eslemesi satirlara uyuyor ve sutunlar cozulmeden analiz motora gitmiyor.
+- VOTEX 0.4.362 Windows setup üretildi.
+
+## 0.4.361 — 21 Ekim 2026
+
+### Birleşen ölçümlerin çelişkisi uyarı olarak yazılıyor
+
+- ELIC ve füzyon aynı hedefte birleştiğinde derinlik/konum farkı büyükse satır 'ölçümler ayrışıyor' işareti alıyor ve kart yeni Uyarı alanına ölçülen iki değeri ve eşiği yazıyor; eşikler birleşme kapısından türetiliyor, ölçülemeyen eksen uydurma fark üretmiyor. Güven birleşik kalıyor, çelişki gizlenmiyor.
+- VOTEX 0.4.361 Windows setup üretildi.
+
+## 0.4.360 — 21 Ekim 2026
+
+### Birleşen hedefin güveni iki bağımsız ölçümden
+
+- ELIC ve füzyon aynı hedefe düştüğünde güven iki kaynağın kanıtından yeniden türetiliyor (1 - Π(1-p)); tek kaynaklı bulgu kendi yüzdesini koruyor. Aynı kaynağın iki tespiti bağımsız sayılmıyor, ölçülemeyen kanal 0 sayılmıyor. Sahne kovası ve liste satırı aynı birleşik güveni okuyor; kart Kanıt alanı iki ölçümü yazıyor.
+- VOTEX 0.4.360 Windows setup üretildi.
+
+## 0.4.359 — 21 Ekim 2026
+
+### Aynı hedef tek bulgu: ELIC + füzyon kopyası tek satır ve tek gövde
+
+- Aynı cismi gösteren ölçülü ELIC yapısı ile füzyon tespiti tek bulguda toplanıyor: füzyon kopyası sahneye ayrıca çizilmiyor, satır 'ELIC + füzyon' yazıyor ve kart kaç füzyon tespitinin aynı hedefe düştüğünü söylüyor. Eşleşme tür ailesi + ayak izi örtüşmesi + derinlik uyumuyla; anomali alanı (BÖLGE) ve konumu/ölçüsü okunamayan tespit birleşmiyor.
+- VOTEX 0.4.359 Windows setup üretildi.
+
+## 0.4.358 — 21 Ekim 2026
+
+### Bitişik metal haloları tek metalde, çelişen sınıf yazılmıyor
+
+- Aynı hedefin bitişik halo parçaları tek metal kaydında birleşiyor (ayak izi birleşimi, güven/şiddet en büyüğü, iki morfoloji kanıtı birlikte korunur). Aynı hedefte compact ile diffuse çakışırsa satır ve kart 'belirsiz' der, karşıt sınıflardan biri seçilmez. Arşiv tekrarında 93 metal 74'e indi, 16 vaka etkilendi.
+- VOTEX 0.4.358 Windows setup üretildi.
+
+## 0.4.357 — 21 Ekim 2026
+
+### Tünel tekrarı: dik çekimde parçalar her yönde birleşiyor
+
+- Aynı hatta kopmuş tünel parçaları (dikey ve eğik dahil) dik çekimde tek koridora birleşiyor; yan kesit kuralı değişmedi. Ölçülen vakada liste 3 tünel yerine 2 gösteriyor, arşiv tekrarında 173 tünel parçası 149'a indi.
+- VOTEX 0.4.357 Windows setup üretildi.
+
+## 0.4.356 — 21 Ekim 2026
+
+### Cihaz verisinde birim dönüşümü ve dönüşüm raporu
+
+- Cihaz koordinat birimi (m/cm/mm/ham) tek yerden uygulanıyor; belge, ısı haritası ve HİBRİT köprüsü aynı birimi okuyor. Analizde kullanılamayan satırlar nedeniyle sayılıp panelde raporlanıyor; alan ölçüsü girilmezse motor ölçülen konum sınırlarını kullanıyor ve sahne 0,1 m'lik uydurma ölçüyle kurulmuyor.
+- Metadata belgede yazılı birimi taşır (coordinate_unit: m, coordinate_input_unit: cm); belge kendi birimini söylüyorsa panel seçicisi ikinci kez ölçeklemez.
+- Ölçüm: deviceUnits 16 + btStream 7 + linkWiring 6 + legacyFieldSize 3 + Rust parse 2 + Rust analyze 1; tam JS paketi 2147 test geçti.
+- VOTEX 0.4.356 Windows setup üretildi.
+
+## 0.4.354 — 21 Ekim 2026
+
+### Tek analiz temizlik sözleşmesi + kurulum kısayol kapısı
+
+- Temizlik kuralı üç ayrı yerde yazıldığı için CSV VERİ sekmesi hiçbirine bağlı değildi: yeni dosya seçilince 3B overlay, dilim raporu, yapı kartı ve sonuç satırı önceki dosyanın analizinden kalıyordu. Sözleşme tek yere alındı (analysisContract) ve dört sekme kaydedildi; girdi yolları tek kapıdan çağırıyor, cümle tek kaynaktan geliyor.
+- Yeni test her sekmeyi ölçüyor: kapsam (index.html data-mod ↔ kayıt/gerekçeli istisna), kayıt kuralları, davranış (sahne + panel + durum gerçekten kalkıyor) ve girdi yolu sırası (temizlik → okuma → analiz). Kayıtsız sekme artık sessizce geçmiyor.
+- Kurulum: [Icons] girdileri duman testinde kapılanmadığı için Votex duman kurulumu gerçek Başlat menüsüne kısayol bırakıyordu (0.4.353 paketi kanala yazılmadı). Her kısayol artık Check: RunSideEffects taşıyor ve installerScript testi bunu satır satır kilitliyor.
+- VOTEX 0.4.354 Windows setup üretildi.
+
+## 0.4.353 — 21 Ekim 2026
+
+### Tek analiz temizlik sözleşmesi: her sekme bağlı
+
+- Temizlik kuralı üç ayrı yerde yazıldığı için CSV VERİ sekmesi hiçbirine bağlı değildi: yeni dosya seçilince 3B overlay, dilim raporu, yapı kartı ve sonuç satırı önceki dosyanın analizinden kalıyordu. Sözleşme tek yere alındı (analysisContract) ve dört sekme kaydedildi; girdi yolları tek kapıdan çağırıyor, cümle tek kaynaktan geliyor.
+- Yeni test her sekmeyi ölçüyor: kapsam (index.html data-mod ↔ kayıt/gerekçeli istisna), kayıt kuralları, davranış (sahne + panel + durum gerçekten kalkıyor) ve girdi yolu sırası (temizlik → okuma → analiz). Kayıtsız sekme artık sessizce geçmiyor.
+- VOTEX 0.4.353 Windows setup üretildi.
+
+## 0.4.352 — 21 Ekim 2026
+
+### Görüntü ve Legacy: yeni dosya önceki analizi temizler
+
+- GÖRÜNTÜ'de yeni kare seçilince 3B harita, yapı listesi, INTEL özeti ve istatistikler önceki karenin analizinden kalıyordu; temizlik tek yola alındı (analysisReset.clearPreviousImageAnalysis) ve pending-file olayından çağrılıyor.
+- LEGACY3DMAG'de analiz başında yalnız 3B şekiller kaldırılıyordu: hata durumunda 3B boş ama liste/2D harita eski dosyada kalıyordu; artık Temizle ile aynı clearLegacyDikPanel çağrılıyor ve panel nedeni yazıyor.
+- VOTEX 0.4.352 Windows setup üretildi.
+
+## 0.4.350 — 21 Ekim 2026
+
+### Hibrit: yeni girdi önceki analizi temizler
+
+- HİBRİT sekmesinde yeni görüntü/CSV-DAT yüklenince önceki analizin 2D haritası, obje listesi ve 3B sahnesi ekranda kalıyordu; Veri kaynağı CSV sekmesinden alınan anlık görüntü olduğu için BAŞLAT önceki dosyayı analiz ediyordu. Temizlik tek yola alındı (invalidateAnalysisDisplay) ve CSV kaynağı damga ile canlı izleniyor; başlıkta yeni dosyanın nokta sayısı görünüyor.
+- VOTEX 0.4.350 Windows setup üretildi.
+
+## 0.4.349 — 21 Ekim 2026
+
+### CSV birim sözleşmesi + veriden metraj
+
+- CSV koordinat birimi tek sözleşmeye bağlandı: ham koordinat artık 'm' diye yazılmıyor, açık birim her CSV biçiminde uygulanıyor (küre dışı dosyalar dahil) ve birim kanıtı yoksa ölçü satırları 'birim' diyor. Hibrit metraj çerçevesi 10-100 m'lik havuz yerine metre kanıtlı veri sınırlarından kuruluyor; havuz yalnız yedek. Tünel boyundaki ayrı /1000 ve odaktaki x0.001 tutarsızlıkları kaldırıldı.
+- VOTEX 0.4.349 Windows setup üretildi.
+
+## 0.4.348 — 21 Ekim 2026
+
+### Yalnız notify sunan BLE cihazı artık bağlanıyor
+
+- PROTON/HM-10 türü modüllerin FFE1 kanalı yalnız 'notify' sunuyor; can_notify contains(NOTIFY|INDICATE) ile İKİ bayrağı birlikte istediği için 16 karakteristik envanterde 'notify' yazmasına rağmen sayaç '0 bildiren' diyor ve bağlantı '✕ bildirim 0 ms' ile düşüyordu. intersects'e geçildi; iki kilit test eklendi (tek bayrak yeter · yazılan bayrak listesi ile notify kararı çelişmez). Rust bt_link 14 test, JS 2054 test geçti.
+- VOTEX 0.4.348 Windows setup üretildi.
+
+## 0.4.346 — 20 Ekim 2026
+
+### Tek tıkla port taraması: veri veren COM/baud tek satırda
+
+- Operatörün elle port × baud denemesini kaldırır: '⚡ Tüm Portları Dene' her COM portunu yaygın hızlarla (9600 · 19200 · 38400 · 57600 · 115200) 0.7 sn dinler, oturum kurmaz ve sonucu TEK satırda yazar — '2 port · 3 hız · 4 deneme (2.8 sn) · ✓ veri veren: COM3 @ 115200 (348 bayt) · ✕ 2 veri vermedi · ⚠ 1 port açılamadı'. Üç durum ayrı: veri var · port açıldı veri yok · port açılamadı (başka programda açık); 20 sn bütçesi dolunca kalan kombinasyon DENENMEZ ve denenmedi diye yazılır. Bulunan kombinasyon panelde seçilip tercihe yazılır ama oturum operatörün BAĞLAN'ıyla açılır; tarama sürerken iki düğme de kapalı. Hiç veri yoksa ipucu sebebi ayırır (portlar kilitli → cihazın kendi programını kapatın, sessiz → cihazın veri akışını başlatın). Ölçüm: Rust serial_link 10 (plan/yineleme/süre bütçesi) + linkPortScan 8 + bağlantı sözleşmesi 14, tam paket 2054 test; canlı DOM'da (vite + sahte köprü) tek satır, otomatik seçim, tercih yazımı, BAĞLAN çağrılmaması, meşgulken kapalı düğmeler ve 497 px'de taşma olmaması ölçüldü — bu makinede COM portu yok, gerçek tarama döngüsü sahada ölçülecek.
+- VOTEX 0.4.346 Windows setup üretildi.
+
+## 0.4.345 — 20 Ekim 2026
+
+### Bluetooth SPP/COM yolu ölçülüyor: doğru portu 'Portu Dene' söylüyor
+
+- Cihaz Bluetooth'u SPP (sanallaşmış COM) üzerinden kullanıyor; BLE tarafında bildiren kanal yok. Port listesi artık Bluetooth SPP portlarını önce gösteriyor ve SPP portu yoksa Windows'ta eşleştirme adımını söylüyor (port uydurulmuyor).
+- Yeni 'Portu Dene': seçili COM portunu 2.5 sn dinler, oturum kurmadan kapatır ve ölçüleni yazar — '348 bayt (7 paket) geldi — bu port veri veriyor' ya da 'veri gelmedi — port ya da baud yanlış olabilir', ilk baytların önizlemesiyle (yazdırılamaz baytlar HEX). Açık oturum varken denenmez.
+- Seri bağlantı da aynı döküm satırını taşıyor (port adımı: açılış ms + COM/baud); ölçüm: serial_link 8 + linkProbe 7 + bağlantı sözleşmesi 13, tam paket 2045 test, canlı DOM'da liste/deneme/döküm ölçüldü.
+- VOTEX 0.4.345 Windows setup üretildi.
+
+## 0.4.344 — 20 Ekim 2026
+
+### Bildirim yoksa sebebi görünüyor: cihazın servis envanteri panelde
+
+- Bağlanma ve servis tamam olup bildirim 0 ms'de düşünce 'neden?' sorusu yanıtsız kalıyordu. Aynı bağlantının servis okumasından çıkan envanter panelde: her servis ve karakteristik UUID'si, yetenek bayrakları (read/write/write-no-response/notify/indicate) ve bildirip bildirmediği — hata olsa da döner.
+- Bildiren kanal yoksa kat kendiliğinden açılır ve turuncu başlık 'bildiren kanal yok — cihaz veriyi yazma (write) kanalından başlatıyor olabilir' der; hata metni ölçüleni söyler (taranan karakteristik sayısı ya da denenen kanal + UUID + gerçek sebep). Bildiren TÜM kanallar denenir, biri düşerse diğerleri sürer ve kısmi başarı satırda yazılır.
+- Test: bt_link 12 (bayrak adları, iki hata metni, envanter sözleşmesi) + linkServices 7 + bağlantı sözleşmesi 11; tam paket 2036 test; canlı DOM'da 0-bildiren durumu ölçüldü (kat açık, turuncu başlık, satırlar 497 px'de sarıyor).
+- VOTEX 0.4.344 Windows setup üretildi.
+
+## 0.4.343 — 20 Ekim 2026
+
+### Bağlantı adım adım ölçülüyor: nerede takıldığı tek satırda
+
+- Cihaz bağlantısı artık adaptör, tarama, bağlanma, servis ve bildirim adımlarını AYRI ölçüyor: her adımın gerçek süresi, sonucu ve ölçülen ayrıntısı paneldeki tek satırda (ör. 'adaptör 9 ms · tarama 4.0 sn (7 cihaz) · bağlanma 2.1 sn · servis 143 ms · bildirim 8 ms (3 kanal) · toplam 2.9 sn') yazılıyor.
+- Döküm HATA OLSA DA döner; takılan adım ✕ ile turuncu işaretlenir, uzun hata metni satırı taşırmadan yalnız durum satırında ve ipucunda durur — 'cihaz bulundu ama bağlanmadı' sorusu artık ekrandan okunur. Koşmayan adım satırda yazılmaz, ölçülmeyen süre 'süre okunamadı' der (0 ms uydurulmaz).
+- Test: bt_link Dial testleri (8) + linkTrace (11) + bağlantı sözleşmesi (10); tam paket 2028 test; canlı DOM'da başarı ve hata satırı ölçüldü (497 px, yatay kaydırma yok).
+- VOTEX 0.4.343 Windows setup üretildi.
+
+## 0.4.342 — 20 Ekim 2026
+
+### BLE'de cihaz bulunup bağlanamama düzeltildi
+
+- Cihaz bulunuyor (PROTON) ama BAĞLAN 'Cihaz bulunamadı' diyordu: btleplug Windows'ta peripherals() yalnız aynı adaptör örneğinin taradığı cihazları döndürür, bt_link her çağrıda yeni adaptör kuruyordu. Adaptör artık süreç boyu tek (Yönetici + adaptör birlikte tutulur), tarama ile bağlantı aynı listeyi paylaşır.
+- Bağlanırken cihaz listede yoksa 6 sn'lik sınırlı yeniden tarama yapılır (uygulama yeni açıldı ya da cihaz menzile döndü); hata metinleri ölçüleni söyler: 'tarama hiçbir cihaz görmedi' ya da 'N cihaz göründü', artık 'önce Cihaz Ara'ya basın' diyen ölü mesaj yok.
+- Test: bt_link::tests (4) — kimlik eşleşmesi, boş tarama metni, tarama sayısı, yeniden tarama penceresi sınırı; tam JS paketi 2014 test.
+- VOTEX 0.4.342 Windows setup üretildi.
+
+## 0.4.341 — 20 Ekim 2026
+
+### Metal eşikleri saha verisiyle sınandı
+
+- node scripts/metalCalibration.mjs (npm run metal:calibrate) analiz arşivini tarayıp metal yayılım eşiklerinin veriyle desteklenip desteklenmediğini ölçüyor ve reports/metal-calibration/ altına rapor yazıyor.
+- Ölçüm (50 vaka, 93 metal): spreadM kayıtların 93/93'ünde uzun kenarın yarısı — ayak izinden türetilmiş; ondan çıkarılan oran hep 1.00 olduğu için 0.4.340'taki ELIC adaptörü hiç sınıf üretmiyordu, kaldırıldı.
+- Motorun spreadRatio (AUC 0.551), rectangularity (0.551) ve elongation (0.683) alanları oksitlenme/keskin sınıflarını ayırmıyor; bu yüzden --apply eşik yazmayı REDDEDİYOR (uydurma eşik yok, shared/metalSignature.json oluşmuyor).
+- Ayrışan tek sinyal motorun kendi morphology etiketi (diffuse 68 · core_halo 11 · compact 14): ELIC metal satırı sınıfını artık oradan alıyor (diffuse/core_halo → oksitlenmiş taban metal, compact → değerli metal olasılığı, kanıt yoksa sınıf yok).
+- Ölçüm: 10 yeni kalibrasyon testi + güncellenen ELIC testleri, tam paket 2014 test geçti, vite build temiz; gerçek arşivde rapor üretildi ve --apply reddi canlı doğrulandı (çıkış 1).
+- VOTEX 0.4.341 Windows setup üretildi.
+
+## 0.4.340 — 20 Ekim 2026
+
+### ELIC metal sınıfı
+
+- ELIC metal yapıları da artık sınıflandırılıyor: ölçülen yayılım (spreadM) / gövde ölçüsü oranı aynı eşiklerle okunuyor — geniş yayılım oksitlenmiş taban metal, dar yayılım değerli metal olasılığı, yayılım ölçülmemişse sınıf verilmiyor.
+- Sınıf ve gerekçe ELIC satırından sahneye taşınıyor: 3B gövde değerli metalde kompakt, oksitlenmişte haleli çiziliyor; iki kaynak (hücre sayısı ve yapı ölçüsü) tek karar noktasına düşüyor.
+- Yokluk düzeltmesi: spreadM verilmediğinde Number(null)=0 yüzünden 'yayılım 0' sanılıp değerli metal olasılığı yazılıyordu; artık 'yayılım ölçülmedi' deniyor (test kilitli).
+- Ölçüm: 26 test bu dosyada (3 yeni ELIC yayılım testi dahil), tam paket 2004 test geçti, vite build ve git diff --check temiz.
+- VOTEX 0.4.340 Windows setup üretildi.
+
+## 0.4.339 — 20 Ekim 2026
+
+### Obje türü ve metal sınıfı
+
+- HİBRİT sahnede tespitler artık düz kutu değil türüne göre çiziliyor: tünel D-kemer, mezar alçak dikdörtgen, sandık bantlı kutu, küp döner gövde, oda-mezar duvarlı hacim; ölçülen en/boy esnetilmiyor.
+- Tür ölçü bandından çıkıyor (mezar 1.6-2.4 x 0.45-1.05 m, sandık, küp, oda-mezar, tünel); bant dışı ölçüde tür uydurulmuyor, gerekçe 'bant dışı' yazılıyor.
+- Metal anomalisinde yayılım analizi: geniş hale oksitlenmiş taban metal (demir/bakır), yayılımsız keskin çekirdek 'değerli metal olasılığı'; güçlü manyetik yanıtta bu iddia düşürülüyor (altın manyetik değildir) ve tarihî bağlam varsayımı metinde görünüyor.
+- Obje listesi satırı ve kartı yeni Şekil/Metal alanlarını gerekçesiyle yazıyor; kemer profili tek kaynakta (legacy tünel ile aynı kural).
+- Ölçüm: 23 yeni test + güncellenen sahne/satır testleri, tam paket 2001 test geçti, vite build temiz.
+- VOTEX 0.4.339 Windows setup üretildi.
+
+## 0.4.338 — 20 Ekim 2026
+
+### Sandbox kurulum ölçümü
+
+- Ölçülmemiş Artemis paketleri atılabilir Windows Sandbox içinde gerçekten kuruluyor (npm run installer:verify -- --run); yan etkiler makineyle birlikte atılıyor, ev sahibinde yalnız WindowsSandbox.exe çalışıyor.
+- Misafir yalnız olgu topluyor (çıkış kodu, kurulan dosyalar, günlük); hüküm tek yerde (installerVerdicts.decideVerdict) veriliyor, hüküm dosyası gelmezse sonuç 'ölçülemedi' kalıyor.
+- Hükümler reports/installer-verify/verdicts.json'da; tarama ölçümü statik/belge kanıtından önce okuyor, şüpheli satırlar 'ölçüldü' hükmüne dönüşüyor.
+- Karantinadaki paket artık 'çalışan sürüm' sayılmıyor: işaretçi indirme yüzeyinde duran dosyayı gösteriyor.
+- Windows Sandbox bu makinede etkinleştirildi (RestartNeeded: True) — gerçek ölçüm yeniden başlatmadan sonra yapılabilir; o ana kadar --run ölçüm yapmaz (çıkış 2).
+- Ölçüm: 27 yeni test (karar/depo/koşum/kapılar) + karantina-işaretçi testi; tam paket 1977 test geçti.
+- VOTEX 0.4.338 Windows setup üretildi.
+
+## 0.4.337 — 20 Ekim 2026
+
+### Kırık Artemis paketleri indirme yüzeyinden çekildi
+
+- KURULUM_PAKETLERI kökünde duran ve kurulum ortasında 'Unknown constant' ile düşen Artemis setup'ları (0.4.151–0.4.333) artık _kirik-artemis/ altına TAŞINIYOR — silinmiyor, --restore ile geri alınıyor.
+- Köke ARTEMIS-OKU.txt işaretçisi yazılıyor: hangi paket çalışıyor (en yüksek çalışan sürüm), eskiler neden çekildi, kanıt nerede.
+- Yayın akışına 6c adımı eklendi (--skip-archive-cleanup atlar); ölçüm: gerçek arşivde 112 paket karantinaya alındı, 0.4.334/335/336 kökte kaldı, 1948 vitest geçti.
+- VOTEX 0.4.337 Windows setup üretildi.
+
+## 0.4.336 — 20 Ekim 2026
+
+### Arşiv taraması
+
+- node scripts/installerScan.mjs arşivdeki 291 setup'ı tarıyor: yalnız duman kapılı paketler (0.4.335+) gerçekten kurulup kaldırılıyor, git'teki .iss statik denetleniyor, gerisi 'ölçülemedi' diye dürüstçe raporlanıyor (reports/installer-scan/latest.md|json).
+- Bulgu: {userprofile} sabiti Artemis betiğinde 0.4.151'den (git'te görünen en eski) 0.4.333'e kadar vardı — Artemis hattının tamamı kurulamıyordu, 0.4.334'te düzeltilmişti. Statik kanıt 0.4.151–0.4.173, ölçüm 0.4.333; arada kalan 90 paket aynı betik sınıfı olduğu için 'şüpheli' yazılıyor, 'kurulamaz' denmiyor. Votex (DFT_Suite) hattı statik olarak temiz.
+- Sabit denetimi tek modüle taşındı (scripts/innoScript.js) — installerScript ve installerScan aynı kuralı okuyor; 12 yeni tarama testi eklendi ve arşiv boşlukları (0.4.156, 0.4.306–0.4.309, 0.4.332 vb.) raporda listeleniyor.
+- VOTEX 0.4.336 Windows setup üretildi.
+
+## 0.4.335 — 20 Ekim 2026
+
+### Kurulum duman testi
+
+- Sürüm yayını artık iki setup'ı geçici klasöre sessizce kurup kaldırıyor (scripts/installerSmoke.mjs, adım 6a) — derleme ve testler temizken kurulamayan paket (0.4.333 dersi) yayına çıkmıyor.
+- Kurulum betiklerine SMOKETEST kapıları: süreç kapatma/eski kaldırma/runtime/ayar/DTA adımları atlanıyor, AppId -SMOKE ekli kimlik kullanıyor (gerçek Add/Remove kaydı korunur), her şey /DIR altında kalıyor, /CURRENTUSER ile UAC istemi yok.
+- Ölçüm: Artemis paketi gerçekten kurulup kaldırıldı (2.3 s, 3 dosya doğrulandı); boşluklu geçici yolda da geçti; tanımsız {code:...} sabiti ve yan etki kapıları installerScript/installerSmoke testleriyle kilitli.
+- VOTEX 0.4.335 Windows setup üretildi.
+
+## 0.4.334 — 20 Ekim 2026
+
+### Artemis kurulum sabiti düzeltmesi
+
+- VotexArtemis kurulumu artık tamamlanıyor: Rust kontrolü tanımsız {userprofile} sabiti yerine {%USERPROFILE} ortam değişkenini okuyor; kurulum ortasındaki 'Runtime error … Unknown constant userprofile' hatası kalktı.
+- Regresyon kapısı: scripts/installerScript.test.js tüm .iss dosyalarındaki Inno Setup sabitlerini izinli listeyle karşılaştırır — tanımsız sabit (ör. userprofile) testte düşer, kullanıcıya ancak kurulum anında görünmez.
+- Ölçüm: vitest tümü geçti, kurulum betiği testi 5/5 (bilinmeyen sabit yakalanıyor, GUID/ön-işlemci/ortam değişkeni sabit sayılmıyor); iki setup yeniden üretildi ve kanal doğrulandı.
+- VOTEX 0.4.334 Windows setup üretildi.
+
+## 0.4.333 — 20 Ekim 2026
+
+### Dikdörtgen olmayan taramada boş hücreli matris
+
+- Dikdörtgen olmayan tarama (10/10/9) artık matris kurar: satır en uzun geçişe göre, eksik hücre BOŞ; 2D harita o hücreyi kesikli çerçeveyle çizer ve numaralamaz, 3B ızgara 'Adım N' etiketi üretmez, tıklama ölçülmemiş adım seçmez.
+- Belgeye geçiş başına ÖLÇÜLEN adım sayısı (segment_steps) yazılır: motor her geçişi kendi sayısıyla böler; matris çarpımı ölçüm satırını aşsa da (10×3 = 30 > 29) reddetmez, uydurma adım üretmez.
+- Matris durum satırı boş hücreyi uyuşmazlık saymaz ('10×3 = 29 adım · 1 hücre boş · analiz eşleşti'); önizleme detayı '1 boş hücre' yazar.
+- Ölçüm: vitest 1894 test geçti, Rust legacy sözleşmesi 65 test geçti (uçtan uca 30 hücrede 29 numara ve 1 boş, segment_steps 10/10/9 -> 29 adım, boş hücreye tıklama null).
+- VOTEX 0.4.333 Windows setup üretildi.
+
+## 0.4.331 — 20 Ekim 2026
+
+### Geçiş sınırlarını sürükleyerek düzeltme
+
+- Önizlemede geçiş sınırları sürüklenebilir: tutamak en yakın ölçüm noktasına yapışır, komşu sınırları ve en az 2 nokta kuralını aşmaz.
+- Hatlar ⇄ ile birleştirilir, ✂ ile ortadan bölünür, ↺ ile otomatik çıkarıma dönülür; çıkarılamayan tek hat da bölünerek onarılabilir.
+- Onayda düzeltilmiş aralıklar analize gider: segment_ranges belgeye yazılır, matris düzeltilmiş geçişlerden türetilir, not 'geçişler elle düzeltildi' der; iptalde hiçbir şey yazılmaz.
+- Ölçüm: vitest 1890 (sınır matematiği, tutamak/denetim basımı, gerçek bağlayıcıda sürükleme ve kırpma, düzeltilmiş aralık -> matris -> 2D numara); canlı DOM'da sınır 10->6, ⇄ 2 geçiş, ✂ 3 geçiş, ↺ 10x3 matris; denetim satırı 483x28 px kırpmasız.
+- VOTEX 0.4.331 Windows setup üretildi.
+
+## 0.4.330 — 20 Ekim 2026
+
+### Çapraz ve eğrisel taramada geçiş çıkarımı
+
+- Geçiş sınırı artık eksene bağlı değil: yürüyüş yönü takip edilerek dönüşler bulunur; 45°/30° çapraz hatlar, yay biçiminde eğrisel hatlar (90–180°), yelpaze ve 3 noktalı kısa hatlar bölünür.
+- Uydurma bölme yok: her geçiş kendi yönünde ilerlemek zorunda (kord/yol >= %50); dağınık sıçramada segment üretilmez ve önizlemede neden ölçülen satırlarla yazılır.
+- Güvenilmez geçişte noktalar soluk kesikli tek hat olarak çizilir (numara verilmez) ve yeni uyarı bloğu ölçülen sebebi gösterir; matris türetilemeyen taramada ayrı başlıkla matris gerekçesi yazılır.
+- Ölçüm: vitest 1854 (çapraz/eğrisel/yelpaze/kısa hat/dağınık veri, önizleme uyarı yuvası, dönüşümde segment_ranges+matris); canlı DOM'da çapraz önizleme 10x3 matris ve güvenilmez yayda 3 satırlık uyarı bloğu kırpmasız.
+- VOTEX 0.4.330 Windows setup üretildi.
+
+## 0.4.329 — 20 Ekim 2026
+
+### Geçişlerden matris, otomatik hücre numarası
+
+- CSV/DAT geçişlerinden satır×sütun türetilir; 2D hücre numaralandırma elle giriş olmadan kurulur. Dikdörtgen olmayan taramada matris üretilmez ve önceki dosyanın matrisi temizlenir.
+- VOTEX 0.4.329 Windows setup üretildi.
+
+## 0.4.328 — 20 Ekim 2026
+
+### Otomatik tarama matrisi
+
+- CSV/DAT geçişlerinden matris satır×sütun türetilir; 2D hücre numaralandırması elle giriş olmadan kurulur. Dikdörtgen olmayan taramada matris üretilmez, sebep yazılır.
+- VOTEX 0.4.328 Windows setup üretildi.
+
+## 0.4.327 — 20 Ekim 2026
+
+### Geçiş önizlemesi · onaylı ölçüm içe aktarma
+
+- CSV/DAT ölçümünde nokta sırasından çıkarılan serpantin geçişleri artık analizden ÖNCE küçük 2D önizlemede görünüyor: hatlar geçiş başına renkli çizgi, başlangıçlar numaralı halka; ölçü alanı ve nokta sayısı yazılı.
+- Operatör onaylayana kadar motor çağrılmıyor; iptal analizi başlatmıyor. Önizleme dönüşümün kendi noktalarını çizer, yeni bir geçiş kuralı üretmez; güvenilmez çıkarımda noktalar tek hat olarak gösterilip sebep yazılır.
+- Ölçüm: legacyPassPreview.test.js + legacyPassPreviewPanel.test.js + legacyInputWiring.test.js; canlı Artemis panelinde 3 geçişli serpantin önizlemesi görsel olarak doğrulandı.
+- VOTEX 0.4.327 Windows setup üretildi.
+
+## 0.4.326 — 19 Ekim 2026
+
+### Serpantin geçişleri otomatik
+
+- CSV/DAT nokta sırasından serpantin hatları çıkarılır (legacyScanPasses.detectScanPasses) ve belgeye segment_ranges yazılır; adım listesi tarama matrisi girilmeden kurulur.
+- Kural: tarama ekseninde yön değişimi geçiş sınırıdır; sınır yeni hattın İLK noktasına taşınır, hat içi jitter ve tekrar örnek bölme üretmez. Aynı yönde taranan hatlarda geri sıçrama da sınırdır.
+- Güvenilmezse (eğrisel dağılım, tek hat, çok parçalı sıçrama, 12'den az nokta) segment ÜRETİLMEZ — panel sebebi yazar, motor matrise/tek geçişe düşer. Uydurma bölme yok.
+- Ölçüldü: 10 geçiş testi + 3 dönüşüm testi; gerçek panel yolunda 3 geçişli serpantin -> segment_ranges [[0,10],[10,20],[20,30]]; Rust sözleşmesi 36 nokta -> 3 adım; vitest 1800, build + Artemis build, cargo check temiz.
+- VOTEX 0.4.326 Windows setup üretildi.
+
+## 0.4.325 — 19 Ekim 2026
+
+### CSV/DAT dik çekim girdisi
+
+- LEGACY3DMAG dosya kapısı JSON yanında CSV/DAT metnini de kabul eder (pick_legacy_input); Case Package içe aktarma JSON'a kilitli kalır.
+- CSV/DAT noktaları tek saf dönüşümle legacy scan tablosuna çevrilir: skaler → bx, by/bz = 0; ızgara değeri sqrt(bx²+by²+bz²) = |skaler| birebir korunur. Konum veri sınırına çekilir.
+- Birim operatörden (m/cm/mm/piksel); pikselde alan ölçüsü istenir. Küre CSV'si, ikili .dat ve 4'ten az nokta dürüst hatayla reddedilir.
+- Ölçüldü: yeni 12 dönüşüm testi + 6 bağlantı testi + legacy motoru sözleşme testi (36 nokta, 36'sı adımlarda), vitest 1787, build + Artemis build, cargo check temiz.
+- VOTEX 0.4.325 Windows setup üretildi.
+
+## 0.4.324 — 19 Ekim 2026
+
+### Yeniden bağlanma hedefi kimlikten gelir
+
+- Otomatik yeniden bağlanma hedefi uydurulmaz: seri oturum port/baud ile, BLE yalnız elle başarılı bağlantıdaki cihaz kimliğiyle hedeflenir. Pencere yeniden yüklendiğinde BLE durumundaki ada bakıp yanlış cihaza bağlanma denemesi yapılmaz.
+- VOTEX 0.4.324 Windows setup üretildi.
+
+## 0.4.323 — 19 Ekim 2026
+
+### Cihaz oturumu tek kaynak · otomatik yeniden bağlanma
+
+- CİHAZ BAĞLANTISI ve CANLI 3D aynı oturumu okur: bağlantı, kayıt, sağlık ve tur vaka kimliği tek kaynakta tutulur; CANLI 3D'de başlatılan kayıt diğer panelde anında görünür ve vaka iliştirmesi aynı yoldan yapılır. Bağlantı koparsa aynı taşıma/port ile 5 denemeye kadar üstel beklemeyle yeniden bağlanılır; elle kesme ve Bitir yeniden bağlanmaz.
+- VOTEX 0.4.323 Windows setup üretildi.
+
+## 0.4.322 — 19 Ekim 2026
+
+### Cihaz alan eşleme önerisi + bağlantı sağlığı bekçisi
+
+- Alan eşleme ekranı gelen veri envanterinden gerekçeli öneri üretir (ad eşleşmesi + tekrar eden değer/yön adımları); ✨ düğmesi öneriyi tek yoldan kaydeder, eksik öneri yazılmaz.
+- Bağlantı sağlığı bekçisi: gerçek sayaç farkından paket hızı ve sessizlik satırı (4 sn); CANLI 3D aynı ölçümü okur, bağlıyken veri durması görünür.
+- Ölçüm: 135 dosya / 1748 test yeşil (34 yeni); build + cargo check temiz, gerçek arayüzde öneri dökümü ve düğme durumu kontrol edildi.
+- VOTEX 0.4.322 Windows setup üretildi.
+
+## 0.4.321 — 19 Ekim 2026
+
+### CANLI 3D sekmesi: canlı akış, kayıt ve oynatma
+
+- Raya ayrı CANLI 3D sekmesi: cihaz akışı son analizin metraj çerçevesinde artımlı yüzey olarak büyür; ızgara, derinlik ve yapı tespiti HİBRİT analizinde kalır.
+- Oturum kaydı aynı Rust kaydıyla tutulur (session_record); kayıt diskten seçilip aynı çözümleyiciyle kare kare oynatılır (pick_session_recording, load_session_recording, 32 MB sınır + kırpma uyarısı).
+- Ölçüm: 39 yeni JS testi (akış planı/metinleri, sahne eşlemesi, GERÇEK panel yolu) + 4 Rust kayıt-okuma testi; tüm JS paketi 1714 test yeşil, gerçek arayüzde sekme + 3B yüzey kontrol edildi.
+- VOTEX 0.4.321 Windows setup üretildi.
+
+## 0.4.320 — 19 Ekim 2026
+
+### Hibrit: görüntü + veri aynı turda
+
+- Veri kaynağı artık görüntüyü yok saymıyor: ELIC ızgarası veri çerçevesine hizalanıp hücreler birleşiyor; 2D harita, 3B yüzey, derinlik ve yapı tespiti tek birleşik ızgarayı okur. Görüntü + CSV yolunda da yüzey ELIC hücreleri yerine füzyon hücrelerinden çizilir (tek yüzey). Kaynak dökümü görüntü+veri hücrelerini ayrı sayar.
+- VOTEX 0.4.320 Windows setup üretildi.
+
+## 0.4.319 — 19 Ekim 2026
+
+### Hibrit veri kaynağı: görüntü olmadan 2D harita ve 3B yüzey
+
+- Cihaz akışı ve CSV ölçümleri artık hibritin TEK hücre sözleşmesine (ui/hybrid/dataGrid.js) giriyor: hücreler metraj çerçevesi üzerinde indekslenir, veri çerçeveden küçükse ortalanır, hücre başına nokta ortalaması ve ölçüm sayısı (destek) tutulur, ölçümsüz hücre delik kalır, ızgara çözünürlüğü ölçüm sıklığından türer. Panelde kaynak seçimi (Görüntü/Veri) + cihaz akışından/Veri sekmesinden al; veri kaynağı görüntü GEREKTİRMEZ ve aynı 2D harita + 3B yüzey + derinlik + yapı tespiti yolunu besler. Yüzey kabartması SURFACE_RISE_M (0,8 m) ile kırpılır: aralığı aşan tek anomali 7,7 m kuyu çizmiyordu; ölçüm değeri korunur.
+- VOTEX 0.4.319 Windows setup üretildi.
+
+## 0.4.318 — 19 Ekim 2026
+
+### Oturum kaydı yalnız bu turun vakasına iliştirilir
+
+- Otomatik iliştirmenin hedefi artık bu cihaz turunun kendi vaka kaydı (_runCaseId): açık arşivde eski bir vaka seçili olsa bile yeni oturumun ham verisi ona yazılmaz. Kayıt 'Durdur' ile kapatıldığında da turun vaka kaydı varsa kendiliğinden iliştirilir; yeni kayıt ve akış sıfırlama tur kimliğini temizler. Karar/atlama metinleri tek kaynaktan (sessionRecord) okunur, sözleşme kaynak testiyle kilitli.
+- VOTEX 0.4.318 Windows setup üretildi.
+
+## 0.4.317 — 19 Ekim 2026
+
+### Oturum kaydı taramayla birlikte otomatik arşivlenir
+
+- ⏹ Bitir ve Kaydet sonrası oturum kaydı o turun vaka kaydına kendiliğinden iliştirilir: yalnız durmuş ve bayt taşıyan kayıt kopyalanır (açık/boş kayıt sebebiyle atlanır), aynı vaka tekrar kopyalanmaz ve bağlantı kesilince yerel kayıt yolu korunur. RAW kutusu '✔ vaka arşivinde' yazar; elle düğme gerekmez.
+- VOTEX 0.4.317 Windows setup üretildi.
+
+## 0.4.316 — 19 Ekim 2026
+
+### Oturum kaydı vaka arşivine iliştirilir
+
+- Oturum kaydı (session_record.bin) vaka klasörüne iliştirilir: RAW kutusundaki 'Arşive iliştir' kaydı açık vaka kaydına tam bayt kopyalar, künye + SHA-256 meta/index'e yazılır ve arşiv bütünlük doğrulamasına girer. Arşiv satırındaki kayıt işareti künye + hex önizlemesini açar, 'Klasörde göster' dosyayı seçer; yarım (açık) kayıt reddedilir.
+- VOTEX 0.4.316 Windows setup üretildi.
+
+## 0.4.315 — 19 Ekim 2026
+
+### Uzun taramalar için eksiksiz oturum kaydı
+
+- Oturum kaydı artık ham baytları anında diske yazıyor: 256 KB halka tampon gibi kırpmıyor. recordings/cihaz-<taşıma>-<zaman>.bin dosyasının yanına taşıma, port, baud, başlangıç/bitiş ve bayt sayısını taşıyan .meta.json düşüyor; yazma hatası panelde 'yarıda' olarak görünüyor. Bağlantı kesilince kayıt kendiliğinden kapanıyor, aynı dosyaya sonraki oturum karışmıyor.
+- VOTEX 0.4.315 Windows setup üretildi.
+
+## 0.4.314 — 19 Ekim 2026
+
+### Satır sonu göndermeyen cihazlara çerçeve çözümleyici
+
+- Cihaz satır sonu göndermiyorsa gelen bayt artık kendi öğrenilen çerçevelere bölünüyor: satır sonu varsa satır, ilk bayt {/[ ise bitişik JSON, yoksa otokorelasyonla bulunan sabit kayıt boyu. 4096 bayta kadar boy bulunamazsa 64 baytlık pencereler kullanılır ve panel 'ayırıcı öğrenilemedi' der. İkili çerçevelerde alan adı uydurulmaz: boy sayacı ve ilk bayt örneği gösterilir.
+- VOTEX 0.4.314 Windows setup üretildi.
+
+## 0.4.313 — 19 Ekim 2026
+
+### Cihaz alanlarını konum/manyetik rollerine eşle
+
+- Gelen veri envanterindeki alanlar artık Konum X/Y, Manyetik Bx/By/Bz ve Ölçüm değeri rollerine elle eşlenebiliyor; eşleme cihaz başına (serial:COM5 / ble:ad) hatırlanıyor. Eşleme tamamsa analiz ve canlı harita sütunları kanonik adlara çevrilir; eksik rolde yarım uygulanmaz ve durum satırı hangi rolün eksik olduğunu söyler. Akışta görünmeyen kayıtlı alan seçenek olarak korunur ve işaretlenir.
+- VOTEX 0.4.313 Windows setup üretildi.
+
+## 0.4.312 — 19 Ekim 2026
+
+### Cihazda akan tüm veri alanları görünür
+
+- Seri port/Bluetooth SPP ile bağlanan cihazın gönderdiği alanlar bağlantı anında envanterde görünür: alan · tür · ölçülen aralık · son değer. x, y, z, data dışındaki alanlar da listelenir; çerçeve biçimleri, çözülemeyen ve yarım kalan satırlar ayrı sayılır. Ham bayt dökümü değişmedi.
+- VOTEX 0.4.312 Windows setup üretildi.
+
+## 0.4.311 — 18 Ekim 2026
+
+### Çekim kalitesi eşikleri gerçek karelerde ölçüldü
+
+- Çekim kalitesi hükmü görüntü kartında TEK satır: yüklemede yapısal ölçüm (şerit · palet · çözünürlük), analizden sonra aynı satır eşleşme/eşik dışı kanıtıyla tazelenir; hüküm analizi ENGELLEMEZ ve yalnız kötüleşir (uygun değil → uygun olmaz).
+- AYIRT EDİCİLİK ÖLÇÜLDÜ: 3 gerçek ELIC karesi × 8 bozulma = 24 koşum. Kırpma %20 eşiği YANLIŞ ALARM üretiyordu (parlaklık ×1,35: kırpık %21 ama eşleşme %98,5, dolu hücre 1213→1277) ve aynı bozulma bir karede %16'da kalıp hiç tetiklenmiyordu — kırpma artık HÜKÜM VERMEZ, yalnız title'da ölçülür. px/hücre sınırı 3 → 2 (200 px kırpmada 2,8 px/hücre ile %83–99 eşleşme vardı).
+- Düzeltmeden sonra 12 sağlıklı-makul varyantın HİÇBİRİ uyarı üretmiyor; gri harita ve 60×40 dejenere kare yakalanıyor. BİLİNEN KAÇIRMA belgelendi: +60° ton kayması %97–99 eşleşiyor (paletin başka geçerli rengine düşüyor) — eşik gevşetmek yerine sınır yazıldı; düz palet eşiği 24 koşumda hiç tetiklenmedi (nöbetçi).
+- Ölçüm: 119 dosya / 1516 test yeşil (imageQuality 24 test: kırpma hüküm vermez · 2,8 px/hücre yanlış alarm değil · ton kayması sınırı); npm run build temiz; git diff --check temiz.
+- VOTEX 0.4.311 Windows setup üretildi.
+
+## 0.4.310 — 18 Ekim 2026
+
+### Isı görünümü eklemeli katman + kalıcı saydamlık
+
+- Isı görünümü artık EKLEMELİ KATMAN: taban yüzey ve 2D harita renkleri analizde bir kez yazılır (saf manyetik) ve görünüm geçişi onları ASLA yeniden yazmaz; ısı ayrı katmanda (SUPPORT_HEAT_LAYER, tabanın çocuğu, 1 cm üstte, polygonOffset) durur, geometri/kamera/kadraj kıpırdamaz.
+- 3B ısı saydamlığı kaydırıcısı (#unified-heat-opacity, %10-100, varsayılan %60): katman tabanın geometri kopyası olduğu için tam opakken manyetik kabartmayı örtüyordu; kaydırıcı yalnız material.opacity yazar, 2D harita/analiz/kamera ellenmez ve %100'de not saydamlık iddiası yazmaz.
+- Saydamlık OTURUMLAR ARASI KALICI: ui/app/uiMemory.js -> hybridHeatOpacity (0-1 kesir; kesir olmayan kayıt yok sayılır, canlı tercih ezilmez); yazan tek yol kaydırıcı, geri yükleme restoreHybridMemory, Arayüz belleğini sıfırla canlı değeri %60'a döndürür ve kaydı yeniden YAZMAZ; tanı dökümüne satır eklendi.
+- Ölçüm: 118 dosya / 1492 test yeşil (gridRender +3, supportHeatView +1 gerçek kaydırıcı olayı, hybridMemory +2, uiMemory kapsamı); applyHeatOpacity yazmadığında ve restore satırı kaldırıldığında testler mutasyonla kırmızıya düştü; canlı tarayıcıda %35 kaydedildi ve yeniden açılışta geri geldi.
+- VOTEX 0.4.310 Windows setup üretildi.
+
+## 0.4.309 — 18 Ekim 2026
+
+### HİBRİT analizi ayrı iş parçacığında + gerçek ilerleme çubuğu; CSV füzyonu 10× hızlandı
+
+- **Grid çıkarımı artık WORKER'da** (`ui/hybrid/gridWorker.js` + `gridWorkerClient.js`): görüntü ana iş parçacığında tuvale çizilip pikselleri okunur (ölçüldü: 1869×1028 için **6 ms**) ve **transfer** edilir; piksel sınıflaması ayrı iş parçacığında koşar. Hesap TEK kaynaktır (`imageProcessor.extractMagneticGrid`) — worker'a kopyalanmış algoritma yok; iki yolun grid hash'i ve maske sayıları **birebir aynı** (oda22 + 3840×1080 gerçek karelerle ölçüldü).
+- **Worker analizler arasında YAŞAR** (boşta 30 s sonra kapanır): her analizde yeni worker açmak JIT'i sıfırlıyordu — ölçüldü aynı worker'da 384 → 321 → 304 ms, satır içi ~290 ms; yani soğuk worker ~90 ms ekliyordu. Mesajlar `id` taşır (geç mesaj başka isteğe karışmaz); worker kurulamaz/yanıt vermezse satır içi yola düşülür, detached buffer görüntüden YENİDEN okunur ve panel `mode` ile hangi yolda koştuğunu dürüstçe yazar.
+- **Gerçek ilerleme** (`ui/hybrid/analysisProgress.js`, saf + testli): aşama tablosu (hazırlık · renkler sınıflanıyor · grid indirgeniyor · kaynaklar birleştiriliyor · derinlik · yapılar · 3B sahne) tek kaynaktır; `extractMagneticGrid` ~50 satırda bir `onProgress` raporlar, panel `#unified-progress` çubuğunu/etiketini/yüzdesini basar. Panelin `Grid` satırı hangi iş parçacığında koştuğunu ve o adımın ölçülen süresini yazar.
+- **CSV'li gerçek vakada BÜYÜK darboğaz bulundu**: `runUnifiedAnalysis` füzyonu **iki kez** çağırıyordu (ilki yalnız `console.log` için). 16 386 CSV noktalı gerçek veride tek `fuseDataSources` **1 376 ms** sürüyordu (hücre başına 16 bin mesafe taraması) → toplam 2.5–2.7 s. İki düzeltme: (1) ikinci çağrı kaldırıldı (log ikinci çağrının stats'ından yazılır), (2) `dataFusion` komşu araması **tekdüze kova indeksine** geçti (`buildSpatialIndex`/`nearestFromIndex`; kova genişliği = arama yarıçapı → 3×3 komşuluk yarıçapı tam kapsar). Eşit mesafede dizi sırası korunur (kararlı `sort` + özgün indeks eşitlik bozucu) — sonuç **bit-bit aynı**.
+- **Sonuç (ölçüldü, görünür sekme, aynı makine)**: 16 386 CSV noktalı 1869×1028 karede tam analiz **2.5–2.7 s → 463–552 ms**; 3840×1080 karede **372–493 ms**; panelin `Süre` satırı **492 ms**, `Grid` satırı **ayrı iş parçacığı · 319 ms**. CSV'siz 4K analiz 288 ms ve **>50 ms'lik tek bir uzun görev yok**; 16k CSV'de en uzun ana iş parçacığı görevi **60 ms** (füzyon).
+- **Parity (kilitli)**: gerçek 16 386 noktayla 4 017 füzyon hücresinin TAMAMI tam-tarama referansıyla (komşu listesi, `csvCount`/`imageCount`, ağırlıklı ortalamalar) **birebir eşit**; `dataFusion.test.js` +3 test (kova ↔ tam tarama sırası, sıfır/negatif yarıçap, gerçek boyutlu füzyon). Yeni `gridWorker.test.js` (9 test): worker ↔ satır içi sonuç eşitliği, piksel buffer'ının TRANSFERİ (ana tarafta detached), ilerleme monotonluğu, worker'ın yeniden kullanımı, hata → satır içi geri dönüş + yeniden okuma, yüzde/etiket tek kaynağı. Tam paket **1476 test yeşil**.
+- **Ölçüm koşulu**: canlı sayılabilir kare (rAF) ölçümü görünür sekmede alındı (panel koşumunda 47 kare / 61 ilerleme adımı); sekme gizliyken Chromium arka plan iş parçacığını da kısıyor ve süreler şişiyor — bu yüzden karşılaştırmalar görünür sekmede yapıldı. Paketlenmiş Tauri derlemesinde ölçülmedi.
+- Kalan sınır: ana iş parçacığında kalan kısım sahne çizimi + CSV füzyonu (16k noktada ~60–130 ms); füzyon worker'a taşınmadı çünkü 16 bin noktanın kopyalanması kazancın bir kısmını geri alıyor ve ölçüm tek uzun görevi 60 ms'ye indirdi.
+- VOTEX 0.4.309 Windows setup üretilmedi (kaynak + test).
+
+## 0.4.308 — 18 Ekim 2026
+
+### Analiz süresi: grid çıkarımı ve derinlik analizi ölçüldü ve hızlandırıldı
+
+- **Ölçüm** (gerçek ELIC kareleri: 1869×1028 · 1872×1093 · 3840×1080; 0.7M–4M harita pikseli, 1028–1093 renkli LUT): analiz süresinin neredeyse tamamı grid çıkarımıydı — 0.97–2.75 s, 3840×1080 karede **14.6–17.9 s**. Suçlu ölçüldü: `bestLutMatch` her piksel için LUT'un TAMAMINI (bir girdi = görüntünün bir satırı) tarıyordu; 4M piksel × 1080 girdi ≈ 4 milyar mesafe hesabı. Piksel başına ayrıca iki nesne tahsisi vardı (`rgbToHsv` + eşleşme sonucu).
+- **Düzeltme 1 — renk önbelleği** (`imageProcessor.extractMagneticGrid`): sınıflama yalnız `(r,g,b)` ve LUT'a bağlı olduğu için aynı renk artık BİR kez dönüştürülür/aranır (`Map` + yatay düz alanlar için tek kare `lastKey` kısayolu). Ölçüldü: 0.7M–4M piksel aslında **26k–55k ayrık renk**ten oluşuyor. LUT araması düz tipli dizilere (`lutChannels` → `nearestLutMatch`) taşındı; ağırlıklar yine tek kaynaktan (`HSV_DIST_WEIGHTS`) okunur ve `hsvDist` ile **bit-bit aynı** sonucu verir (testle kilitli). Yazma-only `maskPos`/`maskNeg` dizileri (2 MB) kaldırıldı.
+- **Düzeltme 2 — derinlik komşu indeksi** (`depthAnalysis.analyzeDepth`): `grid.find(c => c.gx === nx && c.gy === ny)` hücre başına 129 kez tüm diziyi tarıyordu (4096 hücrede ~2 milyar karşılaştırma). `buildCellIndex` (gy → gx → hücre) O(1) arama yapar, `Array.find` semantiği korunur (İLK eşleşme kazanır, sınır kontrolü aynı).
+- **Sonuç (ölçüldü, aynı makine, 3–4 koşum)**: çıkarım **0.97–2.75 s → 0.17–0.28 s** (3840×1080: **14.6–17.9 s → 0.17–0.24 s**, ~60–100×); derinlik **0.10–0.95 s → 4.8–15.4 ms**; tam analiz (`runUnifiedAnalysis`) 0.53/0.39/1.14 s → **0.17–0.26 s**. Gerçek panelden (sürükle-bırak + `🚀 BAŞLAT`) operatörün gördüğü `Süre` satırı: **301 ms** (1869×1028) ve **227 ms** (3840×1080) — değişiklikten önce çıkarım tek başına 2.5 s / 16 s olduğu için bu satır ~2.9 s / ~16 s okuyordu.
+- **Sonuç DEĞİŞMEDİ (kilitli)**: beş gerçek karede grid hücre sayısı + ilk hücre nT değerleri + `matchRate` birebir aynı; derinlik hücreleri eski `find` algoritmasının referansıyla **bit-bit eşit**. Yeni testler: `imageProcessor.test.js` (+3: `nearestLutMatch` ↔ `hsvDist` taraması, boş LUT, renk önbelleği ↔ piksel-piksel referans + hücre/maske eşitliği) ve `depthAnalysis.test.js` (+1: indeks ↔ dizi taraması, delikli ve çift kayıtlı gridde). Tam paket **1463 test yeşil**.
+- **İlerleme göstergesi EKLENMEDİ**: analiz senkron koşuyor, aynı blok kare boyamadığı için çubuk donmuş görünürdü; süre düşürüldüğü için göstergesiz de algılanabilir bir bekleme yok. Operatöre görünen ölçüm zaten panelin `Süre` satırıdır (`result.elapsed`).
+- Kalan sınır: LUT uzunluğu görüntü yüksekliğine eşit olduğu için renk başına tarama hâlâ görüntü boyuyla büyür (renk başına ~4.5 µs); ölçülen en kötü durum 0.28 s. `gridRes` ya da kare çözünürlüğü büyürse yeniden ölçülmeli.
+- VOTEX 0.4.308 Windows setup üretilmedi (kaynak + test).
+
+## 0.4.307 — 18 Ekim 2026
+
+### Isı görünümü hücre KAYNAĞINI da okutur (görüntü / CSV / füzyon)
+
+- Isı görünümü renkle yalnız desteğin MİKTARINI kodluyordu: "bu hücre sıcak çünkü görüntüde yoğun eşleşme var, yoksa çünkü CSV noktaları buraya düşüyor?" sorusu haritada okunamıyordu. Kaynak renk kanalına giremez (orası destek): hücrenin içine çizilen ÇİZGİ deseniyle yazılır — yalnız CSV = tek eğik çizgi (╱), görüntü+CSV = çapraz desen (▨), yalnız görüntü İŞARETSİZ (çoğunluk; her hücreyi işaretlemek haritayı metne çevirirdi). Desen yalnız ISI görünümünde çizilir (manyetik görünümde rengi zaten nT okutuyor) ve çizgiler hücre sınırında kalır.
+- Karar tek kaynakta: `sourceMask.cellSourceMask` kaynağı `sources` → `imageCount`/`csvCount` → `pixelCount` sırasıyla okur ve kanıt yoksa "görüntü" UYDURMAZ; `sourceMask.sourceBreakdown` sayaçları üretir; `gridRender.densifyGrid` kaynak bit maskesini hücre KONUMUNA yazar (`sources`), `gridRender.sourceHatchSegments` çizim geometrisini verir, `sourceBreakdownText`/`mapLegendLines`/`supportViewNoteText` metni yazar. Panel deseni/sayıyı yeniden türetmez — `unifiedAnalysis` sonucu `sourceSummary` taşır.
+- Künye kaynak ekler: "╱ yalnız CSV · ▨ görüntü+CSV · işaretsiz = görüntü" satırı YALNIZ CSV katkılı hücre varsa yazılır; kaynağı okunamayan hücre varsa ayrıca "? kaynak okunamadı N hücre" denir. Durum notu haritanın dökümünü sayıyla yazar ("Haritada kaynak: 812 görüntü · 143 görüntü+CSV · 27 yalnız CSV"); kaynak dökümü yoksa cümle ÜRETİLMEZ, künye kutusu ölçülen metne göre büyür.
+- Ölçüm: `supportHeatView.test.js` (9 → 17 test) desen geometrisini (yalnız CSV 1, füzyon 2 çizgi, hücre içinde), lejant/not metinlerini ve ÜRETİM YOLUNU kilitler: kimlik hizalamalı CSV ile gerçek analizde haritanın çizdiği desen birebir `densifyGrid` + `sourceHatchSegments` çıktısıdır, görüntü hücreleri temiz kalır, CSV'siz analizde döküm tamamen görüntüdür ve desen çizilmez. `sourceMask.test.js` +2 test (sınıflandırma sırası, döküm toplamı). Tam paket 1459 test yeşil. Canlı tuval ölçümü (480 px harita, 130 işaretli hücre): desen kontrastı en fazla 182/255, ortalama 58/255, harita alanının %3.2'si — okunur ama haritayı ezmiyor.
+- **Isı geçişi maliyeti GERÇEK büyük ELIC karelerinde ölçüldü** (1869×1028 · 1872×1093 · 3840×1080; 1213–4092 hücre; 30 koşum, 5 ısınma): yüzey boyama medyanı 0.4–1.0 ms, 2D harita yeniden çizimi 1.4–5.2 ms, tam tıklama (yüzey + harita + hedef tuvale kopya) medyanı 1.8–5.2 ms ve p95 ≤ 8 ms; analizden sonraki İLK (soğuk) tıklama 2.5–8.6 ms. Etkileşimi yavaşlatan bir durum YOK — bu yüzden tazeleme kare birleştirmesine (`scheduleLiveTiers`) BAĞLANMADI (ölçümsüz bir zamanlama yolu yazılmadı). En kötü gerçekçi durum (4096 hücre dolu + her hücrede CSV katkısı → desen tüm haritada, tam tıklama): medyan 6.1–7.6 ms · p95 ≤ 11.6 · max 14.8 ms; hâlâ kare bütçesinin (16.7 ms) altında.
+- Kaynak deseninin EK maliyeti ayrı ölçüldü: aynı yoğun füzyon grid'inde desenli ısı haritası 7.6–8.4 ms, desensiz manyetik haritası 4.2–7.2 ms — desen hücre başına bir çizgi yolu ekler; toplam maliyetin asıl kaynağı `gridRes` 64 çizimi (4096 hücre), görüntü boyutu değil (3840×1080 kare 1869×1028 ile aynı sınıfta).
+- Gerileme kapısı canlı doğrulama listesine eklendi ([e2e_panel_framing_page.js](scripts/e2e_panel_framing_page.js)): GERÇEK düğmeye 5 tıklamanın medyanı ≤ 33 ms (2 kare) olmalı ve koşumlar raporlanır; eşik aşılırsa tazeleme mevcut kare birleştirmesine bağlanmalıdır. Ölçüm sayfası geçiciydi, kaldırıldı.
+- VOTEX 0.4.307 Windows setup üretilmedi (kaynak + test).
+
+## 0.4.306 — 18 Ekim 2026
+
+### Hücre desteği ayrı bir ISI görünümü (2D harita + 3B yüzey)
+
+- HİBRİT'te tek düğme hücre rengini değiştirir: manyetik değer ↔ ÖLÇÜLEN DESTEK (hücreyi besleyen ölçüm sayısı). Renk 0…en yüksek desteğe normalize edilmiş ısı rampasıdır; desteği olmayan hücre DELİK kalır (uydurma ısı/ölçüm yok) ve `null` destek de delik sayılır — "en az ölçülmüş hücre" gibi boyanmaz.
+- Görünüm GEOMETRİYE dokunmaz: kabartma ölçülen manyetik yüzeydir; yüzey vertex konumları, sahne kadrajı ve kamera değişmez (ölçüldü: konum dizisi birebir aynı, kadraj kutusu ve kamera eşit). Bu yüzden aç/kapada kadraj tazelemesi çağrılmaz.
+- Tek karar yeri `gridRender`: `setSupportHeatView`/`isSupportHeatView` (tercih) · `supportHeatColor`/`mapCellColor`/`applySurfaceView` (renk) · `supportScaleText`/`mapLegendLines`/`supportViewNoteText`/`supportViewButtonText` (metin). 2D harita ve 3B yüzey aynı fonksiyonları okur; panel yalnız çağırır/basar. Lejant ısı görünümünde ölçülen aralığı ("destek 1–9 ölçüm") ve kabartmanın manyetik yüzey olduğunu yazar.
+- Analiz sonucu 2D harita çizimi tek yoldan geçer (`unifiedPanel.renderUnifiedMap`): analiz ve görünüm düğmesi aynı fonksiyonu çağırır, analiz TEKRAR KOŞMAZ ve destek özeti (`result.supportSummary`) lejanta taşınır.
+- Ölçüm: yeni test `ui/hybrid/__tests__/supportHeatView.test.js` (9 test) — rampa/delik/lejant/düğme metinleri + ÜRETİM YOLU: sentetik ELIC ekranıyla gerçek analiz, GERÇEK düğme bağlayıcısı tetiklenir; 3B yüzey renkleri ısı rampasına döner, 2D haritanın çizdiği hücre renkleri birebir ısı rampasıdır (manyetikten farklı), kamera/kadraj/geometri sabit kalır, geri dönüşte manyetik renkler gelir. Tam paket 1449 test yeşil.
+- VOTEX 0.4.306 Windows setup üretilmedi (kaynak + test).
+
+## 0.4.305 — 18 Ekim 2026
+
+### Hibrit goruntu cercevesi olculur
+
+- Hibrit goruntu hattinda serit/harita cercevesi artik OLCULUR: sabit 20 px varsayimi ve tiklamanin tuvalin tamamina gore normalize edilmesi kaldirildi - tiklamali hizalama ile izgara ayni x uzayinda (eski kayma: 150 px goruntude ~4.7 m).
+- Gercek ELIC cekimlerinin cogunda sol kenarda renk seridi YOKTUR; cerceve bunu no-strip olarak soyler ve panel durum satiri olcumu yazar (uydurma serit yok).
+- Tek tonlu dikey gradyan serit sayilmaz: bu kapi olmadan gercek cekimde mavi alan 56 px yanlis serit veriyordu (olculdu).
+- Olcum: 24 gercek cekim no-strip; sentetik 12/20/34 px seritler olculdu; yeni test dosyasi ui/hybrid/__tests__/imageFrame.test.js (16 test); tum JS testleri 1410.
+- VOTEX 0.4.305 Windows setup üretildi.
+
+## 0.4.304 — 16 Ekim 2026
+
+### Hassasiyet çubuğu: KARE birleştirmesi ve okuma bariyeri
+
+- Çubuk sürüklenirken AĞIR tazleme kare başına BİR kez koşar (unifiedPanel.scheduleLiveTiers): ölçüldü (gerçek bağlı çubuk) — aynı senkron bloğa sıkışan 12 olay 82–97 ms yerine 0.5 ms ve 1 kare; tek tazleme 7.8 ms, olay başına kalan hafif metin/sayaç yazımı 0.01 ms (kapsam ÖLÇÜMLE seçildi, 'her şeyi birleştir' varsayımıyla değil).
+- En son değer KAYBOLMAZ: bekleyen kare liveTierPending'in en sonunu uygular, kare koşarken gelen değer SONRAKİ kareyi kurar; bekleyen iş yokken boşa kare kurulmaz.
+- BEKLEYEN KARE boşalmadan yapılan okumalar eski durumu göstermez: flushLiveTiers kademe süzgeci kararının (applyTierFilterState), görünüm/dünya değişiminin (setHybridWorld) ve obje satırı tıklamasının (activateObjectRow) BAŞINDA uygulanır — bekleyen iş yoksa hiçbir şey koşmaz ve false döner.
+- Obje satırı tıklaması tazeleme sonrası satırı İNDEKSLE değil KİMLİKLE (ref) bulur: tazleme listeyi yeniden sıraladığı için indeksi taşımak yanlış objeye odaklanırdı.
+- Ölçüm: objectListScope.test.js 16 test — kare birleştirmesi (4 olay → 1 kare, 1 tazleme, son değer + trailing), üç okuma yolunun flush'ı (flushLiveTiers no-op yapılınca yalnız bu üçü düşer) ve satır kimliğiyle odak; tam paket 1340 test yeşil. Canlı DOM'da kare BEKLEMEDEN doğrulandı.
+- VOTEX 0.4.304 Windows setup üretildi.
+
+## 0.4.303 — 16 Ekim 2026
+
+### Hassasiyet çubuğu: FÜZYON tespitleri de z-skor kanalından CANLI kayar
+
+- Çubuk artık füzyon tespitlerini de canlı kademeler: her `input` olayında `unifiedPanel.refreshLiveTiers(percent)` koşar ve **liste + 3B kademe kovaları + sahne içi kademe künyesi + özet sayaçları** anında döner; analiz TEKRAR KOŞMAZ (görüntü/CSV/füzyon zinciri, 2D harita ve kamera elden geçmez). Önceki sürümde yalnız ÖLÇÜLÜ satırlar (ELIC/CSV) kayıyordu ve füzyonun kademesi analiz anında donuyordu — liste %0'da bile eski kademeyi yazıyordu.
+- Füzyon kademesi ÇİZİLEN NESNELERİN ÜZERİNE yazılır (`sensitivity.annotateTierInPlace` → `tierDetection`, z-skor + güven/alan kanalı): `tieredStructures` öğelerinin kendileri satır `ref`i ve mesh `userData.structure`ıdır, kopya üretmek sahneyi listeden koparırdı. Taşıma/atama TEK yoldan (`tierFilter.rowBucketAssignments` → `unifiedAnalysis.retierSceneStructures`); kanıtı okunamayan satır "orta" okunur, ikinci bir eşik/kova kuralı yok.
+- ONAYLI sınırları çubuktan MUAFTIR (`confirmedZ`/`confirmedConf` sabit): güçlü bir füzyon tespiti %0'da da güçlü kalır, çubuk yalnız aday ↔ gürültü sınırını çizer. Ölçüldü (ODA z 3.1 · TÜNEL z 1.0 · METAL z 0.4): %50'de 1 güçlü/1 orta/1 zayıf → %0'da 1/0/2 (ODA güçlü kalır) → %100'de 1/2/0.
+- TESPİT KÜMESİ değişmez: hangi anomalilerin bulunduğu analiz anının kararıdır, çubuk yalnız kademe taşır. Ölçümü okunamayan satır listede kademe sözcüğü YAZMAZ ("ölçülü" kalır; "orta" yalnız kova/süzgeç varsayılanıdır) — uydurma kademe yok.
+- Füzyon kademe kırılımı da canlıdır: özet satırı ve 🎯 sayacı analiz anında donan `result.tierCounts` yerine `fusionTierCounts(result, panelState.sensitivityPercent)` okur (tek kaynak) — yoksa liste/künye ile sayaç çelişirdi.
+- Süzgeç tercihi EZİLMEZ (taşıma sonrası `applyTierVisibility` yeniden uygulanır: kapalı kovaya giren tespit görünmez kalır), mesh silinmez ve **KADRAJ KIPIRDAMAZ** (kovalar `unifiedScene` içinde).
+- Ölçüm: `tierFilter.test.js` (atama listesi: ölçülü + füzyon, ref'siz satır atlanır) · `tierBucketsAnalysis.test.js` (üretim yolu: taşıma, zaten doğru kovada olanın taşınmaması, dünya konumu/kadraj sabitliği, gizli kovaya girenin görünmez kalması) · `objectListScope.test.js` (GERÇEK `refreshLiveTiers` yolu: ölçülü kademe kayar, füzyon aday↔gürültü kayar, ONAYLI sabit, künye `● güçlü 1 · ◌ orta 2 · · zayıf 0`, özet sayısı canlı yüzdeden) — 109 test + tam paket 1336 test yeşil.
+- Canlı tarayıcı kontrolü (gerçek `input` olayı, %0 → %100 → %50 → %0 → %100): satırlar, kovalar, özet satırı ve sahne künyesi her adımda birlikte döndü ve tekrarlandı; kamera konumu değişmedi (`0`), hiçbir `[Unified]` analiz logu çıkmadı, adım 7.6–15.9 ms sürdü.
+- VOTEX 0.4.303 Windows setup üretildi.
+
+## 0.4.302 — 16 Ekim 2026
+
+### Hassasiyet çubuğu: ölçülü kademeler ve sahne kovaları CANLI tazelenir
+
+- Çubuk sürüklenirken analiz artık beklemeden dönüyor: her `input` olayında ölçülü satırlar (ELIC · CSV), onların 3B kademe kovaları ve **sahne içi kademe künyesi** anında tazelenir. Ölçüm: çubuk adımı başına **0.6 ms**; görüntü/CSV/füzyon zinciri, 2D harita ve kamera ELDEN GEÇMEZ (analiz tekrar koşmaz).
+- Debounce'lu tam analiz (füzyon ve yüzey tarafı) aynen korunur — çubuk durduktan sonra çalışan yol önceki davranışıyla devam eder.
+- Tek karar zinciri korunur: satırlar analizin kullandığı AYNI fonksiyondan üretilir (`hybridObjectRows` → `sensitivity.measuredTierEvidence`), kova ataması `tierFilter.measuredBucketAssignments` ve taşıma `unifiedAnalysis.retierSceneStructures` ile yapılır; eşik/kova kuralı panele kopyalanmaz.
+- Taşıma mesh silmez, dünya konumunu ve **kadrajı** değiştirmez, zaten hedef kovada olan tespiti yeniden taşımaz; süzgeç tercihi ezilmez (kapalı kovaya giren tespit görünmez kalır). Geliştirmede ölçülen hata: taşıma sırasında canlı kova ağacını gezen döngü taşınan düğümü ikinci kez sayıyordu (4 tespit 7 sayılıyordu) — taşıma artık önce toplayıp sonra taşır.
+- FÜZYON satırı ve ölçümsüz satır çubuktan etkilenmez: füzyonun kademesi analiz anındaki z-skor/alan kararıdır (zincir o yüzdeyle kuruldu), ölçümsüz satır "orta" varsayılanında kalır.
+- Ölçüm: `tierFilter.test.js` (atama listesi), `tierBucketsAnalysis.test.js` (üretim yolu: taşıma/kadraj konum sabitliği/gizli kova), `objectListScope.test.js` (GERÇEK `refreshMeasuredTiers` yolu: liste + künye + füzyon satırının değişmemesi) ve canlı tarayıcı kontrolü (gerçek `input` olayı, %0 → %100 → %50: satırlar ve künye anında döndü).
+- VOTEX 0.4.302 Windows setup üretildi.
+
+## 0.4.301 — 16 Ekim 2026
+
+### Obje kartı kademenin GEREKÇESİNİ yazar ("neden bu kademe?")
+
+- Operatör kartta yalnız `%78 · orta` görüyordu ve hangi ölçümün hangi eşiği geçtiği yazmıyordu. Kart artık kanıtı yazar: `güven %90 + genlik %60 → ortalama %75 ≥ ONAYLI eşiği %75`, `şiddet %45 < çubuk eşiği %48`.
+- Gerekçe ile kademe TEK kaynaktan gelir: `sensitivity.measuredTierEvidence` `{tier, score, channels, boundary}` döner, `measuredTier` yalnız `tier` alanını verir ve satır kanıtı `tierWhy` olarak taşır — eşikler kart için ikinci kez hesaplanmaz, metin panele kopyalanmaz (`objectSummary.tierWhyText`).
+- Kanal adı kaynağa göre söylenir (ELIC ölçümü **genlik**, CSV dilim ölçümü **şiddet**) ve iki sınır ayrı adlandırılır: ONAYLI eşiği (sabit, çubuktan muaf) ile çubuk eşiği (operatörün çizdiği orta↔zayıf sınırı) — hassasiyet çubuğu oynatılınca yazılan eşik de kayar.
+- Ölçümü okunamayan satırda kart sayı uydurmaz: `ölçüm okunamadı — varsayılan "orta"` der (liste de aynı varsayılanı okur). Füzyon satırında alan HİÇ yazılmaz, çünkü o satırın kademesi z-skor/alan kararından gelir, ölçülü kanallardan değil.
+- Ölçüm: `sensitivity.test.js` (kanal/ortalama/eşik kayması + kanıt ↔ kademe aynı karar) ve `objectSummary.test.js` (ELIC genlik · CSV şiddet · ölçümsüz · füzyon satırında alan yok); canlı doğrulama: gerçek panelde satıra tıklanıp kartın yazdığı dört durum okundu (güçlü/orta/zayıf/ölçümsüz), kart satırı taşmıyor.
+- VOTEX 0.4.301 Windows setup üretildi.
+
+## 0.4.300 — 16 Ekim 2026
+
+### Gerçek veri ölçümü: CSV şiddet tavanı düzeltildi ("hepsi zayıf" yığılması)
+
+- ÖLÇÜLEN şiddetin 0–1 tavanı tek kaynaktan gelir hale getirildi: CSV dilim şiddeti artık `sensitivity.measuredStrengthScore` ile ve `confirmedZ` (ONAYLI z eşiği) tabanıyla ölçeklenir — sabit `/4` çarpanı gerçek veride bölge ortalamalarını yığıyordu.
+- Ölçüm (projedeki gerçek CSV/DAT örnekleri, 8 dilim): şiddetler 0.79–2.95 aralığında; eski tavanla satırların TAMAMI "zayıf" oluyordu (12/12 ve 24/24). Yeni tavanla dağılım yayılıyor — örnek A %50: 2 güçlü/6 orta/4 zayıf (65te 2/10/0), örnek B: 20 güçlü/4 orta. Hassasiyet çubuğu sınırı hâlâ operatörün elinde: 1.14'lik satır %0'da zayıf, %65'te orta.
+- Ölçüm (43 gerçek arşiv vakası, 348 ölçülü ELIC yapısı, her vaka kendi `meta.sensitivity`si ile): güçlü 135 / orta 213 / zayıf 0. ELIC motoru yalnız kendi güven eşiğinin (`minConfidence`) üstündeki yapıları sakladığı için ELIC satırı "zayıf" ancak çubuk vakayı ölçen eşiğin üstüne çıkarılınca olur — uydurma kova açılmadı.
+- Aynı gerçek veride güven dağılımı 0.50–0.98 (medyan 0.71), anomali genliği 0.47–0.95 (medyan 0.69) ölçüldü; CSV'nin `fieldStrength` alanı (|alan|/p90) kanıt sayılmıyor çünkü düz arka planda ~1.0 çıkıyor (ölçüldü 0.98–1.16).
+- VOTEX 0.4.300 Windows setup üretildi.
+
+## 0.4.299 — 16 Ekim 2026
+
+### Ölçülü satırlarda gerçek kademe: sinyal gücü + güven ortalaması
+
+- HİBRİT obje listesindeki ölçülü ELIC/CSV satırları artık hepsi "orta" sayılmaz: kademe ölçümden türetilir — ELIC'te güven + ölçülen anomali genliği, CSV'de dilim şiddeti (0–1 sinyal ölçeğine `sensitivity.STRENGTH_CEILING` ile taşınır); iki kanal varsa ortalaması alınır, ölçülmemiş kanal 0 sayılmaz.
+- Eşikler yeni değil: `sensitivity.measuredTier` füzyon kademesinin okuduğu aynı kaynaktan okur — ONAYLI sınırı (0.75) sabit ve çubuktan muaf, "orta ↔ zayıf" sınırını hassasiyet çubuğu çizer; operatör çubuğu oynatınca ölçülü satırlar da sahne kovasını değiştirir.
+- Kanıt yoksa kademe İDDİA EDİLMEZ (`measuredTier` → `null`, liste bugünkü gibi "orta" der); z-skor eşikleri bölge ortalamasına uygulanmaz (ölçüldü: CSV şiddetleri seedZ altında yığılıyordu) ve CSV'nin `fieldStrength` alanı (|alan|/p90) kanıt sayılmaz — düz arka planda ~1.0 çıkıyordu (ölçüldü: 0.98–1.16).
+- Yüzde akışı tek: analiz sonucu `sensitivityPercent` taşır (`Number(x) || 50` yazılmaz — %0 geçerli bir değerdir), panel satırları ve çerçeveye taşınan ELIC tespitlerini onunla kurar — liste, sahne kovası, işaretler ve 3B kademe künyesi aynı dağılımı gösterir.
+
+### Ölçülü satırlarda gerçek kademe: sinyal gücü + güven ortalaması
+
+- HİBRİT obje listesindeki ölçülü ELIC/CSV satırları hepsi "orta" sayılmıyordu; artık kademe ölçümden türetilir: ELIC'te güven + ölçülen anomali genliği, CSV'de dilim şiddeti (0–1 sinyal ölçeğine  ile taşınır).
+- Eşikler yeni değil:  füzyon kademesinin okuduğu aynı kaynaktan okur — ONAYLI sınırı (0.75) sabit ve çubuktan muaf, "orta ↔ zayıf" sınırını hassasiyet çubuğu çizer; operatör çubuğu oynatınca ölçülü satırlar da sahne kovasını değiştirir.
+- Ölçülmemiş kanal 0 sayılmaz ve kanıt yoksa kademe İDDİA EDİLMEZ ( → null, liste bugünkü gibi "orta" der); z-skor eşikleri bölge ortalamasına uygulanmaz (ölçüldü: CSV şiddetleri seedZ altında yığılıyordu) ve CSV'nin |alan|/p90 alanı kanıt sayılmaz (düz arka planda ~1.0 — ölçüldü).
+- Yüzde akışı tek: analiz sonucu  taşır, panel satırları ve çerçeveye taşınan ELIC tespitlerini onunla kurar — liste, sahne kovası, işaretler ve 3B kademe künyesi aynı dağılımı gösterir.
+- VOTEX 0.4.299 Windows setup üretildi.
+
+## 0.4.298 — 16 Ekim 2026
+
+### Scene-ici kademe kunyesi: 3B'de guclu/orta/zayif sayaclari
+
+- HİBRİT 3B sahnesine kameraya bağlı KADEME künyesi eklendi: metin `tierFilter.tierBadgeLines` (saf + testli) panelin okuduğu `tierFilterSummary` özetinden gelir, çizim `targetMarks.applyTierFilterBadge` (kapsayıcı sahne kökünde, `userData.fitExclude`) ve yuva `sceneScale.depthBadgeViewPlacement`in yeni `slot` parametresiyle SOL-ÜST — operatör yan paneli okumadan kaç tespit olduğunu ve hangi kademenin gizli olduğunu 3B bakışta görür.
+- Künye "silinmedi" sözünü korur: süzülmüş kademe adıyla yazılır ("zayıf 3 gizli · 3/6 sahnede (silinmedi)"); tespit yoksa künye ÜRETİLMEZ (analiz öncesi uydurma sayaç yok).
+- Yerleşim matematiği tek kaynakta: aynı kenar payı ve açısal boyut iki yuvayı da besler (varsayılan yuva değişmedi); künye her çizilen karede yuvasına oturur ve kadraj GİRDİSİ değildir.
+- VOTEX 0.4.298 Windows setup üretildi.
+
+## 0.4.297 — 16 Ekim 2026
+
+### HİBRİT kademe süzgeci arayüz belleğinde yaşar
+
+- HİBRİT kademe süzgeci (güçlü · orta · zayıf) artık OTURUMLAR ARASI yaşar: seçim `ui/app/uiMemory.js` → `hybridTierFilter` kaydına yazılır (tek yazma yolu `rememberTierFilter`), açılışta `restoreHybridMemory` uygular — yarım/bozuk kayıt yüklenmez (üç anahtarın hepsi boolean olmalı; yarısı uygulanan süzgeç görünmeyen tespit gizlerdi).
+- SİSTEM → Arayüz: '↺ Arayüz belleğini sıfırla' kaydı siler ve canlı süzgeci `resetTierFilterToDefault` ile varsayılana döndürür (olay `votex:ui-memory`, kayıt yeniden yazılmaz).
+- Bellek dökümü ve DTA bağlamı yeni satırı taşır: 'HİBRİT kademe süzgeci: zayıf gizli (güçlü · orta açık)' — metin tek kaynaktan (`tierFilter.tierFilterRecordText`); kayıt yoksa 'kayıt yok — hepsi gösterilir' denir.
+- VOTEX 0.4.297 Windows setup üretildi.
+
+## 0.4.296 — 16 Ekim 2026
+
+### HİBRİT kademe süzgeci (liste ↔ sahne tek karar)
+
+- HİBRİT sağ paneline kademe süzgeci eklendi (güçlü · orta · zayıf): liste ve 3B sahne AYNI karardan süzer (ui/hybrid/tierFilter.js, saf + testli).
+- Süzgeç hiçbir tespiti silmez: kapanan kademenin satırları ve sahne mesh'leri yerinde kalır (yalnız görünmez); sayaç "5 tespit · 2 listede ve sahnede · süzülen: zayıf 3" der, hepsi kapatılırsa başlık "obje yok" demez.
+- Sahne tarafı tespitleri kademe kovalarına çizer (unifiedAnalysis.createTierBuckets + applyTierVisibility); süzgeç yalnız kova görünürlüğünü değiştirir ve kadraj (kamera) kıpırdamaz.
+- VOTEX 0.4.296 Windows setup üretildi.
+
+## 0.4.295 — 16 Ekim 2026
+
+### HİBRİT zayıf nokta kadrajı: hepsi çizilir, hepsi kadraj içinde
+
+- Zayıf (gürültü) kademe okunurluğu artık ÖLÇÜLÜYOR: 200 nokta çizildiğinde hepsinin kadraj içinde kaldığı (en büyük |NDC| < 1) ve nokta kalabalığının kadrajı şişirmediği (mesafe/span < 2, sis zarfı içeriğin ötesinde) testle kilitlendi.
+- Ayak izinin içindeki 200 nokta kadrajı hiç büyütmüyor; dışına taşan 200 nokta kadrajı yalnız veri sınırı kadar büyütüyor — 'kadraj okunur kalsın' iddiası sayıyla doğrulandı.
+- Ölçüm: weakPointMarkers.test.js (kadraj bölümü) — mutasyonla doğrulandı (noktalar kadraj dışına taşınınca test kırılıyor).
+- VOTEX 0.4.295 Windows setup üretildi.
+
+## 0.4.294 — 16 Ekim 2026
+
+### HİBRİT 3B: zayıf kademe noktalarının hepsi çizilir (liste ↔ sahne birebir)
+
+- Zayıf (gürültü) kademede 24 noktalık render sınırı KALDIRILDI: liste hangi satırı yazıyorsa sahne onu çiziyor; panel artık 'N tanesi 3B'de çizilmiyor' demiyor (liste ↔ sahne birebir).
+- Kadraj okunurluğu iki kademeyle korunuyor: nokta stili ÖLÇÜLEN sayıya göre kademelenir (yarıçap/saydamlık, geometri paylaşılır) ve YALNIZ zayıf işaretlere uygulanan numaralı pin bütçesi aşıldığında nokta numarasız IŞIK olur — hiçbir işaret düşmez, numarası listede kalır.
+- Durum satırını ve notu tek kaynak üretir (sceneScale.markPlan + marksStatusText); panele/çizime ikinci bir sınır kopyası yazılmaz.
+- Ölçüm: yeni weakPointMarkers.test.js başsız sahneyi koşar (200 zayıf nokta → 200 nokta çizilir, gövde kutusu yok; bütçe aşımı ışık olur) + sceneScale/objectListScope testleri; mutasyonla (sınırı geri koyma, bütçeyi kaldırma) guard doğrulandı.
+- VOTEX 0.4.294 Windows setup üretildi.
+
+## 0.4.293 — 16 Ekim 2026
+
+### HİBRİT obje listesi: hepsi yazılır, en güçlüden en zayıfa sıralanır
+
+- HİBRİT obje listesi artık SINIRSIZ: ELIC + CSV + füzyon tespitlerinin hepsi yazılır; zayıf (gürültü) kademesi de "zayıf" etiketiyle listede kalır ve kırpma satırı çıkmaz.
+- Liste EN GÜÇLÜDEN EN ZAYIFA sıralanır (güçlü → orta/ölçülü → zayıf); kapsam ve sıra tek kaynakta (objectSummary.hybridObjectRows + STRENGTH_RANK), panel füzyon tarafını sahnede çizilen kümeden (tieredStructures) okur.
+- Sayaç dili uyumlandı: "N tespit (hepsi listede) · X ●güçlü · Y ◌orta · Z zayıf"; 3B'de çizilen zayıf nokta sınırı varsa panel bunu kendi notunda söyler (liste hepsini yazar).
+- Ölçüm: panel çıktısından koşan yeni test (objectListScope.test.js) + objectSummary güç sırası testleri; mutasyonla guard doğrulandı.
+- VOTEX 0.4.293 Windows setup üretildi.
+
+## 0.4.292 — 16 Ekim 2026
+
+### Sağ panel eylem sözleşmesi
+
+- LEGACY3DMAG sağ panel eylem → komut yuvası eşlemesi tek kaynak oldu (LEGACY_INTEL_COMMAND_SLOTS); bildirilen eylem listeleri ve bağlayıcı komut haritaları ondan türüyor
+- Komutsuz bildirilen eylem sessizce ölmüyor: bindLegacyIntelReport onUnbound ile hem bağlama anında hem tıklamada durum satırına yazıyor, yanlış komut çağrılmıyor
+- Sözleşme davranış testleriyle kilitlendi: legacyIntelUnboundActions + uygulama bağlantısı testi (mutasyonla doğrulandı)
+- Panel bağlama yuvası düğüm başına (WeakSet): stage düzeni #intel-legacy düğümünü yeniden kurarsa yeni düğüm de bağlanıyor
+- VOTEX 0.4.292 Windows setup üretildi.
+
+## 0.4.291 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- LEGACY3DMAG sağ panelinde obje ve yapı satırı sol panelin inceleme akışına bağlandı: seçili satırın altında eylem şeridi (obje: Kesit aç · Rapora ekle · Kalibrasyona al; yapı: İncelemeyi aç · Rapora ekle · Ayır)
+- Eylemler sol panelin AYNI fonksiyonlarını çağırır (ikinci seçim/komut yolu yok); Raporda etiketi ölçülen rapor üyeliğinden okunur ve seçim değişince şerit birlikte taşınır
+- VOTEX 0.4.291 Windows setup üretildi.
+
+## 0.4.290 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- VotexArtemis LEGACY3DMAG sağ paneli: kendi INTEL raporu (SAHA ÖZETİ · OBJELER · ORANLAR · YAPILAR) — obje satırı tip/şekil/kaynak/adım/hat/derinlik/güven/σ/ölçü/hacim taşır ve tıklanınca 3B'de odaklar (aynı seçim sözleşmesi)
+- Oranlar ölçülen veriden: durum (güçlü/dikkat/normal), tür (metal/anomali), şekil kaynağı (ölçüm konturu/tahmini), derinlik bandı, adım doluluğu ve matris kapsaması; ölçülmeyen alan 'belirsiz' der, sayı uydurulmaz
+- Veri tek saf kaynaktan (legacyIntelSummary) gelir, panel yalnız basar; grup yalnız VotexArtemis'te görünür (Votex'te eski vaka varsayılan raporu okumaya devam eder)
+- VOTEX 0.4.290 Windows setup üretildi.
+
+## 0.4.289 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Legacy3DMAG adım sırası SABİT: 1 sol alttan başlar, sütun içinde yukarı çıkar, sonraki hat yanından serpantin devam eder (5×3 sahada sol sütun 1-5, orta 6-10, sağ 11-15)
+- "Adım sırası" (Sağdan sola / Soldan sağa) seçicisi kaldırıldı; başlangıç kuralı tek kaynakta (legacyGridTemplate.displayStepIndexForCell) ve panelde statik bilgi satırı olarak yazılı
+- VOTEX 0.4.289 Windows setup üretildi.
+
+## 0.4.288 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- "Ekranı yorumla" artık görünümün NEDENİNİ de yorumlar: arayüz belleği dökümü (kayıtlı sekme, açık bölümler, HİBRİT 3B dünyası/metraj çerçevesi) DTA'ya bağlam olarak gider — tek üretici uiMemoryControl, Rust yalnız taşır (gelen kutusu view_context + doğrudan Python çağrısında stdin)
+- DTA tarafı dökümü TALİMAT DEĞİL veri olarak prompt'a ekler (VIEW_CONTEXT_HEADER/with_view_context, gelen kutusu yoklaması); bağlam yoksa sorgu değişmez, eski DTA kurulumunda çağrı bağlamsız yedeğe düşer
+- VOTEX 0.4.288 Windows setup üretildi.
+
+## 0.4.287 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- SİSTEM → Arayüz: arayüz belleğinin NE TUTTUĞU artık görünür — canlı döküm (kayıtlı sekme, açık/kapalı bölümler, HİBRİT 3B haritası ve metraj çerçevesi, sürüm) + 📋 Tanı metnini kopyala düğmesi (desteğe tek metin)
+- Döküm dürüst: kayıt yoksa kayıt yok denir; izinli olmayan sekme ve tanınmayan dünya kimliği satırında söylenir; kat açılınca ve sıfırlamadan sonra tazelenir (votex:ui-memory olayı)
+- VOTEX 0.4.287 Windows setup üretildi.
+
+## 0.4.286 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- HİBRİT görünüm belleği: son seçilen 3B harita dünyası (hibrit/CSV/ELIC) ve metraj çerçevesi arayüz belleğinden geri yükleniyor (tek kayıt: ui/app/uiMemory.js); eski votex.hybrid.frame.v1 anahtarı bir kez taşınıyor
+- Kayıt bozuksa sahne değişmiyor: tanınmayan dünya kimliği ve yarım çerçeve temizleniyor; ↺ çerçeve sıfırlaması ve havuz (kare) tercihi kaydı siliyor
+- VOTEX 0.4.286 Windows setup üretildi.
+
+## 0.4.285 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- SİSTEM → Arayüz: arayüz belleğini sıfırla düğmesi (sekme + bölüm durumları varsayılana döner)
+- VOTEX 0.4.285 Windows setup üretildi.
+
+## 0.4.284 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Son seçilen sekme ve sağ panel bölümleri oturumlar arasında hatırlanıyor (arayüz belleği)
+- VOTEX 0.4.284 Windows setup üretildi.
+
+## 0.4.283 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- HİBRİT ipucu listesi katman düğmeleriyle birlikte sağ panele taşındı
+- VOTEX 0.4.283 Windows setup üretildi.
+
+## 0.4.282 — 15 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- HİBRİT sekmesi kendi sağ panelini açar: obje listesi + özet artık INTEL panelinde (modül grupları)
+- VOTEX 0.4.282 Windows setup üretildi.
+
+## 0.4.281 — 15 Ekim 2026
+
+### Derinlik hizası künyesi: odak uçuşunda hangi katman / hangi düzlemler / kaç metre
+
+- Obje odak uçuşu kamerayı objenin derinlik hizasına indiriyor ve yüzey cetveli/künyesi kadraj dışında kalıyordu; eksik bilgi sahne içi bir künyeye taşındı (sceneScale.depthLevelBadgeLines → targetMarks.applyDepthLevelBadge): ölçülen derinlik · katman (depthLayerFor) · sınır düzlemleri (depthLayerPlanes).
+- Künye kameranın GÖRÜŞ ÇERÇEVESİNDE sabit yuvada (sağ-alt) ve açısal boyutu sabittir; yuva plakanın kendi boyundan türetilir (DEPTH_BADGE_SCREEN_SHARE = 0.24 · DEPTH_BADGE_BOTTOM_MARGIN = 0.06) ve her çizilen karede tazelenir — kullanıcı kararı: 'hep okunur kalsın' (kenara ya da obje hizasına çakılan plaka ölçümde kameranın arkasında/kadraj dışında kalıyordu).
+- Derinlik ÖLÇÜLMEDİYSE künye üretilmez (katman uydurulmaz); katmanlar gizliyken künye kalır ve metninde 'düzlemler gizli (🗂)' yazar, düzlemleri zorla göstermez. Kart kapanınca, ölçülmemiş derinliğe geçilince ve yeni analizde künye kalkar.
+- Künye kendi kapsayıcısında (sahne kökü) durur ve userData.fitExclude taşır: kameraya bağlı plaka kadraj girdisi DEĞİLDİR (viewFit.contentBoxForWorld atlar), yoksa kamera→plaka→kutu→kamera döngüsü operatörün zoom/çeyrek ayarını ezerdi.
+- Başsız ölçüm genişledi: depthLayerFocus.test.js gerçek odak yolunu koşar (yuva her kamera durumunda kadraj içinde ve sabit, bakılan objeyi örtmez, kadraj kutusunu değiştirmez, kart kapanınca/yeni analizde kalkar, ölçülmemiş derinlikte kurulmaz) + sceneScale.test.js yuva matrisi; 5 mutasyonla testin ısırdığı kanıtlandı.
+- VOTEX 0.4.281 Windows setup üretildi.
+
+## 0.4.280 — 15 Ekim 2026
+
+### HİBRİT odak uçuşu: derinlik hizası ↔ cetvel/katman etkileşimi ölçülüyor
+
+- Derinlik katmanı ↔ cetvel etkileşimi başsız ölçülüyor (ui/hybrid/__tests__/depthLayerFocus.test.js, 7 test): obje seçilince kamera OBJENİN ÖLÇÜLEN derinlik hizasına iner (odak noktası sceneScale.focusLevelY, bakış neredeyse yatay) ve iniş cetveli bozmaz — çeyrek değişince çerçeve yeniden kurulur, tik yazıları yine yakın kenarların dışında kalır.
+- Katman vurgusu cetvel yeniden kurulurken kaybolmaz (hybridDepthLayers grubu hybridRulerFrame'in DIŞINDA kalır; grup kimliği korunur ve objenin katmanını çevreleyen düzlemler belirgin kalır). Kart kapanınca baz görünüm geri gelir ve sonraki çeyrek değişimi vurguyu diriltmez.
+- Ölçülmemiş derinlikte uydurma iniş ve katman iddiası yok; önceki seçimden kalan vurgu TEMİZLENİR. Katmanlar gizliyken vurgu düzlemleri zorla göstermez (visible:false dürüstçe bildirilir), yeni analiz grubu vurguyu baz görünüme döndürür.
+- Test GERÇEK panel yolunu koşar (unifiedPanel.focusObjectRow · closeObjectCard dışa açıldı); süreli uçuş için flushFrames(maxRounds, now) zaman damgası aldı ve paylaşılan stub'lara localStorage + yazılabilir düğüm yuvası eklendi (tek kaynak: helpers/headlessScene.js).
+- VOTEX 0.4.280 Windows setup üretildi.
+
+## 0.4.279 — 15 Ekim 2026
+
+### Cetvel etiketleri başsız ölçülüyor
+
+- Yeni başsız test (ui/hybrid/__tests__/rulerLabelsFraming.test.js) cetvel etiketlerinin kadrajını ölçer: her çerçeve × görünüm oranı (4:3/16:9/1:1/3:4) × dört kamera çeyreğinde metre tikleri, eksen adları, ölçek çubuğu ve derinlik cetveli etiketlerinin tüm billboard köşeleri kadrajın içinde kalır (dar görünümde kırpılmaz) ve hiçbiri manyetik haritanın üstüne basmaz.
+- Kurallar da kilitlendi: tik yazıları YALNIZ kameraya bakan iki kenarın dışına yazılır (uzak kenarların tiki var, yazısı yok), derinlik cetveli kameraya en yakın köşeye değil yan köşeye kurulur, etiket kolonu cetvelin harita tarafında tek kolondur (iç kenarlar hizalı, tik başına bir etiket + cetvel adı). Ek olarak cetvel en derin işareti de kapsar (42 m objede dip 10 m'de kesilmez).
+- Cetvel plakaları ne olduğunu kendi taşır (userData.labelKind = tick | axis | bar | depth | depthTitle), böylece kurallar konum/ölçüden tahmin edilmeden ölçülür; paftalar mutasyon denemesiyle doğrulandı (kenar kapısı açılınca 7 test, etiket kolonu dışa alınınca kadraj + kolon testleri kırılıyor).
+- VOTEX 0.4.279 Windows setup üretildi.
+
+## 0.4.278 — 15 Ekim 2026
+
+### Başsız 3B test koşum altyapısı tek kaynakta
+
+- Başsız 3B sahne koşum altyapısı (canvas/DOM+rAF stub'ları, kare kuyruğu, NDC projeksiyon iddiaları) tek bir paylaşılan test yardımcısına taşındı: kadraj (viewFit), künye (surfaceBadgeFraming), katman tazeleme (layerRefit) ve ipucu sahne eşleşmesi (hybridHints) testleri aynı yardımcıyı okur.
+- Katman testi artık gerçek kare döngüsünü boşaltır (kameraya bağlı yerleşimler tick'te kurulur); ikinci bir canvas/rAF stub'ı ya da ikinci bir NDC iddiası yazılmaz.
+- VOTEX 0.4.278 Windows setup üretildi.
+
+## 0.4.277 — 15 Ekim 2026
+
+### HİBRİT katman aç/kapa kadrajı tazeler
+
+- Katman aç/kapa çizilen içeriği değiştirdiği için kadraj da uyar: ipucu/derinlik katmanı düğmeleri önce görünür içerik kutusunu ölçer, yalnız içerik BÜYÜDÜYSE kadrajı yeniler (viewFit.boxExtendsOutside + contentBoxForWorld). Ölçüldü: ipuçları gizliyken kurulan kadrajda 20 m derinlikteki ipucunun topu ve kılavuz çizgisi kutunun 10.85 m altında, kenardaki top 0.72 m yanında kalıyordu.
+- İçerik küçülünce/yoksa kamera kıpırdamaz ve ölçüm yapılamazsa tazeleme yapılmaz — operatörün zoom/çeyrek ayarı her aç/kapada ezilmez; derinlik katmanları havuz kutusunun içinde kaldığı için ölçülen büyüme yoktur (kadraj gerekmez).
+- Başsız kontrol: ui/hybrid/__tests__/layerRefit.test.js gerçek renderHybridMarks + addHintsToScene içeriğini kullanır; büyüme, tazeleme sonrası kadraj içinde kalma ve 'büyümediyse dokunma' kararı ölçülür. viewFit birim testlerine boxExtendsOutside (tolerans/boş kutu) eklendi.
+- VOTEX 0.4.277 Windows setup üretildi.
+
+## 0.4.276 — 15 Ekim 2026
+
+### HİBRİT sahnesinde sis zarfı kadraja bağlandı
+
+- Büyük metraj çerçevelerinde harita sisin arkasında kayboluyordu: sahnenin global sisi (Fog 45–160 m) arazi görünümü için kurulmuştu, kadraj ise mesafeyi çerçeveyle büyütüyordu. Ölçüldü (sis = (d−45)/115): 60 m çerçevede kamera %39, 100 m'de %100, 500 m'de %100 sisliydi; ELIC görüntü dünyasında da 109 m haritada %86 (mesh kamerası 144 m).
+- Sis zarfı artık kadrajdan türetilir (ui/hybrid/viewFit.js → fogRangeForFit/applyFogRange, tek kaynak): ÇİZİLEN içerik sisten MUAF (near = kamera uzaklığı + yarı köşegen, far = near + max(115 m, içerik köşegeni)), sis yalnız içeriğin ötesinde çalışır ve küçük sahnede varsayılan 45/160 korunur. HİBRİT sahnesi kaldırılınca zarf varsayılana döner (clearUnifiedScene → resetFogRange), yani görüntü/CSV görünümü arazi zarfını geri alır.
+- Kontroller: viewFit birim testlerinde zarf/mesafe/küçük sahne/NaN durumları; başsız künye kadraj testi (surfaceBadgeFraming.test.js) artık her çerçeve × görünüm oranı × çeyrek kombinasyonunda kameranın ve içeriğin en uzak köşesinin 0 sisle çizildiğini ölçer — sis uygulaması kaldırıldığında 8 çerçeve durumu başarısız olur (kontrol boş değil).
+- VOTEX 0.4.276 Windows setup üretildi.
+
+## 0.4.275 — 12 Ekim 2026
+
+### HİBRİT kadrajı çizilen içeriğe göre
+
+- HİBRİT 3B sahnesi ÇİZİLEN içeriğe göre çerçevelenir (ui/hybrid/viewFit.js → frameHybridContent): mesafe içeriğin köşelerinden ve görüntü oranından hesaplanır, sprite'ların billboard ayak izi de kutuya girer, far içeriği kapsayacak kadar uzar. Eski span × 2 kuralı cetveli ve sahne içi künyeyi kadraj dışında bırakıyordu (ölçüldü: 10 × 10 m'de künye NDC x −1.23…−0.48; 2 × 2 m'de 17 sprite'ın 14'ü dışarıda).
+- Başsız kontrol: ui/hybrid/__tests__/surfaceBadgeFraming.test.js gerçek HİBRİT sahnesini çizer, kamera dört çeyreğe taşınıp kare döngüsü koşturulur ve künyenin billboard köşeleri projeksiyona sokulur — 1 m…500 m çerçeve × 4:3/16:9/1:1/3:4 görünüm × dört çeyrekte kadraj içinde; eski kadrajla bu kontrol 7 çerçeve durumunda başarısız olur.
+- ui/hybrid/viewFit.js birim testleri: köşe/aspect/pay/taban mesafe, billboard ayak izli içerik kutusu, boş içerikte kamera kıpırdamaz.
+- VOTEX 0.4.275 Windows setup üretildi.
+
+## 0.4.274 — 11 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- 3B sahnede çizilen manyetik yüzeyin KAYNAĞI ve ÖLÇEĞİ sahne içi künyede yazılır (sceneScale.surfaceBadgeLines/surfaceScaleText → targetMarks.makeSurfaceBadge/buildSurfaceBadge): künye kameraya bakan kenarın dışında durur, kamera çeyreği değişince yeni kenara taşınır; satır yüksekliği çerçeveye oranlı, en çerçeveyi aşarsa ölçek küçültülür.
+- Yüzey künyesinin girdisi TEK kaynaktan gelir (unifiedAnalysis.surfaceLabel: kaynak · çizilen hücre · kaynak ölçüsü · çerçeve) ve ölçek iddiası frameScale.scaleToFrame/isUnityScale/SCALE_UNITY_TOLERANCE ile boundsSpan'ten türetilir; ELIC taşıma notu da aynı yardımcıları okur (ikinci tolerans/eşleme kuralı yok). Kaynak ya da hücre okunamıyorsa etiket üretilmez, ölçü yoksa "ölçek bilinmiyor" denir.
+- VOTEX 0.4.274 Windows setup üretildi.
+
+## 0.4.273 — 11 Ekim 2026
+
+### ELIC görüntü yüzeyi metraj çerçevesinde
+
+- ELIC görüntüsünün manyetik yüzeyi (image grid'i) metraj çerçevesine taşınır; taşınan yapılar kendi ölçülmüş yüzeylerinin üstünde durur, grid boşsa füzyon yüzeyi çizilir.
+- Yüzey kaynağı tek karardır (elicitFrameSurface): panel kaç hücre/hangi ölçekle çizildiğini söyler; 7 yeni test eşleşmeyi kilitler.
+- VOTEX 0.4.273 Windows setup üretildi.
+
+## 0.4.272 — 11 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- HİBRİT 3B sahnesinde ölçülü ELIC yapıları (oda/tünel/metal/su) metraj çerçevesine taşınır ve çizilir (ui/hybrid/elicStructures.js, saf + testli): plan konumu ve ölçü, görüntü haritasının plan ölçüsünden çerçeveye eksen başına eşlenir; harita ölçüsü çerçeveye eşitse ölçek ×1 olur ve çizilen ölçü ölçülmüş metredir.
+- ELIC obje satırları artık 3B sahnede odaklanabilir ve numaralı pin alır: sahne mesh'i kaynak yapıya REFERANS taşır (userData.structure) ve odak kamerası ölçülen derinlik hizasına iner; görünüm ELIC dünyasındayken tıklama HİBRİT görünümüne döner.
+- Taşıma ölçeği gizlenmez: panel "3 ELIC yapısı metraj çerçevesine taşındı · harita 60 × 40 m → çerçeve 30 × 20 m · ölçek ×0.5" satırını basar; plan konumu olmayan yapı çizilmez, harita ölçüsü okunamazsa hiçbir şey çizilmeden sebep söylenir.
+- Derinlik ekseni bu eşlemeden bağımsızdır: ELIC yapılarının ölçülen derinlikleri cetveli uzatır, derinliği ölçülmemiş yapı ekseni büyütmez (depthKnown).
+- VOTEX 0.4.272 Windows setup üretildi.
+
+## 0.4.271 — 11 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- HİBRİT 3B sahnesinde obje seçilince kamera OBJENİN DERİNLİK HİZASINA iner: odak noktası y = -derinlik (sceneScale.focusLevelY) ve bakış neredeyse yatay (FOCUS_LEVEL_HEIGHT_SCALE 0.12); derinlik ölçülmediyse mevcut y korunur.
+- Seçilen objenin katmanını çevreleyen düzlemler vurgulanır (sceneScale.depthLayerPlanes → targetMarks.highlightDepthLayerFor): 5–10 m katmanı → 5 m ve 10 m düzlemi belirgin, ötekiler soluk; kart kapanınca vurgu temizlenir.
+- Vurgu katman aç/kapa tercihini ezmez; katmanlar gizliyken düzlem zorla gösterilmez ve kart notu 'katmanlar gizli — 🗂 düğmesiyle göster' der.
+- VOTEX 0.4.271 Windows setup üretildi.
+
+## 0.4.270 — 11 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- HİBRİT 3B sahnesinde DERİNLİK KATMANLARI: yüzeyin altında her 5 m'de bir soluk yatay düzlem (seviyeler sceneScale.depthLayerLevels; son katman eksen dibini aşmaz).
+- Katmanlar panelden aç/kapa: tercih tek kaynak (targetMarks.setDepthLayersVisible/isDepthLayersVisible); grup sahnedeyse anında uygulanır, yoksa tercih saklanır.
+- Obje kartı artık 'Katman' alanı yazar (ör. 5–10 m katmanı) — 3B sahnedeki düzlemlerle aynı sınırlar; derinlik ölçülmediyse 'katman belirsiz' denir.
+- VOTEX 0.4.270 Windows setup üretildi.
+
+## 0.4.269 — 11 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- HİBRİT 3B sahnesinde DERİNLİK ekseni artık CSV havuz boyutuna (csv-pool-size, 100 m'ye kadar) bağlı değil: varsayılan 10 m, yalnız ölçülen en derin obje/ipucu aşarsa okunur bir değere uzar.
+- Derinlik ekseni tek kaynaktan çözülür (frameScale.resolveHybridDepth + deepestDepthMeter); havuz kutusu, derinlik cetveli ve panel satırı aynı değeri okur.
+- VOTEX 0.4.269 Windows setup üretildi.
+
+## 0.4.268 — 11 Ekim 2026
+
+### HİBRİT ipucu listesi: tıkla-uç, satırdan kaldır
+
+- HİBRİT panelinde çapraz doğrulama ipuçları listelenir (tip · güven · derinlik); satıra tıklayınca 3B'de o topa uçulur, satırdaki ✕ tek ipucunu (top+halka+çizgi) sahneden kaldırır.
+- Satır ↔ sahne eşleşmesi referansla: çerçeveye taşınan ipucu kopyaları kaynağını (source) taşır, top/halka/çizgi aynı referansla etiketlenir — sıraya göre tahmin yok.
+- İpucu katmanı aç/kapa düğmesi listenin aynı satırında; uçuş yalnız ÇİZİLEN topa yapılır (gizliyken kamera kıpırdamaz).
+- VOTEX 0.4.268 Windows setup üretildi.
+
+## 0.4.267 — 11 Ekim 2026
+
+### HİBRİT sahne katmanları: ipucu topları tek tıkla kapanır
+
+- HİBRİT 3B sahnesindeki sarı/mor ipucu topları artık aç/kapa: panelde '🎯 Sahne katmanları' düğmesi, araç çubuğundaki İPUÇLARI kutusuyla AYNI kayıtlı tercihi yazar.
+- Çapraz doğrulama işaretleri (hybridHints + consensusVisuals) tek kaynaklı 'hybrid-hints' katmanına taşındı; katmansız kalan mor konsensüs işaretleri dünya seçimini yok sayıp her sekmede kalıyordu.
+- İpucu grupları sahneye eklendiğinde görünürlük yeniden uygulanır — tercih kapalıyken de çiziliyorlardı.
+- VOTEX 0.4.267 Windows setup üretildi.
+
+## 0.4.266 — 11 Ekim 2026
+
+### HİBRİT 3B sahne: tek ölçek, seçilebilir harita görünümü
+
+- HİBRİT sekmesinde 3B sahne artık TEK ÖLÇEKLİ: ELIC görüntü dünyası, CSV veri dünyası ve hibrit metraj çerçevesi aynı anda çizilmiyor — operatör panelden seçiyor (🗺️ 3B harita görünümü). Üst üste binen, uyuşmayan ölçekte üç ayrı 3B harita görüntüsü kalktı.
+- Katman↔dünya eşlemesi tek kaynağa alındı (ui/app/worldLayers.js, saf + testli): rail applyLayerVisibility, hintEngine ve csvOverlay aynı kuralı okur; LEGACY3DMAG katmanları kendi sekmesinde görünür kalır.
+- Obje satırı odağı yalnız ÇİZİLEN nesneye uçar; satırın nesnesi başka bir 3B dünyada çiziliyorsa görünüm o dünyaya geçer ve odak yeniden çözülür — görünmeyen mesh'e kamera uçurmak yok.
+- Görünüm değişiminde kamera seçilen dünyanın kapsamına kurulur; seçilen dünyada hiç katman yoksa panel bunu açıkça söyler.
+- VOTEX 0.4.266 Windows setup üretildi.
+
+## 0.4.265 — 11 Ekim 2026
+
+### HİBRİT: "dev 100 metrelik obje" kaldırıldı (BÖLGE kapısı CSV'ye de uygulanır)
+
+- HİBRİT obje listesindeki "1 · TÜNEL · 100.0 × 26.6 m · %100 güven · CSV" satırı CSV dilim analizinin TÜM veri genişliğini kaplayan tek parça tespitiydi (ölçüsü verinin kendi kutusu, konumu yok) — obje diye sunulmuyor
+- 8 m (`structureTiers.MAX_OBJECT_SPAN_M`) üstü tek parça artık CSV kaynaklı satırlarda da `region` işaretlenir: etiket "BÖLGE (tünel)" olur, tür kovasına çift yazılmaz ve başlık "obje" yerine "bulgu" der — kapı tek kaynakta kaldı, ikinci bir eşik yazılmadı
+- Obje başlığı toplam sayı verilmediğinde "Belirgin obje yok" diyordu (`Number(null)` = 0): toplam yoksa gösterilen satır sayısı söylenir
+- VOTEX 0.4.265 Windows setup üretildi.
+
+## 0.4.264 — 11 Ekim 2026
+
+### HİBRİT 3B sahnesi tek ölçekli (dev ölçek uyuşmazlığı giderildi)
+
+- HİBRİT: ELIC görüntü dünyası (dta + hint-dta katmanları) hibrit 3B sahnesinde ÇİZİLMEZ — kendi harita ölçeğinde (GÖRÜNTÜ sekmesinin Harita okuma scalası) çizildiği için metraj çerçevesine göre kat kat büyük, uyuşmayan bir yüzey/ipucu alanı üretiyordu
+- Hibrit çapraz doğrulama ipuçları füzyon sınırlarından normalize edilip metraj çerçevesine yerleştirilir (frameScale.framePointFromBounds) — ipuçları artık sahnenin dışına taşmaz
+- Çerçeve ↔ ELIC harita ölçeği uyarısı (scaleMismatchNote) ve ona bağlı "işaretler cetvelde kayabilir" satırı kaldırıldı; obje odak/3B yolculuğu yalnız hibrit sahnesinde gerçekten çizilen nesnelere bakar
+- VOTEX 0.4.264 Windows setup üretildi.
+
+## 0.4.263 — 10 Ekim 2026
+
+### HİBRİT metraj çerçevesi (en × boy)
+
+- HİBRİT: operatör en × boy (metre) girer; boş bırakılırsa havuz boyutu/kare varsayılır — yapı ölçüsü, 3B yüzey/havuz kutusu ve metre cetveli AYNI çerçeveyi okur (tek kaynak)
+- ⇢ Veriden: CSV aralığı metre gibi görünüyorsa çerçeveyi önerir; piksel biriminde sayı uydurmaz, sınır dışı değer kırpılır ve kullanıcıya söylenir
+- Yapı ölçüsü en/boy eksen başına hesaplanır (uzama oranı da metrik); derinlik ekseni havuz boyutunda kalır ve 2D harita kare kalır
+- VOTEX 0.4.263 Windows setup üretildi.
+
+## 0.4.262 — 10 Ekim 2026
+
+### HİBRİT birleşik yükleme
+
+- HİBRİT sekmesinde görüntü + veri (CSV/DAT) tek seferde yüklenir: tek yerel diyalog (pick_hybrid_inputs) veya sürükle-bırak; dosyalar uzantıya göre sınıflanır, tanınmayan uzantı adıyla bildirilir.
+- Veri dosyası CSV VERİ sekmesinin kendi akışından yüklenir (loadDataFiles): tek dosya, toplu yükleme ve sürükle-bırak aynı zinciri kullanır; .dat uzantısı diyalog filtrelerine eklendi.
+- Sadece görüntü / sadece veri düğmeleri masaüstünde yerel diyaloğa düşer; durum satırı hangi kaynağın yüklendiğini ölçülen değerle söyler (nokta sayısı, atlanan dosyalar).
+- VOTEX 0.4.262 Windows setup üretildi.
+
+## 0.4.261 — 10 Ekim 2026
+
+### 3B haritada derinlik cetveli
+
+- HİBRİT 3B haritasına dikey DERİNLİK cetveli eklendi: yüzey (0 m) tepede, 5 m adımlı tikler ve 'derinlik (m)' adı; cetvelin dibi havuz kutusudur (en derin işaret onu aşarsa uzar).
+- Cetvel çerçevesi kameraya göre kurulur (rulerFacing + depthRulerCorner): etiketli kenarlar kameraya bakan iki kenar, derinlik cetveli YAN köşe; kamera başka çeyreğe geçince onPreRender kancası çerçeveyi yeniden kurar. Sabit kenarda cetvel kadraj dışına taşıyordu (ölçüldü: 8 etiketten 3'ü görünür, x≤39 px).
+- Tik yazıları okunur boyutta ve iç kenarları hizalı; panel satırına '📐 Derinlik 0-30 m · çizgi her 5 m (yüzey = 0 m)' eklendi.
+- VOTEX 0.4.261 Windows setup üretildi.
+
+## 0.4.260 — 10 Ekim 2026
+
+### HİBRİT 3B haritası ölçeklendi: metre cetveli + numaralı hedef işaretleri
+
+- HİBRİT 3B görünümüne metre cetveli geldi (havuz 0..N m, tik etiketleri, ölçek çubuğu); adım/tik/etiket kuralları ui/hybrid/sceneScale.js'te saf ve testli.
+- Bulunan hedefler 3B haritaya numaralı pin olarak konur: numara listedeki sıradır (#3), pin rengi kaynağı söyler, pinden objenin derinliğine çizgi iner.
+- Konumu çözülemeyen hedef işaretlenmez; panel '3/4 hedef işaretli · 1 tanesi 3B'de çizilmiyor' der. Havuz ölçeği ile ELIC harita ölçeği ayrıysa uyarı gösterilir.
+- VOTEX 0.4.260 Windows setup üretildi.
+
+## 0.4.259 — 10 Ekim 2026
+
+### HİBRİT odak başlığı listedeki sıra numarasıyla hizalandı
+
+- Obje satırına odaklanınca HUD başlığı listedeki numarayı yazar ("Odak: 4. BÖLGE (oda)"); daha önce her odakta "1." yazıyordu.
+- Obje listesi + kart (tip · ölçü · derinlik · güven · kaynak) ve odak-yok durumunun dürüst bildirimi korunur.
+- VOTEX 0.4.259 Windows setup üretildi.
+
+## 0.4.258 — 10 Ekim 2026
+
+### HİBRİT obje satırı → 3B odak + obje kartı
+
+- HİBRİT obje listesi satırı tıklanabilir: seçilen objeye 3B kamerada odaklanır ve tip · ölçü · derinlik · güven · kaynak kartı açılır.
+- Odak kimliği TEK kaynaktan (viewer/structureFocusIds.js): mesh.js görünürlük süzgeci ve chamber-2 şeması panel ile paylaşılır; görünmeyen yapı için odak üretilmez.
+- Füzyon tespitleri sahnede çizilenle AYNI nesneler (sensitivity.tieredStructureSets tek annotate geçişi) — liste satırı sahne mesh'ini referansla bulur, yanlış objeye uçmaz.
+- VOTEX 0.4.258 Windows setup üretildi.
+
+## 0.4.257 — 10 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- HİBRİT sonuç yüzeyi artık operatöre OBJE listesi verir: her satır tip · ölçü · derinlik · güven · kaynak (ör. '1 · METAL · 2.6 × 2.5 m · 0.1 m derinlik · %75 güven · ELIC'). Ölçü, tespit kümesinin ÖLÇÜLEN ayak izidir (yayılım + hücre adımı); ölçü veya derinlik ölçülmediyse 'belirsiz' denir, sayı uydurulmaz.
+- 8 m'den büyük tek parça OBJE sayılmaz: 'BÖLGE (oda)' etiketi alır, tür sayımına çift yazılmaz, başlık 'obje' yerine 'bulgu' der ve 3B'de gövde kutusu yerine ince/soluk zemin plakası çizilir. Ölçüldü: gerçek ELIC görüntüsünde füzyon zinciri tek başına 22.5 × 12.2 m'lik bölge üretiyordu — 'devasa anomali' görüntüsünün kaynağı buydu.
+- 3B sahne: objeler ölçülen ayak izi kadar kutu, gürültü kademesi küre yığını yerine ufak nokta (en fazla 24). 2D harita ve 3B yüzeyin renk/kabartma ölçeği sabit ±500 nT yerine VERİDEN seçilir (gridRender.robustDisplayRange); yüzey kabartması 2 m'den 0.8 m'ye indi, harita artık veri dışına taşan sabit aralıkla doyurmuyor.
+- Paneldeki 'Derinlik' satırı artık ölçülen obje derinliğini söyler ('0.0–0.1 m (2 obje ölçümü)'); alan derinlik tahmini 'bilgi amaçlı' ayrı satırda kalır. Ölçüm yoksa 'ölçülen obje derinliği yok' denir. Füzyon zinciri gerçek ELIC görüntüsünde obje üretmediği için (ölçüldü: %50 hassasiyette 0 tespit, klasik σ şişiyor) liste ölçülü ELIC/CSV modellerini de kaynak etiketiyle gösterir.
+- Saf mantık 24 yeni testle kilitli (toplam 958 test).
+- VOTEX 0.4.257 Windows setup üretildi.
+
+## 0.4.256 — 10 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Hızlı eşik denemesinde yeni bulunan yapılar 3B sahnede de işaretlenir: rozet '★N' + altın pin (#fbbf24), altın kenar çizgileri ve gövdede altın emissive; aynı dilimde birden çok yeni bölge varsa hepsi işaretlenir.
+- İşaretleme ölçümdür, tahmin değil: 3B kayıtları yalnız aynı tür + kutu örtüşmesi + benzer boyut koşulunu sağlıyorsa damgalanır (farklı koordinat uzayı yanlış 'yeni' üretmez); damga her 3B kurulumunda yeniden yazılır, işaret kalmayınca temizlenir.
+- 3B 'Tümü' görünümünde dilim sınırları birleştiği için yeni yapılar görünmüyordu: deneme yeni bulgu üretirse 3B ilk yeni dilime çekilir (kamera uçmaz), böylece kullanıcı düğmeye basmadan işaretleri görür. Dilim değiştirme tek yerden (selectDepthSlice) yapılır.
+- Kutu/eşleştirme mantığı tek kaynakta toplandı (viewer/csvAnalysis.js + ui/ui/csvQuickTune.js); saf mantık 12 yeni testle kilitli (toplam 934 test).
+- VOTEX 0.4.256 Windows setup üretildi.
+
+## 0.4.255 — 10 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Sonuç bloğundaki dilim raporu çipleri hızlı eşik denemesinde YENİ bulunan oda/tünel/metal tespitlerini 'yeni' rozetiyle işaretler (altın çip + '⭐ yeni' detay satırı); deneme satırı '… ) · 3 yeni yapı ⭐ işaretli' diye biter.
+- Sonuç bloğuna '⭐ Yeniler (N)' düğmesi eklendi: tek tıkla işaretli yapıları rapor sırasında dolaşır ve 3D'de odaklar; işaret yoksa düğme görünmez, ↺ ve elle slider değişimi işaretleri temizler.
+- Hata düzeltmesi: rapor dilimleri çoğul alanlarla üretildiği için (chambers/tunnels/metals) çip tıklaması s[kind] ile hep boş dönüyordu — çip = 3D'de odakla yolu ve yapı bilgi paneli sessizce çalışmıyordu; tür→alan eşlemesi tek kaynağa (csvQuickTune.detectionInSlice) alındı ve testle kilitlendi.
+- 'Yeni' işareti tahmin değil ölçüm: önceki raporla aynı dilim + aynı tür kutu örtüşmesi karşılaştırılır, ızgara hücresi kadar kayma yeni sayılmaz, ölçüsü okunamayan tespit işaretlenmez. Saf mantık 15 yeni testle kilitli (toplam 924 test).
+- VOTEX 0.4.255 Windows setup üretildi.
+
+## 0.4.254 — 10 Ekim 2026
+
+### CSV VERİ: sonuç bloğunda tek tıkla eşik denemesi (Gevşet / Sık)
+
+- Sonuç bloğuna hızlı eşik çubuğu eklendi: 🔎 Gevşet / 🎯 Sık tek tıkla tespit eşiği ve min gücü bir adım değiştirir, dilim analizi yeniden koşar ve '⚙ Gevşetildi (eşik 0.60→0.55 · min güç 0.35→0.30): dilimde … (+4 tünel)' satırı bulunan yapıyı ve farkı söyler; İnce ayar açılmaz.
+- Kenarda düğme kapanır ve 'Sınırda — bu yönde daha fazla gevşetilemez' bildirilir (uygulanmayan deneme için sayı uydurulmaz); '↺ Veriden seçilene dön' otonom değerlere döner, elle slider değişimi eski deneme satırını temizler.
+- Adım/sınır bilgisi tek kaynaktan (autoTune PARAM_GUIDE) okunur; saf mantık ui/ui/csvQuickTune.js içinde ve 18 yeni testle kilitli.
+- VOTEX 0.4.254 Windows setup üretildi.
+
+## 0.4.253 — 10 Ekim 2026
+
+### CSV VERİ: analiz eşikleri veriden kendiliğinden seçilir
+
+- Dilim sayısı, tespit eşiği, min güç ve sigma artık CSV yüklenince veri istatistiğinden seçilir (autoTune kuralları: SNR, alan, tarama boşluğu); İnce ayar katmanına dokunmak gerekmez.
+- Seçim SESSİZ uygulanır (ağır 3D kurulumu tekrar tekrar zamanlanmaz) ve sonuç bloğunda '⚡ Veriden seçildi: dilim 12 · tespit eşiği 1.30 · min güç 0.60 · σ 2.5' satırıyla bildirilir; öneri yoksa satır gizli kalır.
+- Kullanıcı sonrası elle değiştirirse öğrenme penceresi kaydeder ve sonraki yüklemede o tercih (🧠) kazanır; pencere programatik uygulamadan önce kapatılır ki uygulamanın seçtiği değer kullanıcı tercihi sanılmasın.
+- VOTEX 0.4.253 Windows setup üretildi.
+
+## 0.4.252 — 10 Ekim 2026
+
+### CSV VERİ: yorum satırlarındaki hatalı karakter düzeltmesi
+
+- `csvPanel.js` ve AGENTS.md notundaki iki yorum satırında yanlışlıkla kalmış Kiril 'е' harfi temizlendi (davranış değişmedi; çalışan kod yolu 0.4.251 ile aynı).
+- Kaynak, 0.4.251'deki sade düzen ve otonom CSV akışını (sonuç üstte, katlı ince ayar, yükleme sonrası otomatik analiz + 3D + sonuç özeti) aynen içerir.
+- VOTEX 0.4.252 Windows setup üretildi.
+
+## 0.4.251 — 10 Ekim 2026
+
+### CSV VERİ sekmesi: sade düzen + sonuç artık kendiliğinden geliyor
+
+- Sekme yeniden düzenlendi: sonuç blokları (önizleme, ısı haritası, dilim raporu) düğme satırının HEMEN altına taşındı — eskiden sekmeyi baştan sona kaydırmadan görünmüyordu. 20+ ayar iki katlanmış gruba alındı: 'İnce ayar · eşikler ve filtreler' ve 'Ek görünümler · GPS · hizalama' (varsayılan kapalı).
+- Sadeleştirme üst katmanda yapılır (csvPanel.js → simplifyCsvLayout); hiçbir ID, dinleyici veya işaretleme kaldırılmadı, kontroller çalışmaya devam ediyor (paketleme UI sağlık kontrolü iki modda da geçti).
+- Akış otonom oldu: dosya seçme, toplu yükleme, sürükle-bırak, dataset seçimi ve birleştirme yollarının hepsinde autoAnalyzeCsv() dilim analizini, yapı tespitini ve 3D kurulumunu tek tuş bekletmeden yapar; '3D Oluştur' yalnız elle yenilemek için kalır.
+- Sonuç satırı eklendi (SONUÇ): nokta sayısı, yer altı bandı ve bulunan yapılar (ör. '✓ 576 nokta yüklendi · 576 nokta yer altı bandında · 2 oda · 1 metal') ve durum rozeti ('Harita + 3D hazır'). Metin csvResultSummary.js içinde saf ve testli; bulgu yoksa 'belirgin yapı bulunamadı' denir, sayı uydurulmaz.
+- Tarayıcıda gerçek DOM akışı doğrulandı: 2 CSV bırakıldı → 576 nokta, ısı haritası ve dilim raporu kendiliğinden oluştu, katlı filtre/slider'lar ve elle '3D Oluştur' hatasız çalıştı.
+- Bilinen sınır: tek dosya yolunda yerel dosya seçici Tauri gerektirir; tarayıcı testi toplu/sürükle-bırak yolundan yapıldı (paketli uygulamada ikisi de aynı zinciri çalıştırır).
+- VOTEX 0.4.251 Windows setup üretildi.
+
+## 0.4.250 — 9 Ekim 2026
+
+### Hizalama: yanlış tıklanan noktayı öngörülen piksele taşı
+
+- "Düzelt" yolu iki yönlü oldu: hatalı noktanın DEĞERİ yanlışsa olması gereken CSV (0.4.249), TIKLAMASI yanlışsa olması gereken piksel önerilir. Panel ikisini yan yana sunar: '✓ Değer yanlışsa: P4'ü x, y m yap' ve '✓ Tıklama yanlışsa: P4'ü (x, y) piksele taşı' — nokta silinmez, tek tıkla düzeltilir.
+- Yeni çekirdek fonksiyonu predictPixelForPoint: noktayı dışlayan dönüşümün tersi (ölçek sıfırsa öneri üretmez); arbitrateSuspects çıktısı da her aday için suggestedPixel taşır.
+- Uydurma sınırı: gereken kayma görüntünün PIXEL_FIX_MAX_SHIFT (0.12) oranını aşıyorsa veya piksel görüntü dışına düşüyorsa 'yanlış tıklama' makul sayılmaz, düğme gösterilmez ve 'Tıklama hatası olamaz: değerin oturması için noktanın görüntünün %X'i kadar taşınması gerekirdi' notu yazılır.
+- clickToAlign.movePoint (görüntü dışı koordinatı reddeder) noktayı taşıyıp hizalamayı yeniden hesaplar; panel yalnız çözülmüş kazanan veya tek şüpheli için önerir.
+- Kabul akışı (tarayıcıda gerçek DOM): 5 nokta, P4 1.3 m sapan tıklama → şüpheli P4 → 'P4'ü (0.000, 1.000) piksele taşı (görüntünün %7.5'i)' → uygula → nokta korunur, şüphe kalkar, 60/100 → 100/100 (RMSE 0.00 m). 9 m sapmada düğme gizlenir.
+- Bilinen sınır: tıklama yolundaki renk şeridi kaydırması (AGENTS.md) yüzünden elle tıklanan hizalama x ekseninde kayabilir; bu durumda çözümleme 'ayırt edemedi' der ve öneri çıkmaz.
+- VOTEX 0.4.250 Windows setup üretildi.
+
+## 0.4.249 — 9 Ekim 2026
+
+### Hizalama: yanlış referans noktasını silmek yerine düzeltmeyi öner
+
+- Kazanan hipotezin dönüşümü yanlış noktanın olması gereken CSV değerini verir; panel 'olması gereken -9.0, 9.0 m (girilen değerden 5.0 m sapıyor)' notu ve tek tıkla '✓ P4'ü x, y m yap' düğmesi sunar — nokta silinmez, değeri düzeltilir.
+- Yeni çekirdek fonksiyonu predictCsvForPoint: noktayı dışlayarak kurulan dönüşümün o nokta için öngörüsü (deltaM ile sapma); çözümleme çıktısındaki suggested alanı aynı bilgiyi taşır.
+- Öneri yalnız çözülmüş kazanan veya tek şüpheli için gösterilir; çözülemeyen çelişkide bir adayın değerini yazmak tahmin olurdu — uydurma yok.
+- Kabul akışı: 4 nokta + yanlış Y değeri → öneri (-9.0, 9.0) → uygula → nokta korunur, şüphe kalkar, kalite 40/100'den 90/100'e çıkar.
+- VOTEX 0.4.249 Windows setup üretildi.
+
+## 0.4.248 — 9 Ekim 2026
+
+### Hizalama: çelişen referans noktasını CSV ölçüm alanıyla çöz
+
+- Çelişen iki adaydan hangisinin yanlış olduğu artık CSV ölçüm alanıyla belirleniyor: her aday için 'bu nokta yanlış' hipotezi kurulur, image grid'i CSV çerçevesine taşınır ve ölçülen alanla uyumu ölçülür; kullanıcıya TEK isim söylenir (ör. 'P4 yanlış görünüyor') gerekçe uyum yüzdeleriyle birlikte gösterilir.
+- Uyum ölçütü korelasyon / (1 + normalize RMSE). Yalnız korelasyon kullanmak yetmiyordu: korelasyon monoton yeniden ölçeklemeye duyarsızdır ve yumuşak tek modlu sahalarda yanlış adayı kazandırıyordu (ölçüldü: yanlış 0.97 / doğru 0.85); genlik terimi kaymayı cezalandırır.
+- Veri yetmezse uydurulmuyor: CSV yok, örtüşen ölçüm az, alan sabit veya adaylar ayrışmıyorsa 'çözülemedi' denir ve iki aday birlikte gösterilir (ölçüm yoksa 'yok' denir).
+- Dönüşüm matematiği tek kaynakta toplandı (coordinateAlignment.fitTransform): kalite kapısı kullanıcıya dönük iddiaları korur, çözümleme hipotezlerini 3 noktayla da kurabilir.
+- VOTEX 0.4.248 Windows setup üretildi.
+
+## 0.4.247 — 9 Ekim 2026
+
+### Manuel hizalama: şüpheli referans noktası işareti
+
+- Hizalama sonrası artığı (residual) diğerlerinden ayrışan referans noktası işaretleniyor: tuvalde turuncu nokta + kesikli halka + ⚠ etiketi, panelde artık miktarı ve tek tıkla '✕ Sil' düğmesi.
+- Ölçüt tek kaynakta: CoordinateAligner.suspectPoints() — en az 1 m sapma ve diğer noktaların ortalamasının en az 2.5 katı; küçük gürültü veya havuz ölçeği uyuşmazlığı şüpheli işaretlemez.
+- 4 noktada tek yanlış nokta en küçük kareler dönüşümünü ikiye böldüğü için iki aday EŞİT artık verir; panel bunu 'P3 ve P4 çelişiyor' diye birlikte bildirir, tek nokta uydurulmaz.
+- Şüpheli önerilen nokta silinince hizalama anında yeniden hesaplanır, uyarı kalkar ve kalite skoru yükselir.
+- VOTEX 0.4.247 Windows setup üretildi.
+
+## 0.4.246 — 9 Ekim 2026
+
+### Manuel hizalama: 4 noktanın altı reddedilir, kullanıcı uyarılır
+
+- `coordinateAlignment.MIN_CONTROL_POINTS` (= 4) yeni asgari: bu sayının altında `computeManualTransform()` dönüşüm ÜRETMEZ, `addControlPoint` null döner. Gerekçe: 2-3 noktada regresyon artığı tanım gereği sıfırdır, yani RMSE yanlış eşleştirmeyi de “mükemmel” gösterir; 4 noktada sistem fazla belirlenmiş olur ve RMSE gerçek bir hata ölçüsüne dönüşür.
+- HİBRİT paneli bu kuralı kullanıcıya söyler: 4 nokta altında “⛔ Hizalama uygulanmadı” kalite uyarısı çıkar, “Hizalamayı Uygula” düğmesi kapalı ve etiketi “⛔ En az 4 nokta” olur; nokta sayacı “2/4 nokta · 2 nokta daha gerekli” biçiminde yol gösterir. Eksik nokta yokken analiz otomatik (sınır bazlı) hizalamayı kullanmaya devam eder.
+- Kalite skoru ölçülen RMSE'ye göre düzeltildi: kusursuz 4 noktalı eşleşme artık 0.00 m RMSE ile “iyi” (90/100) alır (eski `rmse > 0` koşulu sıfırı “ölçüm yok” sayıp 20 puan düşürüyordu); panel kalite kutusu uydurma RMSE yerine hizalamanın ölçtüğü değeri gösterir.
+- `hybridEngine` sınırlardan türettiği referans setini dört noktaya tamamlar (motor manuel modda dönüşümünü korur); `index.html` yönlendirme metni “en az 4 nokta · sağ tık: nokta sil” olarak güncellendi.
+
+### Sürüm güncellemeleri
+
+- VOTEX 0.4.246 Windows setup üretildi (Votex + VotexArtemis).
+
+## 0.4.245 — 9 Ekim 2026
+
+### Proton ELIC görüntüleme: seyrek grid hücreleri artık kendi konumuna yerleşiyor
+
+- ELIC görüntü grid'i ve füzyon grid'i **seyrektir** (yeşil zemin ve renk eşleşmesi olmayan piksel hücre üretmez). Hücreler dizideki sıraya göre yerleştirildiği için 2D birleşik harita ile 3B manyetik yüzey kayıyordu — yeni `ui/hybrid/gridRender.js` her hücreyi `gy*gridRes+gx` konumuna koyar, veri olmayan hücre delik kalır (uydurma değer yok).
+- 3B manyetik yüzey artık füzyon çerçevesinden kurulur (`fuseDataSources.bounds`); yapılar ve derinlik aynı çerçevede olduğu için üçü üst üste oturur (kontrol: yapı ↔ en yakın yüzey vertexi < 1 hücre, işaret uyumlu).
+- Image-only yolda füzyon hücreleri `gx/gy` kimliğini korur (`fusionGridFromImage`) — derinlik eşleştirmesi ve kümeleme yarım hücre kaymaz.
+- 2D birleşik harita kare çerçevede 320×320 çizilir; hücreler kare kalır, CSV noktaları hücrelerle aynı (füzyon) sınır karesinde gösterilir, harita künyesi kontur/gradyan katmanlarını adlandırır.
+- HİBRİT sekmesi Votex ray'ında görünür hale getirildi (`index.html`'deki satır içi `display:none` kaldırıldı) — panel artık kod ile `setModule("hybrid")` çağrılmadan da erişilebilir.
+
+### Sürüm güncellemeleri
+
+- VOTEX 0.4.245 Windows setup üretildi (Votex + VotexArtemis).
+
+## 0.4.244 — 9 Ekim 2026
+
+### Saha raporu taslağı: yerel asistan ölçümden yazdırılabilir rapor üretir
+
+- Yerel asistan yeni ui/ai/reportDraft.js ile 'rapor taslağı hazırla' sorusuna yedi bölümlü Türkçe taslak üretir: künye, tarama, bulgular, operatör gözlemleri, saha denetimi, ölçüm sınırı, not ve imza.
+- 'raporu kaydet' taslağı yazdırılabilir tek dosya HTML olarak bırakır (masaüstünde kaydetme diyaloğu, tarayıcıda indirme yedeği); dosya adı kaynak ve tarih taşır.
+- Rapor 'Rapora ekle' ile işaretlenen hedefleri önceler (panel seçimi tespit kimliği tutar, kanonik özet hedefe çözer); seçim yoksa inceleme sırası yazılı olarak belirtilir.
+- Uydurma yok: derinliği olmayan hedefte sayı yerine 'derinlik yok' yazılır, ölçüm sınırı her taslakta görünür, HTML kullanıcı verisini kaçırır.
+- VOTEX 0.4.244 Windows setup üretildi.
+
+## 0.4.243 — 9 Ekim 2026
+
+### DTA'sız yerel asistan: sohbet yüzeyi ölçülen vaka verisinden yanıtlar
+
+- Sohbet yüzeyi DTA bağlı değilken yeni ui/ai/localAssistant.js ile yerel yanıt verir: soruyu kanonik vaka özeti, saha denetimi ve arşiv karşılaştırmasından üretir; uydurma yok, ölçüt yoksa sınırını söyler.
+- DTA bağlanınca kendiliğinden devralır (yoklama durmaz); durum satırı 'DTA bağlı' / 'Yerel asistan · ölçüm verisinden' olarak dürüstçe ayrışır, asistan etiketi sağlayıcıya göre yazılır.
+- VotexArtemis DTA paketlemediği için bu mod orada normal çalışma biçimidir; hesap motoru (VPE) durumu ve LEGACY3DMAG için motor kararlarının nerede üretildiği yanıtta açıkça belirtilir.
+- VOTEX 0.4.243 Windows setup üretildi.
+
+## 0.4.242 — 9 Ekim 2026
+
+### Artemis'in DTA yüzeyi gerçeğe bağlandı: paylaşılan DTA kanalı
+
+- DTA gelen kutusu artık moda bölünmez: %APPDATA%\Votex\dta_inbox.json her iki programda da aynı dosyadır (DTA bu yolu sabit okur).
+- 0.4.240'ta veri dizini moda bölünürken bu kanal da bölünmüştü; Artemis'te 'Ekranı yorumla' isteği kimsenin okumadığı dosyaya yazılıyordu.
+- Kullanıcı verisi (ayarlar/arşiv/oturum/ipucu) moda bölünmeye devam ediyor; kilit testleri app_identity ve app_settings içinde.
+- VOTEX 0.4.242 Windows setup üretildi.
+
+## 0.4.241 — 9 Ekim 2026
+
+### Modül sahipliği kaydı (MODULE_REGISTRY) + mod-farkında arayüz sözleşmesi
+
+- Bakım sürümü.
+- VOTEX 0.4.241 Windows setup üretildi.
+
+## 0.4.240 — 9 Ekim 2026
+
+### İki program: Votex ve VotexArtemis ayrı kurulum
+
+- Votex ve VotexArtemis artık aynı kaynaktan iki ayrı program: VITE_APP_MODE=elic → dist/ (GÖRÜNTÜ/CSV/HİBRİT), artemis → dist-artemis/ (LEGACY3DMAG + 3D ölçüm + DTA sohbeti).
+- VotexArtemis gerçek ayrı kurulum üretir: npm run build:installer:artemis + build_single_setup.py --artemis --skip-tauri; ray yalnız LEGACY3DMAG/ARAÇLAR/SİSTEM gösterir.
+- Kullanıcı verisi çalışan exe adıyla ayrıldı: VotexArtemis.exe → %APPDATA%\VotexArtemis (ayarlar, arşiv, oturum, ipuçları); güncelleme diğer programın klasörüne dokunmaz, Artemis kendi güncelleme staging'ini kullanır.
+- Her Tauri derlemesi moda özel ikili kopyası bırakır (votex-elic.exe / votex-artemis.exe); paketleyici yalnız bu kopyadan beslenir, yanlış modun arayüzü setup'a giremez.
+- release artık iki kurulumu birden üretir ve Artemis hash'ini de doğrular; DTA cihaz profili varsayılanı moda bağlı (Artemis → LEGACY3DMAG).
+- VOTEX 0.4.240 Windows setup üretildi.
+
+## 0.4.239 — 9 Ekim 2026
+
+### Legacy 3D MAG: seçili tespitte ikinci (T-) etiketi kaldırıldı
+
+- Seçili Legacy tespitinin üstünde beliren ikinci etiket (T-n kısa rozeti) kaldırıldı; tek kaynak adım/rank detay kartı.
+- Kılavuz katmanları korunur: yüzey bağı çizgisi, eksen artı işareti ve seçim halkası.
+- Kullanılmayan rozet yardımcıları (legacySelectionBadgeDataOf / verificationBadgeAccentOf) ve testleri temizlendi; yerine ikinci etiketin eklenmediğini doğrulayan testler eklendi.
+- VOTEX 0.4.239 Windows setup üretildi.
+
+## 0.4.238 — 9 Ekim 2026
+
+### Legacy 3D MAG: sol panelde 2D saha haritası
+
+- Sol panele tepeden bakış 2D saha haritası eklendi: serpantin numaralı adım ızgarası, ölçülen adımlar, metal/anomali tespitleri ve metre ölçek cetveli.
+- Hücre veya tespite tıklama, panel listesindeki aynı kartı tetikler: 3D odak, kart vurgusu ve durum mesajı tek yoldan yürür.
+- Tekerlek: imleç merkezli zoom (1x-8x), sürükle: kaydırma, çift tık/Sığdır: sıfırlama; sürükleme sonrası tıklama bastırılır.
+- Katman çipleri (ızgara · adım no · ölçüm · tespit) ve adım numaraları panel numaralarıyla birebir aynıdır; veri yokken kart gizli kalır.
+- VOTEX 0.4.238 Windows setup üretildi.
+
+## 0.4.237 — 9 Ekim 2026
+
+### Legacy 3D MAG adım numaralandırma: serpantin (komşu) sıra
+
+- 5×3 gibi matrislerde adımlar artık hat boyunca serpantin akar: 1..5 düz, 6 hemen yanındaki hat ucunda, 10'dan sonra 11 yine komşu adım.
+- Panel adım listesi, 3D 'Adım N' etiketleri ve tespit–adım eşlemesi aynı komşu sırayı paylaşır; satır başına geri zıplama biter.
+- Soldan/sağdan numaralandırma yönü hangi hattın 1'den başladığını belirlemeye devam eder.
+- Serpantin komşuluk regresyon testleri eklendi (ltr/rtl, tek/çift sütun).
+- VOTEX 0.4.237 Windows setup üretildi.
+
+## 0.4.236 — 9 Ekim 2026
+
+### 2D önizleme: zoom/pan, etiket, katman ve tıklama-odak
+
+- Bakım sürümü.
+- VOTEX 0.4.236 Windows setup üretildi.
+
+## 0.4.235 — 8 Ekim 2026
+
+### Analiz Raporu paneli tamamen kaldırıldı
+
+- Analiz Raporu paneli (analysisPanel.js), 📊 Analiz Raporu butonu, i18n anahtarları ve generate_analysis_reports UI sarmalayıcısı kaldırıldı; analiz özetleri log ve rapor dışa aktarımıyla sürüyor.
+- VOTEX 0.4.235 Windows setup üretildi.
+
+## 0.4.234 — 8 Ekim 2026
+
+### Etiket tanımları backend uyumu + otomatik rapor paneli kaldırma
+
+- Backend morphology_label/regularity/report etiketleri UI kararıyla hizalandı (Demir veya Bakır / Demir ve Oksitlenme / Değerli metal); 'tür doğrulanmadı' ibaresi tüm rapor ve ipucu etiketlerinden kaldırıldı.
+- Görsel analizi sonrası 📊 Analiz Raporu paneli otomatik açılmıyor artık — manuel butonla açılır.
+- Rapor dışa aktımında İpucu alanı çevrili etiket gösterir; nötr yedeği '—' oldu.
+- VOTEX 0.4.234 Windows setup üretildi.
+
+## 0.4.233 — 8 Ekim 2026
+
+### 3D metal etiket yeniden adlandırma + balon küçültme
+
+- Metal etiketleri: core_halo → Değerli metal, diffuse/ox → Demir ve Oksitlenme, compact → Demir veya Bakır; 'tür doğrulanmadı' TR/EN tamamen kalktı (metalFocus log dahil)
+- Kırmızı alarm balonu: çekirdek r*0.6 (ALARM_CORE_SCALE), min 0.12→0.07, halo 1.7→1.1, gölge/halka ve PointLight menzili küçüldü; labels.test + measuredFidelity balon testi eklendi
+- VOTEX 0.4.233 Windows setup üretildi.
+
+## 0.4.232 — 8 Ekim 2026
+
+### Harita başına son kullanılan ölçek hatırlanır ve önerilir
+
+- map_scale_memory (fingerprint → en/boy, 100 kayıt): set_map_scale görsel anahtarıyla, build_surface_3d analizde hatırlar; suggest_map_scale ile dosya seçiminde ön-doldurma + log
+- Otomatik = boş kalır (eksen hatırlanmaz); kayıt yoksa sessiz geç; cargo lib 276 + test:js 727 yeşil
+- VOTEX 0.4.232 Windows setup üretildi.
+
+## 0.4.231 — 8 Ekim 2026
+
+### Harita ölçeği yüklü yüzeye anında uygulanır
+
+- En/Boy değişince yeniden analiz olmadan uygulama: planRescale.js saf yeniden ölçekleme (plan metreleri eksen çarpanıyla, dikey/normalize/bayraklar değişmez) + applySurface ile anında yeniden çizim, cetvel/önizleme tazelenir
+- CSV overlay atlanır, kalibre-olmayan (mapWidthM=0) arşivlere dokunulmaz; test:js 727 (yeni planRescale.test.js 9/9)
+- VOTEX 0.4.231 Windows setup üretildi.
+
+## 0.4.230 — 8 Ekim 2026
+
+### Harita okuma scalası — en/boy metre (GÖRÜNTÜ sekmesi)
+
+- GÖRÜNTÜ sekmesine En/Boy (m) girdisi: backend MAP_WIDTH_M=24 hardcode yerine kullanıcı ölçeğini alır (boş = 24 m × grid oranı); ayar olarak kalıcı (set_map_scale + AppSettings)
+- Sadece harita ölçekleme: bayraklar true, dikey aralık 15/30 değişmez; cargo lib 273 + test:js 718 yeşil
+- VOTEX 0.4.230 Windows setup üretildi.
+
+## 0.4.229 — 8 Ekim 2026
+
+### CSV overlay 188 uyumlu birim söylemi
+
+- csvOverlay 'render unit' metinleri ve poolSizeM birim söylemi 188 metre semantiğine döndü (hacim/havuz satırları artık ' m')
+- test:js 718 yeşil; build + check-ui + diff-check temiz
+- VOTEX 0.4.229 Windows setup üretildi.
+
+## 0.4.228 — 8 Ekim 2026
+
+### Birleşik metre formatı: boşluksuz m kalmadı
+
+- Analiz paneli ve KML derinlik/başlık metinleri ' m' ile yazılır (analysis_report.rs, mod.rs evidence, kmlExport.js)
+- Rapor fmtM + harita başlığı, HUD/panel/canvas metre etiketleri tek biçime bağlandı; test:js 718 + cargo lib 272 yeşil
+- VOTEX 0.4.228 Windows setup üretildi.
+
+## 0.4.227 — 8 Ekim 2026
+
+### Ölü kod onarımı — derinlik kırpması
+
+- A1 no-op kırpması düzeltildi: '(top+height).min(depth_range.max(top+height))' kimse zamanında 'top+height' eşitti; yan dal bottom artık gerçekten depth_range'e kısılıyor (build.rs side_cover_floor_cued + VPE decide/depth.rs, bit düzeyinde eşit kalır).
+- VPE kuyu dalındaki ölü '_d' değişkeni (footprint > 2.8 → d*0.28, hesaplanıp atılıyordu) kaldırıldı; legacy build.rs'teki 'd' kullanımı (width/length'e uygulanıyor) korundu. Parite testleri yeşil.
+- VOTEX 0.4.227 Windows setup üretildi.
+
+## 0.4.226 — 8 Ekim 2026
+
+### CSV derinlik ölçeği — görüntü yoluyla eşitlendi
+
+- CSV analiz yolu toprak derinlik çarpanını ve görüntü yolundaki depth_base mantığını uygular: 'surface::depth_range_for(view, soil)' tek kaynak oldu (yan 15 / dik 30 m × toprak profili); istemciden gelen depthRangeM kaldırıldı.
+- CSV yüzeyinin toprak alanları artık sahte 'csv_import' yerine gerçek profilden doluyor (soil_profile/soil_depth_scale/soil_correction_applied/soil_label); rapor ve özet satırları doğru toprak etiketini gösteriyor.
+- VOTEX 0.4.226 Windows setup üretildi.
+
+## 0.4.225 — 8 Ekim 2026
+
+### 0.4.188'e dönüş — derinlik gösterimi ' m'
+
+- Derinlik gösterimi 0.4.188 düzenine döndü: formatDepthUnit motoru ' m' üretiyor (yapı listesi, HUD cetveli, 3D tooltip'leri, analiz paneli, raporlar ve pick dahil 14 dosya); depthDisplay notu fiziksel metre ölçeğine güncellendi.
+- Saha raporu derinlik aralığı ve tier hayalet etiketindeki ' unit' kalıntıları ' m' oldu; saha raporu testindeki kalibrasyon dönemi 'metre değildir' ters iddiası 188 davranışına göre kaldırıldı.
+- VOTEX 0.4.225 Windows setup üretildi.
+
+## 0.4.224 — 8 Ekim 2026
+
+### 0.4.188'e dönüş — derinlik kalıntıları
+
+- VPE kuyu derinliği 0.4.188 formülüne döndürüldü: votex-prob decide/depth.rs şaft dalı 0.12 şematik işaretçi yerine yeniden 7.5 m derin kuyu (0.4.189 kalıntısı temizlendi).
+- Dik görünüm derinlik etiketleri yeniden 'm': legacyDikPanel/legacyDikModel/legacyDikOverlay'de render-unit 'unit' kalıntısı 13 noktadan temizlendi.
+- VOTEX 0.4.224 Windows setup üretildi.
+
+## 0.4.223 — 7 Ekim 2026
+
+### 0.4.188'e dönüş — kalibrasyon kaldırıldı
+
+- Yüzey metrik kalibrasyon girişi (plan eni/boyu + düşey aralık) ve render-unit semantiği kaldırıldı; ölçek daima fiziksel metre (0.4.188 davranışı).
+- Dik görünüm kuyusu yeniden 7.5 m derin kuyu olarak çiziliyor; rapor ve dışa aktarım kalibrasyon notları temizlendi.
+- Eski kayıtlar açılırken ölçek bayrakları normalizeScaleFlags ile 188 davranışına tamamlanır.
+- VOTEX 0.4.223 Windows setup üretildi.
+
+## 0.4.190 — 6 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Yan ve dik çekimde isteğe bağlı yüzey eni/boyu metre kalibrasyonunu bağımsız uygula
+- VOTEX 0.4.190 Windows setup üretildi.
+
+## 0.4.189 — 6 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.189 Windows setup üretildi.
+
+## 0.4.222 — 6 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Tarama alanı ölçeği yan çekimde de kullanılabilir: saha genişliği/uzunluğu yan görünümde de girilir; iki değerin ortalaması «ortalama çekim alanı» olarak yatay ölçeği belirler (tek değer girilirse doğrudan ortalama çekim alanı sayılır). Üstten görünümde en/boy ayrı ölçek olur; düşey kalibrasyon kuralı değişmedi.
+- VOTEX 0.4.222 Windows setup üretildi.
+
+## 0.4.221 — 5 Ekim 2026
+
+### 0.4.181 davranışına dönüş
+
+- ELIC doğrulama kutusu, 3B işaretler ve Rapor Al dışa aktarma kaldırıldı (0.4.192-0.4.195).
+- Çekim fotoğrafı eşleştirme ve Çekim Arşivi kaldırıldı (0.4.198, 0.4.205).
+- Ölçülen 3D manyetik anomali simetri kipi ve Metal Kademe 1/2/3 etiketleri kaldırıldı (0.4.218, 0.4.219).
+- 📐 Ölçek denetim kutusu ve çizim kipi seçicisi kaldırıldı; sessiz ölçü kırpma düzeltmesi korundu (0.4.214).
+- csvPanel t() import düzeltmesi, ters clamp düzeltmesi, küre CSV ölçekleme ve Inno kapanış filtresi korundu.
+- VOTEX 0.4.221 Windows setup üretildi.
+
+## 0.4.220 — 4 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Inno Setup upgrade closes the VotexProb engine before replacing installed files
+- VOTEX 0.4.220 Windows setup üretildi.
+
+## 0.4.219 — 4 Ekim 2026
+
+### Metal Kademe 1/2/3 sinyal sınıflandırması
+
+- Anomali gövdeleri artık sinyal kademesiyle etiketlenir: Metal Kademe 1 (yüksek), Kademe 2 (orta), Kademe 3 (düşük); negatif kutupte Boşluk Adayı Kademe 1/2/3. Kademeler taramaya göre normalize edilir (tespit eşiğinin katı, raporda ayrıca σ katı) ve metal miktarı ölçtüğü iddia edilmez.
+- Simetri puanı düzeltmesi: ayna düzlemi üzerinde kalan (kendi yansıması kendisi olan) voxel'ler artık eşleşme sayılıyor; mükemmel simetrik küpler 2/3 yerine tam puan alıyor.
+- VOTEX 0.4.219 Windows setup üretildi.
+
+## 0.4.218 — 4 Ekim 2026
+
+### Simetrik manyetik gövde analizi
+
+- Opsiyonel manyetik şekil analizi: işaretli manyetik güç sapmalarından (pozitif=kırmızı, negatif=mavi/boşluk adayı) 3B anomali gövdeleri türetilir ve yalnız 3B ayna simetrisi filtresini geçen gövdeler çizilir — eski akış bayrak kapalıyken değişmez.
+- Küresel kabuk örneklemelerinde ölçülmemiş hacim asla doldurulmaz; rapor kalibre edilmemiş birim uyarısı ve gerekçe (yetersiz 3B yayılım / düşük simetri puanı) gösterir.
+- VOTEX 0.4.218 Windows setup üretildi.
+
+## 0.4.217 — 3 Ekim 2026
+
+### Proton ELIC HUD temizliği
+
+- Pusula ve Depth HUD çizgilerini kontrollü örneklerle algıla, nötr vuruşları temizlerken renkli manyetik sinyali koru
+- VOTEX 0.4.217 Windows setup üretildi.
+
+## 0.4.216 — 3 Ekim 2026
+
+### Proton ELIC HUD temizliği
+
+- Pusula ve Depth çizgileri geometrik tanıma ve yerel renk doldurmayla analiz öncesinde temizlenir; geniş harita alanları silinmez.
+- Kontrollü HUD ve renk koruma regresyon testleri eklendi; üç görüntüde aynı parametrelerle karşılaştırıldı.
+- VOTEX 0.4.216 Windows setup üretildi.
+
+## 0.4.215 — 2 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Ölçüm kapsamı notları tek kaynağa bağlandı (scopeNotes.js): kalibrasyon, invert proxy ve jeotermal notları 21 kopyadan 9 sabide toplandı.
+- Buton başlıkları ve lejant notları tek kaynaktan dolduruluyor; müşteriye giden HTML/GeoJSON çıktıları birebir aynı.
+- VOTEX 0.4.215 Windows setup üretildi.
+
+## 0.4.214 — 2 Ekim 2026
+
+### Ölçek denetimi ve çizim anahtarı
+
+- DIK/ELIC çizim yolunda sessiz ölçü kırpması giderildi: metal ayak izi artık 1.2 m tavanla küçültülmüyor (yalnız harita sınırı kadar).
+- Tek "Ölçümlü çizim / Dekoratif" anahtarı eklendi (`measuredScale.js`); metal glow, arazi pürüzü, oda parıltısı, su damlacığı, alarm halo/gölge halkası ve CSV metal halosu artık tek bir anahtardan yönetiliyor. Varsayılan ölçümlü.
+- 3B panelinde "📐 Ölçek" denetim kutusu: her tespit için ölçülen ↔ çizilen boyut ve oranı gösterir; 1.0'ın üzerindeki eksenler kırmızı işaretlenir.
+- Abartı regresyon denetimi eklendi: ölçülen boyut değişkenlerine 1.1'den büyük sayısal çarpan uygulanırsa test kırılır (metal glow zarfı, kapak yakası, ok kaydırması ve damlacık yayılması isimli sabitlere taşındı; istisna listesi boş).
+- VOTEX 0.4.214 Windows setup üretildi.
+
+## 0.4.213 — 2 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.213 Windows setup üretildi.
+
+## 0.4.212 — 2 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.212 Windows setup üretildi.
+
+## 0.4.211 — 2 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.211 Windows setup üretildi.
+
+## 0.4.210 — 2 Ekim 2026
+
+### Derinlikte kaynak ayrımlı unit gösterimi
+
+- Ham CSV derinliği uygulanan ölçek geri çevrilerek unit gösterilir; şematik sahne derinliğine CSV ölçeği uygulanmaz.
+- Derinlik kartları, 3D etiketleri, HUD, heatmap ve ELIC/HTML raporları unit gösterimine geçirildi; eksik değer tire olarak gösterilir.
+- Yeni ELIC raporları kaynak ölçeğini saklar; 722 JS testi ve build/cargo kontrolleri.
+- VOTEX 0.4.210 Windows setup üretildi.
+
+## 0.4.209 — 2 Ekim 2026
+
+### Metal anomalilerinde biçim temelli yorum
+
+- Kompakt, yaygın ve merkez + çevresel yayılım yorumları; metal türü doğrulanmadı uyarısı.
+- Doğrulanmamış değerli metal/demir tahminleri ve kazı önerileri kaldırıldı; eski tahminler güven artırmaz.
+- Biçim sınırları, eski kayıtlar, raporlar ve Türkçe/İngilizce etiketler için regresyon testleri.
+- VOTEX 0.4.209 Windows setup üretildi.
+
+## 0.4.208 — 1 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.208 Windows setup üretildi.
+
+## 0.4.207 — 1 Ekim 2026
+
+### Kalıcı canlı CDP doğrulaması
+
+- scripts/live altında parametrik DOM, ekran görüntüsü, çekim izolasyonu ve lightbox senaryoları eklendi.
+- Timeout, başarısız çıkış kodu, JSON/PNG kanıtları ve açık oturum-temizleme izniyle güvenli test sürücüsü eklendi.
+- VOTEX 0.4.207 Windows setup üretildi.
+
+## 0.4.206 — 1 Ekim 2026
+
+### Görüntü diyaloğu boş dosya adı
+
+- pick_image_file dosya adı alanını açıkça boş başlatır; Windows diyaloğuna SetFileName boş değer gönderilir.
+- VOTEX 0.4.206 Windows setup üretildi.
+
+## 0.4.205 — 1 Ekim 2026
+
+### Çekim Arşivi
+
+- CSV panelinde kayıtlı çekimler fotoğraf, kayıt tarihi ve ELIC raporuyla listelenir.
+- Çekimler CSV, fotoğraf ve özgün ELIC raporuyla geri yüklenebilir; aktif çekim elle arşivlenebilir.
+- VOTEX 0.4.205 Windows setup üretildi.
+
+## 0.4.204 — 1 Ekim 2026
+
+### ELIC fotoğraf lightbox
+
+- Çekim kimliği fotoğrafı tam ekran büyütülür; tıklama ve ESC ile kapanır.
+- Lightbox tekrar açıldığında eski klavye dinleyicisi temizlenir; davranış testleri eklendi.
+- VOTEX 0.4.204 Windows setup üretildi.
+
+## 0.4.203 — 1 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.203 Windows setup üretildi.
+
+## 0.4.202 — 1 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.202 Windows setup üretildi.
+
+## 0.4.201 — 1 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.201 Windows setup üretildi.
+
+## 0.4.200 — 1 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.200 Windows setup üretildi.
+
+## 0.4.199 — 1 Ekim 2026
+
+### Sürüm güncellemeleri
+
+- Bakım sürümü.
+- VOTEX 0.4.199 Windows setup üretildi.
+
+## 0.4.198 — 1 Ekim 2026
+
+### Cekim-fotograf eslestirmesi + CSV cekim arsivi
+
+- Her CSV cekimine saha fotografı eslestirilir (Fotograf Ekle butonu); cekim CSV + fotograf + ELIC raporu tek klasorde arsivlenir (save/list/load/delete komutlari, %APPDATA%/Votex/archive/csv_shots), ELIC HTML raporuna fotograf gomulur, JSON'a cekim kimligi yazilir.
+- VOTEX 0.4.198 Windows setup üretildi.
+
+## 0.4.197 — 1 Ekim 2026
+
+### Cekim basina ELIC raporu izolasyonu
+
+- Cekim (CSV) degisince eski ELIC dogrulama raporu ve 3D isaretler temizlenir; Rapor Al daima aktif cekimin raporunu verir - toplu yukleme, liste gecisi, silme, birlestirme ve temizle akislari kapsanir.
+- VOTEX 0.4.197 Windows setup üretildi.
+
+## 0.4.196 — 1 Ekim 2026
+
+### CSV secim akisi çökmesi düzeltildi (t importu)
+
+- csvPanel'de i18n t() fonksiyonu import edilmedigi icin CSV Dosyası Seç akışı paketli sürümlerde ReferenceError ile çöküyordu (0.4.192-0.4.195); import eklendi ve t( kullanan modülleri tarayan regresyon testi yazıldı.
+- ELIC dogrulama cekirdegi verify_elic_reference, kurulu 0.4.192 üzerinde canlı CDP oturumuyla mezar1 imza verisiyle dogrulandi (referans hedefler birebir üretildi).
+- VOTEX 0.4.196 Windows setup üretildi.
+
+## 0.4.195 — 30 Eylül 2026
+
+### ELIC parametre sliderlari + canli yeniden kosturma
+
+- ELIC Dogrulama kutusuna k-MAD esigi (2-12 sigma) ve eslesme toleransi (0.1-1.5 m) sliderlari eklendi; degisimde dogrulama 500 ms debounce ile otomatik yeniden kosturulur (elicVerifyParams modulu + 6 birim testi).
+- VOTEX 0.4.195 Windows setup üretildi.
+
+## 0.4.194 — 30 Eylül 2026
+
+### ELIC rapor disa aktarma (JSON + yazdirilabilir HTML)
+
+- ELIC dogrulama raporunu JSON arsivi ve Ctrl+P ile PDF'e cevrilebilir yazdirilabilir HTML ozeti olarak disa aktaran Rapor Al butonu eklendi (elicReportExport modulu + 9 birim testi).
+- VOTEX 0.4.194 Windows setup üretildi.
+
+## 0.4.193 — 30 Eylül 2026
+
+### ELIC referans isaretleri 3D
+
+- ELIC referans hedefleri artik 3D sahnede yari saydam isaretler olarak cizilir: uyumlu ciftler yesil kure, ELIC'in isaretledigi ama VOTEX'in bulamadigi konumlar kirmizi halka.
+- Isaretler csvOverlay cocugu olarak eklenir (gorunurluk/temizlik kalitilir), kullanici hizalamasini (transformPoint) ve normalizeData donusumunu birebir takip eder; Extra tespitler bilincli olarak cizilmez.
+- Yeni modul ui/viewer/elicMarkers.js + 5 saf birim testi.
+- VOTEX 0.4.193 Windows setup üretildi.
+
+## 0.4.192 — 30 Eylül 2026
+
+### ELIC referans dogrulama (iki asamali)
+
+- Iki asamali uyum analizi: ELIC/Proton kure CSV'si artik yapi cizmez; VOTEX'in kendi tespitlerinin konumlarini bagimsiz dogrulayan referans harita olarak kullanilir.
+- Rust cekirdegi (elic_verify): iki-tarafli medyan+-k*MAD esik, union-find kumeleme, konum/kutup eslestirmesi (matched/missed/extra/polarity-conflict), transform cercevesi destegi; 7 birim testi + mezar1 zirve imzasi regresyon kilidi.
+- UI: CSV panelinde ELIC Dogrulama kutusu — uyumlu/eksik/ekstra rozetleri, konum sapmasi ozeti, kume koordinatlari.
+- VOTEX 0.4.192 Windows setup üretildi.
+
+## 0.4.191 — 30 Eylül 2026
+
+### ELIC kure CSV entegrasyonu
+
+- ELIC/Proton noktali virgul CSV'sinde ilk-virgul-ondalik okuma: -300,000,000 artik -300.0 olarak cozuluyor (onceki -300000000 hatalasi duzeltildi).
+- Kure CSV algilama (es-yaricap kabuk) + otomatik metre olcekleme (cm varsayimi: r=300 birim -> 3 m) ve unit parametresi (mm/cm/m).
+- UI status bilgilendirmesi: kure yaricapi, birim ve maksimum derinlik gosterilir.
+- VOTEX 0.4.191 Windows setup üretildi.
+
+## 0.4.190 — 30 Eylül 2026
+
+### Dik ELIC analiz kapanma düzeltmesi
+
+- Dik görünümde kısa kuyu yüzey işaretine metal yerleştirilirken oluşan ters clamp sınırları düzeltildi; 1.2/0.12 panic nedeniyle uygulamanın kapanması engellendi.
+- Kalibre plan ölçüleri ve bilinmeyen düşey derinlik ayrımı korundu; kısa şaft metal regresyonu ve kalibre dik analiz testleri eklendi.
+- VOTEX 0.4.190 Windows setup üretildi.
+
+## 0.4.189 — 30 Eylül 2026
+
+### ELIC kalibrasyon doğruluğu
+
+- Plan ölçeğini bağımsız düşey referanstan ayır; ölçüm olmayan ekran görüntüsü geometrisini şematik olarak işaretle.
+- VOTEX 0.4.189 Windows setup üretildi.
+
+## 0.4.188 — 29 Eylül 2026
+
+### DTA yazılı sohbet gecikme tanılaması
+
+- DTA yazılı sohbet gecikmesini fazlara ayırarak ölç
+- VOTEX 0.4.188 Windows setup üretildi.
+
+## 0.4.187 — 29 Eylül 2026
+
+### DTA Türkçe sohbet akışı
+
+- DTA yanıt dilini netleştir ve gereksiz çeviriyi önle
+- VOTEX 0.4.187 Windows setup üretildi.
+
+## 0.4.186 — 29 Eylül 2026
+
+### Portable engine packaging
+
+- Sync portable DTA and VPE packaging release
+
+## 0.4.185 — 29 Eylül 2026
+
+### Portable engine packaging
+
+- Bundle DTA Python and VPE engine in the combined setup
+- VOTEX 0.4.185 Windows setup üretildi.
+
+## 0.4.184 — 28 Eylül 2026
+
+### DTA Gemini Live Ses Etkinliği Algılama
+
+- Keep intra-utterance silence and prefix audio available to Gemini Live automatic VAD.
+- Flush audio_stream_end after safe end-of-speech silence and on mic mute or pause.
+- VOTEX 0.4.184 Windows setup üretildi.
+
+## 0.4.183 — 28 Eylül 2026
+
+### DTA Ses Gecikmesi Tanılaması
+
+- Measure microphone-to-model-output and first-audio playback latency per spoken turn.
+- Persist privacy-safe audio timing and queue-drop metrics in session diagnostics.
+- VOTEX 0.4.183 Windows setup üretildi.
+
+## 0.4.182 — 28 Eylül 2026
+
+### DTA Ses Gecikmesi Tanılaması
+
+- Measure microphone-to-model-output and first-audio playback latency per spoken turn.
+- Persist privacy-safe audio timing and queue-drop metrics in session diagnostics.
+- VOTEX 0.4.182 Windows setup üretildi.
+
+## 0.4.181 — 28 Eylül 2026
+
+### DTA Ses, Erişilebilirlik ve Tanılama
+
+- Add live microphone meter and larger tablet controls.
+- Expose keyboard shortcuts and persistent connection diagnostics.
+- VOTEX 0.4.181 Windows setup üretildi.
+
+## 0.4.180 — 28 Eylül 2026
+
+### DTA Arayüz Durum ve Cihaz Göstergeleri
+
+- Keep localized assistant state visible independently of chat activity.
+- Show the explicitly selected ELIC or Artemis profile in desktop and tablet headers.
+- VOTEX 0.4.180 Windows setup üretildi.
+
+## 0.4.179 — 28 Eylül 2026
+
+### Güvenli Profil ve Vaka Geçişi
+
+- Preserve Artemis case context on explicit non-clear profile events.
+- Serialize profile transitions with side effects and reject stale tool calls.
+- VOTEX 0.4.179 Windows setup üretildi.
+
+## 0.4.178 — 28 Eylül 2026
+
+### Sıralı DTA ve Legacy vaka güvenliği
+
+- Sohbet kuyruklarını güvenli sırayla işler ve cihaz profilleri arasında bağlam sızıntısını önler.
+- Legacy3DMAG kanonik vaka verisini güvenli biçimde DTA'ya iletir; panel kontrollerini erişilebilir ve yeniden boyutlandırmaya duyarlı yapar.
+- VOTEX 0.4.178 Windows setup üretildi.
+
+## 0.4.177 — 27 Eylül 2026
+
+### Genişletilebilir 3D görünüm
+
+- Sol, sağ ve DTA panellerini bağımsız gizleme
+- VOTEX 0.4.177 Windows setup üretildi.
+
+## 0.4.176 — 27 Eylül 2026
+
+### Cihaz profili ayrımı
+
+- Keep Proton ELIC and Artemis analysis strictly separated
+- VOTEX 0.4.176 Windows setup üretildi.
+
+## 0.4.175 — 27 Eylül 2026
+
+### Legacy3DMAG thermal sensor guard
+
+- Block thermal switch and verification tools while Legacy3DMAG JSON case context is active; preserve Proton ELIC thermal workflow.
+- Build DTA packages from the repository-local Derin_Tarama_Asistan source.
+
+## 0.4.174 — 27 Eylül 2026
+
+### Self-hosted CI
+
+- Self-hosted Windows Actions runner düzeltmeleri: LF checkout ve Pages araç PATH'i
+- VOTEX 0.4.174 Windows setup üretildi.
+
 ## 0.4.173 — 27 Eylül 2026
 
 ### Sürüm güncellemeleri
@@ -764,7 +2647,6 @@
 
 ---
 
-
 ### Sol menü adım ve obje seçim düzeltmesi
 
 - Sol menüdeki adım kartları artık ortak seçim ve kamera odaklama akışını doğru çalıştırır.
@@ -833,8 +2715,6 @@ Tüm sürümlerin değişiklik kaydı.
 
 ---
 
-
-
 ### Kare tabanlı tarama şablonu
 
 - `6×3` girişi artık 6 satır × 3 sütun olarak gerçek kare hücre şablonuna dönüştürülür.
@@ -844,8 +2724,6 @@ Tüm sürümlerin değişiklik kaydı.
 - VOTEX 0.4.76 Windows setup üretildi.
 
 ---
-
-
 
 ### Adım bazlı obje görünümü
 
@@ -889,7 +2767,6 @@ Tüm sürümlerin değişiklik kaydı.
 
 ---
 
-
 ### JSON 3D geometri ayrımı ve kurulum paketi
 
 - Normalize edilmiş JSON sonuçları tekrar işlendiğinde tarama adımları tersine dönmez.
@@ -898,7 +2775,6 @@ Tüm sürümlerin değişiklik kaydı.
 - VOTEX 0.4.71 Windows NSIS setup üretildi.
 
 ---
-
 
 ### Kalibrasyon · Saha özeti · Karşılaştır · Tutarlılık · Multi-invert · Rehber
 
@@ -1430,7 +3306,6 @@ Tüm sürümlerin değişiklik kaydı.
 - Ortak saha modeli için 3 yeni regresyon testi eklendi.
 - VOTEX 0.4.26 Windows NSIS setup üretildi.
 
-
 ## 0.4.25 — 8 Eylül 2026
 
 ### Terrain LOD ve Derinlik Dilimi Görünümü
@@ -1470,8 +3345,6 @@ Tüm sürümlerin değişiklik kaydı.
 - Tüm tarama adımları 3D ekranda aynı anda, birbirinden bağımsız işaret ve etiketlerle gösterilir.
 - Adım etiketleri yolun iki tarafına dağıtılarak üst üste binme azaltılır.
 - Analiz raporu penceresi genişletildi ve uzun sonuç metinleri için satır taşması düzeltildi.
-
-
 
 ### Geçişler Arası Interpolasyon (IDW) — Kontür Doğruluğu
 
@@ -1600,7 +3473,6 @@ Tüm sürümlerin değişiklik kaydı.
 - Şekil yönü, genişlik, uzunluk, yuvarlaklık, şekil RMS uyum hatası ve şekil güveni analiz sonucuna eklenir.
 - 3D görünümde yüzey izdüşümü, derinlik kılavuzu ve ölçülmüş/tahmini geometri ayrımı gösterilir.
 - Seçim paneli şekil uyumunu derinlik uyumundan ayrı gösterir; eski JSON arşivleri varsayılan alanlarla açılmaya devam eder.
-
 
 ---
 

@@ -35,6 +35,7 @@ import { normaliseFrame } from "../hybrid/frameScale.js";
 import { applyFramingRange } from "../hybrid/viewFit.js";
 import { applyLiveFraming, liveFraming, updateLiveScene } from "./liveScene.js";
 import { lastMeasurementPoint } from "./liveStream.js";
+import { directionForViewAngle } from "./liveViewAngle.js";
 
 /** Eşitlik payı: pencere ancak GERÇEKTEN büyüdüğünde kadraj tazelenir. */
 const FRAME_GROWTH_EPS_M = 1e-6;
@@ -165,8 +166,13 @@ export function startFramingGlide(surface, framing, { stage = null, invalidate =
   return true;
 }
 
-/** Operatörün ŞU ANKİ bakış yönü (kamera − hedef) — kadraj tazelenirken korunur. */
-function viewDirectionOf(camera, controls) {
+/**
+ * Operatörün ŞU ANKİ bakış yönü (kamera − hedef) — kadraj tazelenirken korunur.
+ *
+ * Dışa açıktır: panel hangi kamera açısı ön ayarının ekranda olduğunu BUNUNLA
+ * ölçer (`liveViewAngle.activeViewAngle`) — ikinci bir yön hesabı yazılmaz.
+ */
+export function viewDirectionOf(camera, controls) {
   const target = controls?.target;
   if (!camera?.position || !target) return null;
   const x = Number(camera.position.x) - Number(target.x);
@@ -207,10 +213,12 @@ function windowGrew(frame, framedFrame) {
  * @param {{surface:object|null, stage?:{scene?:object|null, camera?:object,
  *   controls?:object}|null, points?:Array, frame?:object|null, gridRes?:number,
  *   source?:string, liveFrame?:() => object, pinnedAzimuth?:object|null,
- *   invalidate?:() => void}} input
+ *   viewAngle?:string|null, invalidate?:() => void}} input
  *   `frame` verilmezse `liveFrame()` okunur (operatörün çerçevesi — veri yokken).
  *   `pinnedAzimuth`: önceki yüklemede seçilmiş harita yönü (panel arayüz
  *   belleğinden okur) — kadraj kuralınin aynı yönde kalmasını sağlar.
+ *   `viewAngle`: operatörün seçtiği kamera açısı (`liveViewAngle`); verilirse
+ *   İLK kadrajın yükselişi ondan gelir (plan koşmaz, azimut korunur).
  * @returns {{frame:object|null, source:string|null, cells:Array,
  *   stats:object|null, reframed:boolean, planAzimuth:object|null,
  *   pinSkipped:object|null, fillShort:object|null}}
@@ -228,6 +236,7 @@ export function drawSurface({
   source = "operator",
   liveFrame = null,
   pinnedAzimuth = null,
+  viewAngle = null,
   invalidate = null,
 } = {}) {
   const empty = {
@@ -287,7 +296,11 @@ export function drawSurface({
   if (shouldFrame) {
     // İLK kadrajın YÖNÜ içerikten türetilir (yükseliş + azimut → `liveFraming`
     // plan kuralı); sonraki tazelemeler operatörün (artık var olan) yönünü korur.
-    const direction = surface.framed ? viewDirectionOf(stage.camera, stage.controls) : null;
+    // Operatör bir AÇI seçtiyse ilk kadrajın yükselişi ondan gelir ve plan
+    // koşmaz — azimut kameranın şu anki yatay yönünden okunur (harita dönmez).
+    const current = viewDirectionOf(stage.camera, stage.controls);
+    const chosen = surface.framed ? null : directionForViewAngle(current, viewAngle);
+    const direction = chosen || (surface.framed ? current : null);
     const framing = liveFraming(scene, stage.camera, direction, { pinnedAzimuth });
     planAzimuth = direction ? null : (framing.azimuth || null);
     // Sabitlenmiş yön hedefi tutturamadıysa SEBEP ekranda kalır (kamera döndüyse
@@ -320,18 +333,26 @@ export function drawSurface({
  *
  * Sabit yön kullanılmaz (operatörün baktığı yön korunur): varsa bekleyen
  * "sabit tutulamadı" sebebi TEMİZLENİR — satır yeni pozun sebebini yazmasın.
+ *
+ * @param {{surface:object|null, stage?:object|null, invalidate?:Function|null,
+ *   viewAngle?:string|null}} [input] — `viewAngle` verilirse yükseliş o ön
+ *   ayardan gelir (yatay yön korunur); verilmezse operatörün yönü AYNEN kalır.
  * @returns {boolean} kadraj kuruldu mu
  */
-export function refitSurface({ surface, stage = null, invalidate = null } = {}) {
+export function refitSurface({ surface, stage = null, invalidate = null, viewAngle = null } = {}) {
   const scene = stage?.scene;
   if (!surface || !scene) return false;
   // 🎯 operatörün kendi isteğidir: koşan uçuş varsa durur, kadraj ANİNDE kurulur.
   cancelFramingGlide(surface);
+  const current = viewDirectionOf(stage.camera, stage.controls);
+  // Açı seçildiyse yükseliş ondan; bilinmeyen kimlikte yön değişmez (plan da
+  // koşmaz — 🎯 düğmesi haritayı kendiliğinden döndürmez).
+  const direction = directionForViewAngle(current, viewAngle) || current;
   const fitted = applyLiveFraming(
     scene,
     stage.camera,
     stage.controls,
-    liveFraming(scene, stage.camera, viewDirectionOf(stage.camera, stage.controls)),
+    liveFraming(scene, stage.camera, direction),
   );
   surface.framed = true;
   surface.framedFrame = surface.frame

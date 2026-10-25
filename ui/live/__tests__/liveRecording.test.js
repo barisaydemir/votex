@@ -33,16 +33,36 @@ describe("planRecording", () => {
     expect(plan.frameNote).toBe("");
   });
 
-  it("çerçeve verilmezse varsayılan kenardan başlar; sığarsa büyümez", () => {
-    // Varsayılan 30 m: 12 × 15 m'lik kayıt sığar → çerçeve kurulmaz.
+  it("kayıtlı operatör çerçevesi YOKSA çerçeve kaydın ölçülen sınırına oturur", () => {
+    // 12,29 × 14,57 m'lik kayıt: 30 m varsayılanı haritayı küçük bırakıyordu
+    // (ölçüldü: 836 hücre → 314). Taban artık kaydın kendi sınırı.
     const plan = planRecording({ points: wide });
-    expect(plan.liveFrame.widthM).toBe(RECORDING_FALLBACK_FRAME_M);
-    expect(plan.fitted).toBe(false);
-    // Varsayılandan BÜYÜK kayıt büyütür (kural eksen başına aynı).
+    expect(plan.basis).toBe("recording");
+    expect(plan.liveFrame).toBeNull();
+    expect(plan.frame.widthM).toBeGreaterThanOrEqual(12.29);
+    expect(plan.frame.lengthM).toBeGreaterThanOrEqual(14.57);
+    expect(plan.frame.widthM).toBeLessThan(13);
+    expect(plan.frame.lengthM).toBeLessThan(15);
+    expect(plan.frameNote).toContain("çerçeve kaydın ölçüsünden kuruldu");
+    expect(plan.frameNote).toContain("kayıtlı canlı tercih yok");
+    expect(plan.frameNote).not.toContain("canlı tercih 30");
+    // Kayıt varsayılandan büyükse çerçeve yine kaydı kapsar.
     const huge = pts([[0, 0], [40, 44]]);
     const grown = planRecording({ points: huge });
-    expect(grown.fitted).toBe(true);
     expect(grown.frame.widthM).toBeGreaterThanOrEqual(40);
+    expect(grown.frame.lengthM).toBeGreaterThanOrEqual(44);
+    expect(grown.basis).toBe("recording");
+    // Tek nokta: pencere en küçük kenara oturur (uydurma ölçü yok).
+    const single = planRecording({ points: pts([[2, 3]]) });
+    expect(single.frame.widthM).toBe(1);
+    expect(single.frame.lengthM).toBe(1);
+  });
+
+  it("sınır okunamazsa (nokta yok) varsayılan kenara düşer", () => {
+    const plan = planRecording({ points: [] });
+    expect(plan.basis).toBe("fallback");
+    expect(plan.liveFrame).toBeNull();
+    expect(plan.frame.widthM).toBe(RECORDING_FALLBACK_FRAME_M);
   });
 
   it("kare adımları SON noktada biter (oynatma yarıda kalmaz)", () => {
@@ -79,7 +99,8 @@ describe("createRecording", () => {
     expect(rec.points).toHaveLength(2);
     expect(rec.roles.applied).toBe(true);
     expect(rec.plan.frame).toEqual({ widthM: 20, lengthM: 10, square: false });
-    expect(rec.playback).toEqual({ mode: LIVE_MODE_LIVE, index: 0, timer: null });
+    // `speed`: oynatma çarpanı — yeni kayıt 1× ile açılır (kare aralığı panelde).
+    expect(rec.playback).toEqual({ mode: LIVE_MODE_LIVE, index: 0, timer: null, speed: 1 });
   });
 
   it("dosya yoksa yol parametresinden kurulur, çözüm künyesi boş kalır", () => {
