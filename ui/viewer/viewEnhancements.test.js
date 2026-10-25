@@ -1,43 +1,52 @@
-import { describe, expect, it } from "vitest";
-import { legacySelectionBadgeDataOf, verificationBadgeAccentOf } from "./viewEnhancements.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
+import { refreshSelectedGuides } from "./viewEnhancements.js";
+import { state } from "../app/state.js";
+import { createLegacyTargetSession } from "./legacyTargetSession.js";
 
-describe("viewEnhancements", () => {
-  it("doğrulama durumuna göre rozet accent rengini seçer", () => {
-    expect(verificationBadgeAccentOf("confirmed")).toBe("#3edc8c");
-    expect(verificationBadgeAccentOf("rejected")).toBe("#e23a3a");
-    expect(verificationBadgeAccentOf("reviewed")).toBe("#e8a020");
-    expect(verificationBadgeAccentOf("unknown")).toBe("#9ca3af");
+vi.stubGlobal("requestAnimationFrame", () => 0);
+
+function resetState() {
+  state.scene = null;
+  state.selectedStructureId = null;
+  state.structureTargets = {};
+  state.legacyTargetSession = createLegacyTargetSession({ source: "test-reset" });
+}
+
+describe("viewEnhancements seçili tespit kılavuzları", () => {
+  afterEach(resetState);
+
+  it("seçili Legacy tespitinde ikinci (T- ile başlayan) etiket eklenmez", () => {
+    state.scene = new THREE.Group();
+    state.selectedStructureId = "legacy-dik-shape-3";
+    state.structureTargets = {
+      "legacy-dik-shape-3": { position: new THREE.Vector3(1, -1.5, 2), radius: 1, title: "Bulgu #3" },
+    };
+    refreshSelectedGuides();
+
+    const group = state.scene.getObjectByName("selectedDetectionGuides");
+    expect(group).toBeTruthy();
+    const extraLabels = [];
+    group.traverse((object) => {
+      if (object.userData?.selectedDetectionInfoBadge) extraLabels.push(object.name || "badge");
+    });
+    expect(extraLabels).toEqual([]);
+    // Kılavuz korunur: 3 çizgi (yüzey bağı + iki eksen) + 1 halka.
+    expect(group.children).toHaveLength(4);
   });
 
-  it("seçili Legacy obje için kısa bilgi rozeti verisi üretir", () => {
-    const data = legacySelectionBadgeDataOf("legacy-dik-shape-12", { depthM: 1.2 }, {
-      legacyFieldModel: {
-        detections: [{
-          detectionId: "legacy-dik-shape-12",
-          confidence: 0.87,
-          depthTopM: 1.4,
-          depthBottomM: 2,
-        }],
-      },
-      legacyFieldSessionController: {
-        session: { targetChecks: { "legacy-dik-shape-12": { status: "confirmed" } } },
-      },
-    });
+  it("seçim kalkınca kılavuz grubu sahneden silinir", () => {
+    state.scene = new THREE.Group();
+    state.selectedStructureId = "legacy-dik-shape-4";
+    state.structureTargets = {
+      "legacy-dik-shape-4": { position: new THREE.Vector3(0.5, -1, 1.5), radius: 1 },
+    };
+    refreshSelectedGuides();
+    expect(state.scene.getObjectByName("selectedDetectionGuides")).toBeTruthy();
 
-    expect(data).toEqual({
-      title: "T-12",
-      lines: ["%87 güven · 1.40–2.00 m", "Doğrulandı"],
-      status: "confirmed",
-    });
-  });
-
-  it("karar yoksa rozeti doğrulanmadı olarak gösterir", () => {
-    const data = legacySelectionBadgeDataOf("legacy-dik-shape-3", null, {
-      legacyFieldModel: { detections: [{ detectionId: "legacy-dik-shape-3", confidence: 0.4, depthTopM: 3, depthBottomM: 3.6 }] },
-      legacyFieldSessionController: { session: { targetChecks: {} } },
-    });
-
-    expect(data.lines[1]).toBe("Doğrulanmadı");
-    expect(data.status).toBe("unverified");
+    state.selectedStructureId = null;
+    state.legacyTargetSession = createLegacyTargetSession({ source: "test-reset" });
+    refreshSelectedGuides();
+    expect(state.scene.getObjectByName("selectedDetectionGuides")).toBeFalsy();
   });
 });

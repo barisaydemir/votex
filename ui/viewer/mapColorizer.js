@@ -64,6 +64,11 @@ let _crossfadeNewCanvas = null;
 const OVERLAY_STYLE =
   "position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:5;display:none;image-rendering:auto;";
 
+/** Overlay'lar zoom katmanına eklenir; zoom transformuyla birlikte ölçeklenir. */
+function overlayHost() {
+  return document.getElementById("preview-zoom") || document.getElementById("preview-wrap");
+}
+
 /**
  * Overlay canvas'ı al veya oluştur.
  * @param {boolean} [next=false] — crossfade için ikinci canvas mı
@@ -71,7 +76,7 @@ const OVERLAY_STYLE =
 function getOverlayCanvas(next = false) {
   if (next) {
     if (_overlayNextCanvas) return _overlayNextCanvas;
-    const wrap = document.getElementById("preview-wrap");
+    const wrap = overlayHost();
     if (!wrap) return null;
     _overlayNextCanvas = document.createElement("canvas");
     _overlayNextCanvas.id = "preview-colorized-next";
@@ -82,7 +87,7 @@ function getOverlayCanvas(next = false) {
   }
   if (_overlayCanvas) return _overlayCanvas;
 
-  const wrap = document.getElementById("preview-wrap");
+  const wrap = overlayHost();
   if (!wrap) return null;
 
   _overlayCanvas = document.createElement("canvas");
@@ -331,8 +336,8 @@ export function restore2DOriginal() {
   // Eski overlay'ı temizle (alt katman olarak)
   overlay.style.display = "none";
 
-  // Wrap'a ekle (animasyon sırasında)
-  const wrap = document.getElementById("preview-wrap");
+  // Zoom katmanına ekle (animasyon sırasında)
+  const wrap = overlayHost();
   if (wrap) wrap.appendChild(snapshot);
 
   // Fade-out animasyonu

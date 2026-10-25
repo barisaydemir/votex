@@ -10,6 +10,16 @@
  *   Alt (soğuk)  → -500 nT (lacivert/mavi)
  */
 
+import { DEFAULT_STRIP_WIDTH, detectImageFrame } from "./imageFrame.js";
+import {
+  MASK_MATCHED,
+  MASK_REJECTED,
+  MASK_STRIP,
+  addRejectedPixel,
+  createRejectedProfile,
+  maskClassCounts,
+} from "./sourceMask.js";
+
 // ── Yardımcı fonksiyonlar ──
 
 /** RGB → HSV (0-360, 0-1, 0-1) */
@@ -30,11 +40,55 @@ export function rgbToHsv(r, g, b) {
   return { h, s, v };
 }
 
-/** HSV mesafesi (ELIC paleti için optimize) */
+/**
+ * Kabul metriğinin ağırlıkları — TEK KAYNAK: hem kabul metriği (`hsvDist`) hem
+ * "neden takıldı" gerekçesi (`hsvDistParts`) bunu okur. İkisi arasındaki eşitlik
+ * testle kilitlidir (`imageProcessor.test.js`), böylece formül sapamaz.
+ */
+export const HSV_DIST_WEIGHTS = Object.freeze({ hueSpan: 180, sat: 0.5, val: 0.35 });
+
+/**
+ * HSV mesafesinin BİLEŞENLERİ — "neden takıldı" gerekçesinin girdisi.
+ *
+ * `hue`/`sat`/`val` katkılardır (toplamları `hsvDist`, bkz. eşitlik testi);
+ * `dh` derece, `ds`/`dv` işaretli HSV sapmalarıdır (gerekçe metni bunları sayı
+ * olarak yazar). Yalnız EŞİK DIŞI pikseller için çağrılır — sıcak yol değil,
+ * nesne tahsisi bu yüzden sorun değildir.
+ * @returns {{dh:number,ds:number,dv:number,hue:number,sat:number,val:number}}
+ */
+export function hsvDistParts(a, b) {
+  let dh = Math.abs((Number(a?.h) || 0) - (Number(b?.h) || 0));
+  if (dh > HSV_DIST_WEIGHTS.hueSpan) dh = 360 - dh;
+  const ds = (Number(a?.s) || 0) - (Number(b?.s) || 0);
+  const dv = (Number(a?.v) || 0) - (Number(b?.v) || 0);
+  const hueNorm = dh / HSV_DIST_WEIGHTS.hueSpan;
+  return {
+    dh,
+    ds,
+    dv,
+    hue: hueNorm * hueNorm,
+    sat: ds * ds * HSV_DIST_WEIGHTS.sat,
+    val: dv * dv * HSV_DIST_WEIGHTS.val,
+  };
+}
+
+/**
+ * HSV mesafesi (ELIC paleti için optimize).
+ *
+ * SICAK YOL: piksel başına her LUT girdisi için çağrılır. ÖLÇÜLDÜ: gövdeye
+ * nesne döndüren bir sarmalayıcı ya da `Number` coercion eklemek 3M çağrıyı
+ * ~19 ms'den ~58 ms'ye çıkarıyor (3×) — bu yüzden biçim GÖMÜLÜDÜR; yalnız
+ * AĞIRLIKLAR tek kaynaktan (`HSV_DIST_WEIGHTS`) okunur ve `hsvDistParts` ile
+ * eşitliği testle kilitlidir.
+ */
 export function hsvDist(a, b) {
-  let dh = Math.abs(a.h - b.h);
-  if (dh > 180) dh = 360 - dh;
-  return (dh / 180) ** 2 + (a.s - b.s) ** 2 * 0.5 + (a.v - b.v) ** 2 * 0.35;
+  let dh = a.h - b.h;
+  if (dh < 0) dh = -dh;
+  if (dh > HSV_DIST_WEIGHTS.hueSpan) dh = 360 - dh;
+  const ds = a.s - b.s;
+  const dv = a.v - b.v;
+  const hueNorm = dh / HSV_DIST_WEIGHTS.hueSpan;
+  return hueNorm * hueNorm + ds * ds * HSV_DIST_WEIGHTS.sat + dv * dv * HSV_DIST_WEIGHTS.val;
 }
 
 /** Yeşil zemin maskesi (ELIC arka plan) */
@@ -48,11 +102,55 @@ function lutIndexToSigned(idx, len) {
   return 1.0 - 2.0 * (idx / (len - 1));
 }
 
-/** En yakın LUT eşleşmesi */
-function bestLutMatch(px, lut) {
+/**
+ * LUT'u SICAK YOL için düz tipli dizilere açar (hue/sat/val ayrı).
+ *
+ * Nedeni ölçüldü: piksel başına `lut[i]` nesne erişimi taramayı ~2× yavaşlatıyor
+ * (gerçek 3840×1080 ELIC karesinde 4M piksel × 1080 LUT girdisi). Değerler
+ * `rgbToHsv` çıktısının AYNISI (Float64) — yuvarlama kaybı yok, sonuç değişmez.
+ *
+ * @param {Array<{h:number,s:number,v:number}>} lut
+ * @returns {{length:number, hue:Float64Array, sat:Float64Array, val:Float64Array}}
+ */
+export function lutChannels(lut) {
+  const n = Array.isArray(lut) ? lut.length : 0;
+  const hue = new Float64Array(n);
+  const sat = new Float64Array(n);
+  const val = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const c = lut[i] || {};
+    hue[i] = Number(c.h) || 0;
+    sat[i] = Number(c.s) || 0;
+    val[i] = Number(c.v) || 0;
+  }
+  return { length: n, hue, sat, val };
+}
+
+/**
+ * En yakın LUT eşleşmesi — `hsvDist` ile AYNI mesafe (aynı ağırlık kaynağı)
+ * ama düz diziler üzerinde. Eşitlik testle kilitlidir (`imageProcessor.test.js`).
+ *
+ * @param {{h:number,s:number,v:number}} px
+ * @param {{length:number, hue:Float64Array, sat:Float64Array, val:Float64Array}} channels
+ * @returns {{index:number, dist:number}}
+ */
+export function nearestLutMatch(px, channels) {
+  const n = Number(channels?.length) || 0;
+  const ph = Number(px?.h) || 0;
+  const ps = Number(px?.s) || 0;
+  const pv = Number(px?.v) || 0;
+  const hue = channels?.hue;
+  const sat = channels?.sat;
+  const val = channels?.val;
   let bestI = 0, bestD = Infinity;
-  for (let i = 0; i < lut.length; i++) {
-    const d = hsvDist(px, lut[i]);
+  for (let i = 0; i < n; i++) {
+    let dh = ph - hue[i];
+    if (dh < 0) dh = -dh;
+    if (dh > HSV_DIST_WEIGHTS.hueSpan) dh = 360 - dh;
+    const ds = ps - sat[i];
+    const dv = pv - val[i];
+    const hueNorm = dh / HSV_DIST_WEIGHTS.hueSpan;
+    const d = hueNorm * hueNorm + ds * ds * HSV_DIST_WEIGHTS.sat + dv * dv * HSV_DIST_WEIGHTS.val;
     if (d < bestD) { bestD = d; bestI = i; }
   }
   return { index: bestI, dist: bestD };
@@ -95,64 +193,153 @@ export function buildLut(imageData, stripWidth = 20) {
  *
  * @param {HTMLImageElement|HTMLCanvasElement} source - Görüntü kaynağı
  * @param {Object} options
- * @param {number} [options.stripWidth=20] - Sol şerit genişliği (piksel)
+ * @param {Object} [options.frame] - Önceden ölçülmüş şerit/harita çerçevesi
+ *   (`imageFrame.detectImageFrame`); verilmezse görüntüden ÖLÇÜLÜR
+ * @param {number} [options.stripWidth=20] - Yalnız ölçüm başarısızsa kullanılan
+ *   yedek şerit genişliği (piksel); sabit varsayım DEĞİL
  * @param {number} [options.gridRes=64] - Çıktı grid çözünürlüğü
  * @param {number} [options.ntRange=500] - nT aralığı (+/-500 varsayılan)
  * @param {number} [options.matchThreshold=0.35] - LUT eşik mesafesi
  * @param {number} [options.minArea=20] - Minimum anomali alanı (piksel)
- * @returns {Object} { grid, lut, stats, canvas }
+ * @param {{data:Uint8ClampedArray,width:number,height:number}} [options.imageData]
+ *   Hazır piksel verisi. VERİLİRSE tuval/DOM KULLANILMAZ — worker yolu bunu
+ *   geçer (aynı fonksiyon, aynı sonuç; ikinci bir çıkarım yolu yok).
+ * @param {(fraction:number, note:string) => void} [options.onProgress]
+ *   Aşama içi ilerleme (0..1). Worker bunu ana iş parçacığına iletir; analiz
+ *   sonucunu ETKİLEMEZ (yalnız rapor).
+ * @returns {Object} { grid, lut, stats, canvas, frame, sourceMask, gradient }
  */
 export function extractMagneticGrid(source, options = {}) {
   const {
-    stripWidth = 20,
+    frame = null,
+    stripWidth = DEFAULT_STRIP_WIDTH,
     gridRes = 64,
     ntRange = 500,
     matchThreshold = 0.35,
     minArea = 20,
+    imageData: providedPixels = null,
+    onProgress = null,
   } = options;
 
-  // 1) Görüntüyü canvas'a çiz
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  canvas.width = source.naturalWidth || source.width;
-  canvas.height = source.naturalHeight || source.height;
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  /** İlerleme raporu — dinleyici hatası analizi DÜŞÜRMEZ. */
+  const report = (fraction, note = '') => {
+    if (typeof onProgress !== 'function') return;
+    const value = Math.max(0, Math.min(1, Number(fraction) || 0));
+    try { onProgress(value, note); } catch { /* yalnız rapor */ }
+  };
 
-  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  // 1) Pikseller: hazır veri verildiyse (worker) tuval gerekmez; yoksa çiz/oku.
+  let canvas = null;
+  let imageData = providedPixels;
+  if (!imageData || !(Number(imageData.width) > 0) || !(Number(imageData.height) > 0)) {
+    canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    canvas.width = source.naturalWidth || source.width;
+    canvas.height = source.naturalHeight || source.height;
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  }
+  report(0.03, 'pikseller hazır');
 
-  // 2) LUT oluştur (sol şerit)
-  const lut = buildLut(imageData, stripWidth);
-  console.log(`[ImageProc] LUT oluşturuldu: ${lut.length} renk, şerit=${stripWidth}px`);
+  // 2) Şerit/harita çerçevesi — TEK kaynak `imageFrame` (sabit 20 px varsayımı
+  // yok): şerit genişliği ve haritanın ilk sütunu ölçülür. Tıklama hizalaması
+  // da aynı çerçeveyi okur, böylece ızgara ile tıklama aynı x uzayındadır.
+  const imageFrame = frame && Number(frame.mapWidth) > 0
+    ? frame
+    : detectImageFrame(imageData, { fallbackStripWidth: stripWidth });
 
-  // 3) Harita alanını imzalı değere çevir
+  // 3) LUT oluştur (ölçülen şeritten)
+  const lut = buildLut(imageData, imageFrame.stripWidth);
+  console.log(`[ImageProc] LUT oluşturuldu: ${lut.length} renk, ${imageFrame.note}`);
+  report(0.06, 'renk şeridi okundu');
+
+  // 4) Harita alanını imzalı değere çevir (ölçülen harita başlangıcı)
   const { data, width, height } = imageData;
-  const mapX0 = stripWidth + 4; // Harita şeridin sağında başlar
+  const mapX0 = imageFrame.mapX0;
   const signedMap = new Float32Array(width * height);
-  const maskPos = new Uint8Array(width * height);
-  const maskNeg = new Uint8Array(width * height);
+  // KAYNAK MASKESİ: her piksel TEK kez sınıflanır (`sourceMask.js` sabitleri).
+  // Baştan 0 = zemin (yeşil arka plan). Taranan harita sütunları eşleşen/eşik
+  // dışı olarak yazılır; haritanın SOLUNDAKİ şerit/harita dışı sütunlar `şerit`
+  // olarak işaretlenir — onları "zemin" saymak yanlış bilgi olurdu (görüntüde
+  // yeşil değiller). Panel sayıları ve önizleme bu diziden okur; ikinci bir
+  // sınıflama yapılmaz.
+  const classMask = new Uint8Array(width * height);
+  // Eşik dışı piksellerin KÜME profili: hangi ton, kaç piksel ve neden takıldı.
+  // Gerekçe en yakın LUT rengine göre ölçülür (kabul metriğinin bileşenleri).
+  const rejectedProfile = createRejectedProfile();
+  const stripX = Math.max(0, Math.min(width, Math.floor(mapX0)));
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < stripX; x++) classMask[row + x] = MASK_STRIP;
+  }
+
+  // RENK ÖNBELLEĞİ — sınıflama yalnız (r,g,b) ve LUT'a bağlıdır: aynı renk
+  // ikinci kez dönüştürülmez/aranmaz. ÖLÇÜLDÜ (gerçek ELIC kareleri): 0.7M–4M
+  // harita pikseli aslında 26k–55k ayrık renkten oluşuyor; LUT taraması
+  // piksel başına değil RENK başına koşunca çıkarım 2.7 s → 0.15 s
+  // (3840×1080 karede 16 s → 0.25 s). Sonuç bit-bit aynıdır: aynı giriş için
+  // aynı `rgbToHsv` + `nearestLutMatch` + eşik kararı.
+  const lutCh = lutChannels(lut);
+  const colorCache = new Map();
+  let lastKey = -1;
+  let lastEntry = null;
+
+  /** Bir rengin sınıfı (yeşil zemin / eşleşen / eşik dışı) — renk başına BİR kez. */
+  const classifyColor = (r, g, b) => {
+    const hsv = rgbToHsv(r, g, b);
+    // Yeşil zemin → atla
+    if (isGreenish(hsv.h, hsv.s, hsv.v)) {
+      return { green: true, signed: 0, dist: Infinity, h: hsv.h, s: hsv.s, v: hsv.v, parts: null };
+    }
+    const { index, dist } = nearestLutMatch(hsv, lutCh);
+    const signed = lutIndexToSigned(index, lut.length);
+    if (dist < matchThreshold) {
+      return { green: false, signed, dist, h: hsv.h, s: hsv.s, v: hsv.v, parts: null };
+    }
+    // Eşik dışı: değer üretmez ama GÖRÜNÜR — "neden bu piksel sayılmadı"
+    // sorusunun yanıtı maskedir; GEREKÇESİ de aynı renk için bir kez kümelenir.
+    const nearest = lut[index] || null;
+    const parts = nearest ? hsvDistParts(hsv, nearest) : null;
+    return { green: false, signed, dist, h: hsv.h, s: hsv.s, v: hsv.v, parts };
+  };
 
   let matchCount = 0, skipCount = 0;
+  // İlerleme: satır taraması bu aşamanın ~%80'i. ~50 satırda bir rapor — piksel
+  // döngüsüne ek maliyet yok, kare boyunca gerçek bir yüzde üretir.
+  const progressEvery = Math.max(1, Math.ceil(height / 50));
 
   for (let y = 0; y < height; y++) {
+    const row = y * width;
+    if (y % progressEvery === 0) report(0.06 + 0.79 * (y / height), 'renkler sınıflanıyor');
     for (let x = mapX0; x < width; x++) {
-      const i = (y * width + x) * 4;
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      const hsv = rgbToHsv(r, g, b);
+      const idx = row + x;
+      const i = idx * 4;
+      const key = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
 
-      // Yeşil zemin → atla
-      if (isGreenish(hsv.h, hsv.s, hsv.v)) continue;
+      let entry;
+      if (key === lastKey) {
+        entry = lastEntry;   // yatay/koyu düz alanlarda tek kare önbellek
+      } else {
+        entry = colorCache.get(key);
+        if (entry === undefined) {
+          entry = classifyColor(data[i], data[i + 1], data[i + 2]);
+          colorCache.set(key, entry);
+        }
+        lastKey = key;
+        lastEntry = entry;
+      }
 
-      const { index, dist } = bestLutMatch(hsv, lut);
+      if (entry.green) continue;
 
-      if (dist < matchThreshold) {
-        const signed = lutIndexToSigned(index, lut.length);
-        signedMap[y * width + x] = signed;
-
-        if (signed > 0) maskPos[y * width + x] = 1;
-        else if (signed < 0) maskNeg[y * width + x] = 1;
-
+      if (entry.dist < matchThreshold) {
+        signedMap[idx] = entry.signed;
+        classMask[idx] = MASK_MATCHED;
         matchCount++;
       } else {
+        classMask[idx] = MASK_REJECTED;
+        // Gerekçe: en yakın şerit rengine göre metrik bileşenleri (renk başına
+        // bir kez hesaplandı — sıcak döngüde allocation yok).
+        addRejectedPixel(rejectedProfile, entry);
         skipCount++;
       }
     }
@@ -160,7 +347,7 @@ export function extractMagneticGrid(source, options = {}) {
 
   console.log(`[ImageProc] Piksel eşleşme: ${matchCount} eşleşti, ${skipCount} atlandı`);
 
-  // 4) Grid'e indirge (ortalama)
+  // 5) Grid'e indirge (ortalama)
   const cellW = (width - mapX0) / gridRes;
   const cellH = height / gridRes;
   const grid = [];
@@ -168,6 +355,7 @@ export function extractMagneticGrid(source, options = {}) {
   let posCount = 0, negCount = 0;
 
   for (let gy = 0; gy < gridRes; gy++) {
+    if (gy % 8 === 0) report(0.85 + 0.13 * (gy / gridRes), 'grid indirgeniyor');
     for (let gx = 0; gx < gridRes; gx++) {
       const x0 = Math.floor(mapX0 + gx * cellW);
       const y0 = Math.floor(gy * cellH);
@@ -206,9 +394,13 @@ export function extractMagneticGrid(source, options = {}) {
     }
   }
 
-  // 5) İstatistikler
+  // 6) İstatistikler — şerit/harita çerçevesi de rapor edilir (panel ve obje
+  // kartı "hangi şeritten okundu" sorusunu uydurmadan yanıtlar).
   const stats = {
     gridRes,
+    stripWidth: imageFrame.stripWidth,
+    mapX0,
+    frame: { ...imageFrame },
     totalCells: gridRes * gridRes,
     filledCells: grid.length,
     nTMin: nTMin === Infinity ? 0 : nTMin,
@@ -217,11 +409,29 @@ export function extractMagneticGrid(source, options = {}) {
     negCount,
     matchRate: matchCount / (matchCount + skipCount + 1),
     lutColors: lut.length,
+    // Eşleşen / eşik dışı / zemin sayıları — tek kaynak `sourceMask`
+    // (`maskClassCounts`). Panel satırı ve sahne ölçümleri buradan okur.
+    maskCounts: maskClassCounts(classMask),
+    // Eşik dışı kümeleri (ton bandı + palet dışı eksen): kartın ikinci satırı
+    // (`sourceMask.rejectedReasonText`) bu nesneden yazılır.
+    rejectedProfile,
   };
 
   console.log(`[ImageProc] Grid: ${gridRes}×${gridRes}, ${grid.length} hücre, nT: ${stats.nTMin.toFixed(0)}..${stats.nTMax.toFixed(0)}`);
+  report(1, 'grid hazır');
 
-  return { grid, lut, stats, canvas, gradient: computeImageGradientField(grid, gridRes) };
+  return {
+    grid,
+    lut,
+    stats,
+    canvas,
+    frame: imageFrame,
+    // Piksel sınıfları (görüntü kartı önizlemesi): `sourceMask.maskPreviewBuffer`
+    // bu diziyi kart boyutuna indirir. Görüntüyle AYNI boyutta tutulur ki
+    // önizleme ızgarayla hizalansın.
+    sourceMask: { data: classMask, width, height },
+    gradient: computeImageGradientField(grid, gridRes),
+  };
 }
 
 /**
@@ -320,6 +530,36 @@ export function summarizeImageEdges(grid, gridRes, contourCount = 8) {
 // ── Görüntü Yükleme ──
 
 /**
+ * Base64 data URL'den görüntü yükle (yerel dosya diyalogu yolu).
+ *
+ * Tek doğrulama yeri burasıdır: `loadImageFromFile` da aynı yolu kullanır,
+ * böylece iki yükleme biçimi ayrışmaz.
+ *
+ * @param {string} dataUrl - `data:image/png;base64,...`
+ * @param {string} [name] - günlük/etiket için dosya adı
+ * @returns {Promise<HTMLImageElement>}
+ */
+export function loadImageFromDataUrl(dataUrl, name = 'image') {
+  return new Promise((resolve, reject) => {
+    if (!/^data:image\/(png|jpe?g|gif|webp)/i.test(String(dataUrl || ''))) {
+      reject(new Error('Desteklenmeyen görüntü verisi. Sadece PNG/JPG.'));
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      // Dosya adı görüntünün KİMLİĞİDİR: HİBRİT, ölçülü ELIC yapılarının bu
+      // kareye ait olup olmadığını bu adla karşılar (`elicScope.js`). Adı
+      // yükleme dışında türetmeye çalışma — her yol (dosya/seçici/arşiv) buradan geçer.
+      img.votexName = String(name || '').trim();
+      console.log(`[ImageProc] Görüntü yüklendi: ${img.width}×${img.height}, ${name}`);
+      resolve(img);
+    };
+    img.onerror = () => reject(new Error('Görüntü yüklenemedi'));
+    img.src = dataUrl;
+  });
+}
+
+/**
  * Dosyadan görüntü yükle.
  *
  * @param {File} file - PNG/JPG dosyası
@@ -334,13 +574,7 @@ export function loadImageFromFile(file) {
 
     const reader = new FileReader();
     reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        console.log(`[ImageProc] Görüntü yüklendi: ${img.width}×${img.height}, ${file.name}`);
-        resolve(img);
-      };
-      img.onerror = () => reject(new Error('Görüntü yüklenemedi'));
-      img.src = reader.result;
+      loadImageFromDataUrl(String(reader.result), file.name).then(resolve, reject);
     };
     reader.onerror = () => reject(new Error('Dosya okunamadı'));
     reader.readAsDataURL(file);

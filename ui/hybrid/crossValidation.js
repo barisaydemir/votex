@@ -386,8 +386,8 @@ export function generateReport(stats, matches, mismatches) {
     rows.push(`
       <div class="cv-depth-diff">
         <span class="cv-dd-label">Ort. Derinlik Farkı:</span>
-        <span class="cv-dd-value">${stats.avgDepthDiff.toFixed(2)}m</span>
-        <span class="cv-dd-max">(maks: ${stats.maxDepthDiff.toFixed(2)}m)</span>
+        <span class="cv-dd-value">${stats.avgDepthDiff.toFixed(2)} m</span>
+        <span class="cv-dd-max">(maks: ${stats.maxDepthDiff.toFixed(2)} m)</span>
       </div>
     `);
   }
@@ -399,8 +399,8 @@ export function generateReport(stats, matches, mismatches) {
       rows.push(`
         <div class="cv-match-row agree">
           <span class="cv-type">${m.image.type || '?'}</span>
-          <span class="cv-detail">derinlik: ${m.image.depth?.toFixed(1) || '?'}m → ${m.csv.depth?.toFixed(1) || '?'}m</span>
-          <span class="cv-diff">fark: ${m.depthDiff.toFixed(1)}m</span>
+          <span class="cv-detail">derinlik: ${m.image.depth?.toFixed(1) || '?'} m → ${m.csv.depth?.toFixed(1) || '?'} m</span>
+          <span class="cv-diff">fark: ${m.depthDiff.toFixed(1)} m</span>
           <span class="cv-conf">${(m.confidence * 100).toFixed(0)}%</span>
         </div>
       `);
@@ -415,8 +415,7 @@ export function generateReport(stats, matches, mismatches) {
     rows.push(`<div class="cv-section-title warn">✗ Uyumsuz Tespitler (${mismatches.length})</div>`);
     for (const m of mismatches.slice(0, 5)) {
       const reasons = [];
-      if (!m.typeMatch) reasons.push('farklı tip');
-      if (m.depthDiff >= 2) reasons.push(`derinlik: ${m.depthDiff.toFixed(1)}m`);
+      if (!m.typeMatch) reasons.push('farklı tip');        if (m.depthDiff >= 2) reasons.push(`derinlik: ${m.depthDiff.toFixed(1)} m`);
       if (m.magneticDiff >= 150) reasons.push(`manyetik: ${m.magneticDiff.toFixed(0)}nT`);
 
       rows.push(`

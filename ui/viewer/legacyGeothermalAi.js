@@ -5,6 +5,7 @@
 import { aiClient } from "../ai/aiClient.js";
 import { state } from "../app/state.js";
 import { normalizeLegacyResult, mergeLegacyShapes } from "./legacyNormalize.js";
+import { HEAT_PROXY_DISCLAIMER, HEAT_PROXY_TITLE } from "./scopeNotes.js";
 
 function numberOf(value, fallback = 0) {
   const n = Number(value);
@@ -110,7 +111,7 @@ export function buildGeothermalProxySummary(result = state.legacyDikResult, opti
   const meanAbs = sumAbs / measured;
   return {
     isThermalProxy: true,
-    disclaimer: "Bu skor gerçek sıcaklık (°C) değildir; manyetik residual |σ| tabanlı ısı anomalisi proxy’sidir.",
+    disclaimer: HEAT_PROXY_DISCLAIMER,
     gridW: grid.w,
     gridH: grid.h,
     measuredCells: measured,
@@ -199,7 +200,7 @@ export async function interpretGeothermalWithAi(result = state.legacyDikResult, 
       return { text: formatLocalGeothermalInterpretation(summary), source: "local", summary };
     }
     const wrapped = [
-      "AI yorumu (jeotermal proxy — gerçek °C değil)",
+      HEAT_PROXY_TITLE,
       summary.disclaimer,
       "",
       text,

@@ -310,6 +310,9 @@ export function normalizeLegacyResult(raw, matrixHint = null) {
     xMeters: finite(pick(metaRaw, "xMeters", "x_meters"), 4),
     yMeters: finite(pick(metaRaw, "yMeters", "y_meters"), 5),
     version: pick(metaRaw, "version") ?? null,
+    // Alan ölçüsünün kaynağı (metadata | data | mixed | assumed); eski
+    // arşivlerde boş — panel notu `legacyFieldSize`ten okur.
+    fieldSizeSource: String(pick(metaRaw, "fieldSizeSource", "field_size_source") || ""),
   };
 
   const normalized = {

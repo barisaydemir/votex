@@ -42,11 +42,15 @@ export function applyTierGhost(group, tier) {
  * Yapının detay etiketine "olası derin (Tn)" + fizik derinlik kestirimini ekler.
  * Var olan başlık/satırlara dokunmadan yalnızca ek bir hayalet etiketi döndürür.
  */
-export function makeTierLabel(tier, depthEstimateM) {
+export function makeTierLabel(tier, depthEstimateM, depthScaleCalibrated = false) {
   const t = Number(tier ?? 0);
   if (t <= 0) return null;
   const d = Number(depthEstimateM ?? 0);
-  const lines = [d > 0 ? `fizik derinlik ~${d.toFixed(1)} m` : "zayıf sinyal"];
+  const lines = [
+    depthScaleCalibrated && d > 0
+      ? `derinlik göstergesi ~${d.toFixed(1)} m`
+      : "fiziksel derinlik kalibre değil; tier yalnızca sinyal katmanıdır",
+  ];
   const label = makeDetailSprite(tierBadgeText(t), lines);
   return label;
 }

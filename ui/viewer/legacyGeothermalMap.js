@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { state } from "../app/state.js";
 import { invalidate } from "./scene.js";
 import { normalizeLegacyResult } from "./legacyNormalize.js";
+import { HEAT_PROXY_LAYER_NOTE } from "./scopeNotes.js";
 
 const GROUP_NAME = "legacyGeothermalMapLayer";
 const DEFAULT_SLICES = 14;
@@ -194,7 +195,7 @@ export function addLegacyGeothermalMap(result = state.legacyDikResult, options =
   layer.userData.gridH = grid.h;
   layer.userData.usesDetections = false;
   layer.userData.isThermalProxy = true;
-  layer.userData.proxyNote = "Isı anomalisi proxy (|σ|) — gerçek °C değil";
+  layer.userData.proxyNote = HEAT_PROXY_LAYER_NOTE;
 
   let measuredCells = 0;
   let maxAbs = 1e-6;

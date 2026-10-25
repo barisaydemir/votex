@@ -1,11 +1,22 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import * as THREE from 'three';
+import { installDomStubs, restoreDomStubs } from './helpers/headlessScene.js';
 import {
   generateHints,
   formatHintsList,
   generateCombinedReport,
   HINT_TYPES,
   HINT_SIZES,
+  HYBRID_HINTS_LAYER,
+  HINT_LIST_LIMIT,
+  hintTypeLabel,
+  hintRowFields,
+  formatHintRow,
+  formatHintRows,
+  sceneObjectForHint,
+  removeHintFromScene,
 } from '../hybridHints.js';
+import { WORLD_HYBRID, isHintLayer, worldOfLayer } from '../../app/worldLayers.js';
 
 describe('hybridHints', () => {
   // Mock cross-validation sonucu
@@ -68,6 +79,16 @@ describe('hybridHints', () => {
       expect(HINT_TYPES.consensus.priority).toBeLessThan(HINT_TYPES.imageStrong.priority);
       expect(HINT_TYPES.imageStrong.priority).toBeLessThan(HINT_TYPES.csvStrong.priority);
       expect(HINT_TYPES.csvStrong.priority).toBeLessThan(HINT_TYPES.uncertain.priority);
+    });
+  });
+
+  describe('sahne katmanı', () => {
+    // İpucu topları sahnenin en kalabalık katmanıdır: HİBRİT dünyasında kalmalı
+    // AMA İPUÇLARI aç/kapa tercihini yok saymamalı (tek kaynak worldLayers.js).
+    it('hibrit dünyasında bir ipucu katmanıdır', () => {
+      expect(HYBRID_HINTS_LAYER).toBe('hybrid-hints');
+      expect(worldOfLayer(HYBRID_HINTS_LAYER)).toBe(WORLD_HYBRID);
+      expect(isHintLayer(HYBRID_HINTS_LAYER)).toBe(true);
     });
   });
 
@@ -147,6 +168,98 @@ describe('hybridHints', () => {
         expect(h.confidence).toBeGreaterThanOrEqual(0);
         expect(h.confidence).toBeLessThanOrEqual(1);
       }
+    });
+  });
+
+  describe('formatHintRow / formatHintRows (HİBRİT paneli listesi)', () => {
+    const mkHint = (over = {}) => ({
+      type: 'imageStrong', x: 1, y: 2, depth: 6.4, confidence: 0.62, label: 'Image Güçlü', ...over,
+    });
+
+    it('satır tip · güven · derinlik yazar ve tıklanabilir/✕ indeksleri taşır', () => {
+      const html = formatHintRow(mkHint(), 3);
+      expect(html).toContain('data-hint-focus="3"');
+      expect(html).toContain('data-hint-dismiss="3"');
+      expect(html).toContain(hintTypeLabel('imageStrong'));
+      expect(html).toContain('%62');
+      expect(html).toContain('6.4 m');
+    });
+
+    it('ölçüsü olmayan ipucunda sayı uydurmaz', () => {
+      const f = hintRowFields({ type: 'consensus' });
+      expect(f.confidenceText).toBe('—');
+      expect(f.depthText).toBe('derinlik belirsiz');
+    });
+
+    it('liste: sayı satırı + satırlar, sınır aşılırsa kalanı söyler', () => {
+      const many = Array.from({ length: HINT_LIST_LIMIT + 3 }, (_, i) => mkHint({ depth: i + 1 }));
+      const html = formatHintRows(many);
+      expect(html).toContain(`${many.length} ipucu`);
+      expect(html).toContain('+3 ipucu daha');
+      expect(html.match(/data-hint-focus=/g)).toHaveLength(HINT_LIST_LIMIT);
+    });
+
+    it('kaldırılan satır işaretlenir ve ✕ kapanır, sayı yazılır', () => {
+      const hints = [mkHint(), mkHint({ type: 'csvStrong', depth: 3 })];
+      const html = formatHintRows(hints, { dismissed: (i) => i === 0 });
+      expect(html).toContain('is-dismissed');
+      expect(html).toContain('1 kaldırıldı');
+      expect(html).toContain('disabled');
+    });
+
+    it('ipucu yoksa dürüst boş mesaj', () => {
+      expect(formatHintRows([])).toContain('hints-empty');
+      expect(formatHintRows(null)).toContain('hints-empty');
+    });
+  });
+
+  describe('sahne eşleşmesi (referans)', () => {
+    // Kaldırma `invalidate()` çağırır (render-on-demand); Node'da rAF yok →
+    // paylaşılan başsız koşum taklidi (helpers/headlessScene.js).
+    beforeAll(() => { installDomStubs(); });
+    afterAll(() => { restoreDomStubs(); });
+
+    /** addHintsToScene'in ürettiği yapının gerçek THREE karşılığı. */
+    const fakeScene = () => {
+      const group = new THREE.Group();
+      group.name = 'hybridHints';
+      return {
+        group,
+        getObjectByName: (n) => (n === 'hybridHints' ? group : null),
+      };
+    };
+    const marker = (hint, isMarker = false) => {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 4, 4), new THREE.MeshBasicMaterial());
+      mesh.userData = { hint };
+      if (isMarker) mesh.userData.hintMarker = true;
+      return mesh;
+    };
+
+    it('kopya ipucu (source) kaynağıyla eşleşir, sıraya göre değil', () => {
+      const scene = fakeScene();
+      const original = { type: 'imageStrong', x: 1, y: 1, depth: 5 };
+      const copy = { ...original, source: original };
+      const top = marker(copy, true);
+      scene.group.add(top);
+      expect(sceneObjectForHint(scene, original)).toBe(top);
+      expect(sceneObjectForHint(scene, { type: 'imageStrong', x: 9, y: 9, depth: 5 })).toBe(null);
+    });
+
+    it('tek ipucu kaldırma top+halka+çizgiyi birlikte siler', () => {
+      const scene = fakeScene();
+      const original = { type: 'consensus', x: 0, y: 0, depth: 4 };
+      const copy = { ...original, source: original };
+      const other = { type: 'csvStrong', x: 5, y: 5, depth: 9 };
+      scene.group.add(marker(copy, true), marker(copy), marker(other));
+      expect(removeHintFromScene(scene, original)).toBe(2);
+      expect(scene.group.children).toHaveLength(1);
+      expect(scene.group.children[0].userData.hint).toBe(other);
+    });
+
+    it('sahnede olmayan ipucu için 0 döner (uydurma başarı yok)', () => {
+      const scene = fakeScene();
+      expect(removeHintFromScene(scene, { type: 'consensus', x: 0, y: 0, depth: 1 })).toBe(0);
+      expect(sceneObjectForHint(null, {})).toBe(null);
     });
   });
 

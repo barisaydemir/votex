@@ -2,18 +2,24 @@
  * BLE bildirim akışını tam JSON mesajlarına böler ve Legacy3DMag belgesine derler.
  *
  * Saf modül: DOM/Tauri bağımlılığı yoktur, vitest ile doğrudan test edilir.
- * Cihaz protokolü ne olursa olsun üç akış biçimi desteklenir:
+ * Cihaz protokolü ne olursa olsun dört akış biçimi desteklenir:
  *   1) Tek parça JSON belgeleri (metadata + scan içeren),
  *   2) Satır mesajları — nesne kayıtları ({time, x, y, ...}),
- *   3) Satır mesajları — sayı dizileri ([t, x, y, z, x_coords, y_coords]).
- * Parçalanmış (yarım) mesajlar tamamlanana kadar tamponlanır; JSON dışı
- * artıklar sessizce atılır (sayaç: droppedCount). Uydurma desen/örüntü
+ *   3) Satır mesajları — sayı dizileri ([t, x, y, z, x_coords, y_coords]),
+ *   4) Düz METİN satırları — `-4,943,452,10,6,5,…` (ayırıcı kuralı
+ *      `lineFrames.js`; satır türü: sayısal satır, sütun başlığı ya da artık).
+ * Parçalanmış (yarım) mesajlar tamamlanana kadar tamponlanır; okunamayan
+ * satırlar sessizce yutulmaz (sayaç: droppedCount). Uydurma desen/örüntü
  * üretilmez — yalnızca gerçekten gelen satırlar haritaya girer.
  *
  * Ayrıca satırları canlı 2D ısı haritası noktalarına eşler (legacyRowToHeatPoint);
  * sütun çözümlemesi Rust `parse_outer_and_table` ile birebir aynı takma adları,
  * ısı değeri `analyze.rs::magnitude` ile aynı |B| = hypot(bx,by,bz) kullanır.
  */
+
+import { applyFieldRoles } from "./fieldRoles.js";
+import { cellNumber, coordUnit, convertRowsForAnalysis } from "./deviceUnits.js";
+import { classifyStreamLine, shiftCompleteLine } from "./lineFrames.js";
 
 /** Legacy cihaz çıktılarının standart sütun dizilimi (6 sütunlu satırlar için). */
 export const LEGACY_STANDARD_COLUMNS = ["time", "x", "y", "z", "x_coords", "y_coords"];
@@ -111,8 +117,8 @@ export function extractCompleteJsonValues(buffer) {
 }
 
 /**
- * BLE bildirim akışı birleştiricisi — base64 bayt parçalarını alır,
- * tamamlanan JSON mesajlarını biriktirir.
+ * BLE/COM bildirim akışı birleştiricisi — base64 bayt parçalarını alır,
+ * tamamlanan JSON mesajlarını ve metin (CSV) satır çerçevelerini biriktirir.
  */
 export function createBtJsonAssembler() {
   let decoder = new TextDecoder("utf-8");
@@ -122,16 +128,59 @@ export function createBtJsonAssembler() {
   let droppedCount = 0;
   let pointCount = 0;
 
+  /**
+   * Tamponun başındaki TAM metin satırlarını çerçeveye çevirir.
+   *
+   * Neden gerekli: cihazların çoğu JSON değil `-4,943,452,…` satırları yolluyor
+   * (ölçüldü: 12 alanlı Legacy çıktısı). Yalnız JSON okuyan birleştirici böyle
+   * bir akışın TAMAMINI "bozuk" sayıp atıyordu — ölçüm hattına tek satır
+   * girmiyordu. Satır türü kararı TEK kaynakta (`lineFrames.classifyStreamLine`):
+   * alan envanteri ile birleştirici aynı satırı aynı şekilde görür.
+   */
+  function drainLineFrames() {
+    const frames = [];
+    for (;;) {
+      const part = shiftCompleteLine(buffer);
+      if (!part) break; // yarım satır: tamponda bekler
+      const frame = classifyStreamLine(part.line);
+      if (frame.kind === "json") break; // JSON değerini JSON birleştiricisi okur
+      buffer = part.rest;
+      if (frame.kind === "blank") continue;
+      if (frame.kind === "garbage") {
+        droppedCount += 1;
+        continue;
+      }
+      // Sütun adı satırı: `collectLegacyRows` bunları başlık olarak kullanır.
+      if (frame.kind === "columns") {
+        values.push(frame.names);
+        frames.push(frame.names);
+        continue;
+      }
+      values.push(frame.values);
+      pointCount += 1;
+      frames.push(frame.values);
+    }
+    return frames;
+  }
+
   function absorb(text) {
     buffer += String(text ?? "");
-    const r = extractCompleteJsonValues(buffer);
-    buffer = r.rest;
-    droppedCount += r.dropped;
-    if (r.values.length) {
-      pointCount += r.values.filter(isPointMessage).length;
-      values.push(...r.values);
+    const frames = drainLineFrames();
+    // JSON birleştirici YALNIZ tamponda JSON başlangıcı varsa koşar: aksi hâlde
+    // satır sonu bekleyen metin çerçevesini "artık" sayıp tamponu boşaltırdı
+    // (son ölçüm satırı yoksa kaybolurdu). Artık satırlar `drainLineFrames`te
+    // zaten sayılır; tamponda kalan şey yarım satırdır ve `flush` onu okur.
+    if (/[[{]/.test(buffer)) {
+      const r = extractCompleteJsonValues(buffer);
+      buffer = r.rest;
+      droppedCount += r.dropped;
+      if (r.values.length) {
+        pointCount += r.values.filter(isPointMessage).length;
+        values.push(...r.values);
+        frames.push(...r.values);
+      }
     }
-    return r.values;
+    return frames;
   }
 
   return {
@@ -147,11 +196,40 @@ export function createBtJsonAssembler() {
     pushText(text) {
       return absorb(text);
     },
-    /** UTF-8 kuyruğunu kapatır; tamamlanmamış JSON reddedilir. */
+    /**
+     * UTF-8 kuyruğunu kapatır; yarım kalan JSON reddedilir, tam satır okunur.
+     *
+     * Satır sonu olmayan son çerçeve ÖNCE ayrılır: `extractCompleteJsonValues`
+     * JSON olmayan artığı "bozuk" sayıp tamponu boşalttığı için son ölçüm satırı
+     * yoksa kaybolurdu.
+     */
     flush() {
       buffer += decoder.decode();
+      const lastBreak = Math.max(buffer.lastIndexOf("\n"), buffer.lastIndexOf("\r"));
+      let tail = "";
+      if (lastBreak < 0) {
+        tail = buffer;
+        buffer = "";
+      } else if (lastBreak < buffer.length - 1) {
+        tail = buffer.slice(lastBreak + 1);
+        buffer = buffer.slice(0, lastBreak + 1);
+      }
       const extracted = absorb("");
-      if (buffer.length) droppedCount += 1;
+      if (tail.trim()) {
+        const frame = classifyStreamLine(tail);
+        if (frame.kind === "row" || frame.kind === "columns") {
+          const value = frame.kind === "row" ? frame.values : frame.names;
+          values.push(value);
+          if (frame.kind === "row") pointCount += 1;
+          extracted.push(value);
+        } else if (frame.kind === "json") {
+          buffer = tail; // tam JSON değeri: birleştirici okur (yarımı reddedilir)
+          extracted.push(...absorb(""));
+        } else {
+          droppedCount += 1; // okunamayan artık
+        }
+      }
+      if (buffer.length) droppedCount += 1; // yarım kalan JSON / çözülemeyen artık
       buffer = "";
       return extracted;
     },
@@ -183,7 +261,10 @@ const normalizeCell = (value) => {
   if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) {
     return Number(value);
   }
-  return 0; // boş / sayısal olmayan hücre — parse tarafının varsayılanı
+  // Okunamayan hücre 0 YAPILMAZ: 0 gerçek bir ölçüm gibi görünür ve bozuk satır
+  // haritada sıfır noktasına yerleşirdi. `null` "ölçüm yok" demektir — Rust
+  // `cell_f32` null'ı atlar, dönüşüm raporu da satırı nedenle sayar.
+  return null;
 };
 
 /**
@@ -262,12 +343,15 @@ export function collectLegacyRows(values) {
   for (const row of rows) width = Math.max(width, row.length);
   if (!columns.length) {
     // Sütun adları bilinmiyorsa satır genişliğinden standart Legacy dizilimine düş.
+    // Başlıksız satırların adı `#1…`dir — `frameProfile` alan envanteri de aynı
+    // adı basar; operatörün eşlemesi (`#2 → Konum X`) bu yüzden satırlara uyar.
     columns =
       width === LEGACY_STANDARD_COLUMNS.length
         ? [...LEGACY_STANDARD_COLUMNS]
-        : Array.from({ length: width }, (_, i) => `col_${i}`);
+        : Array.from({ length: width }, (_, i) => `#${i + 1}`);
   } else {
-    while (columns.length < width) columns.push(`col_${columns.length}`);
+    // Başlık daha kısa kaldıysa eksik sütunun adı da KONUMUNDAN gelir.
+    while (columns.length < width) columns.push(`#${columns.length + 1}`);
   }
   const data = rows.map((row) => columns.map((_, i) => normalizeCell(row[i])));
 
@@ -313,33 +397,68 @@ export function resolveLegacyFieldColumns(columns) {
 }
 
 /**
- * Legacy satırını canlı heatmap noktasına çevirir.
- * Isı değeri analizdeki `magnitude()` ile aynı: |B| = hypot(bx, by, bz).
+ * Legacy satırını METRE uzayında ölçüm noktasına çevirir.
+ *
+ * Tek dönüşüm yeri: ısı haritası (piksel) ve HİBRİT veri ızgarası (metre) aynı
+ * satırı buradan okur — ikinci bir sütun çözümü/manyetik hesabı yazılmaz.
+ * Manyetik değer analizdeki `magnitude()` ile aynı: |B| = hypot(bx, by, bz).
+ *
+ * @returns {{x:number,y:number,magnetic:number}|null} konum yoksa null
+ */
+export function legacyRowToMeterPoint(row, cols) {
+  if (!cols || !Array.isArray(row)) return null;
+  // `Number(null) === 0` tuzağı: okunamayan hücre sıfır noktası olarak çizilmez.
+  const bx = cellNumber(row[cols.bx]);
+  const by = cellNumber(row[cols.by]);
+  const bz = cellNumber(row[cols.bz]);
+  const xM = cellNumber(row[cols.xm]);
+  const yM = cellNumber(row[cols.ym]);
+  if (bx == null || by == null || bz == null || xM == null || yM == null) return null;
+  return { x: xM, y: yM, magnetic: Math.hypot(bx, by, bz) };
+}
+
+/**
+ * Legacy satırını canlı heatmap noktasına çevirir (piksel ölçeği).
  * z bilinçli olarak y ile eşlenir — heatmap dikey eksen etiketleri z aralığından okunur.
  */
 export function legacyRowToHeatPoint(row, cols) {
-  if (!cols || !Array.isArray(row)) return null;
-  const bx = Number(row[cols.bx]);
-  const by = Number(row[cols.by]);
-  const bz = Number(row[cols.bz]);
-  const xM = Number(row[cols.xm]);
-  const yM = Number(row[cols.ym]);
-  if (![bx, by, bz, xM, yM].every(Number.isFinite)) return null;
+  const point = legacyRowToMeterPoint(row, cols);
+  if (!point) return null;
   return {
-    x: xM * HEAT_PX_PER_M,
-    y: yM * HEAT_PX_PER_M,
-    z: yM * HEAT_PX_PER_M,
-    magnetic: Math.hypot(bx, by, bz),
+    x: point.x * HEAT_PX_PER_M,
+    y: point.y * HEAT_PX_PER_M,
+    z: point.y * HEAT_PX_PER_M,
+    magnetic: point.magnetic,
   };
 }
 
 /** Satır tabanını heatmap noktalarına çevirir (çözümlenemeyen satırlar atlanır). */
-export function legacyRowsToHeatPoints(columns, rows) {
+export function legacyRowsToHeatPoints(columns, rows, options = {}) {
   const cols = resolveLegacyFieldColumns(columns);
   if (!cols) return [];
+  // Birim dönüşümü TEK yerde (`deviceUnits`): ısı haritası piksel ölçeği de
+  // metre uzayına göre kurulduğu için cm/mm satırları önce metreye çevrilir.
+  const converted = convertRowsForAnalysis(rows, cols, { unit: options.unit });
   const points = [];
-  for (const row of rows || []) {
+  for (const row of converted.rows || []) {
     const p = legacyRowToHeatPoint(row, cols);
+    if (p) points.push(p);
+  }
+  return points;
+}
+
+/**
+ * Satır tabanını METRE uzayındaki ölçüm noktalarına çevirir.
+ * HİBRİT veri-yerlisi ızgarasının girdisi (`ui/hybrid/dataGrid.js`).
+ * Konum/manyetik kolonları okunamıyorsa boş dizi — ızgara uydurulmaz.
+ */
+export function legacyRowsToMeterPoints(columns, rows, options = {}) {
+  const cols = resolveLegacyFieldColumns(columns);
+  if (!cols) return [];
+  const converted = convertRowsForAnalysis(rows, cols, { unit: options.unit });
+  const points = [];
+  for (const row of converted.rows || []) {
+    const p = legacyRowToMeterPoint(row, cols);
     if (p) points.push(p);
   }
   return points;
@@ -349,7 +468,10 @@ export function legacyRowsToHeatPoints(columns, rows) {
  * Canlı heatmap biriktiricisi — mesaj sayısına göre önbellekli nokta üretimi.
  * Sütun bilgisi geç gelirse (başlık mesajı) eşleme geriye dönük uygulanır.
  */
-export function createLiveHeatAccumulator() {
+export function createLiveHeatAccumulator(options = {}) {
+  // Operatörün alan eşlemesi (varsa) sütunları kanonik ada çevirir; eksik/
+  // geçersiz eşleme YARIM uygulanmaz — varsayılan çözüm yürürlükte kalır.
+  const fieldRoles = options.fieldRoles && typeof options.fieldRoles === "object" ? options.fieldRoles : null;
   let cachedCount = -1;
   let cachedPoints = [];
   return {
@@ -357,7 +479,10 @@ export function createLiveHeatAccumulator() {
       const list = Array.isArray(values) ? values : [];
       if (list.length === cachedCount) return cachedPoints;
       const { columns, rows } = collectLegacyRows(list);
-      cachedPoints = legacyRowsToHeatPoints(columns, rows);
+      const mapped = fieldRoles ? applyFieldRoles(columns, fieldRoles) : null;
+      cachedPoints = legacyRowsToHeatPoints(mapped?.ok ? mapped.columns : columns, rows, {
+        unit: options.unit,
+      });
       cachedCount = list.length;
       return cachedPoints;
     },
@@ -399,7 +524,31 @@ export function buildLegacyJsonFromMessages(values, options = {}) {
     meta.y_meters = yMeters;
   }
 
-  const doc = { metadata: meta, scan: { columns, data: rows } };
+  // Alan eşlemesi (varsa) sütunları kanonik adlara çevirir — Rust ayrıştırıcısı
+  // bx/by/bz + x_coords/y_coords adlarını zaten tanır; satır sırası değişmez.
+  const mapped = options.fieldRoles ? applyFieldRoles(columns, options.fieldRoles) : null;
+  const outColumns = mapped?.ok ? mapped.columns : columns;
+  // BİRİM DÖNÜŞÜMÜ — belgeye girmeden ÖNCE, tek yerde. Konum sütunları metreye
+  // çevrilir (manyetik bileşenler birimsizdir, dokunulmaz) ve satırlar hakkında
+  // sessiz kayıp raporu üretilir (`conversion`).
+  //
+  // Belge KENDİ birimini söylüyorsa (`coordinate_unit`) seçici onu ezmez: aksi
+  // hâlde daha önce metreye çevrilmiş bir belge ikinci kez ölçeklenirdi.
+  const declared = String(meta.coordinate_unit ?? "").trim().toLowerCase();
+  const requested = ["m", "cm", "mm"].includes(declared) ? declared : options.unit;
+  const converted = convertRowsForAnalysis(rows, resolveLegacyFieldColumns(outColumns), {
+    unit: requested,
+  });
+  const unit = coordUnit(requested);
+  // `coordinate_unit` BELGEDE YAZILI değerlerin birimidir — dönüşümden sonra
+  // metre (ham birimde birim YOK, metre iddia edilmez). Cihazın gönderdiği birim
+  // ve uygulanan ölçek ayrıca taşınır.
+  meta.coordinate_unit = unit.verified ? "m" : "";
+  if (unit.verified && unit.id !== "m") meta.coordinate_input_unit = unit.id;
+  if (unit.factor !== 1) meta.coordinate_scale = unit.factor;
+  if (!unit.verified) meta.coordinate_unit_verified = false;
+  else delete meta.coordinate_unit_verified;
+  const doc = { metadata: meta, scan: { columns: outColumns, data: converted.rows } };
   // segment_ranges yalnızca tek belge akışında anlamlıdır (ek satır geldiyse düşer).
   if (singleDoc && Array.isArray(segmentRanges)) {
     doc.segment_ranges = segmentRanges;
@@ -408,9 +557,23 @@ export function buildLegacyJsonFromMessages(values, options = {}) {
   return {
     ok: true,
     content: JSON.stringify(doc),
-    columns,
-    pointCount: rows.length,
+    columns: outColumns,
+    pointCount: converted.report.rowsOut,
+    // Panel "eşleme uygulandı mı, neyi eksik?" sorusunu buradan yanıtlar.
+    fieldRoles: mapped ? { ok: mapped.ok, renamed: mapped.renamed, missing: mapped.missing } : null,
+    // Dönüşüm raporu: birim, ölçek, kaç satır kullanılabilir, düşen satırın nedeni
+    // ve belgede GERÇEKTEN olan alan ölçüsü (yoksa `null` — uydurma yok).
+    conversion: { ...converted.report, field: documentFieldSize(meta) },
   };
+}
+
+/** Belgedeki alan ölçüsü (metadata'dan); ikisi de yoksa `null` döner. */
+function documentFieldSize(meta) {
+  const width = Number(meta?.x_meters ?? meta?.xMeters);
+  const length = Number(meta?.y_meters ?? meta?.yMeters);
+  const okW = Number.isFinite(width) && width > 0;
+  const okL = Number.isFinite(length) && length > 0;
+  return { widthM: okW ? width : null, lengthM: okL ? length : null };
 }
 
 /**

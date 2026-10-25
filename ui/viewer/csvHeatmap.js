@@ -6,6 +6,8 @@
  * Sonuç: hem 2D canvas önizleme hem de 3D overlay için binned grid.
  */
 
+import { formatDepthUnit } from "./depthDisplay.js";
+
 const DEFAULT_GRID_SIZE = 128;
 
 /**
@@ -363,7 +365,7 @@ export function bindHeatmapPick(canvas, points, bounds, tooltip, opts = {}) {
     for (let j = 1; j < k && idxs[j] >= 0; j++) {
       const q = points[idxs[j]];
       const d = Math.sqrt(dists[j]);
-      neighborInfo += `  #${j + 1}  ${d.toFixed(1)}m uzaq · ${q.magnetic?.toFixed(1)} nT\n`;
+      neighborInfo += `  #${j + 1}  ${d.toFixed(1)} m uzaq · ${q.magnetic?.toFixed(1)} nT\n`;
     }
 
     tooltip.innerHTML = [
@@ -554,7 +556,7 @@ export function drawStructuresOnHeatmap(ctx, structures, bounds, displayW, displ
 
       // Etiket
       const label = `O${num}`;
-      const depthLabel = `${topM.toFixed(1)}–${botM.toFixed(1)}m`;
+      const depthLabel = `${formatDepthUnit(topM, ch.depthDisplaySource === "scene" ? {} : opts.depthContext)}–${formatDepthUnit(botM, ch.depthDisplaySource === "scene" ? {} : opts.depthContext)}`;
       drawLabel(ctx, px, py - sh / 2 - 20, label, '#7eb6ff', depthLabel);
       num++;
     }
@@ -598,7 +600,7 @@ export function drawStructuresOnHeatmap(ctx, structures, bounds, displayW, displ
       const my = (p0.py + p1.py) / 2;
       const len = Math.hypot(x1 - x0, z1 - z0);
       const label = `T${num}`;
-      const depthLabel = `${depth.toFixed(1)}m · ${len.toFixed(1)}m`;
+      const depthLabel = `${formatDepthUnit(depth, t.depthDisplaySource === "scene" ? {} : opts.depthContext)} · ${len.toFixed(1)} m`;
       drawLabel(ctx, mx, my - 16, label, '#4ec0d4', depthLabel);
       num++;
     }
@@ -632,7 +634,7 @@ export function drawStructuresOnHeatmap(ctx, structures, bounds, displayW, displ
 
       // Etiket
       const label = `M${num}`;
-      const depthLabel = `${depth.toFixed(1)}m`;
+      const depthLabel = formatDepthUnit(depth, m.depthDisplaySource === "scene" ? {} : opts.depthContext);
       drawLabel(ctx, px + sz * 0.9, py - sz * 0.5 - 8, label, '#ff6a4a', depthLabel);
       num++;
     }

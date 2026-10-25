@@ -355,3 +355,139 @@ export function analyzeDepthSlices(points, opts = {}) {
   console.log(`[CSV] Dilim analizi: ${sliceCount} dilim → ${totals.chambers} oda, ${totals.tunnels} tünel, ${totals.metals} metal`);
   return { slices, totals, sliceCount };
 }
+
+/* ── Tespit geometrisi: kutu, örtüşme, "yeni" damgası ──────────────
+ *
+ * Hem 2D rapor çipi (hızlı eşik denemesi) hem 3B sahne AYNI kutu mantığını
+ * kullanır; tür → koleksiyon alan adı çevirisi burada TEK yerde durur. Ölçüsü
+ * okunamayan tespit kutulanmaz — "yeni" damgası da almaz (uydurma yok).
+ */
+
+/** Tür → dilim/koleksiyon alan adı (çoğul). */
+export const STRUCT_FIELD = { chamber: "chambers", tunnel: "tunnels", metal: "metals" };
+
+/**
+ * Eşleştirme payı — kutunun köşegenine göre ORAN (koordinat biriminden
+ * bağımsız): ızgara kaymasından doğan küçük oynamalar eşleşme sayılır.
+ */
+export const MATCH_MARGIN_RATIO = 0.1;
+
+/**
+ * Boyut denetimi: "yeni" damgası için kayıt ve işaret benzer büyüklükte
+ * olmalı. Farklı koordinat uzayından gelen kayıt (ör. sahne ölçeği) mm↔m gibi
+ * 1000× sapmalarda yanlış eşleşmesin diye kutu örtüşmesi tek başına yetmez.
+ */
+export const SIZE_TOLERANCE = 3;
+
+const asNum = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * Tespitin ham koordinat düzlemindeki eksen-hizalı kutusu (XZ).
+ *
+ * @param {string} kind - chamber | tunnel | metal
+ * @param {Object} det - tespit (oda/metal: cx,cy,widthM,lengthM; tünel: x0,y0,x1,y1,widthM)
+ * @returns {{x0:number,x1:number,z0:number,z1:number}|null} ölçüsüz tespitte null
+ */
+export function detectionBox(kind, det) {
+  if (!det) return null;
+  if (kind === "tunnel") {
+    const x0 = asNum(det.x0);
+    const y0 = asNum(det.y0);
+    const x1 = asNum(det.x1);
+    const y1 = asNum(det.y1);
+    if (x0 == null || y0 == null || x1 == null || y1 == null) return null;
+    const half = (asNum(det.widthM) ?? 0) / 2;
+    return {
+      x0: Math.min(x0, x1),
+      x1: Math.max(x0, x1),
+      z0: Math.min(y0, y1) - half,
+      z1: Math.max(y0, y1) + half,
+    };
+  }
+  const cx = asNum(det.cx);
+  const cy = asNum(det.cy);
+  if (cx == null || cy == null) return null;
+  const w = asNum(det.widthM) ?? 0;
+  const l = asNum(det.lengthM) ?? w;
+  return { x0: cx - w / 2, x1: cx + w / 2, z0: cy - l / 2, z1: cy + l / 2 };
+}
+
+/** Kutunun köşegeni (pay hesabı için). */
+export const boxDiag = (b) => Math.hypot(b.x1 - b.x0, b.z1 - b.z0);
+
+/** Eksen-hizalı iki kutu pay kadar toleransla örtüşüyor mu? */
+export const boxesOverlap = (a, b, margin = 0) =>
+  a.x0 - margin <= b.x1 && b.x0 - margin <= a.x1 &&
+  a.z0 - margin <= b.z1 && b.z0 - margin <= a.z1;
+
+/**
+ * Sayısal kutu denetimi — işaretler zaten kutu taşır (tespit değil).
+ * Koordinatlar sıralanır: yansıtma/döndürme sonrası x0 > x1 olabilir.
+ */
+const asBox = (b) => {
+  if (!b) return null;
+  const x0 = asNum(b.x0);
+  const x1 = asNum(b.x1);
+  const z0 = asNum(b.z0);
+  const z1 = asNum(b.z1);
+  if (x0 == null || x1 == null || z0 == null || z1 == null) return null;
+  return {
+    x0: Math.min(x0, x1),
+    x1: Math.max(x0, x1),
+    z0: Math.min(z0, z1),
+    z1: Math.max(z0, z1),
+  };
+};
+
+const extentRatio = (a, b) => {
+  const hi = Math.max(a, b);
+  const lo = Math.max(Math.min(a, b), 1e-9);
+  return hi / lo;
+};
+
+/** İki kutu aynı yapıyı mı gösteriyor? (örtüşme + benzer boyut) */
+function sameStructure(box, mark, tolerance = SIZE_TOLERANCE) {
+  const margin = MATCH_MARGIN_RATIO * (boxDiag(box) + boxDiag(mark));
+  if (!boxesOverlap(box, mark, margin)) return false;
+  const rx = extentRatio(Math.abs(box.x1 - box.x0), Math.abs(mark.x1 - mark.x0));
+  const rz = extentRatio(Math.abs(box.z1 - box.z0), Math.abs(mark.z1 - mark.z0));
+  return rx <= tolerance && rz <= tolerance;
+}
+
+/**
+ * Sahnede gösterilen yapı kayıtlarını, işaretli (yeni bulunan) tespitlerle
+ * örtüşenlere `isNew` damgası vurur — 3B'de ayrı renk/rozet için. Damga her
+ * koşuda yeniden yazılır, eskisi temizlenir (bayat işaret kalmaz).
+ *
+ * @param {Object|null} structures - { chambers, tunnels, metals } (sahne kayıtları)
+ * @param {Array<{kind:string,x0:number,x1:number,z0:number,z1:number}>} marks
+ *   işaretler SAHNE uzayında olmalı (ham CSV uzayındaki kutu, çağıran tarafta
+ *   sahne dönüşümünden geçirilir — `csvOverlay` noktalarla aynı zinciri uygular)
+ * @returns {{flagged:number,total:number}} eşleşen ve bakılan kayıt sayısı
+ */
+export function markStructuresNew(structures, marks, opts = {}) {
+  const tolerance = Number(opts.sizeTolerance) || SIZE_TOLERANCE;
+  const list = (Array.isArray(marks) ? marks : []).filter(Boolean);
+  const out = { flagged: 0, total: 0 };
+  if (!structures) return out;
+
+  for (const kind of Object.keys(STRUCT_FIELD)) {
+    const field = STRUCT_FIELD[kind];
+    const kindMarks = list
+      .filter((m) => m && m.kind === kind)
+      .map((m) => asBox(m))
+      .filter(Boolean);
+    for (const rec of structures[field] || []) {
+      if (!rec) continue;
+      out.total++;
+      const box = detectionBox(kind, rec);
+      const hit = !box ? null : kindMarks.find((m) => sameStructure(box, m, tolerance));
+      rec.isNew = !!hit;
+      if (hit) out.flagged++;
+    }
+  }
+  return out;
+}

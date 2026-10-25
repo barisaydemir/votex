@@ -605,6 +605,177 @@ button.mil.dta-interpret {
   flex-shrink: 0;
 }
 
+/* Ham veri dökümü — canlı akışta okunur kalan sabit yükseklik (panelin
+   içinde büyüyüp diğer kontrolleri aşağı itmesin). */
+.bt-raw-dump {
+  height: 180px;
+  max-height: 32vh;
+  margin: 0.25rem 0 0;
+  padding: 0.35rem 0.45rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.66rem;
+  line-height: 1.35;
+  color: #cfe3f2;
+  background: rgba(6, 14, 22, 0.72);
+  border: 1px solid rgba(55, 148, 255, 0.22);
+  border-radius: 4px;
+  tab-size: 4;
+}
+
+.bt-raw-dump:focus-visible {
+  outline: 1px solid rgba(55, 148, 255, 0.6);
+  outline-offset: 1px;
+}
+
+/* Gelen veri alanları: cihazdan akan TÜM alanlar (x, y, z, data dışındakiler dâhil). */
+.bt-profile-table {
+  width: 100%;
+  margin: 0.25rem 0 0;
+  border-collapse: collapse;
+  font-size: 0.66rem;
+  line-height: 1.3;
+}
+
+.bt-profile-table th,
+.bt-profile-table td {
+  padding: 0.12rem 0.3rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(55, 148, 255, 0.14);
+  color: #cfe3f2;
+}
+
+.bt-profile-table th {
+  font-weight: 600;
+  color: #8fb6d6;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bt-profile-table td:first-child {
+  font-family: var(--mono, monospace);
+  color: #e6f1fb;
+}
+
+/* Oturum kaydı: ham dökümün üstünde, kendi çerçevesinde. */
+.bt-record-box {
+  margin: 0 0 0.45rem;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid rgba(55, 148, 255, 0.2);
+  border-radius: 4px;
+  background: rgba(12, 26, 40, 0.55);
+}
+
+/* Alan eşleme: rol etiketi sabit kolon, seçici akan alanla dolar. */
+.bt-role-row {
+  display: grid;
+  grid-template-columns: 6.4rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.22rem 0;
+  font-size: 0.68rem;
+}
+
+.bt-role-label {
+  color: #9dc0dd;
+}
+
+/* Öneri satır ipucu: seçicinin altında, tam genişlik (gerekçe `title`da). */
+.bt-role-hint {
+  grid-column: 1 / -1;
+  font-size: 0.56rem;
+  color: #7fb6dd;
+  letter-spacing: 0.02em;
+}
+
+.bt-role-row select {
+  width: 100%;
+}
+
+/* Ölçülen envanterden çıkan eşleme önerisi: satır satır gerekçe. */
+.bt-role-suggest {
+  white-space: pre-line;
+  color: #9fd6ff;
+  line-height: 1.5;
+  margin: 0.2rem 0;
+}
+
+/*
+ * Port denemesi ("Portu Dene"): COM portunun gerçekten veri verip vermediği.
+ * Sonuç satırı sarar; veri geldiyse yeşil, gelmediyse turuncu — sebep metinde.
+ */
+#bt-port-probe {
+  margin: 0.25rem 0 0.35rem;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: #9fd6ff;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+#bt-port-probe[data-state="ok"] {
+  color: #7fd6a5;
+}
+
+#bt-port-probe[data-state="fail"] {
+  color: #ffb020;
+}
+
+/* Bağlantı sağlığı: akan veri yeşil, sessiz cihaz turuncu. */
+#bt-link-health.is-connected {
+  color: #7fd6a5;
+}
+
+#bt-link-health.is-silent {
+  color: #ffb020;
+}
+
+/*
+ * Bağlantı adım dökümü (adaptör · tarama · bağlanma · servis · bildirim):
+ * tek satır, uzun süre/ayrıntıda kırpılmadan ALT SATIRA iner — yatay kaydırma
+ * operatörün "hangi adım?" sorusunu kaçırırdı. Renk sonuçtan gelir.
+ */
+#bt-link-trace {
+  margin: 0 0 0.35rem;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: #9fd6ff;
+  overflow-wrap: anywhere;
+}
+
+#bt-link-trace[data-state="fail"] {
+  color: #ffb020;
+}
+
+/*
+ * Cihaz servis envanteri: “bildirim yok” cevabının ARKASI — hangi kanallar
+ * sunuluyor, hangisi bildiriyor, hangisi yazılabiliyor. Kat kapalı durur,
+ * satırlar sarar; bildiren kanal yoksa başlık turuncudur (sebep görünür).
+ */
+.bt-link-services {
+  margin: 0 0 0.35rem;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: #9fd6ff;
+}
+
+.bt-link-services-summary {
+  cursor: pointer;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.bt-link-services[data-notify="yok"] > .bt-link-services-summary {
+  color: #ffb020;
+}
+
+.bt-link-services-list {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  padding: 0.25rem 0 0 0.35rem;
+}
+
 .dta-settings-fold {
   margin: 0.55rem 0 0.85rem;
   border: 1px solid var(--line);
@@ -726,10 +897,31 @@ button.mil.dta-interpret {
   background: rgba(128, 145, 158, 0.08);
 }
 .archive-package-badge:hover,
-.archive-package-badge:focus-visible {
+.archive-package-badge:focus-visible,
+.archive-record-badge:hover,
+.archive-record-badge:focus-visible {
   filter: brightness(1.2);
   outline: 1px solid currentColor;
   outline-offset: 1px;
+}
+.archive-record-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  width: fit-content;
+  padding: 0.08rem 0.34rem;
+  border: 1px solid rgba(232, 160, 32, 0.55);
+  border-radius: 999px;
+  color: var(--hud-warn);
+  background: rgba(232, 160, 32, 0.1);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+/* RAW kutusu: kayıt bu turun vaka arşivine iliştirildi (otomatik) */
+#bt-record-note.is-attached {
+  color: var(--hud-ok);
 }
 .archive-package-verification {
   position: fixed;
@@ -787,6 +979,22 @@ button.mil.dta-interpret {
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 0.62rem;
+}
+.archive-recording {
+  width: min(36rem, calc(100vw - 2rem));
+  border-color: rgba(232, 160, 32, 0.45);
+}
+.archive-recording-hex {
+  max-height: 14rem;
+  margin: 0.65rem 0 0;
+  padding: 0.5rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.28);
+  font-size: 0.6rem;
+  line-height: 1.35;
+  white-space: pre;
 }
 .archive-actions {
   display: flex;
@@ -878,6 +1086,14 @@ button.mil.dta-interpret {
   opacity: 0.85;
 }
 
+/* SİSTEM → Arayüz: bellek dökümü çok satırlı okunur (satır sonları korunur,
+   kelimeler ortadan bölünmez — `.hint.mono` word-break kuralını geçersiz kılar). */
+#ui-memory-dump {
+  white-space: pre-wrap;
+  word-break: normal;
+  margin: 0 0 0.5rem;
+}
+
 .status-dot {
   width: 7px;
   height: 7px;
@@ -908,9 +1124,92 @@ button.mil.dta-interpret {
   flex: 1;
   display: grid;
   grid-template-columns: minmax(350px, 400px) minmax(0, 1fr) minmax(300px, 340px);
+  grid-template-rows: minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.75rem;
   min-height: 0;
+}
+
+/* Görünüm panellerini sahneden bağımsız kapat; sahne kalan alanı kullanır. */
+.layout {
+  transition: grid-template-columns 180ms ease;
+}
+.layout.stage-ops-collapsed {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+}
+.layout.stage-intel-collapsed {
+  grid-template-columns: minmax(350px, 400px) minmax(0, 1fr);
+}
+.layout.stage-ops-collapsed.stage-intel-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.layout.stage-ops-collapsed #panel-ops,
+.layout.stage-intel-collapsed #panel-intel,
+.layout.stage-dta-collapsed #dta-chat-panel {
+  display: none;
+}
+.layout.stage-ops-collapsed #panel-stage {
+  grid-column: 1;
+}
+.layout.stage-ops-collapsed #panel-intel {
+  grid-column: 2;
+}
+.layout.stage-intel-collapsed #panel-stage {
+  grid-column: 2;
+}
+.layout.stage-ops-collapsed.stage-intel-collapsed #panel-stage {
+  grid-column: 1;
+}
+
+.stage-pane-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex: 0 0 auto;
+}
+.stage-pane-toggle {
+  min-width: 2.1rem;
+  padding-inline: 0.35rem;
+  font-size: 0.58rem;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.stage-pane-toggle[aria-expanded="false"] {
+  color: var(--muted);
+  border-color: var(--line);
+  background: rgba(0, 0, 0, 0.24);
+  opacity: 0.82;
+}
+
+/* Araç çubuğu ayrı satırda kalsın, panel düğmeleri her zaman erişilebilir olsun. */
+.view-tabs {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.stage-tools {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .stage-pane-toggles { gap: 0.12rem; }
+  .stage-pane-toggle { min-width: 1.85rem; padding-inline: 0.25rem; }
+}
+
+.layout.stage-dta-collapsed #panel-stage {
+  min-height: 0;
+}
+.layout.stage-dta-collapsed #panel-stage > .viewer-3d {
+  min-height: min(58vh, 560px);
+}
+@media (max-width: 700px) {
+  .stage-pane-toggles { order: -1; }
+  .stage-tools { justify-content: flex-start; }
 }
 
 @media (max-width: 1100px) {
@@ -920,12 +1219,21 @@ button.mil.dta-interpret {
   .panel-ops {
     grid-column: 1 / -1;
   }
+  .layout.stage-ops-collapsed,
+  .layout.stage-intel-collapsed,
+  .layout.stage-ops-collapsed.stage-intel-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .layout.stage-ops-collapsed #panel-stage,
+  .layout.stage-intel-collapsed #panel-stage,
+  .layout.stage-ops-collapsed.stage-intel-collapsed #panel-stage { grid-column: 1; }
 }
 
 @media (max-width: 760px) {
   .layout {
     grid-template-columns: 1fr;
   }
+  .layout.stage-ops-collapsed,
+  .layout.stage-intel-collapsed,
+  .layout.stage-ops-collapsed.stage-intel-collapsed { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Touch cihazlarda panel genişlik ayarı */
@@ -1324,6 +1632,99 @@ button.mil.accent {
   pointer-events: auto;
 }
 
+/* 2D önizleme — zoom/pan katmanı, zoom barı ve lejant/katman çipleri */
+.preview-zoom {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.preview-2d.zoom-pannable {
+  cursor: grab;
+}
+.preview-2d.zoom-panning {
+  cursor: grabbing !important;
+}
+
+.preview-zoom-bar {
+  position: absolute;
+  top: 4px;
+  right: 18px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 3px;
+  background: rgba(14, 20, 28, 0.85);
+  border: 1px solid var(--line, #1d2a36);
+  border-radius: var(--r-sharp, 2px);
+}
+.preview-zoom-bar .mil.compact {
+  padding: 0 5px;
+  line-height: 1.35;
+}
+.pv-zoom-level {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.62rem;
+  color: #3ec8ff;
+  min-width: 3.2em;
+  text-align: center;
+  user-select: none;
+}
+
+.preview-layers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0.15rem 0 0.3rem;
+}
+.pl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--line, #1d2a36);
+  border-radius: var(--r-sharp, 2px);
+  background: rgba(14, 20, 28, 0.75);
+  color: var(--muted, #8aa0b0);
+  font-size: 0.62rem;
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+}
+.pl-chip:hover {
+  color: var(--text, #e6edf2);
+  border-color: rgba(62, 200, 255, 0.5);
+}
+.pl-chip[aria-pressed="true"] {
+  color: var(--text, #e6edf2);
+}
+.pl-chip[aria-pressed="false"] {
+  opacity: 0.4;
+}
+.pl-chip[aria-pressed="false"] .pl-dot {
+  background: #556 !important;
+}
+.pl-chip .pl-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+.pl-dot-ring {
+  background: linear-gradient(90deg, #3aa8ff 0 33%, #4ec0d4 33% 66%, #e23a3a 66% 100%);
+}
+.pl-chip:focus-visible {
+  outline: 1px solid #3ec8ff;
+  outline-offset: 1px;
+}
+
 .preview-2d.marks-pulse #preview-marks {
   /* Statik glow: filter animasyonu her karede yeniden rasterleştirme yapar.
      Yalnızca opacity animasyonu kompozitörde kalır → boşta GPU maliyeti ~0. */
@@ -1687,10 +2088,16 @@ button.mil.accent {
   min-height: 520px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 .panel-stage > .view-tabs { flex-shrink: 0; }
 .panel-stage > .viewer-3d { flex: 1 1 auto; min-height: 300px; }
+.panel-stage > #dta-chat-panel { flex: 0 0 auto; min-height: 0; }
+.panel-stage > #dta-chat-panel[data-open="1"] .dta-chat-body-wrap { max-height: min(22vh, 180px); overflow-y: auto; }
+.panel-stage > #dta-chat-panel:not([data-open="1"]) { flex-basis: auto; }
 .panel-stage > #split-heatmap { flex-shrink: 0; max-height: 45vh; overflow-y: auto; }
+
+.panel-stage:has(#dta-chat-panel[data-open="1"]) > .viewer-3d { min-height: 180px; }
 
 .view-tabs {
   color: var(--muted);
@@ -2019,6 +2426,101 @@ button.mil.accent {
   z-index: 2;
 }
 
+/* Odak seçiminin derinlik ölçeği (CANLI 3D çoklu seçim): bant + gövde çentikleri.
+   Renk odak halkasıyla aynı ailedendir (sarı = seçim), ölçeğin kendisi yeşil kalır. */
+.stage-depth-focus {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.stage-depth-band {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  border-top: 1px solid rgba(126, 200, 232, 0.95);
+  border-bottom: 1px solid rgba(126, 200, 232, 0.95);
+  background: rgba(126, 200, 232, 0.16);
+}
+
+.stage-depth-focus-ticks {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-focus-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  transform: translateY(-50%);
+}
+
+.stage-focus-tick i {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  width: 7px;
+  height: 1px;
+  background: #ffd27a;
+}
+
+/* Küme: birkaç ayrı derinlik tek çentikte toplandı — çizgi kalınlaşır, etiket
+   kaç derinliğin birleştiğini (×N) söyler. Ölçü esnetilmez, yalnız çizim. */
+.stage-focus-tick.clustered i {
+  width: 11px;
+  height: 3px;
+  background: #ffe0a0;
+}
+
+.stage-focus-tick b {
+  position: absolute;
+  left: calc(100% + 11px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.55rem;
+  font-weight: 600;
+  color: #ffe9bd;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+/* Dar tuvalde kısa forma inen küme etiketinin anlamı: çubuğun ALTINDA tek satır,
+   küme yazılarıyla aynı x'te değil — bant yazısı/çentiklerle çakışmaz. */
+.stage-focus-legend {
+  position: absolute;
+  /* Çubuğun SAĞINDA, altında: çubuğun gradyanını/ölçek sayılarını örtmez. */
+  left: 58px;
+  bottom: 12px;
+  padding: 1px 5px;
+  /* Ölçek yazılarıyla aynı punto (0.55rem) — gözle kontrol: 0.5rem çok küçüktü. */
+  font-size: 0.55rem;
+  font-weight: 600;
+  color: #cfe6f2;
+  background: rgba(4, 10, 12, 0.82);
+  border: 1px solid rgba(126, 200, 232, 0.35);
+  /* İki satır: tek satır dar tuvalde kenara dayanıyordu (ölçüldü). `pre` +
+     `max-content`: satır sonları metinden gelir, kutu kelime kelime büzülmez
+     (ölçüldü: `pre-line` kutuyu 46 px'e indirip 3 satıra kırıyordu). */
+  white-space: pre;
+  width: max-content;
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+.stage-focus-caption {
+  position: absolute;
+  left: calc(100% + 11px);
+  transform: translateY(-50%);
+  padding: 1px 6px;
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: #f4faf7;
+  background: rgba(4, 10, 12, 0.82);
+  border: 1px solid rgba(126, 200, 232, 0.55);
+  white-space: nowrap;
+}
+
 .stage-crosshair {
   position: absolute;
   inset: 0;
@@ -2070,7 +2572,11 @@ button.mil.accent {
   background: rgba(4, 10, 12, 0.78);
   border: 1px solid rgba(62, 220, 140, 0.4);
   letter-spacing: 0.02em;
-  white-space: nowrap;
+  /* Dar tuvalde ölçü KIRPILMIYOR (ölçüldü, 200 px: kutu 90 + yazı 110 = 207 px,
+     "Derinlik: 1." görünüyordu). Etiket değerden ayrılıp alt satıra iner;
+     geniş tuvalde sınır yazıdan büyük olduğu için tek satır kalır. */
+  max-width: calc(50% - 26px);
+  white-space: normal;
 }
 
 .preview-hud-compass {
@@ -2422,6 +2928,31 @@ button.mil.accent {
 .csv-slice-report .det-chip.det-metal:hover {
   background: #33160d;
 }
+/* Hızlı eşik denemesinde YENİ bulunan tespit — çip üzerinde "yeni" etiketi */
+.csv-slice-report .det-chip.det-new {
+  background: #241d09;
+  color: #ffd479;
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.4);
+}
+.csv-slice-report .det-chip.det-new:hover {
+  background: #33280d;
+  border-color: #fcd34d;
+}
+.csv-slice-report .det-new-tag {
+  display: inline-block;
+  font-style: normal;
+  font-size: 0.6rem;
+  line-height: 1.3;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #fbbf24;
+  color: #1a1405;
+  vertical-align: middle;
+}
 .csv-slice-report .det-more {
   color: #55666e;
   font-size: 0.58rem;
@@ -2538,6 +3069,10 @@ button.mil.accent {
 }
 .csv-slice-report .sd-line.sd-metal b {
   color: #ff8a6a;
+}
+/* Yeni bulunan tespitin detay satırı — çiple aynı işaret */
+.csv-slice-report .sd-line.sd-new {
+  color: #ffd479;
 }
 
 .structure-list {
@@ -2682,6 +3217,122 @@ button.mil.accent {
 .structure-card .sc-kot-input:focus {
   outline: none;
   border-color: rgba(80, 200, 130, 0.65);
+}
+
+/* Operatör saha doğrulaması: ✓ Doğrulandı / ✗ Reddedildi (pakete yazılır).
+   HİBRİT obje kartı da AYNI düğme sözlüğünü kullanır (`.obj-card .sc-verdict`). */
+.structure-card .sc-verdict,
+.obj-card .sc-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed rgba(120, 160, 140, 0.22);
+}
+
+.structure-card .sc-verdict-btn,
+.obj-card .sc-verdict-btn {
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(12, 22, 18, 0.6);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.structure-card .sc-verdict-btn.confirmed.active,
+.obj-card .sc-verdict-btn.confirmed.active {
+  border-color: rgba(40, 200, 120, 0.8);
+  background: rgba(40, 200, 120, 0.18);
+  color: #8df0bc;
+}
+
+.structure-card .sc-verdict-btn.rejected.active,
+.obj-card .sc-verdict-btn.rejected.active {
+  border-color: rgba(230, 80, 80, 0.8);
+  background: rgba(230, 80, 80, 0.16);
+  color: #ffb3b3;
+}
+
+.structure-card .sc-verdict-badge,
+.obj-card .sc-verdict-badge {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  font-family: var(--font-mono);
+}
+
+.structure-card .sc-verdict-badge.confirmed,
+.obj-card .sc-verdict-badge.confirmed {
+  color: #8df0bc;
+}
+
+.structure-card .sc-verdict-badge.rejected,
+.obj-card .sc-verdict-badge.rejected {
+  color: #ffb3b3;
+}
+
+.sc-label-summary {
+  margin: 0 0 0.4rem;
+  font-size: var(--text-xs);
+  font-family: var(--font-mono);
+  color: #9fd8b6;
+}
+
+/* Doğrulama turu: klavyeyle yapı işaretleme çubuğu */
+.sc-tour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+}
+
+.sc-tour-btn {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid rgba(120, 160, 140, 0.45);
+  border-radius: 4px;
+  background: rgba(20, 34, 28, 0.75);
+  color: #cfe9d8;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.sc-tour-btn.active {
+  border-color: rgba(40, 200, 120, 0.85);
+  background: rgba(40, 200, 120, 0.2);
+  color: #a8f5c9;
+}
+
+.sc-tour-status {
+  font-size: var(--text-xs);
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+
+/* Turda sorulan kart: kalın yeşil çerçeve, diğerleri sönük (GÖRÜNTÜ kartı
+   ve HİBRİT obje satırı aynı dili konuşur). */
+.sc-tour-active .structure-card,
+#unified-objects.sc-tour-active .obj-row {
+  opacity: 0.55;
+}
+
+.sc-tour-active .structure-card.sc-tour-current,
+#unified-objects.sc-tour-active .obj-row.sc-tour-current {
+  opacity: 1;
+  border-color: rgba(40, 200, 120, 0.85);
+  box-shadow: 0 0 0 1px rgba(40, 200, 120, 0.45) inset;
+}
+
+/* HİBRİT satırında verilen karar listede görünür kalır (✓ yeşil / ✗ kırmızı). */
+.obj-row.obj-row-confirmed {
+  border-left-color: rgba(40, 200, 120, 0.85);
+}
+
+.obj-row.obj-row-rejected {
+  border-left-color: rgba(230, 80, 80, 0.8);
 }
 
 .map-hints-fold {
@@ -3444,8 +4095,68 @@ input[type="range"] {
   transition: background 0.15s;
 }
 
+/* HİBRİT panelindeki satır bir <button>dur (tıkla → 3B'de uç): düğme
+   varsayılanları sıfırlanır, görünüm div sürümüyle aynı kalır. */
+button.hint-row {
+  flex: 1;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.hint-row:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .hint-row:hover {
   background: rgba(255,255,255,0.05);
+}
+
+.hint-row.active {
+  background: rgba(62, 220, 140, 0.14);
+  box-shadow: inset 2px 0 0 #3edc8c;
+}
+
+/* Satır + ✕ aynı hizada: kaldırma düğmesi satırın içindedir. */
+.hint-row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.hint-row-wrap.is-dismissed .hint-label,
+.hint-row-wrap.is-dismissed .hint-depth,
+.hint-row-wrap.is-dismissed .hint-conf {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+
+.hint-dismiss {
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: none;
+  color: var(--muted);
+  font-size: 0.6rem;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.hint-dismiss:hover:not(:disabled) {
+  border-color: rgba(255, 106, 74, 0.6);
+  color: #ff6a4a;
+}
+
+.hints-count {
+  color: #8ea8b8;
+  font-size: 0.58rem;
+  padding-bottom: 0.15rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  margin-bottom: 0.15rem;
 }
 
 .hint-dot {
@@ -4120,6 +4831,53 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 #legacy-dik-box .legacy-empty-state,
 #legacy-dik-box .legacy-step-spacing,
 #legacy-dik-box .legacy-detection-heading,
+/* ── Legacy 2D saha haritası (JSON dik tarama · sol panel) ── */
+.legacy-2d-map-card {
+  margin-top: 0.45rem;
+  padding: 0.4rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sharp);
+  background: rgba(255, 255, 255, 0.02);
+}
+.legacy-2d-map-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.3rem;
+}
+.legacy-2d-map-meta {
+  flex: 1;
+  font-size: 0.66rem;
+  color: var(--muted);
+  text-align: right;
+}
+.legacy-2d-map-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* Dik (portre) saha da kartı uzatmasın: harita ortalanır, yan boşluk kalır. */
+  max-height: 240px;
+  aspect-ratio: 3 / 2;
+  background: rgba(6, 10, 14, 0.6);
+  border: 1px solid rgba(143, 227, 174, 0.18);
+  border-radius: 3px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.legacy-2d-map-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.3rem;
+}
+.legacy-2d-map-hint {
+  margin-top: 0.25rem;
+  font-size: 0.63rem;
+  line-height: 1.3;
+  color: var(--muted);
+}
+#legacy-dik-box.is-target-mode #legacy-2d-map-card { display: none !important; }
+
 #legacy-dik-status {
   font-size: var(--legacy-font-meta) !important;
   line-height: 1.35;
@@ -4511,6 +5269,117 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   color: #ff8a8a !important;
   font-weight: 600;
 }
+
+/* Geçiş önizlemesi: analizden ÖNCE küçük 2D tuval (dar liste kolonu) */
+#legacy-pass-preview {
+  margin: 0.4rem 0;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid rgba(75, 208, 255, 0.35);
+  border-radius: 5px;
+  background: rgba(20, 60, 90, 0.16);
+}
+#legacy-pass-preview[hidden] {
+  display: none !important;
+}
+.legacy-pass-preview-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.25rem;
+}
+.legacy-pass-preview-title {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4bd0ff;
+}
+.legacy-pass-preview-hint {
+  font-size: 0.56rem;
+  color: var(--muted);
+}
+.legacy-pass-preview-svg {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  margin: 0 auto;
+  height: auto;
+  aspect-ratio: 268 / 148;
+  background: #08121c;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.legacy-pass-preview-detail {
+  margin-top: 0.25rem;
+  font-size: 0.6rem;
+  color: var(--text);
+}
+/* Güvenilmez geçiş: NEDEN satırları ölçülen sayılarla, kırpılmadan okunur */
+.legacy-pass-preview-warning {
+  margin-top: 0.3rem;
+  padding: 0.3rem 0.35rem;
+  border: 1px solid rgba(255, 180, 162, 0.45);
+  border-radius: 4px;
+  background: rgba(120, 45, 30, 0.18);
+  font-size: 0.58rem;
+  line-height: 1.45;
+  color: #ffc9bd;
+  white-space: pre-line;
+}
+.legacy-pass-preview-warning[hidden] {
+  display: none !important;
+}
+/* Sınır tutamağı: sürüklenebilir olduğu imleçle ve halkayla okunur */
+.legacy-pass-handle {
+  cursor: grab;
+  touch-action: none;
+}
+.legacy-pass-handle:active {
+  cursor: grabbing;
+}
+.legacy-pass-preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.22rem;
+  margin-top: 0.34rem;
+}
+.legacy-pass-preview-controls[hidden] {
+  display: none !important;
+}
+.legacy-pass-chip,
+.legacy-pass-merge,
+.legacy-pass-reset {
+  padding: 0.12rem 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(20, 60, 90, 0.28);
+  color: var(--text);
+  font-size: 0.56rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.legacy-pass-chip:hover:not([disabled]),
+.legacy-pass-merge:hover:not([disabled]),
+.legacy-pass-reset:hover:not([disabled]) {
+  border-color: rgba(75, 208, 255, 0.6);
+  color: #9fe6ff;
+}
+.legacy-pass-chip[disabled],
+.legacy-pass-reset[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+.legacy-pass-merge {
+  color: #ffd166;
+}
+.legacy-pass-preview-note {
+  margin: 0.2rem 0 0.35rem;
+  font-size: 0.56rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
 .legacy-export-row {
   display: none;
   align-items: center;
@@ -4644,6 +5513,17 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   font-size: 0.64rem;
   line-height: 1.4;
 }
+
+.csv-shot-archive-list { display: grid; gap: 0.5rem; max-height: 32rem; overflow: auto; }
+.csv-shot-archive-card { display: flex; gap: 0.5rem; padding: 0.5rem; border: 1px solid var(--line); border-radius: var(--r-sharp); }
+.csv-shot-archive-photo { width: 64px; flex-shrink: 0; font-size: 0.62rem; color: var(--muted); }
+.csv-shot-archive-photo button { padding: 0; width: 64px; height: 64px; cursor: zoom-in; }
+.csv-shot-archive-photo img { width: 100%; height: 100%; object-fit: cover; }
+.csv-shot-archive-info { min-width: 0; flex: 1; }
+.csv-shot-archive-info strong { display: block; overflow-wrap: anywhere; font-size: 0.72rem; }
+.csv-shot-report-dialog { width: min(960px, 94vw); height: 90vh; border: 1px solid var(--line); background: var(--bg2); color: var(--text); padding: 0.6rem; }
+.csv-shot-report-dialog::backdrop { background: rgba(0,0,0,0.8); }
+.csv-shot-report-dialog iframe { display: block; width: 100%; height: calc(100% - 3rem); border: 0; margin-top: 0.5rem; background: white; }
 
 /* ── Saha raporu modalı ── */
 .field-report-modal {
@@ -4810,12 +5690,21 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   font-family: var(--font-mono, monospace);
 }
 
+#dta-chat-panel .dta-chat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
 #dta-chat-panel .dta-chat-head {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 3px 10px;
+  text-align: left;
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -4840,6 +5729,11 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 
 #dta-chat-panel #dta-chat-status[data-state="off"] {
   color: var(--muted, #8b96a5);
+}
+
+/* Yerel asistan (DTA yok): ölçüm verisinden yanıt veriyor — bilgi tonu */
+#dta-chat-panel #dta-chat-status[data-state="local"] {
+  color: #7cc4ff;
 }
 
 #dta-chat-panel .dta-chat-badge {
@@ -4965,7 +5859,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 
 #dta-chat-panel .dta-chat-collapse-label {
-  margin-left: 0.35rem;
+  flex: 0 0 auto;
 }
 
 #dta-chat-panel #dta-chat-collapse {
@@ -5006,3 +5900,301 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   border-color: rgba(244, 200, 117, 0.4);
   color: var(--accent, #f4c875);
 }
+
+/* 🗺 Harita okuma scalası — GÖRÜNTÜ sekmesi en/boy metre girdisi */
+.map-scale-card {
+  margin: 0.5rem 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  border-radius: var(--r-sharp, 6px);
+  background: linear-gradient(180deg, rgba(18, 28, 44, 0.95) 0%, rgba(10, 16, 26, 0.9) 100%);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+.map-scale-card:hover {
+  border-color: rgba(96, 165, 250, 0.5);
+}
+
+.map-scale-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.map-scale-title {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text, #e2e8f0);
+}
+
+.map-scale-value {
+  font-size: 0.68rem;
+  color: var(--muted, #8ea8b8);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-scale-inputs {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.map-scale-field {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--muted, #8ea8b8);
+}
+
+.map-scale-field input[type="number"] {
+  width: 5.4rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  border-radius: 6px;
+  background: rgba(8, 14, 22, 0.85);
+  color: var(--text, #e2e8f0);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-scale-field input[type="number"]:focus {
+  outline: none;
+  border-color: rgba(96, 165, 250, 0.7);
+}
+
+.map-scale-unit,
+.map-scale-x {
+  font-size: 0.72rem;
+  color: var(--muted, #8ea8b8);
+}
+
+.map-scale-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.65rem;
+  line-height: 1.35;
+  color: var(--muted, #8ea8b8);
+}
+
+/* ── HİBRİT obje listesi ve obje kartı ──
+   Liste satırı tıklanabilir: 3B'de objeye odaklanır ve kartı açar. */
+.obj-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-size: 0.72rem;
+  padding: 0.15rem 0.25rem;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: none;
+  color: #cfe3ee;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.obj-row:hover {
+  background: rgba(96, 165, 250, 0.12);
+  color: #e8f0f4;
+}
+
+.obj-row.active {
+  background: rgba(62, 220, 140, 0.14);
+  color: #e8f0f4;
+  box-shadow: inset 2px 0 0 #3edc8c;
+}
+
+/* Bağımsız kırmızı anomali (host'u geri çekilen metal): kesikli sol şerit —
+   host'lu metal satırından okunmadan ayrılır (3B'de açık tel kabuk çizilir). */
+.obj-row.obj-row-independent {
+  color: #ffcfc6;
+  box-shadow: inset 2px 0 0 #ff6b5a;
+  border-top-style: dashed;
+}
+
+.obj-row.obj-row-independent.active {
+  box-shadow: inset 2px 0 0 #ff6b5a;
+  background: rgba(255, 107, 90, 0.14);
+}
+
+/* ── CANLI 3D analiz listesi (🔎 Analiz) ──
+   Satır metni `objectSummary.formatObjectRow`dan gelir (HİBRİT listesiyle aynı
+   sözcükler); burada tıklanacak bir şey yok — yalnız basılır. */
+/* Eş zamanlı analiz anahtarı (🔎 kutusu içinde). */
+.live-auto-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.58rem;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.live-auto-check input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  accent-color: var(--hud-ok);
+  cursor: pointer;
+}
+
+#live-structure-list {
+  margin: 0.25rem 0 0;
+  padding-left: 1.05rem;
+  font-size: 0.6rem;
+  color: #cfe3ee;
+  /* Satır metni KENDİ sırasını yazıyor ("1 · METAL …"): <ol> işareti ikinci
+     bir numaralandırma olurdu. Liste `role=listbox` olduğu için sıra işareti
+     semantik olarak da yanlış (seçenekler sıralı değil). */
+  list-style: none;
+}
+
+#live-structure-list:empty {
+  display: none;
+}
+
+#live-structure-list li {
+  padding: 0.12rem 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+#live-structure-list li:hover {
+  background: rgba(96, 165, 250, 0.12);
+  color: #e8f0f4;
+}
+
+/* Klavye imleci (mavi) SEÇİMDEN (yeşil) ayrı okunur. Ok tuşuyla taşınan
+   odak programatik `.focus()`tir; pencere odaktayken `:focus-visible` onu da
+   yakalar (ölçüldü: 2 px halka), fareyle tıklamada halka çizilmez. */
+#live-structure-list li:focus-visible {
+  outline: 2px solid #7ec8e8;
+  outline-offset: -2px;
+}
+
+/* İmleç henüz seçim değil: zemin ipucu yalnız seçili olmayan satırda. */
+#live-structure-list li:focus-visible:not(.active) {
+  background: rgba(126, 200, 232, 0.14);
+  color: #eef7fb;
+}
+
+/* Boşluk satırı MAVİ (operatör isteği): 3B gövde rengiyle aynı aile
+   (`structureMeshes.STRUCTURE_COLORS.void`). Seçim rengi (`.active`, yeşil)
+   sonra gelir: seçili satırda seçim sinyali önceliklidir. */
+#live-structure-list li.obj-row-void {
+  color: #7fb2ff;
+  box-shadow: inset 2px 0 0 rgba(31, 94, 255, 0.9);
+}
+
+/* Odaklanılan satır: 3B'de gövde vurgusuyla AYNI seçim (tek durum). */
+#live-structure-list li.active {
+  background: rgba(62, 220, 140, 0.14);
+  color: #e8f0f4;
+  box-shadow: inset 2px 0 0 #3edc8c;
+}
+
+.obj-card {
+  margin-top: 0.4rem;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid rgba(62, 220, 140, 0.35);
+  border-radius: 6px;
+  background: rgba(62, 220, 140, 0.06);
+}
+
+.obj-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.25rem;
+}
+
+.obj-card-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #e8f0f4;
+}
+
+.obj-card-close {
+  background: none;
+  border: 0;
+  color: #94a3b8;
+  cursor: pointer;
+  font-size: 0.78rem;
+  padding: 0 0.2rem;
+}
+
+.obj-card-close:hover {
+  color: #ef4444;
+}
+
+.obj-card-row {
+  display: flex;
+  gap: 0.4rem;
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.obj-card-label {
+  min-width: 62px;
+  color: var(--muted, #8ea8b8);
+}
+
+.obj-card-value {
+  color: #e8f0f4;
+  font-variant-numeric: tabular-nums;
+  /* "Neden" satırı uzun (hangi ölçüm + hangi eşik): sarmazsa kartı taşırır. */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.obj-card-focus {
+  margin-top: 0.35rem;
+  font-size: 0.68rem;
+  padding: 0.2rem 0.5rem;
+}
+
+.obj-card-note {
+  margin-top: 0.2rem;
+  font-size: 0.62rem;
+  color: var(--muted, #8ea8b8);
+}
+
+/* ── LEGACY3DMAG sağ panel raporu (OBJELER · ORANLAR · YAPILAR) ─────────────
+   Satır ve oran VERİSİ ui/viewer/legacyIntelSummary.js'ten gelir; burada
+   yalnız görünüm var (satır biçimini panele kopyalama). Çubuk/ölçü renkleri
+   mevcut .bar-row/.bar-fill ve .metric/.intel-metrics sınıflarından gelir. */
+.legacy-intel-box { padding: 0.45rem 0.5rem; border: 1px solid var(--line); border-radius: var(--r-sharp); background: rgba(255, 255, 255, 0.02); }
+.legacy-intel-file { font-size: 0.58rem; color: var(--muted); word-break: break-all; margin-bottom: 0.25rem; }
+.legacy-intel-priority { margin-top: 0.3rem; padding: 0.3rem 0.35rem; border-left: 2px solid #f4c875; background: rgba(244, 200, 117, 0.06); font-size: 0.64rem; line-height: 1.45; color: var(--text); }
+.legacy-intel-list { display: flex; flex-direction: column; gap: 0.25rem; }
+.legacy-intel-row { display: flex; flex-direction: column; gap: 0.15rem; width: 100%; text-align: left; padding: 0.35rem 0.4rem; border: 1px solid var(--line); border-radius: var(--r-sharp); background: rgba(255, 255, 255, 0.02); color: var(--text); cursor: pointer; font: inherit; }
+.legacy-intel-row:hover { border-color: rgba(62, 220, 140, 0.45); }
+.legacy-intel-row.is-review-first { border-color: rgba(244, 200, 117, 0.5); background: rgba(244, 200, 117, 0.07); }
+.legacy-intel-row.is-selected { border-color: rgba(143, 227, 174, 0.75); background: rgba(62, 220, 140, 0.1); }
+.legacy-intel-row-title { font-size: 0.66rem; line-height: 1.35; }
+.legacy-intel-row-meta { font-size: 0.6rem; color: var(--muted); line-height: 1.35; }
+.legacy-intel-status { font-size: 0.56rem; padding: 0 0.25rem; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); }
+.legacy-intel-status.is-strong { color: #8fe3ae; border-color: rgba(62, 220, 140, 0.5); }
+.legacy-intel-status.is-attention { color: #f4c875; border-color: rgba(244, 200, 117, 0.5); }
+.legacy-intel-ratio-title { margin-top: 0.3rem; font-size: 0.58rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+/* Oran etiketleri ("ölçüm konturu") 52 px kolonda üç satıra kırılıyordu:
+   bu blok için kolon genişletilir (desen: .csv-filter-bar .bar-row). */
+#legacy-intel-ratios .bar-row { grid-template-columns: 86px 1fr 48px; }
+.legacy-intel-fill { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.35rem; font-size: 0.6rem; color: var(--muted); }
+.legacy-intel-fill b { color: var(--text); }
+.legacy-intel-notes { display: flex; flex-direction: column; gap: 0.12rem; margin-top: 0.3rem; font-size: 0.58rem; color: var(--muted); }
+
+/* LEGACY3DMAG obje/yapı satırı: eylem şeridi yalnız SEÇİLİ satırda görünür
+   (dar panelde her satıra düğme basmak listeyi okunmaz yapıyordu). */
+.legacy-intel-item { border: 1px solid transparent; border-radius: var(--r-sharp); }
+.legacy-intel-item.is-selected { border-color: rgba(143, 227, 174, 0.55); background: rgba(62, 220, 140, 0.06); }
+.legacy-intel-item .legacy-intel-row { border-color: var(--line); }
+.legacy-intel-item.is-selected .legacy-intel-row { border-color: rgba(143, 227, 174, 0.7); background: rgba(62, 220, 140, 0.1); }
+.legacy-intel-row-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.25rem 0.35rem 0.35rem; }
+.legacy-intel-action { font-size: 0.6rem; padding: 0.18rem 0.4rem; }
+.legacy-intel-action[aria-pressed="true"] { border-color: rgba(62, 220, 140, 0.65); color: #8fe3ae; background: rgba(62, 220, 140, 0.12); }

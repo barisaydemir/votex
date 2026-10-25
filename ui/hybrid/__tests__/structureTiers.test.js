@@ -5,7 +5,11 @@ import {
   clusterSeeds,
   classifyCluster,
   buildStructureDetections,
+  MAX_OBJECT_SPAN_M,
+  OBJECT_SCALE_MIN_M,
 } from "../structureTiers.js";
+import { SHAPE_BANDS } from "../objectShape.js";
+import { SYMMETRY_AXIS_MIN } from "../clusterSymmetry.js";
 
 const STATS = { mean: 0, std: 100 };
 
@@ -52,6 +56,55 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     expect(classifyCluster({ sign: -1, area: 3, aspect: 5.0 })).toBe("void");
   });
 
+  it("ODA/BOŞLUK sınırı ÖLÇÜDEN okunur (hücre sayısından değil)", () => {
+    // Aynı fiziksel çukur, ızgara inceldikçe DAHA ÇOK hücre tutar; hücre
+    // kuralı bu yüzden aynı 0,2–0,3 m'lik düşüğü ince ızgarada "ODA" yapıyordu
+    // (ölçüldü: hücre 0,375 m'de 1 hücre = BOŞLUK, hücre 0,094 m'de 9 hücre = ODA).
+    expect(classifyCluster({ sign: -1, area: 25, aspect: 1.2, shortM: 0.3 })).toBe("void");
+    // Az hücre ama ÖLÇÜ obje ölçeğinde → ODA (hücre sayısı kanıt değildir).
+    expect(classifyCluster({ sign: -1, area: 3, aspect: 1.2, shortM: 0.5 })).toBe("chamber");
+    // Ölçü verilmezse eski hücre kuralı korunur (geriye uyum).
+    expect(classifyCluster({ sign: -1, area: 9, aspect: 1.2 })).toBe("chamber");
+    // Sınır TEK kaynaktan: uygulamanın adlandırdığı en küçük obje bandı.
+    expect(OBJECT_SCALE_MIN_M).toBe(SHAPE_BANDS.jar.sizeMin);
+  });
+
+  it("ince ızgarada obje ölçeği altındaki düşük BOŞLUK doğar, büyüğü ODA", () => {
+    // 12 × 10 m · 96 ızgara = 0,125 m hücre. Aynı sahnede iki düşük:
+    //   • 0,25 m açıklık (0,375 m gösterilen ayak izi) → obje ölçeğinin altı: BOŞLUK
+    //   • 0,75 m açıklık → ODA
+    const RES = 96;
+    const build = (half) => {
+      const cells = [];
+      for (let gy = 0; gy < RES; gy += 1) {
+        for (let gx = 0; gx < RES; gx += 1) {
+          const inDip = Math.abs(gx - 48) <= half && Math.abs(gy - 40) <= half;
+          cells.push({
+            x: (gx + 0.5) / RES,
+            y: (gy + 0.5) / RES,
+            gx,
+            gy,
+            magnetic: inDip ? 340 : 500,
+          });
+        }
+      }
+      const dets = buildStructureDetections({
+        fusionGrid: cells,
+        frameWidthM: 12,
+        frameLengthM: 10,
+        gridRes: RES,
+        sensitivityParams: { seedZ: 1.75 },
+      });
+      return dets.filter((d) => d.type !== "metal").sort((a, b) => b.area - a.area)[0] || null;
+    };
+    const tiny = build(1);
+    expect(tiny?.type).toBe("void");
+    expect(Math.max(tiny.widthM, tiny.lengthM)).toBeLessThan(OBJECT_SCALE_MIN_M);
+    const roomish = build(3);
+    expect(roomish?.type).toBe("chamber");
+    expect(Math.min(roomish.widthM, roomish.lengthM)).toBeGreaterThanOrEqual(OBJECT_SCALE_MIN_M);
+  });
+
   it("buildStructureDetections budamasız üretir + alan/z-skor/güven alanları yazılır", () => {
     // 10×10 grid: gy=4 satırında 6 hücrelik güçlü negatif koridor (tünel)
     const fusionGrid = [];
@@ -86,9 +139,189 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     expect(t.confidence).toBeGreaterThan(0);
     expect(t.confidence).toBeLessThanOrEqual(1);
     expect(t.depth).toBe(7);
+    expect(t.depthKnown).toBe(true);
     // tünel uçları koridor boyunca
     expect(Number.isFinite(t.x0)).toBe(true);
     expect(Number.isFinite(t.x1)).toBe(true);
+    // Ölçülen ayak izi (m): 5 hücre adımı (gridRes 10 / havuz 30 m = 3 m) + kenar
+    expect(t.widthM).toBeCloseTo(19.67, 2);
+    // 8 m'den uzun tek parça obje değil ANOMALİ ALANI olarak işaretlenir
+    expect(t.region).toBe(true);
+    expect(MAX_OBJECT_SPAN_M).toBe(8);
+  });
+
+  it("kompakt küme obje kalır ve ölçüsü metre cinsinden yazılır", () => {
+    const fusionGrid = [];
+    for (let gy = 0; gy < 30; gy++) {
+      for (let gx = 0; gx < 30; gx++) {
+        const inBlob = gx >= 10 && gx <= 12 && gy >= 10 && gy <= 12;
+        // Gerçek füzyon grid'i gibi: x = (gx + 0.5) / gridRes
+        fusionGrid.push({ x: (gx + 0.5) / 30, y: (gy + 0.5) / 30, gx, gy, magnetic: inBlob ? -400 : 0, confidence: 0.7 });
+      }
+    }
+    const dets = buildStructureDetections({
+      fusionGrid,
+      // Derinlik hücreleri kümenin tamamı için verilir (tepe hücresi hangisi olursa olsun)
+      depthResult: {
+        depthGrid: [10, 11, 12].flatMap((gx) => [10, 11, 12].map((gy) => ({ gx, gy, depth: 2.4 }))),
+      },
+      poolSizeM: 30,
+      gridRes: 30,
+      sensitivityParams: { seedZ: 2.5 },
+    });
+    expect(dets).toHaveLength(1);
+    // 3 hücre × 1 m adım (30 m / 30) = 3 m kenar
+    expect(dets[0].widthM).toBeCloseTo(3, 2);
+    expect(dets[0].lengthM).toBeCloseTo(3, 2);
+    expect(dets[0].region).toBe(false);
+    expect(dets[0].depth).toBe(2.4);
+  });
+
+  it("metraj çerçevesi (en × boy) eksenleri AYRI ölçer — kare varsayımı yok", () => {
+    // 3 hücre × 3 hücre kompakt küme; gridRes 30 → kare çerçevede 3 × 3 m.
+    const fusionGrid = [];
+    for (let gy = 0; gy < 30; gy++) {
+      for (let gx = 0; gx < 30; gx++) {
+        const inBlob = gx >= 10 && gx <= 12 && gy >= 10 && gy <= 12;
+        fusionGrid.push({ x: (gx + 0.5) / 30, y: (gy + 0.5) / 30, gx, gy, magnetic: inBlob ? -400 : 0, confidence: 0.7 });
+      }
+    }
+    const base = { fusionGrid, poolSizeM: 30, gridRes: 30, sensitivityParams: { seedZ: 2.5 } };
+    const square = buildStructureDetections(base)[0];
+    expect(square.widthM).toBeCloseTo(3, 2);
+    expect(square.lengthM).toBeCloseTo(3, 2);
+
+    // Dikdörtgen saha: 45 × 15 m → aynı küme 1.5× en, 0.5× boy olur.
+    const rect = buildStructureDetections({ ...base, frameWidthM: 45, frameLengthM: 15 })[0];
+    expect(rect.widthM).toBeCloseTo(4.5, 2);
+    expect(rect.lengthM).toBeCloseTo(1.5, 2);
+    expect(rect.region).toBe(false);
+    // Konum da eksen başına ölçeklenir (havuz merkezli).
+    expect(rect.x).toBeCloseTo((11.5 / 30 - 0.5) * 45, 2);
+    expect(rect.z).toBeCloseTo((11.5 / 30 - 0.5) * 15, 2);
+
+    // Yalnız en verilirse boy havuz boyutuna düşer (eksik eksen uydurulmaz).
+    const partial = buildStructureDetections({ ...base, frameWidthM: 45 })[0];
+    expect(partial.widthM).toBeCloseTo(4.5, 2);
+    expect(partial.lengthM).toBeCloseTo(3, 2);
+  });
+
+  it("dikdörtgen çerçevede uzama oranı metrik okunur (sınıflandırma kaymaz)", () => {
+    // Küme 2 hücre en × 6 hücre boy; çerçeve 45 × 15 m (en geniş eksen).
+    // Normalize yayılım oranı 5/1 = uzamış görünür, metrik oran 1'e iner:
+    // sınıflandırma metrik orana bakar, yoksa dar saha yapay "tünel" üretirdi.
+    const fusionGrid = [];
+    for (let gy = 0; gy < 30; gy++) {
+      for (let gx = 0; gx < 30; gx++) {
+        const inBlob = gx >= 10 && gx <= 11 && gy >= 10 && gy <= 15;
+        fusionGrid.push({ x: (gx + 0.5) / 30, y: (gy + 0.5) / 30, gx, gy, magnetic: inBlob ? -400 : 0, confidence: 0.7 });
+      }
+    }
+    const det = buildStructureDetections({
+      fusionGrid,
+      poolSizeM: 30,
+      frameWidthM: 45,
+      frameLengthM: 15,
+      gridRes: 30,
+      sensitivityParams: { seedZ: 2.5 },
+    })[0];
+    // Metrik: en = 1 adım (45/30) + 1 hücre = 3 m; boy = 5 adım (15/30) + 1 = 3 m
+    expect(det.widthM).toBeCloseTo(3, 2);
+    expect(det.lengthM).toBeCloseTo(3, 2);
+    expect(det.region).toBe(false);
+  });
+
+  it("derinlik hücresi yoksa derinlik iddia edilmez (depthKnown=false)", () => {
+    const fusionGrid = [];
+    for (let gx = 0; gx < 30; gx++) {
+      fusionGrid.push({ x: (gx + 0.5) / 30, y: 0.5, gx, gy: 15, magnetic: gx === 5 ? 500 : 0, confidence: 0.6 });
+    }
+    const dets = buildStructureDetections({
+      fusionGrid,
+      poolSizeM: 30,
+      gridRes: 30,
+      sensitivityParams: { seedZ: 1.0 },
+    });
+    expect(dets).toHaveLength(1);
+    expect(dets[0].depthKnown).toBe(false);
+  });
+
+  it("simetrik düşük ODA, tek eksende asimetrik düşük TÜNEL, çentikli düşük BOŞLUK", () => {
+    // Ölçülen biçim sınıfı sürüyor (gerekçe `clusterSymmetry.SYMMETRY_AXIS_MIN`):
+    // ekili sahada simetrik çukur %92–%100, tek yana kayan %73–%82, L %67–%71.
+    const build = (lowAt) => {
+      const RES = 24;
+      const cells = [];
+      for (let gy = 0; gy < RES; gy += 1) {
+        for (let gx = 0; gx < RES; gx += 1) {
+          const { low, depth } = lowAt(gx, gy);
+          cells.push({
+            x: (gx + 0.5) / RES,
+            y: (gy + 0.5) / RES,
+            gx,
+            gy,
+            magnetic: low ? 500 - depth : 500,
+          });
+        }
+      }
+      const det = buildStructureDetections({
+        fusionGrid: cells,
+        frameWidthM: 12,
+        frameLengthM: 12,
+        gridRes: RES,
+        sensitivityParams: { seedZ: 1.75 },
+      }).sort((a, b) => b.area - a.area)[0];
+      return det;
+    };
+    const box = (x0, x1, y0, y1) => (gx, gy) => ({ low: gx >= x0 && gx <= x1 && gy >= y0 && gy <= y1, depth: 220 });
+
+    // Simetrik: her hücre aynı derinlikte → oda.
+    const symmetric = build(box(8, 14, 8, 14));
+    expect(symmetric.type).toBe("chamber");
+    expect(symmetric.symmetryReliable).toBe(true);
+    expect(symmetric.symmetry).toBeGreaterThanOrEqual(SYMMETRY_AXIS_MIN);
+    expect(symmetric.symmetryWhy).toMatch(/simetri/);
+
+    // Tek yana kayan (eğimli) düşük: x boyunca derinleşir → tünel.
+    const ramped = build((gx, gy) => ({
+      low: gx >= 8 && gx <= 14 && gy >= 8 && gy <= 14,
+      depth: 220 * (0.35 + 0.65 * ((gx - 8) / 6)),
+    }));
+    expect(ramped.type).toBe("tunnel");
+    expect(ramped.symmetryReliable).toBe(true);
+    expect(ramped.symmetry).toBeLessThan(SYMMETRY_AXIS_MIN);
+    expect(ramped.symmetryAxes.y).toBeGreaterThanOrEqual(0.9);
+
+    // L biçimli (iki eksende asimetrik): oda kanıtı yok → boşluk.
+    // Çentikli: yatay kol 7 hücre, dikey kol 3 hücre — her iki eksende de
+    // profil aynalanmıyor (köşegen simetrik bir L biçim İDDİA ETMEZ: profili
+    // aynalanır, ölçü onu simetrik okur).
+    const lshape = build((gx, gy) => ({
+      low: (gy >= 8 && gy <= 10 && gx >= 8 && gx <= 14) || (gx >= 8 && gx <= 10 && gy >= 11 && gy <= 13),
+      depth: 220,
+    }));
+    expect(lshape.type).toBe("void");
+    expect(lshape.symmetry).toBeLessThan(SYMMETRY_AXIS_MIN);
+    // Metal satırında biçim simetrisi iddia edilmez (sınıfı yayılımdan gelir).
+    const metalGrid = [];
+    for (let gx = 0; gx < 20; gx += 1) {
+      metalGrid.push({
+        x: (gx + 0.5) / 20,
+        y: 0.5,
+        gx,
+        gy: 10,
+        magnetic: gx === 9 ? 900 : 500,
+      });
+    }
+    const metal = buildStructureDetections({
+      fusionGrid: metalGrid,
+      frameWidthM: 12,
+      frameLengthM: 12,
+      gridRes: 20,
+      sensitivityParams: { seedZ: 1.75 },
+    })[0];
+    expect(metal.type).toBe("metal");
+    expect(metal.symmetry).toBeNull();
   });
 
   it("pozitif küme metal olarak sınıflanır ve budanmadan çıkar", () => {

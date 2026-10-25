@@ -2,10 +2,15 @@ import { describe, it, expect } from "vitest";
 import {
   calculateSensitivityParameters,
   filterDetectionsBySensitivity,
+  tieredStructureSets,
   sensitivityPercentForMinConfidence,
   tierDetection,
   summarizeTiers,
   detectionScore,
+  measuredTier,
+  measuredTierEvidence,
+  measuredStrengthScore,
+  STRENGTH_CEILING,
 } from "../sensitivity.js";
 import spec from "../../../shared/sensitivity.json";
 
@@ -84,6 +89,148 @@ describe("sensitivity.js — Yapı Hassasiyeti Birim Testleri", () => {
     expect(tierDetection({ confidence: 0.5, area: 50 }, p)).toBe("noise");
   });
 
+  it("ÖLÇÜLÜ satır: sinyal gücü + güven ORTALAMASI kademeyi belirler", () => {
+    const p50 = calculateSensitivityParameters(50); // minConf 0.48 · confirmedConf 0.75
+    // Tek kanal: puan kanalın kendisi (ortalamada 0 diye ikinci kanal uydurulmaz)
+    expect(measuredTier({ confidence: 0.5 }, p50)).toBe("candidate");
+    expect(measuredTier({ signal: 0.3 }, p50)).toBe("noise");
+    // İki kanal: ortalaması — (0.5 + 0.3) / 2 = 0.4 → zayıf
+    expect(measuredTier({ confidence: 0.5, signal: 0.3 }, p50)).toBe("noise");
+    // (0.6 + 0.5) / 2 = 0.55 → orta; (0.6 + 0.9) / 2 = 0.75 → güçlü (sınır dahil)
+    expect(measuredTier({ confidence: 0.6, signal: 0.5 }, p50)).toBe("candidate");
+    expect(measuredTier({ confidence: 0.6, signal: 0.9 }, p50)).toBe("confirmed");
+    // 0–100 ölçeğinde gelmiş güven de aynı ölçüye iner
+    expect(measuredTier({ confidence: 78 }, p50)).toBe("confirmed");
+  });
+
+  it("ölçülmemiş kanal 0 SAYILMAZ — ortalamayı aşağı çekmez", () => {
+    const p50 = calculateSensitivityParameters(50);
+    // Ölçüldü: güveni 0.9 olan oda, genliği okunmadığı için ortalamada 0 ile
+    // birleşip "zayıf" çıkıyordu — ölçüm yokluğu ölçüm değildir.
+    expect(measuredTier({ confidence: 0.9, signal: null }, p50)).toBe("confirmed");
+    expect(measuredTier({ confidence: 0.9, signal: undefined }, p50)).toBe("confirmed");
+    expect(measuredTier({ confidence: 0.9, signal: "" }, p50)).toBe("confirmed");
+    // Gerçekten ÖLÇÜLMÜŞ 0 ise kanaldır (yoklukla karıştırılmaz): ortalamayı
+    // aşağı çeker — (0.9 + 0) / 2 = 0.45 < 0.48 → zayıf.
+    expect(measuredTier({ confidence: 0.9, signal: 0 }, p50)).toBe("noise");
+  });
+
+  it("kanıt yoksa karar VERİLMEZ (null) — çağıran yer orta sayar", () => {
+    const p50 = calculateSensitivityParameters(50);
+    expect(measuredTier({}, p50)).toBeNull();
+    expect(measuredTier({ signal: null }, p50)).toBeNull();
+    expect(measuredTier(undefined, p50)).toBeNull();
+  });
+
+  it("kademe KANITI kanalı, ortalamayı ve GEÇİLEN eşiği söyler (kart \"Neden\" satırı)", () => {
+    const p50 = calculateSensitivityParameters(50);
+    // İki kanal: ortalama (0.9 + 0.6) / 2 = 0.75 → ONAYLI sınırı tam üstünde.
+    const strong = measuredTierEvidence({ confidence: 0.9, signal: 0.6 }, p50);
+    expect(strong.tier).toBe("confirmed");
+    expect(strong.score).toBeCloseTo(0.75, 9);
+    expect(strong.channels).toEqual([
+      { key: "confidence", value: 0.9 },
+      { key: "signal", value: 0.6 },
+    ]);
+    expect(strong.boundary).toEqual({ key: "confirmed", threshold: 0.75, crossed: true });
+
+    // Tek kanal: puan odur (ölçülmemiş kanal 0 sayılıp ortalamayı çekmez).
+    const single = measuredTierEvidence({ signal: 0.6 }, p50);
+    expect(single.tier).toBe("candidate");
+    expect(single.score).toBeCloseTo(0.6, 9);
+    expect(single.channels).toEqual([{ key: "signal", value: 0.6 }]);
+
+    // Geçilemeyen sınır da bildirilir: operatör "hangi eşiğin altında kaldı" görür.
+    const weak = measuredTierEvidence({ confidence: 0.3 }, p50);
+    expect(weak.tier).toBe("noise");
+    expect(weak.boundary).toEqual({ key: "candidate", threshold: 0.48, crossed: false });
+  });
+
+  it("kanıt nesnesi `measuredTier` ile AYNI kararı verir (tek kaynak)", () => {
+    // Kart gerekçesi ile satırın kademesi çakışamaz: ikisi aynı fonksiyondan.
+    const p50 = calculateSensitivityParameters(50);
+    const cases = [{ confidence: 0.9 }, { confidence: 0.3 }, { confidence: 0.6, signal: 0.4 }, {}, { signal: 1.2 }];
+    for (const evidence of cases) {
+      expect(measuredTierEvidence(evidence, p50).tier).toBe(measuredTier(evidence, p50));
+    }
+  });
+
+  it("kanıt yokluğunda eşik/kanal UYDURULMAZ", () => {
+    const none = measuredTierEvidence({}, calculateSensitivityParameters(50));
+    expect(none).toEqual({ tier: null, score: null, channels: [], boundary: null });
+    expect(measuredTierEvidence({ confidence: null, signal: "" }, calculateSensitivityParameters(50)).boundary).toBeNull();
+  });
+
+  it("hassasiyet çubuğu kanıtın eşiğini de kaydırır (hangi sınır yazılacak)", () => {
+    const evidence = { confidence: 0.6 };
+    const strict = measuredTierEvidence(evidence, calculateSensitivityParameters(0));
+    const loose = measuredTierEvidence(evidence, calculateSensitivityParameters(50));
+    expect(strict.tier).toBe("noise");
+    expect(strict.boundary).toEqual({ key: "candidate", threshold: 0.8, crossed: false });
+    expect(loose.tier).toBe("candidate");
+    expect(loose.boundary).toEqual({ key: "candidate", threshold: 0.48, crossed: true });
+    // ONAYLI sınırı çubuktan MUAF: hem kararı hem yazılan eşik sabit kalır.
+    expect(measuredTierEvidence({ confidence: 0.9 }, calculateSensitivityParameters(0)).boundary).toEqual({
+      key: "confirmed",
+      threshold: 0.75,
+      crossed: true,
+    });
+  });
+
+  it("hassasiyet çubuğu ölçülü satırları da süzer (orta ↔ zayıf sınırı)", () => {
+    const evidence = { confidence: 0.5 }; // 0.5: ONAYLI eşiğinin altında
+    expect(measuredTier(evidence, calculateSensitivityParameters(0))).toBe("noise");
+    expect(measuredTier(evidence, calculateSensitivityParameters(50))).toBe("candidate");
+    expect(measuredTier(evidence, calculateSensitivityParameters(100))).toBe("candidate");
+    // ONAYLI sınırı çubuktan MUAF: %0'da bile güçlü kalır (füzyon kuralıyla aynı)
+    expect(measuredTier({ confidence: 0.9 }, calculateSensitivityParameters(0))).toBe("confirmed");
+    // Çubuk yoksa (varsayılan) karar %50 eşikleriyle verilir
+    expect(measuredTier(evidence)).toBe("candidate");
+  });
+
+  it("ÖLÇÜLEN şiddetin 0–1 tavanı `confirmedZ`den gelir (gerçek veri ölçümü)", () => {
+    const p50 = calculateSensitivityParameters(50);
+    // Tavan = ONAYLI z eşiği (2.0): bölge ortalaması hücre tepesinden küçüktür.
+    expect(measuredStrengthScore(2, p50)).toBe(1);
+    expect(measuredStrengthScore(1.2, p50)).toBeCloseTo(0.6, 6);
+    expect(measuredStrengthScore(0.5, p50)).toBeCloseTo(0.25, 6);
+    expect(measuredStrengthScore(-1.2, p50)).toBeCloseTo(0.6, 6); // işaret önemsiz
+    expect(measuredStrengthScore(null, p50)).toBeNull(); // ölçüm yok → uydurma yok
+    expect(measuredStrengthScore(undefined, p50)).toBeNull();
+    expect(measuredStrengthScore("", p50)).toBeNull();
+    // Tavan sabit bir çarpan DEĞİL: eşik kaynağından okunur.
+    expect(measuredStrengthScore(1, { ...p50, confirmedZ: 1 })).toBe(1);
+    expect(measuredStrengthScore(1.2)).toBeCloseTo(0.6, 6); // params verilmezse %50
+  });
+
+  it("gerçek örneklerde 'hepsi zayıf' yığılması olmaz (ölçüldü: /4 yığıyordu)", () => {
+    // Gerçek CSV örneklerinde ölçülen şiddet aralığı: 0.79–2.95 (medyan 1.23–1.66).
+    const real = [0.79, 0.92, 1.14, 1.23, 1.36, 1.66, 1.78, 2.95];
+    for (const pct of [50, 65]) {
+      const params = calculateSensitivityParameters(pct);
+      const tiers = real.map((s) => measuredTier({ signal: measuredStrengthScore(s, params) }, params));
+      // Ne yığılma ne de "hiç güçlü yok": en az iki kova dolu ve hepsi tek kovada değil.
+      const buckets = new Set(tiers);
+      expect(buckets.size).toBeGreaterThanOrEqual(2);
+      expect(tiers.filter((t) => t === "noise").length).toBeLessThan(real.length);
+      expect(tiers.filter((t) => t === "candidate")).not.toHaveLength(0);
+      expect(tiers.filter((t) => t === "confirmed")).not.toHaveLength(0);
+    }
+    // %50'de zayıf da dolu (ölçüldü: 2 zayıf / 3 orta / 3 güçlü).
+    const p50 = calculateSensitivityParameters(50);
+    const at50 = real.map((s) => measuredTier({ signal: measuredStrengthScore(s, p50) }, p50));
+    expect(at50.filter((t) => t === "noise")).toHaveLength(2);
+    // En güçlü gerçek satır güçlü kovaya da ulaşır (tavan yüksek değil).
+    expect(measuredTier({ signal: measuredStrengthScore(2.95, calculateSensitivityParameters(65)) }, calculateSensitivityParameters(65))).toBe("confirmed");
+  });
+
+  it("şiddet→0–1 tavanı TEK kaynaktır (detectionScore ile aynı sayı)", () => {
+    expect(STRENGTH_CEILING).toBe(4);
+    // Aynı kural iki yerde okunur: z=4 tepede doyar, altında doğrusal.
+    expect(detectionScore({ zScore: STRENGTH_CEILING, confidence: 1 })).toBeCloseTo(1, 6);
+    expect(detectionScore({ zScore: STRENGTH_CEILING * 2, confidence: 1 })).toBeCloseTo(1, 6);
+  });
+
   it("summarizeTiers kademe kırılımını verir", () => {
     const list = [
       { id: 1, zScore: 2.2, confidence: 0.3 }, // confirmed
@@ -127,6 +274,23 @@ describe("sensitivity.js — Yapı Hassasiyeti Birim Testleri", () => {
       const { minConfidence } = calculateSensitivityParameters(pct);
       expect(sensitivityPercentForMinConfidence(minConfidence)).toBe(pct);
     }
+  });
+
+  it("sahne (tiered) ve panel (kept) AYNI tespit nesnelerini paylaşır", () => {
+    const detections = [
+      { type: "chamber", confidence: 0.9, zScore: 4, area: 400 },
+      { type: "metal", confidence: 0.3, zScore: 1, area: 20 },
+    ];
+    const { tiered, kept } = tieredStructureSets(detections, 50);
+    expect(tiered).toHaveLength(2);
+    // Kesim süzgeci: gürültü listede yok, ama sahne listesinde var.
+    expect(kept.length).toBeLessThan(tiered.length);
+    for (const s of kept) {
+      expect(tiered).toContain(s); // referans paylaşımı — odak anahtarı
+    }
+    // filterDetectionsBySensitivity aynı kesimi verir (tek ölçüt)
+    const filtered = filterDetectionsBySensitivity(detections, 50);
+    expect(filtered.map((s) => s.type)).toEqual(kept.map((s) => s.type));
   });
 
   it("paylaşılan sensitivity.json golden vektörleriyle eşleşir (JS/Rust paritesi)", () => {

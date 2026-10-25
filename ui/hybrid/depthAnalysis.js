@@ -27,8 +27,34 @@ export const SOIL_PROFILES = {
 
 // ── Yardımcılar ──
 
+/**
+ * (gx, gy) → hücre indeksi. `grid.find(c => c.gx === nx && c.gy === ny)`
+ * hücre başına 129 kez TÜM diziyi tarıyordu (4096 hücrede ~2 milyar
+ * karşılaştırma; gerçek karede derinlik analizi ~1 s). İndeks O(1) yapar ve
+ * SONUCU DEĞİŞTİRMEZ: aynı hücre bulunur, çift kayıtta `Array.find` gibi İLK
+ * eşleşme kazanır.
+ */
+function buildCellIndex(grid) {
+  const index = new Map();
+  for (const cell of grid) {
+    const gx = Number(cell?.gx);
+    const gy = Number(cell?.gy);
+    if (!Number.isFinite(gx) || !Number.isFinite(gy)) continue;
+    let row = index.get(gy);
+    if (!row) { row = new Map(); index.set(gy, row); }
+    if (!row.has(gx)) row.set(gx, cell);
+  }
+  return index;
+}
+
+/** İndeksten hücre oku — yoksa `null` (eski `find` sonucu `undefined`). */
+function cellAt(index, gx, gy) {
+  const row = index.get(gy);
+  return row ? (row.get(gx) || null) : null;
+}
+
 /** Hücredeki manyetik gradyanı hesapla (komşulara göre değişim) */
-function computeGradient(gx, gy, grid, gridRes) {
+function computeGradient(gx, gy, index, gridRes) {
   const neighbors = [];
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -37,7 +63,7 @@ function computeGradient(gx, gy, grid, gridRes) {
       const ny = gy + dy;
       if (nx < 0 || nx >= gridRes || ny < 0 || ny >= gridRes) continue;
 
-      const cell = grid.find(c => c.gx === nx && c.gy === ny);
+      const cell = cellAt(index, nx, ny);
       if (cell) neighbors.push(cell);
     }
   }
@@ -46,7 +72,7 @@ function computeGradient(gx, gy, grid, gridRes) {
 
   // gradyan büyüklüğü ve yönü
   let sumDx = 0, sumDy = 0, count = 0;
-  const source = grid.find(c => c.gx === gx && c.gy === gy);
+  const source = cellAt(index, gx, gy);
   const centerMag = source ? source.magnetic : 0;
 
   for (const n of neighbors) {
@@ -78,19 +104,19 @@ function signalToDepth(signalStrength, ntRange, soilFactor) {
 }
 
 /** Genişlik tabanlı derinlik tahmini (anomalinin yayılımı) */
-function spreadToDepth(cell, grid, gridRes, ntRange, soilFactor) {
+function spreadToDepth(cell, index, gridRes, ntRange, soilFactor) {
   // Anomalinin etrafındaki benzer değere sahip hücre sayısı
   const threshold = Math.abs(cell.magnetic) * 0.5;
   let spread = 0;
 
   for (let dy = -5; dy <= 5; dy++) {
     for (let dx = -5; dx <= 5; dx++) {
+      if (dx === 0 && dy === 0) continue;
       const nx = cell.gx + dx;
       const ny = cell.gy + dy;
       if (nx < 0 || nx >= gridRes || ny < 0 || ny >= gridRes) continue;
-      if (dx === 0 && dy === 0) continue;
 
-      const neighbor = grid.find(c => c.gx === nx && c.gy === ny);
+      const neighbor = cellAt(index, nx, ny);
       if (neighbor && Math.abs(neighbor.magnetic) >= threshold) {
         spread++;
       }
@@ -133,17 +159,20 @@ export function analyzeDepth(options) {
   }
 
   const depthGrid = [];
+  // Hücre indeksi TEK kez kurulur: komşu aramaları `grid.find` ile diziyi
+  // baştan taramaz (aynı sonuç, O(1) arama).
+  const cellIndex = buildCellIndex(fusionGrid);
   let totalDepth = 0;
   let depthMin = Infinity, depthMax = -Infinity;
   let shallowCount = 0, midCount = 0, deepCount = 0;
 
   for (const cell of fusionGrid) {
     // Gradyan hesapla
-    const gradient = computeGradient(cell.gx, cell.gy, fusionGrid, gridRes);
+    const gradient = computeGradient(cell.gx, cell.gy, cellIndex, gridRes);
 
     // İki farklı derinlik tahmini
     const depthBySignal = signalToDepth(cell.magnetic, ntRange, soil.factor);
-    const depthBySpread = spreadToDepth(cell, fusionGrid, gridRes, ntRange, soil.factor);
+    const depthBySpread = spreadToDepth(cell, cellIndex, gridRes, ntRange, soil.factor);
 
     // Ağırlıklı ortalama (sinyal %60, yayılım %40)
     const estimatedDepth = Math.max(minDepth, Math.min(maxDepth,
@@ -341,9 +370,7 @@ function drawDepthLegend(ctx, canvasW, canvasH, maxDepth) {
   // Etiketler
   ctx.fillStyle = '#fff';
   ctx.font = '9px monospace';
-  ctx.fillText('0m', legendX + legendW + 4, legendY + 8);
-  ctx.fillText(`${(maxDepth / 2).toFixed(0)}m`, legendX + legendW + 4, legendY + legendH / 2 + 4);
-  ctx.fillText(`${maxDepth}m`, legendX + legendW + 4, legendY + legendH - 2);
+  ctx.fillText('0m', legendX + legendW + 4, legendY + 8);    ctx.fillText(`${(maxDepth / 2).toFixed(0)} m`, legendX + legendW + 4, legendY + legendH / 2 + 4);    ctx.fillText(`${maxDepth} m`, legendX + legendW + 4, legendY + legendH - 2);
   ctx.fillText('Derinlik', legendX - 4, legendY + legendH + 14);
 }
 
@@ -469,7 +496,7 @@ export function renderDepthProfile(profile, canvasW, canvasH, maxDepth = 30) {
   ctx.font = '9px monospace';
   for (let d = 0; d <= maxDepth; d += 5) {
     const y = surfaceY + d * scaleY;
-    ctx.fillText(`${d}m`, 5, y + 3);
+    ctx.fillText(`${d} m`, 5, y + 3);
     ctx.strokeStyle = 'rgba(255,255,255,0.05)';
     ctx.lineWidth = 0.5;
     ctx.beginPath();

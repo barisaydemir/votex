@@ -26,17 +26,17 @@ const CYAN = 0x50dcff;
 
 function mapMeters() {
   const s = state.surfaceState;
-  const mapW = Number(
-    s?.mapWidthM ?? s?.map_width_m ?? s?.mapSizeM ?? s?.map_size_m ?? 24
-  );
+  const calibrated = !!(s?.metricScaleCalibrated ?? s?.metric_scale_calibrated);
+  const renderW = Number(s?.renderWidthUnits ?? s?.render_width_units);
+  const renderD = Number(s?.renderDepthUnits ?? s?.render_depth_units);
+  const mapW = Number(calibrated ? (s?.mapWidthM ?? s?.map_width_m) : renderW);
+  const mapD = Number(calibrated ? (s?.mapDepthM ?? s?.map_depth_m) : renderD);
   const gw = Number(s?.gridW ?? s?.grid_w ?? 0) || 1;
   const gh = Number(s?.gridH ?? s?.grid_h ?? 0) || 1;
-  const mapD = Number(
-    s?.mapDepthM ?? s?.map_depth_m ?? mapW * (gh / Math.max(gw, 1))
-  );
   return {
-    mapW: Number.isFinite(mapW) && mapW > 0 ? mapW : 24,
-    mapD: Number.isFinite(mapD) && mapD > 0 ? mapD : 24,
+    mapW: Number.isFinite(mapW) && mapW > 0 ? mapW : 10,
+    mapD: Number.isFinite(mapD) && mapD > 0 ? mapD : 10 * gh / gw,
+    metricScaleCalibrated: calibrated,
   };
 }
 
@@ -74,9 +74,10 @@ function syncCanvasSize() {
     canvas.width = w;
     canvas.height = h;
   }
-  const rect = img.getBoundingClientRect();
-  canvas.style.width = `${rect.width}px`;
-  canvas.style.height = `${rect.height}px`;
+  // Layout ölçüleri kullanılır — zoom transformu getBoundingClientRect'ı büyütür,
+  // offsetWidth/Height büyümez (canvas bitmap'i img ile 1:1 kalır).
+  canvas.style.width = `${img.offsetWidth}px`;
+  canvas.style.height = `${img.offsetHeight}px`;
   return true;
 }
 
@@ -248,7 +249,8 @@ function update3dVisuals() {
     }
 
     const m = worldDist(pointA, end);
-    const label = makeLabelSprite(`${m.toFixed(1)} m`);
+    const { metricScaleCalibrated } = mapMeters();
+    const label = makeLabelSprite(metricScaleCalibrated ? `${m.toFixed(1)} m` : `${m.toFixed(1)} unit`);
     label.position.set(
       (pointA.x + end.x) * 0.5,
       Y_LIFT + 0.55,
@@ -300,7 +302,8 @@ function redraw2d() {
     if (pointB) drawCross(ctx, b.x, b.y, r, cyan);
 
     const m = worldDist(pointA, end);
-    const label = `${m.toFixed(1)} m`;
+    const { metricScaleCalibrated } = mapMeters();
+    const label = metricScaleCalibrated ? `${m.toFixed(1)} m` : `${m.toFixed(1)} unit`;
     const mx = (x0 + x1) * 0.5;
     const my = (y0 + y1) * 0.5;
     ctx.font = `600 ${Math.max(11, Math.min(w, h) * 0.028)}px Consolas, monospace`;
@@ -347,7 +350,8 @@ export function setRulerEnabled(on) {
     clearRuler();
     setReadout("—");
   } else {
-    setReadout(pointA && pointB ? `${worldDist(pointA, pointB).toFixed(1)} m` : "A noktası…");
+    const { metricScaleCalibrated } = mapMeters();
+    setReadout(pointA && pointB ? `${worldDist(pointA, pointB).toFixed(1)} ${metricScaleCalibrated ? "m" : "unit"}` : "A noktası…");
     redrawRuler();
   }
 }
@@ -361,7 +365,8 @@ function placePoint(pt) {
   } else {
     pointB = pt;
     hover = null;
-    setReadout(`${worldDist(pointA, pointB).toFixed(1)} m`);
+    const { metricScaleCalibrated } = mapMeters();
+    setReadout(`${worldDist(pointA, pointB).toFixed(1)} ${metricScaleCalibrated ? "m" : "unit"}`);
   }
   redrawRuler();
 }
@@ -380,7 +385,8 @@ function on2dPointerMove(e) {
   const n = eventToNorm(e);
   if (!n) return;
   hover = normToWorld(n.x, n.y);
-  setReadout(`${worldDist(pointA, hover).toFixed(1)} m`);
+  const { metricScaleCalibrated } = mapMeters();
+  setReadout(`${worldDist(pointA, hover).toFixed(1)} ${metricScaleCalibrated ? "m" : "unit"}`);
   redrawRuler();
 }
 
@@ -435,7 +441,8 @@ function on3dPointerMove(e) {
   const pt = raycastGround(e);
   if (!pt) return;
   hover = pt;
-  setReadout(`${worldDist(pointA, hover).toFixed(1)} m`);
+  const { metricScaleCalibrated } = mapMeters();
+  setReadout(`${worldDist(pointA, hover).toFixed(1)} ${metricScaleCalibrated ? "m" : "unit"}`);
   redrawRuler();
 }
 

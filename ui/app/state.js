@@ -27,6 +27,14 @@ export const state = {
   wallSupportPercent: 50,
   pendingFile: null,
   surfaceState: null,
+  /**
+   * Ekrandaki yüzeyin yazıldığı arşiv kaydının kimliği.
+   *
+   * Operatör doğrulama kararları (`structures.labels`) bu kaydın
+   * `surface.json`ına yazılır; yeni görüntü seçilince temizlenir (karar eski
+   * kayda yazılmasın).
+   */
+  currentArchiveId: null,
   renderer: null,
   scene: null,
   camera: null,
@@ -49,8 +57,16 @@ export const state = {
   selectedFreeDrawId: null,
   /** bant id → görünür (serbest çizim renk filtresi) */
   freeDrawBands: {},
+  /** 2D önizleme harita katmanları (aç/kapa): kontur / gradyan ok / duvar / halka / etiket */
+  previewLayers: { contours: true, arrows: true, walls: true, rings: true, labels: true },
   /** CSV overlay grubu (3D nokta bulutu) */
   csvOverlay: null,
+  /**
+   * HİBRİT sekmesinde gösterilen 3B dünya ("hybrid" | "csv" | "elic").
+   * Hibrit sahnesi TEK ÖLÇEKLİDİR: aynı anda yalnız seçilen dünya çizilir
+   * (bkz. ui/app/worldLayers.js).
+   */
+  hybridWorld: "hybrid",
   /** Legacy dik JSON ölçüm grid'i ve anomali katmanı */
   legacyDikGroup: null,
   /** Legacy JSON'dan türetilen isteğe bağlı tomografi dilimleri görünür mü? */
@@ -103,12 +119,22 @@ export const state = {
   legacyInvertProxyVisible: false,
   /** 3D etiket modu: off | badge | full */
   legacyLabelMode: "badge",
-  /** Adım numaralandırma yönü: ltr = soldan sağa, rtl = sağdan sola */
-  legacyStepNumberingDirection: "rtl",
+  /** Legacy 2D saha haritası katmanları (aç/kapa): ızgara / adım no / ölçüm / tespit */
+  legacy2dMapLayers: { grid: true, numbers: true, steps: true, detections: true },
+  /** Legacy 2D saha haritası görünümü: zoom çarpanı + piksel pan */
+  legacy2dMapView: { scale: 1, x: 0, y: 0 },
+  /** Son çizilen plan modeli (tıklama → adım/tespit eşlemesi) */
+  legacy2dMapModel: null,
+  /** Görünüm sıfırlama anahtarı: dosya/geometri değişince zoom + pan başa döner */
+  legacy2dMapKey: null,
   /** 3D obje bakışı: shape | signal | both (varsayılan shape — saha kullanıcısı) */
   legacyObjectViewMode: "shape",
   /** Kontür(0) ↔ sinyal(1) karışım; both modunda kullanılır */
   legacyObjectViewBlend: 0.5,
+  /** Çizim kipi: measured (yalnız ölçü) | decorated (dekoratif efektler açık) */
+  measuredScaleMode: "measured",
+  /** 3D sahnedeki ölçümlü/dekoratif anahtarının UI'da görünür olup olmadığı */
+  measuredScaleToggleVisible: false,
   /** Map detectionId → { n, spreadM, midM } çoklu çekim tutarlılığı */
   legacyArchiveDepthSpread: null,
   /** Legacy 3D sahne görünümü: combined, plan veya objects */

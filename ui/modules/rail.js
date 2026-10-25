@@ -7,6 +7,7 @@
  *   legacy  → LEGACY3DMAG (JSON dik tarama)
  *   tools   → ARAÇLAR (analiz, rapor, dışa aktarma, ölçüm)
  *   hybrid  → HİBRİT analiz (image + csv)
+ *   live    → CANLI 3D (cihaz akışı + kayıt/oynatma; ağır analiz yapmaz)
  *   sys     → SİSTEM (lisans, DTA/VPE, arşiv, güncelleme)
  *
  * Davranış:
@@ -27,24 +28,55 @@ import { state } from "../app/state.js";
 import { heartbeatSet, heartbeatBusy } from "../ui/heartbeat.js";
 import { isHintsVisible } from "../viewer/hintEngine.js";
 import { invalidate } from "../viewer/scene.js";
+import {
+  WORLD_CSV,
+  countWorldObjects,
+  isHintLayer,
+  layerVisibleInWorld,
+  worldForModule,
+} from "../app/worldLayers.js";
+import {
+  defaultModuleFor,
+  isArtemisMode,
+  isModuleAllowed,
+  moduleFoldGroups,
+  moduleRegistry,
+  modulesForMode,
+} from "../app/appMode.js";
+import { applyIntelGroups } from "../app/intelPanels.js";
+import { readUiMemory, rememberModule, resolveStartModule } from "../app/uiMemory.js";
 
-const MODULES = {
-  image: { label: "GÖRÜNTÜ", note: "DTA / PROTON ELIC" },
-  csv: { label: "CSV VERİ", note: "İÇE AKTARMA / HARİTA" },
-  legacy: { label: "LEGACY3DMAG", note: "JSON DİK TARAMA" },
-  tools: { label: "ARAÇLAR", note: "ANALİZ / RAPOR / ÖLÇÜM" },
-  hybrid: { label: "HİBRİT", note: "IMAGE + CSV" },
-  sys: { label: "SİSTEM", note: "AYARLAR / ARŞİV" },
-};
+// Tüm modüllerin sözlüğü ve her modülün gösterdiği üst içerik, modül
+// sahipliğinin TEK kaynağından gelir (ui/app/appMode.js → MODULE_REGISTRY).
+// Hangilerinin BU derlemede görüneceğini mod belirler; VotexArtemis'te yalnız
+// legacy · tools · sys kalır. Burada paralel bir liste TUTMAYIN.
+const MODULES = moduleRegistry();
 
-/** hangi modülde hangi üst içerik görünür (other `hidden`) */
-const FOLD_GROUPS = {
-  image: [],
-  csv: ["csv-fold"],
-  legacy: ["legacy-fold"],
-  tools: ["tools-fold"],
-  hybrid: ["unified-fold"],
-  sys: ["dta-settings-fold", "vpe-settings-fold", "archive-fold", "update-fold"],
+/** hangi modülde hangi üst içerik görünür (other `hidden`) — kayıttan türer */
+const FOLD_GROUPS = moduleFoldGroups();
+
+/**
+ * Lazy modül yükleyicileri — modül adı → STATİK import.
+ *
+ * Specifier'lar bilerek yazılıdır: Vite chunk'ları ancak statik
+ * `import("...")` ifadelerinden görebilir, hesaplanan/URL tabanlı import
+ * pakete girmez (kurulumda 404 olur). Kayıttaki `entry` (depo göreli yol)
+ * bu specifier ile AYNI dosyayı göstermek zorundadır —
+ * ui/app/__tests__/appMode.test.js bunu doğrular.
+ */
+const LAZY_LOADERS = {
+  csv: async () => {
+    const { bindCsvPanel } = await import("../ui/csvPanel.js");
+    bindCsvPanel();
+  },
+  hybrid: async () => {
+    const { bindUnifiedPanel } = await import("../hybrid/unifiedPanel.js");
+    bindUnifiedPanel();
+  },
+  live: async () => {
+    const { bindLivePanel } = await import("../live/livePanel.js");
+    bindLivePanel();
+  },
 };
 
 let _panelsPrepared = false;
@@ -75,11 +107,31 @@ function prepareModulePanels() {
     legacyFold.innerHTML = `
       <summary>
         <span class="panel-tag">JSON</span>
-        <span>LEGACY3DMAG · JSON VERİ İŞLEM</span>
+        <span>LEGACY3DMAG · DİK ÇEKİM (JSON · CSV · DAT)</span>
       </summary>
       <div class="dta-settings module-tab-body" id="legacy-panel"></div>`;
     legacyFold.querySelector("#legacy-panel").appendChild(legacyBox);
     foldZone.appendChild(legacyFold);
+  }
+
+  // Cihaz bağlantısı kutusunu (BLE/COM) KENDİ üst sekmesine al. Fold sahibi
+  // ARAÇLAR'dır (paylaşılan modül) → kutu TEK kopyayla hem VOTEX'te hem
+  // VOTEXARTEMIS'te görünür. Üst içerik kimliği tek modüle ait olur
+  // (appMode.test.js kuralı); ikinci kutu/kopya üretilmez.
+  const deviceBox = document.getElementById("bt-device-box");
+  if (deviceBox) {
+    const deviceFold = document.createElement("details");
+    deviceFold.className = "dta-settings-fold module-tab-fold";
+    deviceFold.id = "device-fold";
+    deviceFold.dataset.fold = "device";
+    deviceFold.innerHTML = `
+      <summary>
+        <span class="panel-tag">LINK</span>
+        <span>📱 CİHAZ BAĞLANTISI · BLE / COM</span>
+      </summary>
+      <div class="dta-settings module-tab-body" id="device-panel"></div>`;
+    deviceFold.querySelector("#device-panel").appendChild(deviceBox);
+    foldZone.appendChild(deviceFold);
   }
 
   // Analiz araçları, rapor/dışa aktarma ve ölçüm araçlarını tek üst sekmede topla.
@@ -113,33 +165,47 @@ function prepareModulePanels() {
   foldZone.appendChild(toolsFold);
 }
 
-let active = "image";
+let active = defaultModuleFor();
 // main.js CSV bağlayıcısını başlangıçta kurduğu için ikinci kez bağlamayalım.
-const loaded = new Set(["image", "csv"]);
+// Artemis derlemesinde CSV/GÖRÜNTÜ yok; LEGACY3DMAG panelini main.js bağlar.
+const loaded = new Set(isArtemisMode() ? ["legacy"] : ["image", "csv"]);
 
-// ── 3D katmanlar: modül → görünürlük ──
-function applyLayerVisibility() {
+// ── 3D katmanlar: modül/dünya → görünürlük ──
+
+/**
+ * Sahne katman görünürlüğünü uygular. Her sekme tek bir 3B dünya gösterir:
+ * GÖRÜNTÜ → ELIC, CSV/LEGACY3DMAG → CSV verisi; HİBRİT → operatörün panelden
+ * seçtiği dünya (`state.hybridWorld`).
+ *
+ * Neden: her dünya kendi ölçeğinde çizilir. ELIC görüntü dünyası (`dta` +
+ * `hint-dta`) GÖRÜNTÜ sekmesinin "Harita okuma scalası" (ör. 109 m) ile, CSV
+ * veri dünyası (`csv` + `hint-csv`) kendi küpüyle ölçeklenir; hibrit metraj
+ * çerçevesi (ör. 10 m) bunlardan bağımsızdır. Üçünü aynı anda çizmek üst üste
+ * binmiş, uyuşmayan ölçekte "3 ayrı 3B harita" görüntüsü üretiyordu.
+ * Kararın tek kaynağı `ui/app/worldLayers.js`.
+ *
+ * @returns {{world: string|null, drawn: number}} gösterilen dünya ve o
+ *   dünyadaki katman sayısı (görünürlükten bağımsız — "boş görünüm" uyarısı)
+ */
+export function applyLayerVisibility() {
   const scene = state.scene;
-  if (!scene) return;
+  if (!scene) return { world: null, drawn: 0 };
 
-  const isImageLike = active === "image" || active === "hybrid";
-  const isCsvLike = active === "csv" || active === "hybrid";
+  const world = worldForModule(active, state.hybridWorld);
 
   scene.traverse((obj) => {
     const layer = obj.userData?.votexLayer;
     if (!layer) return;
-    if (layer === "dta") obj.visible = isImageLike;
-    else if (layer === "csv") obj.visible = isCsvLike;
-    else if (layer === "hybrid") obj.visible = active === "hybrid";
-    // İpucu katmanları kaynağına göre: DTA ipuçları yalnız GÖRÜNTÜ/HİBRİT,
-    // CSV ipuçları yalnız CSV/HİBRİT — CSV verisi ilk haritada görünmez.
-    else if (layer === "hint-dta") obj.visible = isImageLike && isHintsVisible();
-    else if (layer === "hint-csv") obj.visible = isCsvLike && isHintsVisible();
-    else if (layer === "hint") obj.visible = isHintsVisible(); // geriye dönük
+    // Geriye dönük `hint` katmanı dünyasız: yalnız kullanıcı tercihine uyar.
+    if (layer === "hint") { obj.visible = isHintsVisible(); return; }
+    obj.visible = world !== null
+      && layerVisibleInWorld(layer, world)
+      && (!isHintLayer(layer) || isHintsVisible());
   });
-  // CSV overlay yalnız CSV/HİBRİT sekmesinde görünür.
-  if (state.csvOverlay) state.csvOverlay.visible = isCsvLike;
+  // CSV overlay (kendi başına bir kök) aynı kurala uyar.
+  if (state.csvOverlay) state.csvOverlay.visible = world === WORLD_CSV;
   invalidate();
+  return { world, drawn: world === null ? 0 : countWorldObjects(scene, world) };
 }
 
 // ── Ekran görünürlüğü (ops-core + fold-zone) ──
@@ -166,12 +232,21 @@ function applyScreen() {
     el.hidden = !show;
     el.style.display = show ? "" : "none";
   });
+
+  // Sağ panel (INTEL) modüle göre AYRI gruplardır: GÖRÜNTÜ'nün analiz raporu
+  // (varsayılan) ve HİBRİT'in kendi yapı listesi. Karar `ui/app/intelPanels.js`
+  // içindedir; burada yalnız uygulanır — panele ikinci bir görünürlük kuralı
+  // yazmayın.
+  applyIntelGroups(active);
 }
 
 export async function setModule(name) {
-  if (!MODULES[name]) name = "image";
+  if (!MODULES[name] || !isModuleAllowed(name)) name = defaultModuleFor();
   const prev = active;
   active = name;
+  // Son seçilen sekme oturumlar arası hatırlanır (arayüz belleği TEK kaynak:
+  // ui/app/uiMemory.js). Sekmeyi değiştiren tek yol burasıdır.
+  rememberModule(name);
 
   // Sekme aktifliği
   document.querySelectorAll("#votex-ray .vr-btn").forEach((b) => {
@@ -184,37 +259,58 @@ export async function setModule(name) {
   applyScreen();
   heartbeatSet(`${MODULES[name].label} · ${MODULES[name].note}`);
 
-  // HİBRİT'ten çıkınca birleşik analiz sahnesini tamamen kaldır (gizlemek yerine)
-  if (prev === "hybrid" && name !== "hybrid") {
+  // HİBRİT'ten çıkınca birleşik analiz sahnesini tamamen kaldır (gizlemek yerine).
+  // CANLI 3D bu sahneyi TABAN alır (son analizin çerçevesi + yüzeyi orada
+  // kalır), bu yüzden hybrid → live geçişinde sahne KORUNUR.
+  if (prev === "hybrid" && name !== "hybrid" && name !== "live") {
     try {
       const { clearUnifiedScene } = await import("../hybrid/unifiedAnalysis.js");
       const removed = clearUnifiedScene(state.scene);
-      if (removed) console.log("[Rail] HİBRİT sahnesi temizlendi");
+      if (removed) {
+        console.log("[Rail] HİBRİT sahnesi temizlendi");
+        // Panelin 2D haritası/obje listesi de bu sahnenin sonucudur: sahne
+        // kalkarken ekranda kalan eski harita "hâlâ geçerli analiz" gibi
+        // okunuyordu. Temizlik tek yoldan yapılır (panel kendi fonksiyonu).
+        try {
+          const panel = await import("../hybrid/unifiedPanel.js");
+          panel.invalidateAnalysisDisplay({
+            note: "Sekmeden çıkıldı — önceki analiz kaldırıldı. HİBRİT'e dönünce BAŞLAT ile yeniden çözün.",
+          });
+        } catch (e) {
+          console.warn("[Rail] HİBRİT panel temizliği:", e);
+        }
+      }
     } catch (e) {
       console.warn("[Rail] HİBRİT sahne temizliği:", e);
     }
   }
 
+  // CANLI 3D'den çıkınca canlı ölçüm sahnesi kaldırılır: aynı etiketli (`hybrid`)
+  // grup HİBRİT sekmesinde görünür kalırdı — canlı yüzey analiz sahnesine
+  // karışmaz. Son analizin kendi sahnesi ELLENMEZ (o hibritin malıdır).
+  if (prev === "live" && name !== "live") {
+    try {
+      const { clearLiveScene } = await import("../live/liveScene.js");
+      if (clearLiveScene(state.scene)) console.log("[Rail] CANLI 3D sahnesi temizlendi");
+    } catch (e) {
+      console.warn("[Rail] CANLI 3D sahne temizliği:", e);
+    }
+  }
+
   // Modül JS'ini ilk açılışta yükle (lazy chunk)
-  if (!loaded.has(name)) {
+  const loadModule = LAZY_LOADERS[name];
+  if (!loaded.has(name) && loadModule) {
     loaded.add(name);
     heartbeatBusy(true);
     try {
-      if (name === "csv") {
-        const { bindCsvPanel } = await import("../ui/csvPanel.js");
-        bindCsvPanel();
-      }
-      if (name === "hybrid") {
-        const { bindUnifiedPanel } = await import("../hybrid/unifiedPanel.js");
-        bindUnifiedPanel();
-      }
+      await loadModule();
     } catch (e) {
       console.warn(`[Rail] ${name} modülü yüklenemedi:`, e);
     } finally {
       heartbeatBusy(false);
     }
   }
-  applyLayerVisibility(active);
+  applyLayerVisibility();
 }
 
 export function activeModule() {
@@ -227,12 +323,38 @@ export async function bindModuleRail() {
   rail.dataset.bound = "1";
   prepareModulePanels();
 
+  // İpuçları aç/kapa tercihi BİRDEN FAZLA yüzeyden yazılır (araç çubuğundaki
+  // İPUÇLARI kutusu, HİBRİT panelindeki katman düğmesi). Hangi yüzey yazarsa
+  // yazsın sahne katmanları aynı kurala göre yeniden uygulanır — çağıranların
+  // ayrı ayrı `applyLayerVisibility` çağırmasını beklemek yerine tek bağ.
+  if (!rail.dataset.hintsSync) {
+    rail.dataset.hintsSync = "1";
+    window.addEventListener("votex:hints-visibility", () => { applyLayerVisibility(); });
+  }
+
+  // Mod damgası: CSS ve testler hangi programın derlendiğini görebilsin.
+  document.documentElement.dataset.appMode = isArtemisMode() ? "artemis" : "elic";
+
+  // Bu derlemede olmayan modüllerin butonlarını DOM'dan kaldır (gizlemek
+  // yetmez: .vr-btn display'i [hidden] kuralını ezebilir).
+  const allowed = modulesForMode();
   rail.querySelectorAll(".vr-btn").forEach((btn) => {
+    if (!allowed.includes(btn.dataset.mod)) {
+      btn.remove();
+      return;
+    }
     btn.setAttribute("role", "tab");
     btn.setAttribute("aria-selected", btn.classList.contains("active") ? "true" : "false");
     btn.addEventListener("click", () => setModule(btn.dataset.mod));
   });
 
-  // İlk modül: image (varsayılan); CSV/JSON/Araçlar üst sekmeleri kapalı içerikle başlar.
-  await setModule("image");
+  // Açılış sekmesi: kullanıcının son açtığı sekme BU derlemede izinliyse o
+  // açılır, aksi hâlde moda bağlı varsayılan (Votex: image, VotexArtemis:
+  // legacy). Kayıt okunamazsa davranış değişmez.
+  await setModule(
+    resolveStartModule(readUiMemory().module, {
+      isAllowed: isModuleAllowed,
+      fallback: defaultModuleFor(),
+    })
+  );
 }

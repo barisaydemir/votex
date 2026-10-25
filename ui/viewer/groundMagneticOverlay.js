@@ -350,8 +350,12 @@ export function buildGroundMagneticOverlay(csvGroup, surface, opts = {}) {
   const normPoints = csvGroup.userData?.csvPoints;
   if (!normPoints || normPoints.length === 0) return null;
 
-  const mapW = Number(surface.mapWidthM ?? surface.map_width_m ?? surface.mapSizeM ?? 24);
-  const mapD = Number(surface.mapDepthM ?? surface.map_depth_m ?? mapW);
+  // CSV points are normalized into the CSV overlay's own measured pool frame.
+  // Do not borrow the active image-derived surface extents (which may be schematic).
+  const csvDims = csvGroup.userData?.anomalyStats?.dims;
+  const mapW = Number(csvDims?.w);
+  const mapD = Number(csvDims?.d);
+  if (!Number.isFinite(mapW) || mapW <= 0 || !Number.isFinite(mapD) || mapD <= 0) return null;
   const gridRes = opts.gridRes || chooseAdaptiveGridResolution(normPoints.length);
   const opacity = opts.opacity ?? state.magneticOverlayOpacity ?? DEFAULT_OPACITY;
   const mode = opts.mode === GRADIENT_MODE ? GRADIENT_MODE : MAGNETIC_MODE;

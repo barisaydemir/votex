@@ -1,5 +1,6 @@
 import { $, state } from "../app/state.js";
 import { pulsePreviewMarks } from "./scanFx.js";
+import { buildMarkList, markLabel } from "./previewMarkModel.js";
 
 export function clearPreviewMarks() {
   const canvas = $("preview-marks");
@@ -36,32 +37,34 @@ export function updatePreviewMarks(surface) {
 
     canvas.width = w;
     canvas.height = h;
-    const rect = img.getBoundingClientRect();
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
+    // Zoom transformu ile bozulmayan LAYOUT ölçüleri kullanılır:
+    // getBoundingClientRect katman transformunu içerir, offset* içermez.
+    const elemW = img.offsetWidth;
+    const elemH = img.offsetHeight;
 
     // object-fit: contain / cover durumunda gerçek görüntü alanını hesapla
     // Böylece canvas ile img arasında 1:1 piksel eşleşmesi sağlanır
     const imgAspect = w / h;
-    const elemAspect = rect.width / rect.height;
-    let offsetX = 0, offsetY = 0, drawW = rect.width, drawH = rect.height;
+    const elemAspect = elemW / elemH;
+    let offsetX = 0, offsetY = 0, drawW = elemW, drawH = elemH;
     if (elemAspect > imgAspect) {
       // Element daha geniş — dikeyde boşluk var (letterbox)
-      drawH = rect.width / imgAspect;
-      offsetY = (rect.height - drawH) / 2;
+      drawH = elemW / imgAspect;
+      offsetY = (elemH - drawH) / 2;
     } else if (elemAspect < imgAspect) {
       // Element daha dar — yatayda boşluk var (pillarbox)
-      drawW = rect.height * imgAspect;
-      offsetX = (rect.width - drawW) / 2;
+      drawW = elemH * imgAspect;
+      offsetX = (elemW - drawW) / 2;
     }
-    // Canvas CSS offset'ini ayarla ki canvas tam img üzerine otursun
-    // transform: none ile merkezleme transform'unu kaldır
+    // Canvas'ı img ile aynı katmanda, img kutusuna göre konumla
+    // (transform: none ile CSS merkezleme transform'unu kaldır)
     canvas.style.transform = "none";
-    canvas.style.left = `${offsetX}px`;
-    canvas.style.top = `${offsetY}px`;
+    canvas.style.left = `${img.offsetLeft + offsetX}px`;
+    canvas.style.top = `${img.offsetTop + offsetY}px`;
     canvas.style.width = `${drawW}px`;
     canvas.style.height = `${drawH}px`;
 
+    const layers = state.previewLayers || {};
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, w, h);
 
@@ -76,16 +79,19 @@ export function updatePreviewMarks(surface) {
       if (ew > 1 && eh > 1) {
         // İşlem çıktısı: iso-nT çizgileri ve güçlü gradyan yön okları.
         ctx.save();
-        ctx.lineWidth = Math.max(1.2, Math.min(w, h) * 0.0025);
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-        for (const segment of (edge.contourSegments || edge.contour_segments || [])) {
-          if (!Array.isArray(segment) || segment.length < 4) continue;
-          ctx.beginPath();
-          ctx.moveTo(Number(segment[0]) * w, Number(segment[1]) * h);
-          ctx.lineTo(Number(segment[2]) * w, Number(segment[3]) * h);
-          ctx.stroke();
+        if (layers.contours !== false) {
+          ctx.lineWidth = Math.max(1.2, Math.min(w, h) * 0.0025);
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+          for (const segment of (edge.contourSegments || edge.contour_segments || [])) {
+            if (!Array.isArray(segment) || segment.length < 4) continue;
+            ctx.beginPath();
+            ctx.moveTo(Number(segment[0]) * w, Number(segment[1]) * h);
+            ctx.lineTo(Number(segment[2]) * w, Number(segment[3]) * h);
+            ctx.stroke();
+          }
         }
-        if (maxMagnitude > 0) {
+        if (layers.arrows !== false && maxMagnitude > 0) {
+          ctx.lineWidth = Math.max(1.2, Math.min(w, h) * 0.0025);
           const stride = Math.max(1, Math.ceil(Math.max(ew, eh) / 20));
           const arrowLength = Math.max(5, Math.min(w / ew, h / eh) * stride * 0.8);
           ctx.strokeStyle = "rgba(255, 226, 92, 0.9)";
@@ -118,72 +124,71 @@ export function updatePreviewMarks(surface) {
     }
 
     const walls = surface.wallCues || surface.wall_cues || [];
-    walls.forEach((c) => {
-      const x = Number(c.x);
-      const y = Number(c.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      const px = Math.min(1, Math.max(0, x)) * w;
-      const py = Math.min(1, Math.max(0, y)) * h;
-      const s = Math.max(0.2, Math.min(1, Number(c.strength) || 0.5));
-      const nearVoid = !!(c.nearVoid ?? c.near_void);
-      const greenLine = !!(c.greenLine ?? c.green_line);
-      ctx.beginPath();
-      ctx.arc(px, py, Math.max(2.5, Math.min(w, h) * 0.006 * (0.7 + s)), 0, Math.PI * 2);
-      ctx.fillStyle = greenLine
-        ? `rgba(255, 250, 210, ${0.55 + s * 0.4})`
-        : nearVoid
-          ? `rgba(240, 248, 255, ${0.45 + s * 0.45})`
-          : `rgba(255, 236, 170, ${0.4 + s * 0.45})`;
-      ctx.fill();
-    });
-    // Yeşil-içı tünel çizgisi segmentlerini birleştir (görsel)
-    const linePts = walls.filter((c) => c.greenLine || c.green_line);
-    if (linePts.length >= 2) {
-      ctx.strokeStyle = "rgba(255, 245, 200, 0.55)";
-      ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.004);
-      for (let i = 0; i < linePts.length - 1; i++) {
-        const a = linePts[i];
-        const b = linePts[i + 1];
-        const dx = Number(a.x) - Number(b.x);
-        const dy = Number(a.y) - Number(b.y);
-        if (dx * dx + dy * dy > 0.01) continue;
+    if (layers.walls !== false) {
+      walls.forEach((c) => {
+        const x = Number(c.x);
+        const y = Number(c.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        const px = Math.min(1, Math.max(0, x)) * w;
+        const py = Math.min(1, Math.max(0, y)) * h;
+        const s = Math.max(0.2, Math.min(1, Number(c.strength) || 0.5));
+        const nearVoid = !!(c.nearVoid ?? c.near_void);
+        const greenLine = !!(c.greenLine ?? c.green_line);
         ctx.beginPath();
-        ctx.moveTo(Number(a.x) * w, Number(a.y) * h);
-        ctx.lineTo(Number(b.x) * w, Number(b.y) * h);
-        ctx.stroke();
+        ctx.arc(px, py, Math.max(2.5, Math.min(w, h) * 0.006 * (0.7 + s)), 0, Math.PI * 2);
+        ctx.fillStyle = greenLine
+          ? `rgba(255, 250, 210, ${0.55 + s * 0.4})`
+          : nearVoid
+            ? `rgba(240, 248, 255, ${0.45 + s * 0.45})`
+            : `rgba(255, 236, 170, ${0.4 + s * 0.45})`;
+        ctx.fill();
+      });
+      // Yeşil-içı tünel çizgisi segmentlerini birleştir (görsel)
+      const linePts = walls.filter((c) => c.greenLine || c.green_line);
+      if (linePts.length >= 2) {
+        ctx.strokeStyle = "rgba(255, 245, 200, 0.55)";
+        ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.004);
+        for (let i = 0; i < linePts.length - 1; i++) {
+          const a = linePts[i];
+          const b = linePts[i + 1];
+          const dx = Number(a.x) - Number(b.x);
+          const dy = Number(a.y) - Number(b.y);
+          if (dx * dx + dy * dy > 0.01) continue;
+          ctx.beginPath();
+          ctx.moveTo(Number(a.x) * w, Number(a.y) * h);
+          ctx.lineTo(Number(b.x) * w, Number(b.y) * h);
+          ctx.stroke();
+        }
       }
     }
 
-    const s = surface.structures || {};
-    const marks = [];
+    // Yapı işaretleri — structureList ile AYNI filtre ve numarayı kullanır
+    // (kart numaralarıyla eşleşir; focusId doğrudan 3D hedefine gider).
+    const marks = buildMarkList(surface, {
+      displayConfidencePercent: state.displayConfidencePercent,
+      symmetryPercent: state.symmetryPercent,
+    });
 
-    (s.chambers || []).forEach((c) => {
-      marks.push({ ...markNormXY(c), kind: "void" });
-    });
-    (s.tunnels || []).forEach((t) => {
-      marks.push({
-        x: (Number(t.x0) + Number(t.x1)) * 0.5,
-        y: (Number(t.y0) + Number(t.y1)) * 0.5,
-        kind: "tunnel",
+    if (layers.rings !== false) {
+      marks.forEach((m) => {
+        if (!m.seg) return;
+        const x0 = Math.min(1, Math.max(0, m.seg[0])) * w;
+        const y0 = Math.min(1, Math.max(0, m.seg[1])) * h;
+        const x1 = Math.min(1, Math.max(0, m.seg[2])) * w;
+        const y1 = Math.min(1, Math.max(0, m.seg[3])) * h;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.strokeStyle = "rgba(78, 192, 212, 0.75)";
+        ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.006);
+        ctx.stroke();
       });
-      const x0 = Math.min(1, Math.max(0, Number(t.x0))) * w;
-      const y0 = Math.min(1, Math.max(0, Number(t.y0))) * h;
-      const x1 = Math.min(1, Math.max(0, Number(t.x1))) * w;
-      const y1 = Math.min(1, Math.max(0, Number(t.y1))) * h;
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      ctx.strokeStyle = "rgba(78, 192, 212, 0.75)";
-      ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.006);
-      ctx.stroke();
-    });
-    (s.metals || []).forEach((m) => {
-      marks.push({ ...markNormXY(m), kind: "metal" });
-    });
+    }
 
     const r = Math.max(7, Math.min(w, h) * 0.032);
     marks.forEach((m) => {
       if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
+      if (layers.rings === false) return;
       const px = Math.min(1, Math.max(0, m.x)) * w;
       const py = Math.min(1, Math.max(0, m.y)) * h;
       const stroke =
@@ -205,6 +210,34 @@ export function updatePreviewMarks(surface) {
       ctx.fillStyle = stroke;
       ctx.fill();
     });
+
+    // Etiketler — üstteki compact harita ile aynı biçim ("Oda 3 · 12 m")
+    if (layers.labels !== false && marks.length) {
+      const fontSize = Math.max(9, Math.min(w, h) * 0.022);
+      ctx.save();
+      ctx.font = `bold ${fontSize}px 'Segoe UI', sans-serif`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      marks.forEach((m) => {
+        if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
+        const px = Math.min(1, Math.max(0, m.x)) * w;
+        const py = Math.min(1, Math.max(0, m.y)) * h;
+        const color =
+          m.kind === "metal" ? "#e23a3a" : m.kind === "tunnel" ? "#4ec0d4" : "#3aa8ff";
+        const text = markLabel(m);
+        const tw = ctx.measureText(text).width;
+        const lx = px + r + 4;
+        const ly = py - fontSize * 0.3;
+        ctx.fillStyle = "rgba(5,8,12,0.85)";
+        ctx.fillRect(lx - 2, ly - fontSize + 2, tw + 6, fontSize + 4);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(lx - 2, ly - fontSize + 2, tw + 6, fontSize + 4);
+        ctx.fillStyle = color;
+        ctx.fillText(text, lx + 1, ly);
+      });
+      ctx.restore();
+    }
 
     // Annotation pin'lerini çiz
     if (state.annotations?.length) {
@@ -269,4 +302,28 @@ export function updatePreviewMarks(surface) {
   } else {
     img.addEventListener("load", paint, { once: true });
   }
+}
+
+/**
+ * Lejant/katman çiplerini bağla (kontur / gradyan ok / duvar / halka / etiket).
+ * Compact harita aynı olayı dinleyip kendini yeniden çizer (main.js).
+ */
+export function bindPreviewLayers() {
+  const host = $("preview-layers");
+  if (!host || host.dataset.bound === "1") return;
+  host.dataset.bound = "1";
+  if (!state.previewLayers) {
+    state.previewLayers = { contours: true, arrows: true, walls: true, rings: true, labels: true };
+  }
+  host.querySelectorAll(".pl-chip").forEach((chip) => {
+    const key = chip.dataset.layer;
+    if (!key) return;
+    chip.setAttribute("aria-pressed", String(state.previewLayers[key] !== false));
+    chip.addEventListener("click", () => {
+      state.previewLayers[key] = state.previewLayers[key] === false;
+      chip.setAttribute("aria-pressed", String(state.previewLayers[key] !== false));
+      if (state.surfaceState) updatePreviewMarks(state.surfaceState);
+      window.dispatchEvent(new CustomEvent("votex:preview-layers-change", { detail: { key } }));
+    });
+  });
 }

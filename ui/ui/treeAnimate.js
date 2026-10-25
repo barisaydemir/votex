@@ -2,12 +2,20 @@
  * treeAnimate.js — Sol menü tree section animasyonlu açılış/kapanış.
  *
  * YALNIZCA sol paneldeki (.panel-ops) tree-section'lara animasyon ekler.
- * Sağ panel (.panel-intel) bölümleri bu modül tarafından ETKİLENMEZ.
+ * Sağ panel (.panel-intel) bölümlerine animasyon UYGULANMAZ; orada yalnız
+ * basit toggle + oturumlar arası açık/kapalı belleği vardır (ui/app/uiMemory.js).
  *
  * USAGE:
  *   import { initTreeAnimations } from "./treeAnimate.js";
  *   initTreeAnimations();
  */
+
+import {
+  panelFoldKey,
+  readUiMemory,
+  rememberedFoldOpen,
+  rememberIntelFold,
+} from "../app/uiMemory.js";
 
 const DURATION = 280; // ms
 const EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
@@ -152,26 +160,57 @@ function closeSection(section) {
 }
 
 /**
- * Sağ panel tree-section'ları: basit toggle (animasyonsuz).
+ * Sağ panel bölümlerine KAYITLI açık/kapalı durumu uygula (yeniden kullanılır:
+ * açılışta `initRightPanelTrees`, sıfırlama düğmesinde `uiMemoryControl`).
+ *
+ * Kayıt yoksa bölüm kapalı kalır (bugünkü varsayılan) — bu yüzden sıfırlama
+ * sonrası boş bellek doğrudan "hepsi kapalı" demektir; ikinci bir kural yok.
+ */
+export function applyRightPanelFoldMemory(
+  memory = readUiMemory(),
+  root = globalThis.document
+) {
+  const rightPanel = root?.querySelector?.(".panel-intel");
+  if (!rightPanel) return 0;
+  let applied = 0;
+  for (const section of rightPanel.querySelectorAll(".tree-section")) {
+    const key = panelFoldKey(section);
+    const remembered = key ? rememberedFoldOpen(memory, key) : null;
+    if (remembered === true) section.setAttribute("open", "");
+    else section.removeAttribute("open");
+    applied += 1;
+  }
+  return applied;
+}
+
+/**
+ * Sağ panel tree-section'ları: basit toggle (animasyonsuz) + OTURUMLAR ARASI
+ * BELLEK.
+ *
+ * Kullanıcının açtığı bölüm sonraki açılışta açık başlar (kayıt TEK kaynaktan:
+ * `ui/app/uiMemory.js`, anahtar markuptaki `data-panel-fold`). Kayıt yoksa
+ * bugünkü davranış korunur: bölüm kapalı başlar.
  */
 function initRightPanelTrees() {
   const rightPanel = document.querySelector(".panel-intel");
   if (!rightPanel) return;
 
+  const memory = readUiMemory();
+  applyRightPanelFoldMemory(memory);
   const sections = rightPanel.querySelectorAll(".tree-section");
   for (const section of sections) {
-    // Sağ panel ilk açılışta tamamen kapalı başlasın; kullanıcı isterse
-    // summary'ye tıklayarak ilgili bölümü açabilir.
-    section.removeAttribute("open");
+    const key = panelFoldKey(section);
     const summary = section.querySelector(":scope > summary");
     if (summary) {
       summary.addEventListener("click", (e) => {
         e.preventDefault();
-        if (section.hasAttribute("open")) {
+        const wasOpen = section.hasAttribute("open");
+        if (wasOpen) {
           section.removeAttribute("open");
         } else {
           section.setAttribute("open", "");
         }
+        if (key) rememberIntelFold(key, !wasOpen);
       });
     }
   }

@@ -36,7 +36,6 @@ let savedCameraState = null; // { position, target, zoom }
 // ── Overlay renk ──
 const OVERLAY_TINT = new THREE.Color(0x4a9eff);
 const OVERLAY_OPACITY = 0.45;
-const Z_SCALE = 10;
 // Map A'yı sol tarafta, Map B'yi sağ tarafta gösteren iki zıt clip plane
 const CLIP_LEFT = new THREE.Vector3(-1, 0, 0);   // Sol taraf: x < sliderX gösterilir
 const CLIP_RIGHT = new THREE.Vector3(1, 0, 0);   // Sağ taraf: x > sliderX gösterilir
@@ -107,6 +106,7 @@ function addStyles() {
 async function renderPanel() {
   const panel = ensurePanel();
   if (!active) { panel.style.display = "none"; removeSlider(); return; }
+  comparisonGroup && setCompareStatus("", false);
 
   // Arşiv listesini al
   let archives = [];
@@ -145,10 +145,12 @@ async function renderPanel() {
         <option value="">— Harita seçin —</option>
         ${archiveOptions}
       </select>
+      <div style="margin-top:6px;font-size:10px;color:var(--text-muted,#718596)">Fiziksel kıyas için aynı plan sınırları ile plan ve bağımsız düşey ölçek kalibrasyonu gerekir. Farklı başlangıç/yön koordinat kayıtları henüz eşleştirilmez.</div>
     </div>
     <div class="cmp-section">
       <button class="cmp-btn" id="cmp-apply">🔀 Karşılaştırmayı Başlat</button>
       <button class="cmp-btn danger" id="cmp-deactivate" style="display:none">✕ Karşılaştırmayı Kapat</button>
+      <div id="cmp-status" role="status" style="margin-top:8px;font-size:11px;color:#eab308"></div>
     </div>
     <div class="cmp-section" style="font-size:11px;color:var(--text-muted,#5a7080)">
       Slider'ı sürükleyerek iki harita arasında geçiş yapın.<br>
@@ -203,8 +205,10 @@ async function startComparison(archiveId) {
 
   // loadArchive { meta, surface: Surface3D, image_base64, ... }
   // Surface3D camelCase: mapWidthM, mapDepthM, structures: { chambers, tunnels, metals }
-  comparisonSurface = surfaceB.surface || surfaceB;
-  buildComparisonOverlay(comparisonSurface);
+  const candidateSurface = surfaceB.surface || surfaceB;
+  if (!buildComparisonOverlay(candidateSurface)) return;
+  comparisonSurface = candidateSurface;
+  setCompareStatus("Ölçekleri eşleşen haritalar karşılaştırılıyor. Koordinat başlangıcı/yönü arşivlerde kayıtlı değil; bu bir coğrafi kayıt değildir.", false);
   createSlider();
   enableClipping();
   saveCameraState();
@@ -220,7 +224,7 @@ async function startComparison(archiveId) {
 // ── 3D overlay build ──
 
 function buildComparisonOverlay(surface) {
-  if (!state.scene) return;
+  if (!state.scene) return false;
   removeComparisonOverlay();
 
   const structs = surface.structures || {};
@@ -228,8 +232,33 @@ function buildComparisonOverlay(surface) {
   const tunnels = structs.tunnels || [];
   const metals = structs.metals || [];
 
-  const mapW = v(surface, "mapWidthM", "map_width_m", 24);
-  const mapD = v(surface, "mapDepthM", "map_depth_m", 24);
+  const metricCalibrated = !!(surface.metricScaleCalibrated ?? surface.metric_scale_calibrated);
+  const depthCalibrated = !!(surface.depthScaleCalibrated ?? surface.depth_scale_calibrated);
+  const currentMetricCalibrated = !!(state.surfaceState?.metricScaleCalibrated ?? state.surfaceState?.metric_scale_calibrated);
+  const currentDepthCalibrated = !!(state.surfaceState?.depthScaleCalibrated ?? state.surfaceState?.depth_scale_calibrated);
+  const currentMapW = currentMetricCalibrated
+    ? v(state.surfaceState, "mapWidthM", "map_width_m", 0)
+    : 0;
+  const currentMapD = currentMetricCalibrated
+    ? v(state.surfaceState, "mapDepthM", "map_depth_m", 0)
+    : 0;
+  const planUnit = metricCalibrated ? "m" : "render unit";
+  const verticalUnit = depthCalibrated ? "m" : "render unit";
+  if (!metricCalibrated || !currentMetricCalibrated || !depthCalibrated || !currentDepthCalibrated) {
+    const message = `Fiziksel karşılaştırma için A ve B haritalarında plan ve düşey ölçek ayrı ayrı kalibre edilmiş olmalıdır. A: plan ${currentMetricCalibrated ? "kalibre" : "şematik"}, düşey ${currentDepthCalibrated ? "kalibre" : "bilinmiyor"}; B: plan ${planUnit}, düşey ${verticalUnit}.`;
+    setCompareStatus(message, true);
+    console.warn(`[Compare] ${message}`);
+    return false;
+  }
+  const mapW = v(surface, "mapWidthM", "map_width_m", 0);
+  const mapD = v(surface, "mapDepthM", "map_depth_m", 0);
+  const sameExtent = Math.abs(mapW - currentMapW) <= Math.max(0.01, currentMapW * 0.01)
+    && Math.abs(mapD - currentMapD) <= Math.max(0.01, currentMapD * 0.01);
+  if (!sameExtent) {
+    const message = `Plan ölçüleri eşleşmiyor (A ${currentMapW.toFixed(2)}×${currentMapD.toFixed(2)} m, B ${mapW.toFixed(2)}×${mapD.toFixed(2)} m). Karşılaştırma için iki görüntüde aynı saha sınırlarını kalibre edin.`;
+    setCompareStatus(message, true);
+    return false;
+  }
 
   comparisonGroup = new THREE.Group();
   comparisonGroup.name = "comparisonOverlay";
@@ -257,14 +286,16 @@ function buildComparisonOverlay(surface) {
     clippingPlanes: clipPlanes,
   });
 
+  const verticalExag = Math.max(Number(document.getElementById("z-scale")?.value || 10) / 10, 0.15);
+
   // ── Oda kutuları ──
   for (const ch of chambers) {
     const cx = (v(ch, "cx", "cx") - 0.5) * mapW;
     const cz = (v(ch, "cy", "cy") - 0.5) * mapD;
     const rx = v(ch, "rx", "rx", 0.03) * mapW;
     const ry = v(ch, "ry", "ry", 0.03) * mapD;
-    const top = -v(ch, "topFromSurfaceM", "top_from_surface_m", 0.5) * Z_SCALE;
-    const height = v(ch, "heightM", "height_m", 2) * Z_SCALE;
+    const top = -v(ch, "topFromSurfaceM", "top_from_surface_m", 0.5) * verticalExag;
+    const height = v(ch, "heightM", "height_m", 2) * verticalExag;
 
     const geo = new THREE.BoxGeometry(rx * 2, height, ry * 2);
     const mesh = new THREE.Mesh(geo, overlayMat);
@@ -282,7 +313,7 @@ function buildComparisonOverlay(surface) {
     const z0 = (v(t, "y0", "y0") - 0.5) * mapD;
     const x1 = (v(t, "x1", "x1") - 0.5) * mapW;
     const z1 = (v(t, "y1", "y1") - 0.5) * mapD;
-    const floor = -v(t, "floorFromSurfaceM", "floor_from_surface_m", 2) * Z_SCALE;
+    const floor = -v(t, "floorFromSurfaceM", "floor_from_surface_m", 2) * verticalExag;
     const radius = v(t, "widthM", "width_m", 1) * 0.5;
 
     const midX = (x0 + x1) / 2;
@@ -303,7 +334,7 @@ function buildComparisonOverlay(surface) {
   for (const m of metals) {
     const mx = (v(m, "cx", "cx") - 0.5) * mapW;
     const mz = (v(m, "cy", "cy") - 0.5) * mapD;
-    const md = -v(m, "depthFromSurfaceM", "depth_from_surface_m", 1) * Z_SCALE;
+    const md = -v(m, "depthFromSurfaceM", "depth_from_surface_m", 1) * verticalExag;
     const mesh = new THREE.Mesh(metalGeo, overlayMat);
     mesh.position.set(mx, md, mz);
     comparisonGroup.add(mesh);
@@ -323,8 +354,19 @@ function buildComparisonOverlay(surface) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = 0.05;
   comparisonGroup.add(ground);
+  comparisonGroup.userData.votexLayer = "dta";
+  comparisonGroup.userData.metricScaleCalibrated = true;
+  comparisonGroup.userData.depthScaleCalibrated = true;
 
   state.scene.add(comparisonGroup);
+  return true;
+}
+
+function setCompareStatus(message, error) {
+  const status = document.getElementById("cmp-status");
+  if (!status) return;
+  status.textContent = message;
+  status.style.color = error ? "#ff8b8b" : "#9fb7c7";
 }
 
 function removeComparisonOverlay() {

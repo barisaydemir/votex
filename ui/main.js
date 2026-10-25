@@ -1,4 +1,5 @@
-import { buildSurface3d, deepStructureScan, stagedDepthScan, waterBlueScan, getAppSettings, setHints3dVisible, isTauriRuntime } from "./api/tauri.js";
+import { buildSurface3d, deepStructureScan, stagedDepthScan, waterBlueScan, getAppSettings, setHints3dVisible, setMapScale, suggestMapScale, isTauriRuntime, getAppVersion, setStructureLabels } from "./api/tauri.js";
+import { rescaleSurfacePlan } from "./viewer/planRescale.js";
 import { enableDualAnalysis, setModuleEnabled, getPackStatus } from "./hybrid/dualAnalysisPack.js";
 import { setClipEnabled, setClipHeight } from "./viewer/scene.js";
 import { setXray } from "./viewer/xray.js";
@@ -15,18 +16,42 @@ import { $, state } from "./app/state.js";
 import { setStatus } from "./app/status.js";
 import { openNativeFileDialog, setPendingFile } from "./io/files.js";
 import { buildMesh } from "./viewer/mesh.js";
+// Yeni görüntü seçildiğinde ÖNCEKİ analizin ekrandaki izlerini kaldıran tek yol
+// (3B harita + yapı listesi + özet + ipuçları) — sözleşme `analysisReset.js`te.
+import { analysisSurface, clearAnalysisSurface } from "./app/analysisContract.js";
+import "./viewer/analysisReset.js";
+import { normalizeScaleFlags } from "./viewer/coords.js";
 import { showHints, clearHints, setHintsVisible } from "./viewer/hintEngine.js";
 import { applyFreeDrawVisibility } from "./viewer/builders/freeDraw.js";
-import { updatePreviewMarks } from "./ui/previewMarks.js";
+import { updatePreviewMarks, bindPreviewLayers } from "./ui/previewMarks.js";
+import { bindPreviewZoom } from "./ui/previewZoom.js";
+import { buildMarkList, markLabel } from "./ui/previewMarkModel.js";
 import { calculateSensitivityParameters } from "./hybrid/sensitivity.js";
 import { bindMapRuler, redrawRuler } from "./ui/mapRuler.js";
 import { selectedShotType, selectedTargetKind, targetKindLabel, updateShotHint } from "./ui/shotType.js";
 import { formatSoilLine, selectedSoilProfile, startSoilMonitor, updateSoilHint } from "./ui/soilProfile.js";
 import { startThroughRedMonitor, updateThroughRedHint } from "./ui/throughRed.js";
-import { bindStructureKotApply, renderStructureList } from "./ui/structureList.js";
+import { bindStructureKotApply, bindStructureVerdictApply, renderStructureList } from "./ui/structureList.js";
+// Toplu inceleme: yapıları klavyeyle sırayla işaretleyen tur (karar aynı yola gider).
+import { createLabelTour, formatTourSummary, TOUR_HINT } from "./ui/labelTour.js";
+// HİBRİT sekmesi de doğrulama kararı verebilir: yazım yolu TEK (yukarıdaki
+// `applyStructureVerdict`), olaylar da buradan yayılır.
+import {
+  STRUCTURE_LABEL_EVENT,
+  STRUCTURE_TOUR_EVENT,
+  setStructureVerdictWriter,
+} from "./hybrid/unifiedPanel.js";
+// Operatör doğrulama kararı: tek sözlük + tek kayıt (arşiv paketine yazılır).
+import {
+  clearStructureLabel,
+  formatStructureLabelSummary,
+  setStructureLabel,
+  structureLabelMatch,
+  structureLabelOf,
+  structureLabelRecord,
+} from "./viewer/structureLabels.js";
 import { bindFreeDrawPanel, renderFreeDrawPanel } from "./ui/freeDrawPanel.js";
 import { bindCsvPanel } from "./ui/csvPanel.js";
-import { toggleAnalysisPanel, showAnalysisPanel } from "./ui/analysisPanel.js";
 import { exportReport, exportSceneImage } from "./ui/reportExport.js";
 import { exportToKml } from "./ui/kmlExport.js";
 import { undo, redo, canUndo, canRedo, onHistoryChange, pushState } from "./ui/undoRedo.js";
@@ -37,9 +62,10 @@ import { bindAnnotations, toggleAnnotationMode, renderAnnotationPins } from "./u
 import { renderIntelSummary, resetIntelSummary } from "./ui/intelSummary.js";
 import { logLine } from "./ui/telemetry.js";
 import { startScanSweep, stopScanSweep } from "./ui/scanFx.js";
-import { bindModuleRail } from "./modules/rail.js";
+import { bindModuleRail, setModule } from "./modules/rail.js";
 import { initHeartbeat, heartbeatSet } from "./ui/heartbeat.js";
-import { initTreeAnimations } from "./ui/treeAnimate.js";
+import { applyRightPanelFoldMemory, initTreeAnimations } from "./ui/treeAnimate.js";
+import { bindUiMemoryDiagnostics, bindUiMemoryReset } from "./ui/uiMemoryControl.js";
 import { applyDtaLinkStatus, refreshDtaLink, startDtaLinkMonitor } from "./ui/dtaLink.js";
 import { bindDtaChatPanel } from "./ui/dtaChatPanel.js";
 import { logProbFromSurface, startProbEngineMonitor, refreshProbEngine } from "./ui/probEngine.js";
@@ -50,7 +76,7 @@ import { bindArchiveApply, bindArchiveUi, refreshArchiveList } from "./ui/archiv
 import { bindMapHintsPanel, refreshMapHintsPanel } from "./ui/mapHints.js";
 import { startUpdateMonitor, refreshUpdateStatus } from "./ui/updater.js";
 import { initI18n, onLocaleChange, t, tPhrase, getLocale } from "./i18n/index.js";
-import { focusBestValuableMetal } from "./viewer/labels.js";
+import { focusBestStrongMetalAnomaly, focusStructure } from "./viewer/labels.js";
 import { initTheme } from "./ui/themeToggle.js";
 import { saveSession, loadSession, listSessions, deleteSession, autoSave, loadAutoSave, startAutoSave, exportSessionJson } from "./ui/sessionManager.js";
 import { startMeasurement, stopMeasurement, isMeasuring, handleMeasurementClick, getMeasurementResult } from "./viewer/measurementTool.js";
@@ -61,9 +87,13 @@ import { initBatchDta, batchState } from "./ui/batchDta.js";
 import { metalAlarm } from "./viewer/metalAlarm.js";
 import { bindAutoTune, hideCard as hideAutoTuneCard } from "./ui/autoTunePanel.js";
 import { init3DViewEnhancements, refreshSelectedGuides } from "./viewer/viewEnhancements.js";
+import { addLegacyDikShapesToScene } from "./viewer/legacyDikOverlay.js";
 import { initDepthSliceAnimation } from "./viewer/depthSliceAnimator.js";
+import { bindStagePaneControls } from "./ui/stageLayout.js";
+import { APP_MODE, appLabelFor, defaultModuleFor, isArtemisMode, moduleInfo } from "./app/appMode.js";
 
 await initI18n();
+document.documentElement.dataset.appMode = APP_MODE;
 initTheme();
 setBootSplashMessage(t("boot.ui"));
 
@@ -104,13 +134,16 @@ function activateMetalAlarm(surface) {
   }
 }
 
-function applySurface(surface, minConfidenceFallback = 0.45, { resetKot = false, autoReport = false } = {}) {
+function applySurface(surface, minConfidenceFallback = 0.45, { resetKot = false } = {}) {
+  normalizeScaleFlags(surface);
   state.surfaceState = surface;
+  // Operatör kararı pakete bu kimlikle yazılır (`build_surface_3d` arşive
+  // yazdıktan SONRA doldurur). Arşivden açılan yüzeyde alan yoktur — o yolu
+  // `ui/ui/archive.js` `openEntry` kendi kimliğiyle kurar.
+  const archiveId = surface?.archiveId ?? surface?.archive_id;
+  if (archiveId) state.currentArchiveId = String(archiveId);
   if (resetKot) state.structureKotM = {};
-  // Ana analiz tamamlandığında rapor panelini otomatik aç
-  if (autoReport) {
-    showAnalysisPanel();
-  }
+  // Rapor paneli OTOMATİK AÇILMAZ — 📊 Analiz Raporu butonu ile manuel açılır.
   const vertExag = (Number($("z-scale").value) || 10) / 10;
   const wire = $("wireframe").value === "1";
   const depScale = (Number($("depression-scale")?.value) || 10) / 10;
@@ -281,7 +314,7 @@ async function runDeepScan() {
     );
     setStatus(tPhrase(res.message) || t("msg.deepOk"));
     if (undo) undo.hidden = false;
-    if (focusBestValuableMetal(res.surface)) logLine(t("msg.metalFocus"), "ok");
+    if (focusBestStrongMetalAnomaly(res.surface)) logLine(t("msg.metalFocus"), "ok");
   } catch (e) {
     setStatus(t("status.error", { e }));
     logLine(t("msg.deepErr", { e }), "err");
@@ -341,7 +374,7 @@ async function runStagedScan() {
     );
     setStatus(tPhrase(res.message) || t("msg.stagedOk"));
     if (undo) undo.hidden = false;
-    if (focusBestValuableMetal(res.surface)) logLine(t("msg.metalFocus"), "ok");
+    if (focusBestStrongMetalAnomaly(res.surface)) logLine(t("msg.metalFocus"), "ok");
   } catch (e) {
     setStatus(t("status.error", { e }));
     logLine(t("msg.stagedErr", { e }), "err");
@@ -499,8 +532,11 @@ async function build3D() {
       minConfidence,
       targetKind,
       soilProfile: selectedSoilProfile(),
+      // Harita okuma scalası — GÖRÜNTÜ sekmesi en/boy metre (0 = otomatik)
+      mapWidthM: mapScaleValue("map-scale-width"),
+      mapDepthM: mapScaleValue("map-scale-depth"),
     });
-    const stats = applySurface(surface, minConfidence, { resetKot: true, autoReport: true });
+    const stats = applySurface(surface, minConfidence, { resetKot: true });
     // 🔴 Metal alarm — SADECE image analizinden gelen metallere göre konumlandır
     activateMetalAlarm(surface);
     // Yeni analiz → önceki derin tarama geri-al durumunu temizle
@@ -550,7 +586,7 @@ async function build3D() {
     setStatus(t("msg.ready3d", { view: stats.viewLabel }));
     refreshSelectedGuides();
     refreshDtaLink();
-    if (focusBestValuableMetal(surface)) logLine(t("msg.metalFocus"), "ok");
+    if (focusBestStrongMetalAnomaly(surface)) logLine(t("msg.metalFocus"), "ok");
   } catch (e) {
     setStatus(t("status.error", { e }));
     logLine(t("status.error", { e }), "err");
@@ -576,15 +612,15 @@ function updateCompactMarks(surface) {
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, w, h);
 
-  const s = surface.structures || {};
-  const marks = [];
-  let idx = 1;
-  (s.chambers || []).forEach(c => marks.push({ x: Number(c.cx), y: Number(c.cy), kind: "void", label: `Oda ${idx++}`, depth: c.depth || 0 }));
-  (s.tunnels || []).forEach(t => marks.push({ x: (Number(t.x0) + Number(t.x1)) * 0.5, y: (Number(t.y0) + Number(t.y1)) * 0.5, kind: "tunnel", label: `Tünel ${idx++}`, depth: t.depth || 0 }));
-  (s.metals || []).forEach(m => marks.push({ x: Number(m.cx), y: Number(m.cy), kind: "metal", label: `Metal ${idx++}`, depth: m.depth || 0 }));
+  // structureList ile aynı filtre/numara: etiketler kart numaralarıyla eşleşir
+  const layers = state.previewLayers || {};
+  const marks = buildMarkList(surface, {
+    displayConfidencePercent: state.displayConfidencePercent,
+    symmetryPercent: state.symmetryPercent,
+  });
 
   // Renk haritası
-  const colors = { void: "#3aa8ff", tunnel: "#4ec0d4", metal: "#e23a3a" };
+  const colors = { room: "#3aa8ff", tomb: "#3aa8ff", shaft: "#3aa8ff", tunnel: "#4ec0d4", metal: "#e23a3a" };
   const r = Math.max(4, Math.min(w, h) * 0.018);
   const fontSize = Math.max(10, Math.min(w, h) * 0.025);
   ctx.font = `bold ${fontSize}px 'Segoe UI', sans-serif`;
@@ -595,23 +631,25 @@ function updateCompactMarks(surface) {
     const py = Math.min(1, Math.max(0, m.y)) * h;
     const color = colors[m.kind] || "#3aa8ff";
 
-    // Dış halka (gölge)
-    ctx.beginPath();
-    ctx.arc(px, py, r + 2, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.5)";
-    ctx.fill();
+    if (layers.rings !== false) {
+      // Dış halka (gölge)
+      ctx.beginPath();
+      ctx.arc(px, py, r + 2, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.5)";
+      ctx.fill();
 
-    // Ana nokta
-    ctx.beginPath();
-    ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.globalAlpha = 0.9;
-    ctx.fill();
-    ctx.globalAlpha = 1;
+      // Ana nokta
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.9;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
 
-    // Etiket
-    if (m.label) {
-      const text = m.depth > 0 ? `${m.label} · ${Math.round(m.depth)}m` : m.label;
+    // Etiket ("Oda 3 · 12 m" — alttaki 2D önizleme ile aynı model)
+    if (layers.labels !== false) {
+      const text = markLabel(m);
       const tw = ctx.measureText(text).width;
       const lx = px + r + 4;
       const ly = py - fontSize * 0.3;
@@ -653,7 +691,7 @@ function updateCompactMarks(surface) {
   const depthSteps = [0, Math.round(maxDepth / 2), Math.round(maxDepth)];
   depthSteps.forEach((d, i) => {
     const y = startY + (i / 2) * scaleY;
-    ctx.fillText(`${d}m`, barX - 14, y + 4);
+    ctx.fillText(`${d} m`, barX - 14, y + 4);
   });
 }
 
@@ -782,7 +820,6 @@ $("btn-shape-pool")?.addEventListener("click", togglePoolFill);
       setModuleEnabled(moduleMap[mod], el.checked);
     });
   });
-$("btn-analysis-report")?.addEventListener("click", toggleAnalysisPanel);
   $("btn-export-report")?.addEventListener("click", exportReport);
   $("btn-export-png")?.addEventListener("click", exportSceneImage);
   $("btn-export-kml")?.addEventListener("click", exportToKml);
@@ -1020,6 +1057,20 @@ $("btn-analysis-report")?.addEventListener("click", toggleAnalysisPanel);
   bindViewerKeys();
   init3DViewEnhancements();
   initDepthSliceAnimation();
+
+  // Ölçümlü ↔ dekoratif anahtarı: yüzey mesh'i + DIK katmanı birlikte yeniden kurulur.
+  window.addEventListener("votex:measured-scale-mode", () => {
+    try {
+      const vertExag = (Number($("z-scale")?.value) || 10) / 10;
+      const wire = $("wireframe")?.value === "1";
+      const depScale = (Number($("depression-scale")?.value) || 10) / 10;
+      metalAlarm.clearAll();
+      if (state.surfaceState) buildMesh(state.surfaceState, vertExag, wire, depScale);
+      if (state.legacyDikResult) addLegacyDikShapesToScene(state.legacyDikResult);
+    } catch (e) {
+      console.warn("[measured-scale] katman yeniden kurulamadı:", e);
+    }
+  });
 
   // ── Undo/Redo Kısayolları ──
   function updateUndoRedoUI() {
@@ -1285,6 +1336,13 @@ if (depthCanvas) {
 }
 // 3D ipuçları aç/kapa — tercih kayıtlı ayarlarda saklanır (yeniden başlasa da hatırlanır)
 const hintsToggle = $("hints-3d-visible");
+// İpucu tercihi başka bir yüzeyden de değişebilir (HİBRİT paneli katman
+// düğmesi) — kutu aynı kaynağı yansıtsın.
+if (hintsToggle) {
+  window.addEventListener("votex:hints-visibility", (ev) => {
+    hintsToggle.checked = !!ev?.detail?.visible;
+  });
+}
 if (hintsToggle) {
   hintsToggle.addEventListener("change", async () => {
     const on = hintsToggle.checked;
@@ -1310,13 +1368,152 @@ if (hintsToggle) {
     }
   })();
 }
+bindPreviewZoom();
+bindPreviewLayers();
 bindMapRuler();
 bindRoutePlanner();
 bindCompareMode();
 bindAnnotations();
-bindArchiveApply(applySurface);
+// Katman çipleri compact haritayı da tazeler (labels/rings)
+window.addEventListener("votex:preview-layers-change", () => {
+  if (state.surfaceState) updateCompactMarks(state.surfaceState);
+});
+bindArchiveApply((surface) => {
+  // Arşivden yeni kayıt = yeni inceleme birimi: açık tur eski kayda aitti.
+  stopLabelTour("newRecord");
+  return applySurface(surface);
+});
 bindFreeDrawPanel();
-bindCsvPanel();
+// 📱 Cihaz bağlantısı (BLE / COM): kutu TEK ve `device-fold` içinde; hangi
+// modülde görünürse görünsün bağlı olmalı. Modül yükleyicisine bırakılırsa
+// Artemis'te (CSV paneli hiç bağlanmaz) düğmeler ölü kalır.
+void import("./ui/deviceLink.js").then((m) => m.bindDeviceLink());
+if (isArtemisMode()) {
+  // VotexArtemis derlemesinde GÖRÜNTÜ/CSV/HİBRİT modülleri yok: CSV paneli
+  // hiç bağlanmaz. LEGACY3DMAG panelini normalde csvPanel bağlar, o yüzden
+  // Artemis'te doğrudan bağlıyoruz — seçim/rapor mantığı yine tek yerde
+  // (legacyDikPanel) kalır, paralel bir bağlayıcı açılmaz.
+  void import("./ui/legacyDikPanel.js").then((m) => m.bindLegacyDikPanel());
+} else {
+  bindCsvPanel();
+}
+
+// 🗺 Harita okuma scalası (GÖRÜNTÜ sekmesi) — en/boy metre, ayar olarak kalıcı
+function mapScaleValue(id) {
+  const v = Number($(id)?.value);
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+/** En/Boy özet satırını tazeler (öneri ön-doldurmasında da kullanılır). */
+function renderMapScaleSummary() {
+  const summary = $("map-scale-summary");
+  if (!summary) return;
+  const w = mapScaleValue("map-scale-width");
+  const d = mapScaleValue("map-scale-depth");
+  summary.textContent = w
+    ? `${w} m × ${d ? `${d} m` : t("ops.mapScaleAuto")}`
+    : t("ops.mapScaleAuto");
+}
+
+function initMapScaleControls() {
+  const widthInput = $("map-scale-width");
+  const depthInput = $("map-scale-depth");
+  if (!widthInput || !depthInput) return;
+  let saveTimer = null;
+  const scheduleSave = () => {
+    renderMapScaleSummary();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      const w = mapScaleValue("map-scale-width");
+      const d = mapScaleValue("map-scale-depth");
+      try {
+        await setMapScale(w, d, state.pendingFile?.base64 || null);
+      } catch (e) {
+        console.warn("map scale save:", e);
+      }
+      applyLiveMapScale(w, d);
+    }, 350);
+  };
+  widthInput.addEventListener("input", scheduleSave);
+  depthInput.addEventListener("input", scheduleSave);
+  (async () => {
+    try {
+      const s = await getAppSettings();
+      const w = Number(s?.mapScaleWidthM ?? s?.map_scale_width_m ?? 0);
+      const d = Number(s?.mapScaleDepthM ?? s?.map_scale_depth_m ?? 0);
+      if (w > 0) widthInput.value = String(w);
+      if (d > 0) depthInput.value = String(d);
+    } catch (e) {
+      console.warn("map scale load:", e);
+    }
+    renderMapScaleSummary();
+  })();
+}
+initMapScaleControls();
+
+/** Harita seçildiğinde kayıtlı en/boy ölçeğini ön-doldurarak öner. */
+async function suggestScaleForPendingFile() {
+  const b64 = state.pendingFile?.base64;
+  if (!b64) return;
+  try {
+    const sug = await suggestMapScale(b64);
+    const w = Number(sug?.widthM ?? sug?.width_m ?? 0);
+    const d = Number(sug?.depthM ?? sug?.depth_m ?? 0);
+    if (!(w > 0 || d > 0)) return;
+    const wi = $("map-scale-width");
+    const di = $("map-scale-depth");
+    if (!wi || !di) return;
+    wi.value = w > 0 ? String(w) : "";
+    di.value = d > 0 ? String(d) : "";
+    renderMapScaleSummary();
+    try {
+      // Genel ayarı da bu haritanın son kullanılan ölçeğiyle eşitle
+      await setMapScale(w, d, b64);
+    } catch (e) {
+      console.warn("map scale sync:", e);
+    }
+    logLine(
+      `📋 Kayıtlı harita ölçeği önerildi: ${w > 0 ? `${w} m` : t("ops.mapScaleAuto")} × ${d > 0 ? `${d} m` : t("ops.mapScaleAuto")}`,
+      "info"
+    );
+  } catch (e) {
+    console.warn("map scale suggest:", e);
+  }
+}
+
+window.addEventListener("votex:pending-file-set", () => {
+  // Yeni kare = yeni analiz: önceki sonuç (3B harita/liste/özet/ipuçları)
+  // ekrandan kalkar, harita ölçeği önerisi ondan SONRA okunur. Temizlik TEK
+  // sözleşmeden geçer (`analysisContract`) — sekmenin kendi kuralı ikinci kez
+  // burada yazılmaz.
+  // Açık bir doğrulama turu varsa eski kareye aitti: kartlar kalkmadan bitir.
+  stopLabelTour("newImage");
+  clearAnalysisSurface("image");
+  // HİBRİT AYNI görüntüyü girdi olarak okur: yeni kare onun 2D haritasını,
+  // obje listesini ve 3B sahnesini de geçersiz kılar. Yalnız GÖRÜNTÜ sekmesi
+  // temizlendiği için operatör HİBRİT'te "yeni kare + eski objeler" görüyordu.
+  // Modül henüz yüklenmediyse (kayıt yok) çizilmiş bir HİBRİT sonucu da yoktur.
+  if (analysisSurface("hybrid")) clearAnalysisSurface("hybrid");
+  suggestScaleForPendingFile();
+});
+
+/**
+ * En/Boy değişince yüklü yüzeyi yeniden analiz etmeden anında ölçekler.
+ * CSV overlay kendi havuz ölçeğini kullandığı için atlanır.
+ */
+function applyLiveMapScale(widthM, depthM) {
+  const surf = state.surfaceState;
+  if (!surf || state.csvOverlay) return;
+  const next = rescaleSurfacePlan(surf, widthM, depthM);
+  if (!next) return;
+  applySurface(next, state.confidencePercent / 100, { resetKot: false });
+  redrawRuler();
+  updatePreviewMarks(next);
+  logLine(
+    `🗺 Harita okuma scalası uygulandı: ${next.mapWidthM} m × ${next.mapDepthM} m (yeniden analiz yok)`,
+    "ok"
+  );
+}
 
 // ── Hizalama Kontrolleri ──
 function rebuildCsvIfNeeded() {
@@ -1351,9 +1548,9 @@ function updateAlignSliderLabels() {
   const szEl = $("align-scalez-label");
   if (szEl) szEl.textContent = (a.scaleZ || 1).toFixed(2);
   const oxEl = $("align-offsetx-label");
-  if (oxEl) oxEl.textContent = (a.offsetX || 0).toFixed(1) + "m";
+  if (oxEl) oxEl.textContent = (a.offsetX || 0).toFixed(1) + " m";
   const ozEl = $("align-offsetz-label");
-  if (ozEl) ozEl.textContent = (a.offsetZ || 0).toFixed(1) + "m";
+  if (ozEl) ozEl.textContent = (a.offsetZ || 0).toFixed(1) + " m";
   const statusEl = $("align-status");
   if (statusEl) statusEl.textContent = getAlignmentStatus();
 }
@@ -1479,6 +1676,208 @@ bindStructureKotApply((id, kotM) => {
   setStatus(t("msg.kotStatus", { id, sign: kotM >= 0 ? "+" : "", m: kotM.toFixed(1) }));
   renderStructureList(state.surfaceState);
 });
+
+/**
+ * Operatörün ✓ Doğrulandı / ✗ Reddedildi kararı — kayıt TEK yerde
+ * (`ui/viewer/structureLabels.js`) tutulur, yazım arşiv paketine yapılır
+ * (`surface.json` → `structures.labels`). Etiketli sınama tam bu kaydı okur;
+ * panel ikinci bir etiket deposu (localStorage vb.) açmaz.
+ *
+ * Aynı düğmeye ikinci basış kararı GERİ ALIR (yanlış işaret kalmasın).
+ */
+/**
+ * Kararın YAZIMI — kart düğmesi de doğrulama turu da buradan geçer (tek yol):
+ * aynı düğmeye ikinci basış kararı geri alır, arşiv paketine yazılır.
+ *
+ * Üç kimlik biçimi vardır:
+ *   · GÖRÜNTÜ yapısı: `focusId` + kartın taşıdığı ölçülen normalize çapa.
+ *   · CSV dilim yapısı / füzyon tespiti: HİBRİT `measure` gönderir — kaynak ·
+ *     girdi parmak izi · tür · ÖLÇÜLEN merkez (kaynak birimi) + çerçeve.
+ *     Sıra/index kimliğe GİRMEZ; yeniden analizde karar aynı tespite döner
+ *     (`structureLabelMatch`) ve girdi değişirse BAŞKA veriye taşınmaz.
+ *
+ * @param {string} focusId — görünüm bağı (GÖRÜNTÜ'de kalıcı, tespitte indeksli)
+ * @param {"confirmed"|"rejected"} status
+ * @param {Object|null} [measureOverride] — `{nx, ny}` ya da tespit kimliği
+ */
+function applyStructureVerdict(focusId, status, measureOverride = null) {
+  const surface = state.surfaceState;
+  if (!surface?.structures) {
+    setStatus("Saha doğrulaması yazılamadı: arşiv kaydı yok");
+    return;
+  }
+  const measure = measureOverride && typeof measureOverride === "object" ? measureOverride : null;
+  const source = String(measure?.source || "");
+  const kind = String(measure?.kind || String(focusId).split("-")[0]);
+  const card = source
+    ? null
+    : [...document.querySelectorAll(".sc-verdict-btn[data-focus-id]")]
+        .find((el) => el.dataset.focusId === focusId && el.dataset.verdict === status);
+  // Çağıran ÖLÇÜLEN merkezi verebilir (HİBRİT satırı kartından yazar: orada
+  // GÖRÜNTÜ kartı dom'da olmayabilir). Verilmezse kartın kendi çapası okunur.
+  const anchor = measure
+    ? { nx: measure.nx ?? null, ny: measure.ny ?? null }
+    : {
+        nx: card?.dataset.nx === "" || card?.dataset.nx == null ? null : Number(card.dataset.nx),
+        ny: card?.dataset.ny === "" || card?.dataset.ny == null ? null : Number(card.dataset.ny),
+      };
+  const labels0 = surface.structures.labels || [];
+  const identity = source
+    ? {
+        source,
+        kind,
+        input: String(measure?.input || ""),
+        x: measure?.x ?? null,
+        y: measure?.y ?? null,
+        frame: measure?.frame ?? null,
+      }
+    : null;
+  const current = identity
+    ? structureLabelMatch(labels0, identity)
+    : structureLabelOf(labels0, focusId);
+  const record = identity
+    ? structureLabelRecord({
+        focusId,
+        kind,
+        status,
+        ...identity,
+        widthM: measure?.widthM ?? null,
+        lengthM: measure?.lengthM ?? null,
+      })
+    : structureLabelRecord({ focusId, kind, anchor, status });
+  if (!record) {
+    setStatus(
+      identity
+        ? "Doğrulama yazılmadı: tespit kimliği eksik (girdi parmak izi / ölçülen merkez / çerçeve)"
+        : "Doğrulama yazılmadı: karar veya yapı kimliği geçersiz"
+    );
+    logLine("Doğrulama yazılmadı: kimlik doğrulanamadı", "err");
+    return;
+  }
+  // Geri alma ÖNCEKİ kaydın kimliğiyle yapılır (tespit yeniden analizde yeni
+  // odak kimliği alsa da karar tek kayıttır; kopya açılmaz).
+  const labels = current?.status === status
+    ? clearStructureLabel(labels0, current.focusId)
+    : setStructureLabel(labels0, record);
+  surface.structures.labels = labels;
+  renderStructureList(surface);
+  // HİBRİT satırları/kartı AYNI kaydı gösterir: tazeleme olayla yayılır
+  // (ikinci bir etiket deposu/tazeleme yolu yok).
+  try {
+    window.dispatchEvent(new CustomEvent(STRUCTURE_LABEL_EVENT, { detail: { focusId, status, labels } }));
+  } catch {
+    /* olay yayılamazsa karar yine yazıldı; yalnız HİBRİT görünümü eski kalır */
+  }
+  void persistStructureLabels(labels);
+}
+bindStructureVerdictApply(applyStructureVerdict);
+// HİBRİT sekmesi de karar verebilir — YAZIM yine bu fonksiyondan geçer.
+setStructureVerdictWriter(applyStructureVerdict);
+
+/** Kararı arşiv kaydına yazar; paket yoksa/başarısızsa DÜRÜSTÇE söyler. */
+async function persistStructureLabels(labels) {
+  const summary = formatStructureLabelSummary(labels);
+  const archiveId = state.currentArchiveId;
+  if (!archiveId) {
+    setStatus(`Saha doğrulaması bu oturumda — arşiv kaydı yok, pakete yazılamadı (${summary || "karar yok"})`);
+    logLine("Doğrulama kaydedilemedi: arşiv kaydı yok", "err");
+    return false;
+  }
+  try {
+    await setStructureLabels(archiveId, labels);
+    setStatus(`Saha doğrulaması pakete yazıldı · ${summary || "karar yok"}`);
+    logLine(`Doğrulama pakete yazıldı · ${summary}`, "ok");
+    return true;
+  } catch (err) {
+    setStatus(`Doğrulama pakete YAZILAMADI: ${err}`);
+    logLine(`Doğrulama yazım hatası: ${err}`, "err");
+    return false;
+  }
+}
+
+/**
+ * Doğrulama turu (toplu inceleme): EKRANDAKİ kartları sırayla gezer, her
+ * kararı `applyStructureVerdict`e verir — kart düğmesiyle aynı yol, aynı arşiv
+ * yazımı. Turun kendi etiket deposu yoktur; işaretli kart turda sorulmaz.
+ */
+const labelTour = createLabelTour({
+  root: () => document.getElementById("structure-list"),
+  onVerdict: (focusId, status) => applyStructureVerdict(focusId, status),
+  onFocus: (focusId) => {
+    try {
+      focusStructure(focusId);
+    } catch {
+      /* odak süslemesi turu durdurmaz */
+    }
+  },
+  onProgress: (p) => renderTourState(p),
+  onEnd: (summary) => {
+    renderTourState({ active: false, text: "" });
+    // Pakete yazılamadıysa tur özeti bunu GİZLEMEZ: `persistStructureLabels`
+    // kararı yazamadığında söylüyordu, özet satırı onun üstüne yazıyordu.
+    const text = state.currentArchiveId
+      ? formatTourSummary(summary)
+      : `${formatTourSummary(summary)} — arşiv kaydı yok, kararlar pakete yazılamadı`;
+    setStatus(text);
+    logLine(text, summary.reason === "complete" && state.currentArchiveId ? "ok" : "info");
+  },
+});
+
+/** Tur durum satırı TEK yerde: düğme + ilerleme metni (ikinci sayaç yok). */
+function renderTourState(p = {}) {
+  const btn = $("btn-structure-tour");
+  if (btn) {
+    btn.classList.toggle("active", !!p.active);
+    btn.setAttribute("aria-pressed", p.active ? "true" : "false");
+    btn.textContent = p.active ? "■ Turu bitir" : "▶ Doğrulama turu";
+    btn.title = p.active ? TOUR_HINT : "Yapıları klavyeyle sırayla işaretle";
+  }
+  const el = $("structure-tour-status");
+  if (el) el.textContent = p.active ? `${p.text} · ${TOUR_HINT}` : "";
+}
+
+/** Açık turu bitirir (yeni kare seçildiğinde kuyruk eski kareye aittir). */
+function stopLabelTour(reason = "stopped") {
+  if (!labelTour?.active) return;
+  labelTour.stop(reason);
+}
+
+$("btn-structure-tour")?.addEventListener("click", (ev) => {
+  ev.preventDefault();
+  if (labelTour.active) {
+    labelTour.stop();
+    return;
+  }
+  // Diğer yüzeyin turu açıksa kapanır: karar tuşları tek turundur.
+  try {
+    window.dispatchEvent(new CustomEvent(STRUCTURE_TOUR_EVENT, { detail: { tour: "image" } }));
+  } catch {
+    /* olay yayılamazsa tur yine çalışır */
+  }
+  if (!labelTour.start()) {
+    setStatus("Tur: işaretlenecek yapı yok — liste boş ya da hepsi işaretlenmiş");
+  }
+});
+
+// HİBRİT turu başlarsa GÖRÜNTÜ turu kapanır (aynı tuşları iki tur okumaz).
+window.addEventListener(STRUCTURE_TOUR_EVENT, (ev) => {
+  if (ev?.detail?.tour === "image") return;
+  stopLabelTour("otherTour");
+});
+
+// Tur tuşları YAKALAMA evresinde okunur: kart Enter'ı ve kısayollar turu
+// bozmasın (tur aktifken tuş turun, değilse hiçbir şey değişmez).
+window.addEventListener(
+  "keydown",
+  (ev) => {
+    if (!labelTour.active) return;
+    if (!labelTour.handleKey(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+  },
+  true
+);
+
 bindMapHintsPanel({
   onSurface: (surface) => applySurface(surface),
   onLog: (msg, kind) => {
@@ -1492,6 +1891,8 @@ startUpdateMonitor();
 bindDtaGuide();
 startDtaLinkMonitor();
 bindDtaChatPanel();
+// Cihaz profili varsayılanı moda bağlıdır (dtaChatPanel → defaultDeviceProfileFor):
+// VotexArtemis derlemesi LEGACY3DMAG profiliyle açılır ve DTA'ya bildirir.
 startSoilMonitor();
 startThroughRedMonitor({
   onSurface: (surface) => applySurface(surface),
@@ -1627,7 +2028,7 @@ import("./viewer/gpsTransform.js").then((gpsMod) => {
         const dms = gpsMod.toDMS;
         resultEl.innerHTML = [
           `📍 <b>${dms(lat, 'lat')}, ${dms(lon, 'lon')}</b>`,
-          `Lokal: X=${localX}m, Z=${localZ}m`,
+          `Lokal: X=${localX} m, Z=${localZ} m`,
           `Google Maps: <a href="${gpsMod.googleMapsUrl(lat, lon)}" target="_blank" style="color:#7ec8e8;"> Aç</a>`,
         ].join("<br>");
       }
@@ -1671,7 +2072,26 @@ logLine(t("msg.sysReady"), "ok");
 setStatus(t("status.readyHint"));
 initHeartbeat();
 heartbeatSet("GÖRÜNTÜ · DTA");
+bindStagePaneControls({ onLayoutChange: () => import("./viewer/scene.js").then(({ onResize }) => onResize()) }); // 3D alanı için sol/sağ/DTA panellerini aç-kapat
 bindModuleRail(); // modül raynı + heartbeat + lazy modül yükleri
+// SİSTEM → Arayüz: kayıtlı belleği sil + varsayılan durumu HEMEN uygula
+// (bölümler kapalı, varsayılan sekme). Bellek/durum kuralları tek kaynakta.
+bindUiMemoryReset({
+  defaultLabel: moduleInfo(defaultModuleFor())?.label || "",
+  onAfterReset: () => {
+    applyRightPanelFoldMemory();
+    setModule(defaultModuleFor());
+  },
+});
+// SİSTEM → Arayüz: belleğin NE TUTTUĞUNU göster (canlı döküm + kopyalanabilir
+// tanı metni). Kayıt tek kaynaktan (`readUiMemory`) okunur, etiketler çekirdekten
+// (appMode / worldLayers) gelir — burada ikinci bir bellek okuması yazılmaz.
+bindUiMemoryDiagnostics({
+  appLabel: appLabelFor(),
+  getVersion: getAppVersion,
+  defaultModule: defaultModuleFor(),
+  defaultLabel: moduleInfo(defaultModuleFor())?.label || "",
+});
 dismissBootSplash(t("boot.ready"));
 wireLicenseUi();
 

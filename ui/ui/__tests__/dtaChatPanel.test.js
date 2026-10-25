@@ -3,8 +3,59 @@ import {
   planChatTurns,
   planTargetShortcuts,
   planHiddenBadge,
+  planPanelStatus,
+  defaultDeviceProfileFor,
+  DTA_DEVICE_PROFILES,
   __internals,
 } from "../dtaChatPanel.js";
+
+describe("dtaChatPanel — cihaz profili varsayılanı moda bağlı", () => {
+  it("Votex (elic) derlemesi Proton ELIC ile açılır", () => {
+    expect(defaultDeviceProfileFor("elic")).toBe(DTA_DEVICE_PROFILES.PROTON_ELIC);
+  });
+
+  it("VotexArtemis derlemesi LEGACY3DMAG profiliyle açılır", () => {
+    // Yanlış profil kalırsa DTA yanlış araç setini önerir; bu yüzden moda bağlıdır.
+    expect(defaultDeviceProfileFor("artemis")).toBe(DTA_DEVICE_PROFILES.ARTEMIS_LEGACY3DMAG);
+  });
+
+  it("bilinmeyen/eksik mod Proton ELIC'e düşer (test ortamı varsayılanı)", () => {
+    expect(defaultDeviceProfileFor(undefined)).toBe(DTA_DEVICE_PROFILES.PROTON_ELIC);
+    expect(defaultDeviceProfileFor("bilinmeyen")).toBe(DTA_DEVICE_PROFILES.PROTON_ELIC);
+  });
+});
+
+describe("planPanelStatus — DTA yokken yerel asistan modu", () => {
+  it("DTA bağlıysa DTA kazanır", () => {
+    expect(planPanelStatus({ dtaOnline: true, ready: false, artemis: true })).toEqual({
+      state: "online",
+      text: "DTA bağlı",
+    });
+  });
+
+  it("DTA yok + vaka verisi varsa yerel asistan yazar", () => {
+    expect(planPanelStatus({ dtaOnline: false, ready: true, artemis: true })).toEqual({
+      state: "local",
+      text: "Yerel asistan · ölçüm verisinden",
+    });
+  });
+
+  it("Artemis'te veri yokken LEGACY3DMAG analizi önerilir, Votex'te DTA beklenir", () => {
+    const artemis = planPanelStatus({ dtaOnline: false, ready: false, artemis: true });
+    expect(artemis.state).toBe("off");
+    expect(artemis.text).toContain("LEGACY3DMAG");
+
+    expect(planPanelStatus({ dtaOnline: false, ready: false, artemis: false })).toEqual({
+      state: "off",
+      text: "DTA bekleniyor",
+    });
+  });
+
+  it("vaka verisi varsa iki programda da yerel asistan modu geçerlidir", () => {
+    expect(planPanelStatus({ ready: true, artemis: false }).state).toBe("local");
+    expect(planPanelStatus().state).toBe("off");
+  });
+});
 
 describe("planHiddenBadge — 'D gizli' rozet planı", () => {
   it("rozet yalnız DTA penceresi gizli VE panel açıkken görünür", () => {
@@ -46,7 +97,8 @@ describe("dtaChatPanel", () => {
     expect(plans[0].cls).toBe("is-user");
     expect(plans[0].who).toBe("Siz");
     expect(plans[1].cls).toBe("is-assistant");
-    expect(plans[1].who).toBe("DTA");
+    // Sağlayıcı belirtilmemiş (oturumdan geri yüklenen tur): nötr etiket
+    expect(plans[1].who).toBe("Asistan");
     expect(plans[2].cls).toBe("is-system");
     expect(plans[2].who).toBe("Sistem");
     expect(plans[0].text).toBe("Selam");
@@ -110,5 +162,14 @@ describe("dtaChatPanel", () => {
     const [plan] = planChatTurns([{ role: "user", text: "x", ts }]);
     expect(plan.meta).toContain("Siz");
     expect(plan.meta).toContain("10:30");
+  });
+
+  it("asistan etiketi sağlayıcıya göre yazılır (DTA / Yerel asistan)", () => {
+    const [dta] = planChatTurns([{ role: "assistant", text: "x", meta: "dta" }]);
+    expect(dta.who).toBe("DTA");
+    const [local] = planChatTurns([{ role: "assistant", text: "y", meta: "local" }]);
+    expect(local.who).toBe("Yerel asistan");
+    const [restored] = planChatTurns([{ role: "assistant", text: "z" }]);
+    expect(restored.who).toBe("Asistan");
   });
 });

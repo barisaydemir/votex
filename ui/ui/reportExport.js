@@ -8,6 +8,9 @@
  *   4. Doğrudan PNG indirme
  */
 import { state } from "../app/state.js";
+import { formatDepthUnit } from "../viewer/depthDisplay.js";
+import { metalCueTitle, metalMorphology } from "../i18n/labels.js";
+import { t } from "../i18n/index.js";
 import { saveFileDialog } from "../api/tauri.js";
 import { getDetectionNotes, loadDetectionNotes } from "./detectionNotes.js";
 import { getCacheStatus, getOriginalResult, getCacheEntry } from "../hybrid/colorBasedAnalysis.js";
@@ -94,8 +97,10 @@ function extractStats(surface) {
   const shafts = chambers.filter(c => c.kind === "shaft");
 
   // camelCase veya snake_case — her ikisini de dene
-  const mapW = surface.mapWidthM ?? surface.map_width_m ?? surface.mapSizeM ?? surface.map_size_m ?? 0;
-  const mapD = surface.mapDepthM ?? surface.map_depth_m ?? 0;
+  const metricScaleCalibrated = !!(surface.metricScaleCalibrated ?? surface.metric_scale_calibrated);
+  const depthScaleCalibrated = !!(surface.depthScaleCalibrated ?? surface.depth_scale_calibrated);
+  const mapW = metricScaleCalibrated ? (surface.mapWidthM ?? surface.map_width_m ?? surface.mapSizeM ?? surface.map_size_m ?? 0) : 0;
+  const mapD = metricScaleCalibrated ? (surface.mapDepthM ?? surface.map_depth_m ?? 0) : 0;
   const viewMode = surface.viewMode ?? surface.view_mode ?? "top";
   const soilProfile = surface.soilProfile ?? surface.soil_profile ?? "off";
   const soilLabel = surface.soilLabel ?? surface.soil_label ?? "";
@@ -115,6 +120,9 @@ function extractStats(surface) {
     rejected,
     mapWidth: mapW,
     mapDepth: mapD,
+    metricScaleCalibrated,
+    depthScaleCalibrated,
+    depthDisplayScale: surface.depthDisplayScale,
     viewMode,
     soilProfile,
     soilLabel,
@@ -132,23 +140,23 @@ function extractStats(surface) {
  */
 function classifyMetal(m) {
   const fs = m.fieldStrength ?? m.field_strength ?? 0;
-  const guess = m.metalGuess ?? m.metal_guess ?? "";
+  const guess = "";
   const cue = m.cueKind ?? m.cue_kind ?? "";
-  const isValuable = guess === "au_ag_fe";
+  const morphology = metalMorphology(m);
   const hasStrongCue = cue === "metal" || cue === "oxidation";
 
   let reliability, label;
-  if ((fs >= 0.55 && (isValuable || hasStrongCue)) || fs >= 0.7) {
+  if ((fs >= 0.55 && hasStrongCue) || fs >= 0.7) {
     reliability = "high";
-    label = isValuable ? "Değerli Metal (Au/Ag/Fe)" : "Metal Anomalisi";
+    label = metalCueTitle(m);
   } else if (fs >= 0.3 || ((m.insideChamber ?? m.inside_chamber) && fs >= 0.2)) {
     reliability = "medium";
-    label = isValuable ? "Değerli Metal" : "Metal";
+    label = metalCueTitle(m);
   } else {
     reliability = "low";
-    label = "Düşük Güvenilir Metal";
+    label = metalCueTitle(m);
   }
-  return { reliability, label, fieldStrength: fs, isValuable, guess, cue };
+  return { reliability, label, fieldStrength: fs, morphology, guess, cue };
 }
 
 /**
@@ -181,7 +189,7 @@ function reliabilityLabel(r) {
  */
 function fmtM(val, decimals = 1) {
   if (val == null || isNaN(val) || val === 0) return "—";
-  return val.toFixed(decimals) + "m";
+  return val.toFixed(decimals) + " m";
 }
 
 /**
@@ -371,9 +379,9 @@ function generateReportHTML(stats, scenePNG) {
     const snr = ch.evidence?.snr ?? null;
     const confColor = conf >= 70 ? "#22c55e" : conf >= 50 ? "#eab308" : "#f97316";
     const topM = ch.topFromSurfaceM ?? ch.top_from_surface_m ?? null;
-    const heightM = ch.heightM ?? ch.height_m ?? null;
-    const widthM = ch.widthM ?? ch.width_m ?? null;
-    const lengthM = ch.lengthM ?? ch.length_m ?? null;
+    const heightM = stats?.depthScaleCalibrated ? (ch.heightM ?? ch.height_m ?? null) : null;
+    const widthM = stats?.metricScaleCalibrated ? (ch.widthM ?? ch.width_m ?? null) : null;
+    const lengthM = stats?.metricScaleCalibrated ? (ch.lengthM ?? ch.length_m ?? null) : null;
     return `
       <div style="background:#0e1520;border:1px solid #1e2d3d;border-left:4px solid ${confColor};border-radius:8px;padding:12px 16px;margin:8px 0;page-break-inside:avoid">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -383,9 +391,9 @@ function generateReportHTML(stats, scenePNG) {
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:12px;color:#8ea8b8">
           <div>SNR: <strong style="color:#e8f0f4">${fmtSNR(snr)}</strong></div>
           <div>Duvar: <strong style="color:#e8f0f4">${wallSup != null ? Math.round(wallSup * 100) + '%' : '—'}</strong></div>
-          <div>Derinlik: <strong style="color:#e8f0f4">${fmtM(topM)}</strong></div>
-          <div>Yükseklik: <strong style="color:#e8f0f4">${fmtM(heightM)}</strong></div>
-          <div>Boyut: <strong style="color:#e8f0f4">${(widthM != null && lengthM != null) ? widthM.toFixed(1) + '×' + lengthM.toFixed(1) + 'm' : '—'}</strong></div>
+          <div>Derinlik: <strong style="color:#e8f0f4">${formatDepthUnit(topM, stats)}</strong></div>
+          <div>Yükseklik: <strong style="color:#e8f0f4">${stats?.depthScaleCalibrated ? fmtM(heightM) : "Şematik"}</strong></div>
+          <div>Plan boyutu: <strong style="color:#e8f0f4">${(widthM != null && lengthM != null) ? widthM.toFixed(1) + '×' + lengthM.toFixed(1) + ' m' : "Şematik"}</strong></div>
         </div>
         ${renderDetectionNotesHTML(`chamber-${i}`)}
       </div>`;
@@ -398,8 +406,8 @@ function generateReportHTML(stats, scenePNG) {
     const snr = t.evidence?.snr ?? null;
     const confColor = conf >= 70 ? "#22c55e" : conf >= 50 ? "#eab308" : "#f97316";
     const floorM = t.floorFromSurfaceM ?? t.floor_from_surface_m ?? null;
-    const widthM = t.widthM ?? t.width_m ?? null;
-    const heightM = t.heightM ?? t.height_m ?? null;
+    const widthM = stats?.metricScaleCalibrated ? (t.widthM ?? t.width_m ?? null) : null;
+    const heightM = stats?.depthScaleCalibrated ? (t.heightM ?? t.height_m ?? null) : null;
     return `
       <div style="background:#0e1520;border:1px solid #1e2d3d;border-left:4px solid ${confColor};border-radius:8px;padding:12px 16px;margin:8px 0;page-break-inside:avoid">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -410,9 +418,9 @@ function generateReportHTML(stats, scenePNG) {
           <div>SNR: <strong style="color:#e8f0f4">${fmtSNR(snr)}</strong></div>
           <div>Duvar: <strong style="color:#e8f0f4">${wallSup != null ? Math.round(wallSup * 100) + '%' : '—'}</strong></div>
           <div>Yön: <strong style="color:#e8f0f4">${t.heading || "—"}</strong></div>
-          <div>Derinlik: <strong style="color:#e8f0f4">${fmtM(floorM)}</strong></div>
-          <div>Genişlik: <strong style="color:#e8f0f4">${fmtM(widthM)}</strong></div>
-          <div>Yükseklik: <strong style="color:#e8f0f4">${fmtM(heightM)}</strong></div>
+          <div>Derinlik: <strong style="color:#e8f0f4">${formatDepthUnit(floorM, stats)}</strong></div>
+          <div>Plan genişliği: <strong style="color:#e8f0f4">${stats?.metricScaleCalibrated ? fmtM(widthM) : "Şematik"}</strong></div>
+          <div>Yükseklik: <strong style="color:#e8f0f4">${stats?.depthScaleCalibrated ? fmtM(heightM) : "Şematik"}</strong></div>
         </div>
         ${renderDetectionNotesHTML(`tunnel-${i}`)}
       </div>`;
@@ -424,7 +432,7 @@ function generateReportHTML(stats, scenePNG) {
     const color = reliabilityColor(mc.reliability);
     const insideChamber = m.insideChamber ?? m.inside_chamber ?? false;
     const hostKind = m.hostKind ?? m.host_kind ?? "";
-    const sizeM = m.sizeM ?? m.size_m ?? null;
+    const sizeM = stats?.metricScaleCalibrated ? (m.sizeM ?? m.size_m ?? null) : null;
     const depthM = m.depthFromSurfaceM ?? m.depth_from_surface_m ?? null;
     return `
       <div style="background:#0e1520;border:1px solid #1e2d3d;border-left:4px solid ${color};border-radius:8px;padding:12px 16px;margin:8px 0;page-break-inside:avoid">
@@ -434,12 +442,12 @@ function generateReportHTML(stats, scenePNG) {
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:12px;color:#8ea8b8">
           <div>Alan gücü: <strong style="color:#e8f0f4">${Math.round(mc.fieldStrength * 100)}%</strong></div>
-          <div>Tahmin: <strong style="color:#e8f0f4">${mc.guess || "—"}</strong></div>
-          <div>İpucu: <strong style="color:#e8f0f4">${mc.cue || "—"}</strong></div>
+          <div>Metal türü: <strong style="color:#e8f0f4">${mc.guess || "—"}</strong></div>
+          <div>İpucu: <strong style="color:#e8f0f4">${mc.morphology ? t(`metal.${mc.morphology}`) : "—"}</strong></div>
           <div>Konum: <strong style="color:#e8f0f4">${insideChamber ? `${hostKind} içinde` : "Bağımsız"}</strong></div>
           ${(() => { try { const g = window.__gpsMod?.getGpsState(); if (g?.active) { const gps = window.__gpsMod.localToGps(Number(m.cx)||0, Number(m.cy)||0); if (gps) return `<div style="grid-column:1/-1">📍 GPS: <strong style="color:#3edc8c">${gps.lat.toFixed(6)}°N, ${gps.lon.toFixed(6)}°E</strong> <a href="https://maps.google.com/?q=${gps.lat.toFixed(6)},${gps.lon.toFixed(6)}" target="_blank" style="color:#4a9eff;font-size:11px">Map</a></div>`; } } catch(e) {} return ""; })()}
-          <div>Boyut: <strong style="color:#e8f0f4">${sizeM != null ? '~' + sizeM.toFixed(1) + 'm' : '—'}</strong></div>
-          <div>Derinlik: <strong style="color:#e8f0f4">${fmtM(depthM)}</strong></div>
+          <div>Plan boyutu: <strong style="color:#e8f0f4">${sizeM != null ? '~' + sizeM.toFixed(1) + ' m' : "Şematik"}</strong></div>
+          <div>Derinlik: <strong style="color:#e8f0f4">${formatDepthUnit(depthM, stats)}</strong></div>
         </div>
         ${renderDetectionNotesHTML(`metal-${i}`)}
       </div>`;
@@ -526,7 +534,7 @@ function generateReportHTML(stats, scenePNG) {
       </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:12px;color:var(--text2);margin-top:8px">
-      <div>📍 Harita: <strong style="color:var(--text)">${stats?.mapWidth || 0}m × ${stats?.mapDepth || 0}m</strong></div>
+      <div>📍 Harita: <strong style="color:var(--text)">${stats?.metricScaleCalibrated ? `${stats.mapWidth} m × ${stats.mapDepth} m` : "Ölçek kalibre edilmemiş"}</strong></div>
       <div>👁️ Çekim: <strong style="color:var(--text)">${stats?.viewMode === "side" ? "Yan" : "Dik"}</strong></div>
       <div>🌍 Toprak: <strong style="color:var(--text)">${stats?.soilLabel || stats?.soilProfile || "Kapalı"}</strong></div>
     </div>
@@ -575,6 +583,7 @@ function generateReportHTML(stats, scenePNG) {
   ${(metalCards && metalCards.length) ? `
   <div class="section print-break">
     <div class="section-title">🧲 Metal Anomalileri (${stats?.metals?.length || 0})</div>
+    <p>Biçim ve sinyal skoru metal türünü belirlemez; çevresel yayılım oksitlenme kanıtı değildir.</p>
     ${metalCards}
   </div>` : ""}
 

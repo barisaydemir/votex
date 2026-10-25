@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { build2DGrid, detectStructuresFromTerrain, analyzeDepthSlices } from "./csvAnalysis.js";
+import { build2DGrid, detectStructuresFromTerrain, analyzeDepthSlices, detectionBox, markStructuresNew } from "./csvAnalysis.js";
 
 describe("build2DGrid", () => {
   it("noktaları hücrelere toplar ve boş hücreleri IDW ile doldurur", () => {
@@ -171,5 +171,61 @@ describe("analyzeDepthSlices", () => {
     const rep = analyzeDepthSlices([], { sliceCount: 4 });
     expect(rep.slices).toHaveLength(0);
     expect(rep.totals).toEqual({ chambers: 0, tunnels: 0, metals: 0 });
+  });
+});
+
+describe("detectionBox — tespitin kutulanması", () => {
+  it("tüneli ekseni ve genişliğiyle kutular", () => {
+    expect(detectionBox("tunnel", { x0: 10, y0: 20, x1: 40, y1: 20, widthM: 4 }))
+      .toEqual({ x0: 10, x1: 40, z0: 18, z1: 22 });
+  });
+
+  it("oda/metalde merkez ve boyutu kullanır", () => {
+    expect(detectionBox("chamber", { cx: 5, cy: 7, widthM: 4, lengthM: 6 }))
+      .toEqual({ x0: 3, x1: 7, z0: 4, z1: 10 });
+  });
+
+  it("ölçüsüz tespitte null döner — etiket uydurulmaz", () => {
+    expect(detectionBox("chamber", { widthM: 4 })).toBeNull();
+    expect(detectionBox("tunnel", { x0: 1, y0: 2 })).toBeNull();
+    expect(detectionBox("chamber", null)).toBeNull();
+  });
+});
+
+describe("markStructuresNew — 3B 'yeni' damgası", () => {
+  const rec = (over = {}) => ({ cx: 0, cy: 0, widthM: 4, lengthM: 4, topFromSurfaceM: 1, bottomFromSurfaceM: 3, ...over });
+  const mark = (over = {}) => ({ kind: "chamber", x0: -2, x1: 2, z0: -2, z1: 2, ...over });
+
+  it("işaretle örtüşen kaydı damgalar, diğerini damgalamaz", () => {
+    const structures = { chambers: [rec(), rec({ cx: 100 })], tunnels: [], metals: [] };
+    const res = markStructuresNew(structures, [mark()]);
+    expect(res).toEqual({ flagged: 1, total: 2 });
+    expect(structures.chambers[0].isNew).toBe(true);
+    expect(structures.chambers[1].isNew).toBe(false);
+  });
+
+  it("bayat damgayı temizler — işaret yoksa hiçbir kayıt 'yeni' kalmaz", () => {
+    const structures = { chambers: [rec({ isNew: true })], tunnels: [], metals: [] };
+    expect(markStructuresNew(structures, []).flagged).toBe(0);
+    expect(structures.chambers[0].isNew).toBe(false);
+  });
+
+  it("farklı türle örtüşmeyi saymaz", () => {
+    const structures = { chambers: [], tunnels: [], metals: [rec()] };
+    expect(markStructuresNew(structures, [mark()]).flagged).toBe(0);
+    expect(structures.metals[0].isNew).toBe(false);
+  });
+
+  it("boyut uyuşmazlığını (farklı koordinat uzayı) reddeder", () => {
+    // Aynı merkez, ama kayıt işaretten 1000× büyük (mm↔m): yanlış damga olmamalı.
+    const structures = { chambers: [rec({ widthM: 4000, lengthM: 4000 })], tunnels: [], metals: [] };
+    expect(markStructuresNew(structures, [mark()]).flagged).toBe(0);
+    expect(structures.chambers[0].isNew).toBe(false);
+  });
+
+  it("ölçüsüz kayıt ve boş yapıda damga vurmaz", () => {
+    const structures = { chambers: [{ widthM: 4 }], tunnels: [], metals: [] };
+    expect(markStructuresNew(structures, [mark()])).toEqual({ flagged: 0, total: 1 });
+    expect(markStructuresNew(null, [mark()])).toEqual({ flagged: 0, total: 0 });
   });
 });

@@ -126,9 +126,12 @@ export async function runHybridAnalysis(params) {
     if (alignMode === 'auto') {
       aligner.autoAlign(imgBounds, csvBounds);
     } else {
+      // Sınırlardan türetilen referanslar: dönüşüm ancak asgari nokta sayısına
+      // (MIN_CONTROL_POINTS) ulaşınca hesaplanır, bu yüzden dört nokta verilir.
       aligner.addControlPoint(0, 0, csvBounds.xMin, csvBounds.yMin);
       aligner.addControlPoint(1, 0, csvBounds.xMax, csvBounds.yMin);
       aligner.addControlPoint(0.5, 0.5, (csvBounds.xMin + csvBounds.xMax) / 2, (csvBounds.yMin + csvBounds.yMax) / 2);
+      aligner.addControlPoint(1, 1, csvBounds.xMax, csvBounds.yMax);
     }
 
     const alignmentQuality = aligner.qualityCheck();

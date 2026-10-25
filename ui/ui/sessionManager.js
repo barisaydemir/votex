@@ -10,6 +10,7 @@
  *   const sessions = listSessions();
  */
 import { state } from "../app/state.js";
+import { normalizeScaleFlags } from "../viewer/coords.js";
 
 const STORAGE_KEY = "votex_sessions";
 const AUTO_SAVE_KEY = "votex_autosave";
@@ -73,7 +74,7 @@ function serializeState() {
 function deserializeState(snap) {
   if (!snap) return;
 
-  if (snap.surfaceState) state.surfaceState = snap.surfaceState;
+  if (snap.surfaceState) state.surfaceState = normalizeScaleFlags(snap.surfaceState);
   if (snap.csvData) state.csvData = snap.csvData;
   if (snap.csvContent) state.csvContent = snap.csvContent;
   if (snap.csvFileName) state.csvFileName = snap.csvFileName;

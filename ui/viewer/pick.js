@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { formatDepthUnit } from "./depthDisplay.js";
+import { metalCueTitle } from "../i18n/labels.js";
 import { dimensionsOf, volumeM3Of, formatVolumeM3 } from "./volume.js";import { state } from "../app/state.js";
 import { selectedStepOf } from "./legacyTargetSession.js";
 import { focusFreeDraw, focusStructure, flyCameraTo } from "./labels.js";
@@ -10,6 +12,22 @@ const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 let downPos = null;
 let lastPickHandledAt = 0;
+
+// Isı görünümünün zirve halkası gibi MODÜLE ÖZEL seçimler buraya kaydedilir:
+// tıklama boru hattı (sürükleme eşiği, çift tıklama kilidi) TEK yerde kalır.
+// Kayıtlı seçici bir hedef döndürürse yapı seçimi ATLANIR; null ise normal yol
+// aynen koşar (hook yokken davranış değişmez).
+let _peakPicker = null;
+
+/** Modüle özel seçiciyi kaydet (null temizler). */
+export function setPeakPicker(fn) {
+  _peakPicker = typeof fn === "function" ? fn : null;
+}
+
+/** Kayıtlı seçici (başsız test tıklama yolunu bununla koşar). */
+export function getPeakPicker() {
+  return _peakPicker;
+}
 
 // CSV pick tooltip
 let _csvPickTooltip = null;
@@ -222,6 +240,16 @@ function handleStructureClick(e) {
   if (isRulerEnabled()) return;
   const now = performance.now();
   if (now - lastPickHandledAt < 280) return;
+  // Zirve halkası önce: görünür bir halkaya tıklandıysa kamera seçime gider ve
+  // yapı seçimi çalışmaz (iki farklı hedefe aynı tıkla odaklanılmaz).
+  if (_peakPicker) {
+    const peak = _peakPicker(e.clientX, e.clientY);
+    if (peak) {
+      lastPickHandledAt = performance.now();
+      e.preventDefault?.();
+      return;
+    }
+  }
   const hit = pick(e);
   if (!hit) {
     hideCsvPickTooltip();
@@ -388,9 +416,9 @@ function showCsvPickTooltip(e, pointIndex) {
   tip.innerHTML = [
     `<strong style="color:#6aee88">◉ Nokta #${pointIndex + 1} / ${points.length}</strong>`,
     `─────`,
-    `X: ${xM}m`,
-    `Y: ${yM}m`,
-    `Z: ${zM}m (derinlik)`,
+    `X: ${xM} m`,
+    `Y: ${yM} m`,
+    `Z: ${zM} m (derinlik)`,
     `─────`,
     `Manyetik: <span style="color:${magColor};font-weight:bold">${mag} nT</span>`,
     `Ortalama: ${mean} nT`,
@@ -474,8 +502,8 @@ function showStructInfoPanel(id) {
     const bot = (d.bottomFromSurfaceM ?? d.bottom_from_surface_m ?? 0);
     rows = `
       <div class="si-row"><span class="si-label">Boyut</span><span class="si-value">${w} × ${l} × ${h} m</span></div>
-      <div class="si-row"><span class="si-label">Yüzey → Tavan</span><span class="si-value">${(top * 100).toFixed(0)} cm</span></div>
-      <div class="si-row"><span class="si-label">Yüzey → Taban</span><span class="si-value">${(bot * 100).toFixed(0)} cm</span></div>
+      <div class="si-row"><span class="si-label">Yüzey → Tavan</span><span class="si-value">${formatDepthUnit(top, state.surfaceState)}</span></div>
+      <div class="si-row"><span class="si-label">Yüzey → Taban</span><span class="si-value">${formatDepthUnit(bot, state.surfaceState)}</span></div>
     `;
   } else if (info.kind === 'Tünel') {
     const h = (d.heightM ?? d.height_m ?? 0).toFixed(2);
@@ -486,17 +514,17 @@ function showStructInfoPanel(id) {
     rows = `
       <div class="si-row"><span class="si-label">Yön</span><span class="si-value">${heading} (${deg}°)</span></div>
       <div class="si-row"><span class="si-label">İç yükseklik</span><span class="si-value">${h} m</span></div>
-      <div class="si-row"><span class="si-label">Tavan</span><span class="si-value">${(crown * 100).toFixed(0)} cm</span></div>
-      <div class="si-row"><span class="si-label">Taban</span><span class="si-value">${(floor * 100).toFixed(0)} cm</span></div>
+      <div class="si-row"><span class="si-label">Tavan</span><span class="si-value">${formatDepthUnit(crown, state.surfaceState)}</span></div>
+      <div class="si-row"><span class="si-label">Taban</span><span class="si-value">${formatDepthUnit(floor, state.surfaceState)}</span></div>
     `;
   } else if (info.kind === 'Metal' && !(d.depthTopM != null || d.depth_top_m != null)) {
     const strength = Math.round((d.fieldStrength ?? d.field_strength ?? d.intensity ?? d.strength ?? 0) * 100);
     const depth = (d.depthFromSurfaceM ?? d.depth_from_surface_m ?? 0);
-    const guess = d.metalGuess || d.metal_guess || '';
+    const guess = metalCueTitle(d);
     rows = `
-      <div class="si-row"><span class="si-label">Derinlik</span><span class="si-value">${(depth * 100).toFixed(0)} cm</span></div>
+      <div class="si-row"><span class="si-label">Derinlik</span><span class="si-value">${formatDepthUnit(depth, state.surfaceState)}</span></div>
       <div class="si-row"><span class="si-label">Güç</span><span class="si-value">${strength}%</span></div>
-      ${guess ? `<div class="si-row"><span class="si-label">Tahmini</span><span class="si-value">${guess}</span></div>` : ''}
+      ${guess ? `<div class="si-row"><span class="si-label">Biçim yorumu</span><span class="si-value">${guess}</span></div>` : ''}
     `;
   } else {
     const top = Number(d.depthTopM ?? d.depth_top_m ?? 0);
@@ -532,8 +560,8 @@ function showStructInfoPanel(id) {
       <div class="si-row"><span class="si-label">Şekil</span><span class="si-value">${shapeName} · %${shapeConfidence} · ${shapeSourceLabel}</span></div>
       <div class="si-row"><span class="si-label">Şekil ölçüsü</span><span class="si-value">${width.toFixed(2)} × ${length.toFixed(2)} m · ${orientation.toFixed(0)}°</span></div>
       <div class="si-row"><span class="si-label">Şekil uyumu</span><span class="si-value" style="color:${shapeError <= 0.2 ? "#4ade80" : shapeError <= 0.6 ? "#facc15" : "#f87171"}">RMS ${shapeError.toFixed(2)} · yuvarlaklık ${(roundness * 100).toFixed(0)}%</span></div>
-      <div class="si-row"><span class="si-label">Derinlik</span><span class="si-value">${top.toFixed(2)}–${bottom.toFixed(2)} m</span></div>
-      <div class="si-row"><span class="si-label">Belirsizlik</span><span class="si-value">${low.toFixed(2)}–${high.toFixed(2)} m (±${uncertainty.toFixed(2)})</span></div>
+      <div class="si-row"><span class="si-label">Derinlik</span><span class="si-value">${formatDepthUnit(top)}–${formatDepthUnit(bottom)}</span></div>
+      <div class="si-row"><span class="si-label">Belirsizlik</span><span class="si-value">${formatDepthUnit(low)}–${formatDepthUnit(high)} (±${formatDepthUnit(uncertainty)})</span></div>
       <div class="si-row"><span class="si-label">Derinlik uyumu</span><span class="si-value" style="color:${fitColor}">${fitLabel} · RMS ${fitError.toFixed(2)}${fitSamples > 0 ? ` · ${fitSamples} örnek` : ""}</span></div>
       <div class="si-row"><span class="si-label">Güç</span><span class="si-value">${strength.toFixed(2)}σ</span></div>
     `;
@@ -551,7 +579,7 @@ function showStructInfoPanel(id) {
       .sort((a, b) => a.dist - b.dist)
       .slice(0, 3);
     if (nearby.length > 0) {
-      nearbyHtml = `<div class="si-nearby">Yakın: ${nearby.map(n => `${n.title} (${n.dist.toFixed(1)}m)`).join(' · ')}</div>`;
+      nearbyHtml = `<div class="si-nearby">Yakın: ${nearby.map(n => `${n.title} (${n.dist.toFixed(1)} m)`).join(' · ')}</div>`;
     }
   }
 

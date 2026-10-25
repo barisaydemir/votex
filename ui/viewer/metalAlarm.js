@@ -13,6 +13,7 @@
  */
 import * as THREE from "three";
 import { state } from "../app/state.js";
+import { syntheticEnabled } from "./measuredScale.js";
 import { invalidate } from "./scene.js";
 import { onPreRender, offPreRender } from "./scene.js";
 import { recordPointToWorld } from "./coords.js";
@@ -211,16 +212,47 @@ function playRepeatBeep() {
 
 /* ── 3D Işık Topu ──────────────────────────────────────── */
 
+/** Alarm işareti için görünürlük tabanı (m) — hedefi ölçek dışı büyütmez. */
+export const ALARM_MARKER_MIN_R = 0.07;
+
+/** Çekirdek kürenin ölçülen yarıçapa oranı — balon görünürlüğü fazla büyük çiziliyordu. */
+export const ALARM_CORE_SCALE = 0.6;
+
+/**
+ * Alarm çekirdeğinin yarıçapı ölçülen metal genişliğinden türetilir.
+ * Hedef ne kadar küçükse işaret o kadar küçük çizilir (yalnız görünürlük
+ * tabanı uygulanır).
+ */
+export function alarmMarkerRadius(widthM, lengthM) {
+  const w = Math.max(Number(widthM) || 0, 0);
+  const l = Math.max(Number(lengthM) || 0, 0);
+  const half = Math.min(w, l) * 0.5;
+  return Math.max(Number.isFinite(half) ? half : 0, ALARM_MARKER_MIN_R);
+}
+
+/**
+ * Ölçüye sadık görünüm: alarm işaretinin dekoratif parçaları (halo, zemin
+ * gölge halkası, nokta ışığı) varsayılan olarak KAPALI. Yalnızca ölçülen
+ * metal genişliğine göre küçük bir çekirdek işaret çizilir. Açıkça istenirse
+ * state.metalAlarmDecorations === true ile geri açılır.
+ */
+function alarmDecorationsEnabled() {
+  return syntheticEnabled("alarmDecorations", state.metalAlarmDecorations === true);
+}
+
 /**
  * Metal yapının üstünde dönen kırmızı ışık topu oluştur.
- * @returns {THREE.Group} Işık topu + halo
+ * @param {number} radius - Ölçülen metal genişliğinden türetilen yarıçap
+ * @returns {THREE.Group} Işık topu (+ isteğe bağlı dekor)
  */
-function createAlarmSphere() {
+export function createAlarmSphere(radius = ALARM_MARKER_MIN_R) {
+  const r = Math.max(Number(radius) || 0, 0.02);
+  const decorations = alarmDecorationsEnabled();
   const group = new THREE.Group();
   group.userData.isAlarmLight = true;
 
-  // Ana küre — parlak kırmızı
-  const coreGeo = new THREE.SphereGeometry(0.35, 24, 24);
+  // Ana küre — parlak kırmızı (ölçülen yarıçapın %60'ı — ölçüsü korunur, balon küçülür)
+  const coreGeo = new THREE.SphereGeometry(r * ALARM_CORE_SCALE, 24, 24);
   const coreMat = new THREE.MeshStandardMaterial({
     color: 0xff1a1a,
     emissive: 0xff0000,
@@ -234,8 +266,8 @@ function createAlarmSphere() {
   core.name = "alarmCore";
   group.add(core);
 
-  // Dış halo — yarı saydam kırmızı halka
-  const haloGeo = new THREE.SphereGeometry(0.6, 16, 16);
+  // Dış halo — yarı saydam kırmızı halka (dekoratif, çekirdeğin ~1.83 katı)
+  const haloGeo = new THREE.SphereGeometry(r * 1.1, 16, 16);
   const haloMat = new THREE.MeshStandardMaterial({
     color: 0xff3300,
     emissive: 0xff2200,
@@ -248,10 +280,10 @@ function createAlarmSphere() {
   });
   const halo = new THREE.Mesh(haloGeo, haloMat);
   halo.name = "alarmHalo";
-  group.add(halo);
+  if (decorations) group.add(halo);
 
-  // Zemin gölge halkası — yerde kırmızı ışık dairesi
-  const shadowGeo = new THREE.RingGeometry(0.4, 1.2, 32);
+  // Zemin gölge halkası — yerde kırmızı ışık dairesi (dekoratif)
+  const shadowGeo = new THREE.RingGeometry(r * 0.7, r * 2.0, 32);
   const shadowMat = new THREE.MeshBasicMaterial({
     color: 0xff2200,
     transparent: true,
@@ -262,13 +294,13 @@ function createAlarmSphere() {
   const shadow = new THREE.Mesh(shadowGeo, shadowMat);
   shadow.name = "alarmShadow";
   shadow.rotation.x = -Math.PI / 2; // Yatay düzleme çevir
-  shadow.position.y = -1.2;          // Zemin seviyesine in
-  group.add(shadow);
+  shadow.position.y = -r * 2.0;      // Zemin seviyesine in
+  if (decorations) group.add(shadow);
 
-  // Işık virajı — nokta ışığı
-  const light = new THREE.PointLight(0xff2200, 3.0, 5.0, 2);
+  // Işık virajı — nokta ışığı (dekoratif; ölçüye sadık görünümde kapalı)
+  const light = new THREE.PointLight(0xff2200, 3.0, r * 8, 2);
   light.name = "alarmLight";
-  group.add(light);
+  if (decorations) group.add(light);
 
   // Raycaster ile tıklanamasın
   group.userData.isAlarmLight = true;
@@ -294,40 +326,40 @@ function tickAlarms() {
     // Döndürme
     group.rotation.y = t * speed;
 
-    // Pulsing — çekirdek boyutu (baseScale ile orantılı)
+    // Pulsing — çekirdek boyutu (ölçüyü çok aşmayacak kadar hafif)
     const core = group.getObjectByName("alarmCore");
     if (core) {
-      const pulse = bs * (1.0 + 0.25 * Math.sin(t * speed * 2));
+      const pulse = bs * (1.0 + 0.08 * Math.sin(t * speed * 2));
       core.scale.setScalar(pulse);
-      core.material.emissiveIntensity = 1.5 + 0.8 * Math.sin(t * speed * 3);
-      core.material.opacity = 0.8 + 0.2 * Math.sin(t * speed * 4);
+      core.material.emissiveIntensity = 1.5 + 0.5 * Math.sin(t * speed * 3);
+      core.material.opacity = 0.85 + 0.1 * Math.sin(t * speed * 4);
     }
 
-    // Halo genişleme/süzülme (baseScale ile orantılı)
+    // Halo genişleme/süzülme (dekoratif katman açıksa)
     const halo = group.getObjectByName("alarmHalo");
     if (halo) {
-      const haloPulse = bs * (1.0 + 0.35 * Math.sin(t * speed * 1.5 + 1));
+      const haloPulse = bs * (1.0 + 0.2 * Math.sin(t * speed * 1.5 + 1));
       halo.scale.setScalar(haloPulse);
       halo.material.opacity = 0.2 + 0.15 * Math.sin(t * speed * 2);
       halo.rotation.x = t * speed * 0.3;
     }
 
-    // Işık parlaklığı — vertExag ile orantılı
+    // Işık parlaklığı (dekoratif katman açıksa)
     const light = group.getObjectByName("alarmLight");
     if (light) {
       light.intensity = (2.0 + 1.5 * Math.sin(t * speed * 3)) * bs;
     }
 
-    // Zemin gölge halkası pulsing (baseScale ile orantılı)
+    // Zemin gölge halkası pulsing (dekoratif katman açıksa)
     const shadow = group.getObjectByName("alarmShadow");
     if (shadow) {
-      const shadowPulse = bs * (1.0 + 0.3 * Math.sin(t * speed * 2 + 0.5));
+      const shadowPulse = bs * (1.0 + 0.15 * Math.sin(t * speed * 2 + 0.5));
       shadow.scale.setScalar(shadowPulse);
       shadow.material.opacity = 0.2 + 0.2 * Math.sin(t * speed * 2.5);
     }
 
     // Hafif dikey salınım
-    group.position.y = baseY + 0.15 * Math.sin(t * 1.5);
+    group.position.y = baseY + 0.08 * Math.sin(t * 1.5);
   }
 
   // Ses tekrarı
@@ -360,18 +392,19 @@ export const metalAlarm = {
     metals.forEach((m, i) => {
       const { x, z } = recordPointToWorld(m, "cx", "cy", mapW, mapD, sideView);
 
-      const sphere = createAlarmSphere();
+      const radius = alarmMarkerRadius(
+        m.widthM ?? m.width_m,
+        m.lengthM ?? m.length_m ?? m.spreadM ?? m.spread_m,
+      );
+      const sphere = createAlarmSphere(radius);
       // Alarm topu zeminin hemen üstünde — resimdeki metal tespitinin tam üzeri
-      const y = 1.2;
+      const y = Math.max(0.3, radius * 1.6);
       sphere.position.set(x, y, z);
-      // vertExag ile orantılı ölçek — sahneyle uyumlu boyut
-      const s = Math.max(0.5, Math.min(2.0, 0.6 + vertExag * 0.4));
-      sphere.scale.setScalar(s);
       sphere.userData.metalIndex = i;
       sphere.userData.metalId = `metal-${i}`;
 
       group.add(sphere);
-      alarmState.spheres.push({ group: sphere, baseY: y, baseScale: s });
+      alarmState.spheres.push({ group: sphere, baseY: y, baseScale: 1 });
     });
 
     // Pre-render hook ekle

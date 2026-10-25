@@ -28,6 +28,100 @@ const PARAM_GUIDE = {
   "main-sensitivity-slider": { min: 0, max: 100, step: 5 }, // Yapı hassasiyeti % (min güven 0.80 ↔ 0.15)
 };
 
+/* ── Otonom (veriden seçilen) parametreler ───────────── */
+
+/**
+ * CSV yüklemesinde VERİDEN seçilen parametreler: dilim sayısı, tespit eşiği,
+ * min güç ve sigma. Kalanlar (havuz/sığdırma/nokta boyutu/grid) görsel tercih
+ * olduğu için istatistikten seçilmez, elle kalır.
+ */
+export const CSV_AUTO_PARAM_IDS = [
+  "csv-slice-count",
+  "csv-threshold",
+  "csv-min-strength",
+  "csv-sigma",
+];
+
+/** Parametre başlıkları — öneri kartı ve otonom not için TEK kaynak. */
+const PARAM_TITLES = {
+  "csv-pool-size": "Havuz Boyutu",
+  "csv-fit": "Sığdırma Payı",
+  "csv-point-size": "Nokta Boyutu",
+  "csv-slice-count": "Dilim Sayısı",
+  "csv-threshold": "Tespit Eşiği",
+  "csv-min-strength": "Min Güç",
+  "csv-grid-res": "Grid Çözünürlüğü",
+  "csv-sigma": "Sigma (σ)",
+  "unified-csv-weight": "CSV Desteği",
+  "main-sensitivity-slider": "Yapı Hassasiyeti",
+};
+
+/** id → görünen biçim (kart, otonom not ve etiket aynı biçimi kullanır). */
+const PARAM_FORMATS = {
+  "csv-pool-size": (v) => `${v} m`,
+  "csv-fit": (v) => `%${v}`,
+  "csv-point-size": (v) => Number(v).toFixed(2),
+  "csv-slice-count": (v) => String(v),
+  "csv-threshold": (v) => Number(v).toFixed(2),
+  "csv-min-strength": (v) => Number(v).toFixed(2),
+  "csv-grid-res": (v) => `${v}³`,
+  "csv-sigma": (v) => Number(v).toFixed(1),
+  "unified-csv-weight": (v) => `%${v}`,
+  "main-sensitivity-slider": (v) => `%${v}`,
+};
+
+/** id → bağlı etiket span'i (sessiz uygulamada da etiket senkronlanır). */
+const PARAM_LABEL_IDS = {
+  "csv-pool-size": "csv-pool-size-label",
+  "csv-fit": "csv-fit-label",
+  "csv-point-size": "csv-point-size-label",
+  "csv-slice-count": "csv-slice-count-label",
+  "csv-threshold": "csv-threshold-label",
+  "csv-min-strength": "csv-min-strength-label",
+  "csv-grid-res": "csv-grid-res-label",
+  "csv-sigma": "csv-sigma-label",
+};
+
+/** Otonom not için kısa etiketler (uzun başlıklar satırı şişirir). */
+const PARAM_SHORT = {
+  "csv-slice-count": "dilim",
+  "csv-threshold": "tespit eşiği",
+  "csv-min-strength": "min güç",
+  "csv-sigma": "σ",
+};
+
+/** Parametre başlığı (bilinmeyen id kendisini döner). */
+export function paramTitle(id) {
+  return PARAM_TITLES[id] || id;
+}
+
+/** Değerin görünen biçimi. */
+export function formatParamValue(id, v) {
+  const f = PARAM_FORMATS[id];
+  return f ? f(v) : String(v);
+}
+
+/** Bağlı etiket span'ini güncelle (span yoksa sessizce geç). */
+export function syncParamLabel(id, value) {
+  if (typeof document === "undefined") return;
+  const labelId = PARAM_LABEL_IDS[id];
+  if (!labelId) return;
+  const lbl = document.getElementById(labelId);
+  if (lbl) lbl.textContent = formatParamValue(id, value);
+}
+
+/**
+ * Otonom akışta uygulanan öneriler için tek satır özet.
+ * Öneri yoksa "" döner — arayüz uydurma metin göstermez.
+ */
+export function autoTuneNoteText(suggestions) {
+  const parts = (suggestions || [])
+    .filter((s) => s && s.value != null)
+    .map((s) => `${PARAM_SHORT[s.id] || paramTitle(s.id)} ${formatParamValue(s.id, s.value)}${s.learned ? " 🧠" : ""}`);
+  if (!parts.length) return "";
+  return `⚡ Veriden seçildi: ${parts.join(" · ")}`;
+}
+
 const FEEDBACK_KEY = "votex.autotune.feedback.v1";
 const FEEDBACK_MAX_KEYS = 60;
 
@@ -70,7 +164,7 @@ const RULES = {
     const span = Math.max(csv.widthM, csv.heightM);
     const val = clamp(span * 1.25, PARAM_GUIDE["csv-pool-size"]);
     if (val == null) return null;
-    return { value: val, reason: `Saha en geniş kenarı ${span.toFixed(0)}m` };
+    return { value: val, reason: `Saha en geniş kenarı ${span.toFixed(0)} m` };
   },
 
   /* Sığdırma payı: boşluklu taramada kutuyu biraz daha doldur */
@@ -99,7 +193,7 @@ const RULES = {
     const csv = p.csv;
     if (!csv) return null;
     const val = csv.areaM2 > 800 ? 12 : csv.areaM2 > 300 ? 10 : 8;
-    return { value: clamp(val, PARAM_GUIDE["csv-slice-count"]), reason: `Alan ${csv.areaM2.toFixed(0)}m²` };
+    return { value: clamp(val, PARAM_GUIDE["csv-slice-count"]), reason: `Alan ${csv.areaM2.toFixed(0)} m²` };
   },
 
   /* Tespit eşiği: gürültülü veride yükselt, temizde düşür */
@@ -198,11 +292,17 @@ export function computeSuggestions(profile, profileKey) {
  * Önerileri DOM slider'larına uygular (value yazar, input+change event tetikler).
  * DOM elemanı yoksa sessizce atlanır.
  *
+ * `silent: true` → değer + bağlı etiket yazılır, event TETİKLENMEZ. Otonom
+ * akışta kullanılır: slider dinleyicileri ağır 3D yeniden kurulumunu ayrı
+ * ayrı zamanlamasın, çağıran tek seferde kursun.
+ *
  * @param {Array<{id, value}>} suggestions
  * @param {(id: string) => void} [onParamChange] - her değişimde geri çağrı
+ * @param {{ silent?: boolean }} [options]
  * @returns {{ applied: Array<{id, oldValue, newValue}>, skipped: string[] }}
  */
-export function applySuggestions(suggestions, onParamChange) {
+export function applySuggestions(suggestions, onParamChange, options = {}) {
+  const silent = !!options.silent;
   const applied = [];
   const skipped = [];
   for (const s of suggestions || []) {
@@ -212,10 +312,15 @@ export function applySuggestions(suggestions, onParamChange) {
     const newValue = clamp(s.value, PARAM_GUIDE[s.id] || { min: -Infinity, max: Infinity, step: 0.01 });
     if (newValue == null) { skipped.push(s.id); continue; }
     el.value = String(newValue);
-    // Bağlı etiketler ve yeniden hesaplamalar event ile uyanır
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-    if (onParamChange) onParamChange(s.id);
+    if (silent) {
+      // Etiket elle senkronlanır (event yok) — değer ile yazı tutarlı kalsın
+      syncParamLabel(s.id, newValue);
+    } else {
+      // Bağlı etiketler ve yeniden hesaplamalar event ile uyanır
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      if (onParamChange) onParamChange(s.id);
+    }
     applied.push({ id: s.id, oldValue, newValue });
   }
   return { applied, skipped };

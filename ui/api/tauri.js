@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export const DESKTOP_CAPABILITIES = Object.freeze({
   filePicker: "pick_legacy_dik_json",
+  legacyInput: "pick_legacy_input",
   legacyAnalysis: "analyze_legacy_dik_json",
   archive: "list_archive",
   fieldSessions: "set_legacy_field_sessions",
@@ -30,6 +31,16 @@ function invokeDesktop(command, args) {
 
 export function pickImageFile() {
   return invokeDesktop("pick_image_file");
+}
+
+/**
+ * HİBRİT sekmesi: görüntü (PNG/JPG) + veri (CSV/DAT) dosyalarını TEK
+ * diyalogda çoklu seçimle al.
+ *
+ * @returns {Promise<Array<{fileName:string, kind:"image"|"data", content:string, sizeBytes:number}>|null>}
+ */
+export function pickHybridInputs() {
+  return invokeDesktop("pick_hybrid_inputs");
 }
 
 export function analyzeUploadedImage(req) {
@@ -70,6 +81,19 @@ export function setStructuresThroughRed(enabled) {
 
 export function setHints3dVisible(enabled) {
   return invokeDesktop("set_hints_3d_visible", { enabled });
+}
+
+/**
+ * Harita okuma scalası (GÖRÜNTÜ sekmesi en/boy metre; 0 = otomatik).
+ * `imageBase64` verilirse ölçek o harita için de son kullanılan olarak hatırlanır.
+ */
+export function setMapScale(widthM, depthM, imageBase64 = null) {
+  return invokeDesktop("set_map_scale", { widthM, depthM, imageBase64 });
+}
+
+/** Harita için son kullanılan en/boy ölçeğini öner (kayıt yoksa 0/0). */
+export function suggestMapScale(imageBase64) {
+  return invokeDesktop("suggest_map_scale", { imageBase64 });
 }
 
 /** DTA paneli otomatik katlanma süresi (saniye; 0 = hiç katlama). */
@@ -125,13 +149,34 @@ export function launchDta() {
   return invokeDesktop("launch_dta");
 }
 
-export function interpretVotexScreen() {
-  return invokeDesktop("interpret_votex_screen");
+/**
+ * "Ekranı yorumla" isteğini DTA'ya iletir.
+ *
+ * @param {string|null} [viewContext] — arayüz belleği dökümü (görünümün NEDEN
+ *   böyle açıldığı: kayıtlı sekme, açık bölümler, HİBRİT dünyası/çerçevesi).
+ *   Metin üretimi tek kaynaktadır (`ui/uiMemoryControl.js`) — burada üretilmez.
+ */
+export function interpretVotexScreen(viewContext = null) {
+  return invokeDesktop("interpret_votex_screen", {
+    viewContext: viewContext == null ? null : String(viewContext),
+  });
+}
+
+/** DTA'nın etkin analiz cihazını açıkça seçer; serbest sohbet metninden tahmin edilmez. */
+export function setDtaDeviceProfile(profile, { clearCaseContext = false } = {}) {
+  return invokeDesktop("set_dta_device_profile", {
+    profile: String(profile || ""),
+    clearCaseContext: !!clearCaseContext,
+  });
 }
 
 /** VOTEX panelinden DTA'ya mesaj gönderir (sohbet halkası outbox'una yazar). */
-export function sendDtaPanelMessage(text) {
-  return invokeDesktop("send_dta_panel_message", { text });
+export function sendDtaPanelMessage(text, deviceProfile = null, deviceContext = null) {
+  return invokeDesktop("send_dta_panel_message", {
+    text,
+    deviceProfile: deviceProfile == null ? null : String(deviceProfile),
+    deviceContext: deviceContext && typeof deviceContext === "object" ? deviceContext : null,
+  });
 }
 
 /** DTA sohbet halkasındaki yeni turları çeker (cursor: son görülen tur id). */
@@ -188,6 +233,15 @@ export function loadArchive(id) {
   return invokeDesktop("load_archive", { id });
 }
 
+/**
+ * Operatörün yapı doğrulama kararlarını (`confirmed`/`rejected`) arşiv kaydına
+ * yazar. Tek yol: `surface.json` → `structures.labels`; etiketli sınama bu
+ * kaydı okur. Liste BÜTÜN olarak gönderilir.
+ */
+export function setStructureLabels(id, labels) {
+  return invokeDesktop("set_structure_labels", { id, labels });
+}
+
 export function saveLegacyArchive(fileName, content, result, casePackage = null) {
   return invokeDesktop("save_legacy_archive", { fileName, content, result, casePackage });
 }
@@ -195,6 +249,24 @@ export function saveLegacyArchive(fileName, content, result, casePackage = null)
 /** Arşiv kaydına tek sayfalık saha raporu iliştirir (field_report.html + hash). */
 export function attachFieldReport(id, html) {
   return invokeDesktop("attach_field_report", { id, html });
+}
+
+/**
+ * Oturum kaydını arşiv kaydına iliştirir (session_record.bin + SHA-256 künyesi).
+ * Kayıt hâlâ açıksa Rust reddeder — yarım dosya iliştirilmez.
+ */
+export function attachSessionRecord(id, path) {
+  return invokeDesktop("attach_session_record", { id, path });
+}
+
+/** İliştirilmiş kaydın künyesi + sınırlı hex önizlemesi. */
+export function loadArchiveRecording(id, maxBytes = 4096) {
+  return invokeDesktop("load_archive_recording", { id, maxBytes });
+}
+
+/** İliştirilmiş kaydı dosya gezgininde seçili gösterir. */
+export function revealArchiveRecording(id) {
+  return invokeDesktop("reveal_archive_recording", { id });
 }
 
 export function loadLegacyArchive(id) {
@@ -230,7 +302,7 @@ export function analyzeCsvData(req) {
 }
 
 export function buildSurfaceFromCsv(req) {
-  return invokeDesktop("build_surface_from_csv", { req });
+return invokeDesktop("build_surface_from_csv", { req });
 }
 
 export function pickCsvFile() {
@@ -284,6 +356,14 @@ export function pickLegacyDikJson() {
   return invokeDesktop("pick_legacy_dik_json");
 }
 
+/**
+ * Legacy dik çekim girdisi seç — JSON ya da ölçüm metni (CSV/DAT).
+ * Dönen `kind`: "json" | "data". Case Package içe aktarma bu kapıyı kullanmaz.
+ */
+export function pickLegacyInput() {
+  return invokeDesktop("pick_legacy_input");
+}
+
 /** Yakındaki BLE cihazlarını tarar. */
 export function btScan(timeoutMs = 4000) {
   return invokeDesktop("bt_scan", { timeoutMs });
@@ -302,6 +382,140 @@ export function btDisconnect() {
 /** BLE oturum durumu. */
 export function btLinkStatus() {
   return invokeDesktop("bt_link_status");
+}
+
+/** Sistemde görünen SERİ portlar (Bluetooth SPP portu dâhil). */
+export function linkPorts() {
+  return invokeDesktop("link_ports");
+}
+
+/**
+ * Portu kısa süre dinler (oturum KURMAZ): seçili port/baud gerçekten veri veriyor mu?
+ * Cihaz Bluetooth üzerinden SPP (COM) ile konuştuğunda doğru portu bulmak için.
+ */
+export function linkProbe(portName, baud, waitMs = 2500) {
+  return invokeDesktop("link_probe", { portName, baud, waitMs });
+}
+
+/**
+ * TÜM seri portları yaygın hızlarla sırayla dener (tek çağrı).
+ * `bauds` verilmezse Rust tarafındaki yaygın liste kullanılır.
+ */
+export function linkScanPorts(bauds = null, waitMs = 700) {
+  return invokeDesktop("link_scan_ports", { bauds, waitMs });
+}
+
+/** Seri porta (COM) bağlanır; gelen baytlar `bt-data` olayıyla akar. */
+export function linkConnect(portName, baud) {
+  return invokeDesktop("link_connect", { portName, baud });
+}
+
+/** Açık cihaz oturumunu (BLE ya da seri) kapatır. */
+export function linkDisconnect() {
+  return invokeDesktop("link_disconnect");
+}
+
+/** Açık oturumun taşıması/portu/baud'u ile sayaclarını döner. */
+export function linkStatus() {
+  return invokeDesktop("link_status");
+}
+
+/** Cihaz bağlantısı tercihini kaydeder (taşıma · port · baud). */
+export function setDeviceLinkPrefs(transport, port, baud) {
+  return invokeDesktop("set_device_link_prefs", { transport, port, baud });
+}
+
+/**
+ * Cihaz başına alan eşlemesini kaydeder (rol → akıştaki alan adı).
+ * Boş eşleme kaydı siler; anahtar `taşıma:cihaz` (ör. "serial:COM5").
+ */
+export function setDeviceFieldRoles(deviceKey, roles) {
+  return invokeDesktop("set_device_field_roles", { deviceKey, roles });
+}
+
+/**
+ * Cihaz PROFİLİNİ kaydeder — eşleme + birim + alan ölçüsü TEK depo.
+ *
+ * `profile`: `{ label, roles, unit, fieldWidthM, fieldLengthM }`. Boş profil
+ * kaydı siler. Panel eşleme/birim/alan değişiminde buraya yazar; bağlanınca
+ * aynı kayıt geri uygulanır.
+ */
+export function setDeviceProfile(deviceKey, profile) {
+  return invokeDesktop("set_device_profile", { deviceKey, profile });
+}
+
+/**
+ * Oturum kaydını başlatır — gelen ham baytlar eksiksiz `.bin` dosyasına yazılır.
+ * Açık kayıt varsa önce kapatılır (tek kayıt kuralı).
+ */
+export function linkRecordStart(transport, port, baud) {
+  return invokeDesktop("link_record_start", { transport, port, baud });
+}
+
+/** Açık oturum kaydını kapatır (meta `complete: true` yazılır). */
+export function linkRecordStop() {
+  return invokeDesktop("link_record_stop");
+}
+
+/** Açık kaydın anlık durumu (kayıt yoksa `active: false`). */
+export function linkRecordStatus() {
+  return invokeDesktop("link_record_status");
+}
+
+/**
+ * Kayıt klasörünün yolu + son kayıt dosyası + son kayıtlar listesi.
+ *
+ * Yol Rust tarafında belirlenir (`session_record::record_dir`); JS `%APPDATA%`
+ * tahmini kurmaz. Klasör henüz yoksa `exists: false` döner (hata değil).
+ * `recent` YENİDEN ESKİYE sıralıdır ve Rust'ta `RECENT_LIMIT` ile kırpılır —
+ * panel kendi sıralamasını/limitini yazmaz (tek kural).
+ *
+ * @returns {Promise<{dir:string, exists:boolean, count:number,
+ *   latest:{path:string,fileName:string,bytes:number,modifiedMs:number,
+ *     complete:boolean|null}|null,
+ *   recent:Array<{path:string,fileName:string,bytes:number,modifiedMs:number,
+ *     complete:boolean|null}>}>}
+ */
+export function sessionRecordingLibrary() {
+  return invokeDesktop("session_recording_library");
+}
+
+/**
+ * Kayıt klasörünü dosya gezgininde açar; yolunu döner.
+ *
+ * Klasör yolu Rust'ta (`session_record::record_dir`) belirlenir. Klasör henüz
+ * oluşmadıysa komut hata döner ve klasör OLUŞTURULMAZ (ilk kayıt oluşturur).
+ *
+ * @returns {Promise<string>} açılan klasörün yolu
+ */
+export function openSessionRecordingFolder() {
+  return invokeDesktop("session_recording_open_folder");
+}
+
+/**
+ * Diskten bir oturum kaydı (`.bin`) seçtirir; iptal edilirse `null`.
+ * Dosyayı okumaz — okuma `loadSessionRecording`ten geçer (tek yol).
+ * @returns {Promise<string|null>}
+ */
+export function pickSessionRecording() {
+  return invokeDesktop("pick_session_recording");
+}
+
+/**
+ * Kayıt dosyasını okur (CANLI 3D oynatma girdisi).
+ *
+ * `maxBytes` verilmezse Rust kendi sınırını uygular (32 MB) ve kırpma varsa
+ * `truncated: true` döner — sessiz kırpma yok.
+ *
+ * `transport`/`port` YAN KÜNYEDEN okunur (`session_record` yazar): kayıt ham
+ * bayttır ve sütun adı taşımadığı için oynatma sözlüğünü (alan eşlemesi) bu
+ * kimlik belirler; künye yoksa ikisi de `null`dır (uydurulmaz).
+ *
+ * @returns {Promise<{path:string, fileName:string, bytes:number, totalBytes:number,
+ *   base64:string, truncated:boolean, transport:string|null, port:string|null}>}
+ */
+export function loadSessionRecording(path, maxBytes = null) {
+  return invokeDesktop("load_session_recording", { path, maxBytes });
 }
 
 export function saveFileDialog(content, suggestedName, filterName, filterExts) {

@@ -6,8 +6,11 @@
  * Hizalama sonrası grid overlay ile görsel doğrulama.
  *
  * Eski sistemin avantajlarını korur (CoordinateAligner entegrasyonu):
- *   - Max 5 nokta, otomatik regresyon
- *   - RMSE kalite skoru
+ *   - En az `MIN_CONTROL_POINTS` (4), en çok 5 nokta; asgarinin altında
+ *     hizalama UYGULANMAZ ve kullanıcı kalite uyarısı görür
+ *   - RMSE kalite skoru (4 noktadan itibaren anlamlı)
+ *   - Artığı diğerlerinden ayrışan nokta TURUNCU işaretlenir (şüpheli) ve
+ *     panelde silinmesi önerilir — bkz. `getSuspects()`
  *   - Manuel/Auto mod geçişi
  *
  * Yeni:
@@ -18,13 +21,21 @@
  *   - Tooltip: image piksel + normalize koordinat bilgisi
  */
 
-import { CoordinateAligner, drawControlPoints } from "./coordinateAlignment.js";
+import { CoordinateAligner, drawControlPoints, MIN_CONTROL_POINTS } from "./coordinateAlignment.js";
 import { state } from "../app/state.js";
 import { invalidate } from "../viewer/scene.js";
+import {
+  canvasPointFromMap,
+  frameForImage,
+  imagePointFromMap,
+  mapPointFromCanvas,
+  mapSizeOnCanvas,
+} from "./imageFrame.js";
 
 // ── Durum ──
 let _points = [];          // [{ imageX, imageY, csvX, csvY, id }]
 let _aligner = null;
+let _suspects = [];        // Hizalama sonrası şüpheli noktalar [{ index, residual, ... }]
 let _canvas = null;
 let _ctx = null;
 let _popup = null;         // Floating popup div
@@ -34,6 +45,7 @@ let _dragStart = null;     // Sürükleme başlangıcı
 let _onApply = null;       // Hizalama uygulandığında callback
 let _onClear = null;       // Temizlendiğinde callback
 let _image = null;         // Harita görseli
+let _frame = null;         // Şerit/harita çerçevesi (imageFrame) — tıklama uzayı
 let _bound = false;
 let _tooltipEl = null;
 
@@ -45,6 +57,9 @@ const COLORS = {
   point: "#3edc8c",
   pointStroke: "#ffffff",
   pointActive: "#ffd27a",
+  pointSuspect: "#f97316",
+  suspectRing: "rgba(249,115,22,0.9)",
+  suspectText: "#f97316",
   line: "rgba(62,220,140,0.4)",
   grid: "rgba(62,220,140,0.15)",
   gridStrong: "rgba(62,220,140,0.3)",
@@ -68,10 +83,14 @@ export function initClickToAlign(canvas, image, opts = {}) {
   _canvas = canvas;
   _ctx = canvas.getContext("2d");
   _image = image;
+  // Tıklama HARİTA çerçevesinde normalize edilir (ışızgaranın uzayı): şerit
+  // genişliği ölçülür, tuvalin tamamına göre normalize etme (x kayması).
+  _frame = image ? frameForImage(image) : null;
   _onApply = opts.onApply || null;
   _onClear = opts.onClear || null;
   _points = [];
   _aligner = null;
+  _suspects = [];
 
   // Tooltip oluştur
   _createTooltip();
@@ -93,6 +112,30 @@ export function initClickToAlign(canvas, image, opts = {}) {
 }
 
 /**
+ * Görüntüyü değiştir (yeni yükleme): çerçeve yeniden ölçülür, eski noktalar
+ * geçersizdir (başka görüntünün pikseline aitti) — temizlenir.
+ * @param {HTMLImageElement|HTMLCanvasElement|null} image
+ */
+export function setImage(image) {
+  _image = image || null;
+  _frame = image ? frameForImage(image) : null;
+  _points = [];
+  _aligner = null;
+  _suspects = [];
+  state.manualAligner = null;
+  _hideTooltip();
+  if (_gridOverlay) _gridOverlay.style.opacity = "0";
+  if (_canvas) _redraw();
+}
+
+/**
+ * Ölçülen şerit/harita çerçevesi (panel teşhisi ve testler için).
+ */
+export function getImageFrame() {
+  return _frame ? { ..._frame } : null;
+}
+
+/**
  * Temizleme.
  */
 export function destroy() {
@@ -111,6 +154,7 @@ export function destroy() {
   _bound = false;
   _points = [];
   _aligner = null;
+  _suspects = [];
 }
 
 // ── Tooltip ──
@@ -141,12 +185,12 @@ function _removeTooltip() {
   if (_tooltipEl) { _tooltipEl.remove(); _tooltipEl = null; }
 }
 
-function _showTooltip(clientX, clientY, normX, normY) {
+function _showTooltip(clientX, clientY, normX, normY, extra = null) {
   if (!_tooltipEl || !_canvas) return;
-  const rect = _canvas.getBoundingClientRect();
-  const pxX = (normX * _canvas.width).toFixed(0);
-  const pxY = (normY * _canvas.height).toFixed(0);
-  _tooltipEl.textContent = `Piksel: ${pxX}, ${pxY}\nNormalize: ${normX.toFixed(3)}, ${normY.toFixed(3)}`;
+  const { x: pxX, y: pxY } = imagePointFromMap(_frame, normX, normY);
+  _tooltipEl.textContent = extra
+    ? `Piksel: ${pxX.toFixed(0)}, ${pxY.toFixed(0)}\nHarita: ${normX.toFixed(3)}, ${normY.toFixed(3)}\n${extra}`
+    : `Piksel: ${pxX.toFixed(0)}, ${pxY.toFixed(0)}\nHarita: ${normX.toFixed(3)}, ${normY.toFixed(3)}`;
   _tooltipEl.style.left = (clientX + 14) + "px";
   _tooltipEl.style.top = (clientY - 10) + "px";
   _tooltipEl.style.display = "block";
@@ -154,6 +198,21 @@ function _showTooltip(clientX, clientY, normX, normY) {
 
 function _hideTooltip() {
   if (_tooltipEl) _tooltipEl.style.display = "none";
+}
+
+/** Harita 0..1 → tuval pikseli (çizim yönü; harita dışı değer KIRPILMAZ). */
+function _canvasPointOf(u, v) {
+  return canvasPointFromMap({
+    frame: _frame,
+    canvasW: _canvas?.width || 1,
+    canvasH: _canvas?.height || 1,
+    u, v,
+  });
+}
+
+/** Harita alanının tuvalde kapladığı piksel boyutu (hassasiyet ölçeği). */
+function _mapSize() {
+  return mapSizeOnCanvas(_frame, _canvas?.width || 1, _canvas?.height || 1);
 }
 
 // ── Grid Overlay ──
@@ -202,10 +261,12 @@ function _drawGrid() {
   gCtx.lineWidth = 1;
   gCtx.setLineDash([]);
 
+  // Izgara HARİTA alanında çizilir (şerit üzerine çizilmez): tıklama uzayı da
+  // aynı alandır, böylece çizilen çizgi ile tıklanan nokta birebir örtüşür.
   for (let i = 0; i <= nLines; i++) {
     const t = i / nLines;
-    const x = t * w;
-    const y = t * h;
+    const x = _canvasPointOf(t, 0).x;
+    const y = _canvasPointOf(0, t).y;
     gCtx.beginPath(); gCtx.moveTo(x, 0); gCtx.lineTo(x, h); gCtx.stroke();
     gCtx.beginPath(); gCtx.moveTo(0, y); gCtx.lineTo(w, y); gCtx.stroke();
   }
@@ -247,26 +308,26 @@ function _drawGrid() {
   const startCsvX = Math.ceil(csvMinX / stepX) * stepX;
   for (let csvX = startCsvX; csvX <= csvMaxX; csvX += stepX) {
     const imgX = (csvX - offsetX) / scaleX;
-    const px = imgX * w;
+    const px = _canvasPointOf(imgX, 0).x;
     gCtx.beginPath(); gCtx.moveTo(px, 0); gCtx.lineTo(px, h); gCtx.stroke();
 
     // Koordinat etiketi
     gCtx.fillStyle = "rgba(255,180,60,0.7)";
     gCtx.font = `bold ${Math.max(9, w * 0.012)}px monospace`;
-    gCtx.fillText(csvX.toFixed(csvX % 1 === 0 ? 0 : 1) + "m", px + 2, 12);
+    gCtx.fillText(csvX.toFixed(csvX % 1 === 0 ? 0 : 1) + " m", px + 2, 12);
   }
 
   // CSV Y çizgileri (yatay)
   const startCsvY = Math.ceil(csvMinY / stepY) * stepY;
   for (let csvY = startCsvY; csvY <= csvMaxY; csvY += stepY) {
     const imgY = (csvY - offsetY) / scaleY;
-    const py = imgY * h;
+    const py = _canvasPointOf(0, imgY).y;
     gCtx.beginPath(); gCtx.moveTo(0, py); gCtx.lineTo(w, py); gCtx.stroke();
 
     // Koordinat etiketi
     gCtx.fillStyle = "rgba(255,180,60,0.7)";
     gCtx.font = `bold ${Math.max(9, w * 0.012)}px monospace`;
-    gCtx.fillText(csvY.toFixed(csvY % 1 === 0 ? 0 : 1) + "m", 2, py - 2);
+    gCtx.fillText(csvY.toFixed(csvY % 1 === 0 ? 0 : 1) + " m", 2, py - 2);
   }
 
   gCtx.setLineDash([]);
@@ -274,10 +335,10 @@ function _drawGrid() {
   // ── 3) Köşe / Referans noktaları etrafında hata vektörleri ──
   // Her referans noktasında image ve CSV'nin kesişme noktalarını göster
   gCtx.lineWidth = 2;
+  const mapBox = _mapSize();
   for (let i = 0; i < _points.length; i++) {
     const p = _points[i];
-    const px = p.imageX * w;
-    const py = p.imageY * h;
+    const { x: px, y: py } = _canvasPointOf(p.imageX, p.imageY);
 
     // Image noktası (yeşil daire)
     gCtx.beginPath();
@@ -290,8 +351,8 @@ function _drawGrid() {
 
     // Koordinat etrafında duyarlılık halkası (transform hassasiyeti)
     const epsPx = 3;
-    const epsCsvX = epsPx / w * Math.abs(scaleX);
-    const epsCsvY = epsPx / h * Math.abs(scaleY);
+    const epsCsvX = epsPx / Math.max(1, mapBox.width) * Math.abs(scaleX);
+    const epsCsvY = epsPx / Math.max(1, mapBox.height) * Math.abs(scaleY);
     gCtx.beginPath();
     gCtx.arc(px, py, 12, 0, Math.PI * 2);
     gCtx.strokeStyle = "rgba(62,220,140,0.2)";
@@ -319,7 +380,7 @@ function _drawGrid() {
 
   gCtx.font = `${Math.max(9, w * 0.012)}px monospace`;
   gCtx.fillStyle = "#8ea8b8";
-  gCtx.fillText(`RMSE: ${rmse.toFixed(2)}m | ${_points.length} nokta`, 10, h - 14);
+  gCtx.fillText(`RMSE: ${rmse.toFixed(2)} m | ${_points.length} nokta`, 10, h - 14);
 
   // ── 5) Lejant (sağ alt) ──
   const legW = 160;
@@ -358,11 +419,9 @@ function _drawGrid() {
 
 // ── Floating Popup ──
 
-function _showPopup(canvasX, canvasY, clientX, clientY, pointIdx) {
+function _showPopup(normX, normY, clientX, clientY, pointIdx) {
   _removePopup();
-
-  const normX = canvasX / _canvas.width;
-  const normY = canvasY / _canvas.height;
+  const { x: imagePxX, y: imagePxY } = imagePointFromMap(_frame, normX, normY);
 
   _popup = document.createElement("div");
   Object.assign(_popup.style, {
@@ -388,7 +447,7 @@ function _showPopup(canvasX, canvasY, clientX, clientY, pointIdx) {
       ${isEdit ? `P${pointIdx + 1} Düzenle` : `P${_points.length + 1} Ekle`}
     </div>
     <div style="font-size:0.58rem;color:#666;margin-bottom:6px;">
-      Image: (${normX.toFixed(3)}, ${normY.toFixed(3)})
+      Harita: (${normX.toFixed(3)}, ${normY.toFixed(3)}) · px (${imagePxX.toFixed(0)}, ${imagePxY.toFixed(0)})
     </div>
     <div style="display:flex;gap:4px;align-items:center;margin-bottom:4px;">
       <label style="font-size:0.6rem;color:#8ea8b8;min-width:14px;">X</label>
@@ -472,22 +531,30 @@ function _removePopup() {
 
 // ── Event Handlers ──
 
+/**
+ * Fare olayını HARİTA çerçevesinde 0..1'e çevir.
+ *
+ * Tuvalin tamamına göre normalize ETME: şerit genişliği kadar x kayması
+ * üretir (ızgara yalnız harita alanını ölçer). Tek kaynak: `imageFrame`.
+ */
 function _getNormCoords(e) {
   const rect = _canvas.getBoundingClientRect();
-  const displayX = e.clientX - rect.left;
-  const displayY = e.clientY - rect.top;
-  const normX = Math.max(0, Math.min(1, (displayX / rect.width) * (_canvas.width / _canvas.width)));
-  const normY = Math.max(0, Math.min(1, (displayY / rect.height) * (_canvas.height / _canvas.height)));
-  return { normX, normY, clientX: e.clientX, clientY: e.clientY };
+  const canvasW = _canvas.width || 1;
+  const canvasH = _canvas.height || 1;
+  const canvasX = ((e.clientX - rect.left) / (rect.width || canvasW)) * canvasW;
+  const canvasY = ((e.clientY - rect.top) / (rect.height || canvasH)) * canvasH;
+  const { u, v } = mapPointFromCanvas({ frame: _frame, canvasW, canvasH, x: canvasX, y: canvasY });
+  return { normX: u, normY: v, canvasX, canvasY, clientX: e.clientX, clientY: e.clientY };
 }
 
 function _hitTest(normX, normY) {
-  const threshold = POINT_RADIUS / _canvas.width * 2;
+  const mapBox = _mapSize();
+  const threshold = POINT_RADIUS * 1.6;
   for (let i = _points.length - 1; i >= 0; i--) {
     const p = _points[i];
-    const dx = p.imageX - normX;
-    const dy = p.imageY - normY;
-    if (Math.sqrt(dx * dx + dy * dy) < threshold) return i;
+    const dxPx = (p.imageX - normX) * Math.max(1, mapBox.width);
+    const dyPx = (p.imageY - normY) * Math.max(1, mapBox.height);
+    if (Math.hypot(dxPx, dyPx) < threshold) return i;
   }
   return -1;
 }
@@ -505,12 +572,9 @@ function _onMouseDown(e) {
     return;
   }
 
-  // Boş alana tıklandı → popup aç
+  // Boş alana tıklandı → popup aç (konum harita çerçevesinde)
   if (_points.length >= MAX_POINTS) return;
-  const rect = _canvas.getBoundingClientRect();
-  const canvasX = (e.clientX - rect.left) / rect.width * _canvas.width;
-  const canvasY = (e.clientY - rect.top) / rect.height * _canvas.height;
-  _showPopup(canvasX, canvasY, clientX, clientY, -1);
+  _showPopup(normX, normY, clientX, clientY, -1);
 }
 
 function _onMouseMove(e) {
@@ -519,9 +583,8 @@ function _onMouseMove(e) {
   // Sürükleme devam ediyor mu?
   if (_activeIdx >= 0 && _dragStart) {
     const p = _points[_activeIdx];
-    const rect = _canvas.getBoundingClientRect();
-    p.imageX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    p.imageY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    p.imageX = normX;
+    p.imageY = normY;
     _recompute();
     _redraw();
     return;
@@ -531,7 +594,13 @@ function _onMouseMove(e) {
   const hitIdx = _hitTest(normX, normY);
   if (hitIdx >= 0) {
     const p = _points[hitIdx];
-    _showTooltip(clientX, clientY, p.imageX, p.imageY);
+    const suspect = _suspects.find(s => s.index === hitIdx);
+    _showTooltip(
+      clientX, clientY, p.imageX, p.imageY,
+      suspect
+        ? `⚠ P${hitIdx + 1} şüpheli: ${suspect.residual.toFixed(1)} m sapma\ndiğerleri ortalama ${suspect.othersMean.toFixed(1)} m\nsağ tık: sil`
+        : null
+    );
     _canvas.style.cursor = "grab";
   } else {
     _hideTooltip();
@@ -573,9 +642,13 @@ function _onMouseLeave() {
 
 function _recompute() {
   _aligner = null;
-  if (_points.length < 2) {
+  _suspects = [];
+  // Asgari nokta sayısının altında hizalama REDDEDİLİR: state'e yazılmaz ve
+  // panel `_onApply(null)` ile kalite uyarısını gösterir (bkz. MIN_CONTROL_POINTS).
+  if (_points.length < MIN_CONTROL_POINTS) {
     state.manualAligner = null;
     _drawGrid();
+    if (_onApply) _onApply(null);
     return;
   }
 
@@ -586,6 +659,9 @@ function _recompute() {
   _aligner.computeManualTransform();
   state.manualAligner = _aligner;
 
+  // Hizalama sonrası artığı ayrışan noktalar işaretlenir (turuncu)
+  _suspects = _aligner.suspectPoints();
+
   // Grid overlay güncelle
   _drawGrid();
 
@@ -593,7 +669,10 @@ function _recompute() {
   if (_onApply) _onApply(_aligner);
 
   const q = _aligner.qualityCheck();
-  console.log(`[ClickToAlign] Hizalama: ${q.quality} (${q.score}/100), RMSE=${_aligner.rmse.toFixed(2)}m`);
+  const suspectNote = _suspects.length
+    ? `, ⚠ şüpheli: ${_suspects.map(s => `${s.label} (${s.residual.toFixed(1)}m)`).join(', ')}`
+    : '';
+  console.log(`[ClickToAlign] Hizalama: ${q.quality} (${q.score}/100), RMSE=${_aligner.rmse.toFixed(2)}m${suspectNote}`);
 }
 
 function _redraw() {
@@ -612,9 +691,6 @@ function _redraw() {
 }
 
 function _drawAlignedPoints() {
-  const w = _canvas.width;
-  const h = _canvas.height;
-
   // Çizgiler (noktalar arası)
   if (_points.length >= 2) {
     _ctx.beginPath();
@@ -622,8 +698,7 @@ function _drawAlignedPoints() {
     _ctx.strokeStyle = COLORS.line;
     _ctx.lineWidth = 1.5;
     for (let i = 0; i < _points.length; i++) {
-      const px = _points[i].imageX * w;
-      const py = _points[i].imageY * h;
+      const { x: px, y: py } = _canvasPointOf(_points[i].imageX, _points[i].imageY);
       if (i === 0) _ctx.moveTo(px, py);
       else _ctx.lineTo(px, py);
     }
@@ -634,9 +709,9 @@ function _drawAlignedPoints() {
   // Noktalar
   for (let i = 0; i < _points.length; i++) {
     const p = _points[i];
-    const px = p.imageX * w;
-    const py = p.imageY * h;
+    const { x: px, y: py } = _canvasPointOf(p.imageX, p.imageY);
     const isActive = i === _activeIdx;
+    const suspect = _suspects.find(s => s.index === i) || null;
 
     // Dış halka (gölge)
     _ctx.beginPath();
@@ -644,25 +719,43 @@ function _drawAlignedPoints() {
     _ctx.fillStyle = "rgba(0,0,0,0.4)";
     _ctx.fill();
 
-    // Nokta
+    // Nokta — şüpheli nokta turuncu
     _ctx.beginPath();
     _ctx.arc(px, py, POINT_RADIUS, 0, Math.PI * 2);
-    _ctx.fillStyle = isActive ? COLORS.pointActive : COLORS.point;
+    _ctx.fillStyle = suspect ? COLORS.pointSuspect : isActive ? COLORS.pointActive : COLORS.point;
     _ctx.fill();
     _ctx.strokeStyle = COLORS.pointStroke;
     _ctx.lineWidth = 2;
     _ctx.stroke();
 
+    // Şüpheliye kesikli turuncu halka
+    if (suspect) {
+      _ctx.beginPath();
+      _ctx.setLineDash([3, 3]);
+      _ctx.arc(px, py, POINT_RADIUS + 6, 0, Math.PI * 2);
+      _ctx.strokeStyle = COLORS.suspectRing;
+      _ctx.lineWidth = 2;
+      _ctx.stroke();
+      _ctx.setLineDash([]);
+    }
+
     // Etiket
     _ctx.fillStyle = "#fff";
     _ctx.font = "bold 10px monospace";
-    _ctx.fillText(`P${i + 1}`, px + 10, py - 4);
+    _ctx.fillText(suspect ? `P${i + 1} ⚠` : `P${i + 1}`, px + 10, py - 4);
 
     // CSV koordinatı
     if (p.csvX !== 0 || p.csvY !== 0) {
       _ctx.font = "9px monospace";
       _ctx.fillStyle = "#3edc8c";
-      _ctx.fillText(`→ ${p.csvX.toFixed(1)}, ${p.csvY.toFixed(1)}m`, px + 10, py + 8);
+      _ctx.fillText(`→ ${p.csvX.toFixed(1)}, ${p.csvY.toFixed(1)} m`, px + 10, py + 8);
+    }
+
+    // Şüpheli uyarısı (artık miktarı)
+    if (suspect) {
+      _ctx.font = "bold 9px monospace";
+      _ctx.fillStyle = COLORS.suspectText;
+      _ctx.fillText(`⚠ ${suspect.residual.toFixed(1)} m sapma — silmeyi deneyin`, px + 10, py + 20);
     }
   }
 }
@@ -691,6 +784,7 @@ export function setPoints(points) {
 export function clearPoints() {
   _points = [];
   _aligner = null;
+  _suspects = [];
   state.manualAligner = null;
   if (_gridOverlay) _gridOverlay.style.opacity = "0";
   _redraw();
@@ -706,6 +800,34 @@ export function getQuality() {
 }
 
 /**
+ * Şüpheli noktaları döndür (en büyük artıktan küçüğe). Boş dizi = şüphe yok.
+ */
+export function getSuspects() {
+  return _suspects.map(s => ({ ...s }));
+}
+
+/**
+ * Silinmesi önerilecek nokta (şüphelilerin en büyük artıklısı) veya null.
+ */
+export function getSuspect() {
+  return _suspects.length ? { ..._suspects[0] } : null;
+}
+
+/**
+ * Referans noktasını sil ve hizalamayı yeniden hesapla.
+ *
+ * @param {number} index - Nokta indeksi (0 tabanlı)
+ * @returns {boolean} Nokta silindiyse true
+ */
+export function removePoint(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= _points.length) return false;
+  _points.splice(index, 1);
+  _recompute();
+  _redraw();
+  return true;
+}
+
+/**
  * Grid overlay görünürlüğünü ayarla.
  */
 export function toggleGrid(show) {
@@ -715,10 +837,52 @@ export function toggleGrid(show) {
 }
 
 /**
+ * Referans noktasının CSV değerini güncelle ve hizalamayı yeniden hesapla.
+ * "Sil" yerine "düzelt": önerilen değeri tek tıkla uygulamak için kullanılır.
+ *
+ * @param {number} index - Nokta indeksi (0 tabanlı)
+ * @param {number} csvX - Metre
+ * @param {number} csvY - Metre
+ * @returns {boolean} Güncellendiyse true
+ */
+export function updatePointCsv(index, csvX, csvY) {
+  if (!Number.isInteger(index) || index < 0 || index >= _points.length) return false;
+  if (!Number.isFinite(csvX) || !Number.isFinite(csvY)) return false;
+
+  _points[index].csvX = csvX;
+  _points[index].csvY = csvY;
+  _recompute();
+  _redraw();
+  return true;
+}
+
+/**
+ * Referans noktasını görüntüde başka bir piksele taşı ve hizalamayı yeniden
+ * hesapla. "Değer doğru, tıklama yanlış" durumunda önerilen konumu uygulamak
+ * için kullanılır.
+ *
+ * @param {number} index - Nokta indeksi (0 tabanlı)
+ * @param {number} imageX - Görüntü koordinatı (0..1)
+ * @param {number} imageY - Görüntü koordinatı (0..1)
+ * @returns {boolean} Taşındıysa true
+ */
+export function movePoint(index, imageX, imageY) {
+  if (!Number.isInteger(index) || index < 0 || index >= _points.length) return false;
+  if (!Number.isFinite(imageX) || !Number.isFinite(imageY)) return false;
+  if (imageX < 0 || imageX > 1 || imageY < 0 || imageY > 1) return false;
+
+  _points[index].imageX = imageX;
+  _points[index].imageY = imageY;
+  _recompute();
+  _redraw();
+  return true;
+}
+
+/**
  * Aktif hizalamayı uygula (harita üzerine bindir).
  */
 export function applyAlignment() {
-  if (_points.length < 2) return null;
+  if (_points.length < MIN_CONTROL_POINTS) return null;
   _recompute();
   return _aligner;
 }

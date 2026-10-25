@@ -178,14 +178,25 @@ function makeCore(shape, center, color, scale) {
   return tag(core, shape, shape.kind === "metal" ? "metal-core" : "anomaly-core", "shape");
 }
 
+/**
+ * Yüzey enerji halkasının ölçek çarpanı — dar hedefleri büyütmemek için
+ * taban değer ölçülen yarı genişliğin çok altında tutulur.
+ */
+export function energyRingScaleOf(width, length) {
+  const halfW = Math.max(Number(width) || 0, 0) * 0.5;
+  const halfL = Math.max(Number(length) || 0, 0) * 0.5;
+  return [Math.max(halfW, 0.05), Math.max(halfL, 0.05)];
+}
+
 function makeTopEnergyRing(shape, x, z, topDepth, color) {
   const opacity = 0.4 + shape.confidence * 0.35;
   const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
   material.userData.votexBaseOpacity = opacity;
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 0.9, 48), material);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.87, 0.9, 48), material);
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(x, -topDepth - 0.015, z);
-  ring.scale.set(Math.max(shape.width * 0.5, 0.16), Math.max(shape.length * 0.5, 0.16), 1);
+  const [scaleX, scaleZ] = energyRingScaleOf(shape.width, shape.length);
+  ring.scale.set(scaleX, scaleZ, 1);
   ring.renderOrder = 1075;
   return tag(ring, shape, "surface-energy-ring", "guide");
 }
@@ -311,10 +322,22 @@ function templateFootprintPoints(shape) {
   return [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]];
 }
 
-/** Düşük güven → daha geniş belirsizlik kabuğu (görsel; sonucu değiştirmez). */
+/**
+ * Düşük güven → biraz daha geniş belirsizlik kabuğu (görsel; sonucu değiştirmez).
+ * Ölçü sadakati: kabuk ölçülen gövdeyi gölgeleyecek kadar büyümez; en fazla
+ * %15 doğrusal pay verilir. (Eski davranış 1.06 + (1-c)*0.55 ile %61'e çıkıyordu.)
+ */
+export const MAX_UNCERTAINTY_SCALE = 1.15;
+
 export function uncertaintyScaleOf(confidence) {
   const c = clamp(Number(confidence) || 0, 0, 1);
-  return 1.06 + (1 - c) * 0.55;
+  return Math.min(MAX_UNCERTAINTY_SCALE, 1.04 + (1 - c) * 0.11);
+}
+
+/** Kabuk yüksekliği de ölçülen gövdeyi aşmaz (en fazla %4). */
+export function uncertaintyHeightScaleOf(confidence) {
+  const c = clamp(Number(confidence) || 0, 0, 1);
+  return 1 + (1 - c) * 0.04;
 }
 
 function makeUncertaintyShell(shape, model, color, basePoints) {
@@ -336,7 +359,7 @@ function makeUncertaintyShell(shape, model, color, basePoints) {
     else outline.lineTo(x, y);
   });
   outline.closePath();
-  const height = Math.max(shape.heightM, 0.2) * (1 + (1 - shape.confidence) * 0.12);
+  const height = Math.max(shape.heightM, 0.2) * uncertaintyHeightScaleOf(shape.confidence);
   const geometry = new THREE.ExtrudeGeometry(outline, {
     depth: height,
     bevelEnabled: false,
@@ -515,10 +538,20 @@ function makeTunnelGeometry(width, height, length, segments = 16, rings = 8) {
   return geometry;
 }
 
+/**
+ * Kemerli tünelin çizim ölçüleri — ölçülen değerler aynen kullanılır.
+ * Kısa tünel uzatılmaz, dar tünel genişletilmez.
+ */
+export function tunnelEnvelopeOf(shape) {
+  return {
+    width: Math.max(Number(shape?.width) || 0, 0.05),
+    height: Math.max(Number(shape?.heightM) || 0, 0.05),
+    length: Math.max(Number(shape?.length) || 0, 0.05),
+  };
+}
+
 function makeTunnel(shape, model, color) {
-  const width = Math.max(shape.width, 0.8);
-  const height = Math.max(shape.heightM, Math.min(shape.width * 0.8, 2.2));
-  const length = Math.max(shape.length, width * 1.8);
+  const { width, height, length } = tunnelEnvelopeOf(shape);
   const center = new THREE.Vector3(
     shape.cx - (model.originXM + model.widthM * 0.5),
     -(shape.topDepthM + shape.bottomDepthM) * 0.5,
@@ -559,7 +592,8 @@ function makeTunnel(shape, model, color) {
 }
 
 function makeShaft(shape, model, color) {
-  const radius = Math.max(shape.width, shape.length) * 0.5;
+  // Dairesel şaft: ölçülen en/boy ortalaması, uzun eksenle şişirme yok.
+  const radius = Math.max((shape.width + shape.length) * 0.25, 0.03);
   const center = new THREE.Vector3(shape.cx - (model.originXM + model.widthM * 0.5), -(shape.topDepthM + shape.bottomDepthM) * 0.5, shape.cz - (model.originZM + model.depthM * 0.5));
   const shaft = new THREE.Group();
   shaft.userData.legacyShaft = true;
@@ -617,21 +651,39 @@ function makePlumePoints(shape, center, color) {
   return tag(points, shape, "magnetic-plume", "signal");
 }
 
+/**
+ * Sinyal zarfının ölçülen gövdeye göre çarpanları. Bunlar "sinyal" görsel
+ * katmanıdır; yine de gövdeyi gizleyecek kadar büyümez.
+ * @returns {{intensity:number, confidence:number, outer:number, inner:number}}
+ */
+export function signalEnvelopeOf({ kind, strength, confidence }) {
+  if (String(kind) === "metal") {
+    return { intensity: 1, confidence: 1, outer: 1, inner: 1 };
+  }
+  return {
+    intensity: clamp(0.7 + Number(strength || 0) * 0.05, 0.8, 1.0),
+    confidence: 0.9 + clamp(Number(confidence) || 0, 0, 1) * 0.1,
+    outer: 1.25,
+    inner: 1.1,
+  };
+}
+
 function addSignalLayer(group, shape, model, fieldDetection, color) {
   const x = shape.cx - (model.originXM + model.widthM * 0.5);
   const z = shape.cz - (model.originZM + model.depthM * 0.5);
   const center = new THREE.Vector3(x, -(shape.topDepthM + shape.bottomDepthM) * 0.5, z);
   const exactMetal = shape.kind === "metal";
-  const intensity = exactMetal ? 1 : clamp(0.6 + shape.strength * 0.08, 0.75, 1.8);
-  const confidenceScale = exactMetal ? 1 : 0.75 + shape.confidence * 0.45;
+  const env = signalEnvelopeOf(shape);
+  const intensity = env.intensity;
+  const confidenceScale = env.confidence;
   const base = {
     x: Math.max(shape.width * 0.5, 0.06) * intensity * confidenceScale,
     y: Math.max(shape.heightM * 0.5, 0.08) * intensity,
     z: Math.max(shape.length * 0.5, 0.06) * intensity * confidenceScale,
   };
   const objects = [
-    makeShell(shape, center, { x: exactMetal ? base.x : base.x * 1.55, y: exactMetal ? base.y : base.y * 1.35, z: exactMetal ? base.z : base.z * 1.55 }, color, 0.08 + shape.confidence * 0.08, 1060),
-    makeShell(shape, center, { x: exactMetal ? base.x : base.x * 1.16, y: exactMetal ? base.y : base.y * 1.08, z: exactMetal ? base.z : base.z * 1.16 }, color, 0.13 + shape.confidence * 0.1, 1065),
+    makeShell(shape, center, { x: base.x * env.outer, y: base.y * 1.08, z: base.z * env.outer }, color, 0.08 + shape.confidence * 0.08, 1060),
+    makeShell(shape, center, { x: base.x * env.inner, y: base.y * 1.03, z: base.z * env.inner }, color, 0.13 + shape.confidence * 0.1, 1065),
     makeCore(shape, center, color, { x: exactMetal ? base.x : base.x * 0.68, y: exactMetal ? base.y : base.y * 0.72, z: exactMetal ? base.z : base.z * 0.68 }),
     makeTopEnergyRing(shape, x, z, shape.topDepthM, color),
     ...(shape.kind === "metal" ? [makePlumePoints(shape, center, color)] : []),

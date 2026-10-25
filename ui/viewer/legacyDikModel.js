@@ -8,6 +8,7 @@ import { dimensionsOf, volumeM3Of } from "./volume.js";
 import { mergeLegacyShapes, normalizeLegacyResult } from "./legacyNormalize.js";
 import { buildLegacyEvidenceRelations, buildLegacyMergePresentation, lateralCalibrationOf } from "./legacyMergedTargetModel.js";
 import { applyLearnedThresholds } from "./legacyThresholdLearning.js";
+import { RESIDUAL_NOTE_RAW, RESIDUAL_NOTE_SIGMA } from "./scopeNotes.js";
 
 export { mergeLegacyShapes, normalizeLegacyResult, orderScanStepsLeftFirst } from "./legacyNormalize.js";
 
@@ -318,7 +319,7 @@ export function residualScaleOf(result) {
       maxAbs,
       maxAbsSigma,
       unit: "σ",
-      note: "residual / magSigma · kalibre nT değil",
+      note: RESIDUAL_NOTE_SIGMA,
       display: `Ölçek ~${maxAbsSigma.toFixed(2)} σ (residual/magSigma)`,
     };
   }
@@ -326,7 +327,7 @@ export function residualScaleOf(result) {
     maxAbs,
     maxAbsSigma: null,
     unit: "residual",
-    note: "ham residual · σ’ya bölünmedi · kalibre nT değil",
+    note: RESIDUAL_NOTE_RAW,
     display: `Ölçek ~${maxAbs.toFixed(2)} residual (σ değil · nT değil)`,
   };
 }

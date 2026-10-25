@@ -125,75 +125,80 @@ function makePlacemark(name, lat, lon, alt, styleId, description, coords) {
 
 // ── Yapı Dönüştürme ──
 
-function convertChamber(ch, idx, gpsState) {
+function convertChamber(ch, idx, gpsState, calibration) {
   const gps = localToGps(ch.cx, ch.cy);
   if (!gps) return null;
 
-  const depth = ((ch.topFromSurfaceM || 0) + (ch.bottomFromSurfaceM || 0)) / 2;
+  const depth = calibration.depthScaleCalibrated ? ((ch.topFromSurfaceM || 0) + (ch.bottomFromSurfaceM || 0)) / 2 : null;
+  const width = calibration.metricScaleCalibrated ? Number(ch.widthM || 0) : null;
+  const length = calibration.metricScaleCalibrated ? Number(ch.lengthM || 0) : null;
   const desc = [
     `<b>Oda / Mezar #${idx + 1}</b>`,
     `Güven: ${(ch.strength * 100).toFixed(0)}%`,
-    `Derinlik: ~${depth.toFixed(1)}m`,
-    `Boyut: ${(ch.widthM || 0).toFixed(1)}m × ${(ch.lengthM || 0).toFixed(1)}m`,
+    `Derinlik: ${depth == null ? "Bilinmiyor (düşey ölçek kalibre değil)" : `~${depth.toFixed(1)} m`}`,
+    `Boyut: ${width == null || length == null ? "Şematik (plan ölçeği kalibre değil)" : `${width.toFixed(1)} m × ${length.toFixed(1)} m`}`,
     `GPS: ${gps.lat.toFixed(6)}°N, ${gps.lon.toFixed(6)}°E`,
     `Google Maps: <a href="https://maps.google.com/?q=${gps.lat},${gps.lon}">Aç</a>`,
   ].join('<br/>');
 
   // Köşe noktaları (basit dikdörtgen)
-  const hw = (ch.widthM || 2) / 2;
-  const hl = (ch.lengthM || 2) / 2;
-  const corners = [
-    localToGps(ch.cx - hw, ch.cy - hl),
-    localToGps(ch.cx + hw, ch.cy - hl),
-    localToGps(ch.cx + hw, ch.cy + hl),
-    localToGps(ch.cx - hw, ch.cy + hl),
-    localToGps(ch.cx - hw, ch.cy - hl), // kapat
-  ].filter(Boolean);
+  const corners = width != null && length != null
+    ? [
+        localToGps(ch.cx - width / 2, ch.cy - length / 2),
+        localToGps(ch.cx + width / 2, ch.cy - length / 2),
+        localToGps(ch.cx + width / 2, ch.cy + length / 2),
+        localToGps(ch.cx - width / 2, ch.cy + length / 2),
+        localToGps(ch.cx - width / 2, ch.cy - length / 2), // kapat
+      ].filter(Boolean)
+    : [];
 
   return makePlacemark(
     `🏛️ Oda #${idx + 1}`,
-    gps.lat, gps.lon, -depth,
+    gps.lat, gps.lon, depth == null ? 0 : -depth,
     'style-chamber', desc,
-    corners.length >= 2 ? corners.map(c => ({ ...c, alt: -depth })) : null
+    corners.length >= 2 ? corners.map(c => ({ ...c, alt: depth == null ? 0 : -depth })) : null
   );
 }
 
-function convertTunnel(t, idx, gpsState) {
+function convertTunnel(t, idx, gpsState, calibration) {
   const gps0 = localToGps(t.x0, t.y0);
   const gps1 = localToGps(t.x1, t.y1);
   if (!gps0 || !gps1) return null;
 
-  const depth = t.floorFromSurfaceM || 0;
+  const depth = calibration.depthScaleCalibrated ? Number(t.floorFromSurfaceM || 0) : null;
+  const width = calibration.metricScaleCalibrated ? Number(t.widthM || 0) : null;
   const desc = [
     `<b>Tünel #${idx + 1}</b>`,
     `Güven: ${(t.strength * 100).toFixed(0)}%`,
-    `Derinlik: ~${depth.toFixed(1)}m`,
-    `Genişlik: ${(t.widthM || 0).toFixed(1)}m`,
+    `Derinlik: ${depth == null ? "Bilinmiyor (düşey ölçek kalibre değil)" : `~${depth.toFixed(1)} m`}`,
+    `Genişlik: ${width == null ? "Şematik (plan ölçeği kalibre değil)" : `${width.toFixed(1)} m`}`,
     `GPS Başlangıç: ${gps0.lat.toFixed(6)}°N, ${gps0.lon.toFixed(6)}°E`,
     `GPS Bitiş: ${gps1.lat.toFixed(6)}°N, ${gps1.lon.toFixed(6)}°E`,
   ].join('<br/>');
 
   return makePlacemark(
     `🚇 Tünel #${idx + 1}`,
-    (gps0.lat + gps1.lat) / 2, (gps0.lon + gps1.lon) / 2, -depth,
+    (gps0.lat + gps1.lat) / 2, (gps0.lon + gps1.lon) / 2, depth == null ? 0 : -depth,
     'style-tunnel', desc,
     [
-      { lat: gps0.lat, lon: gps0.lon, alt: -depth },
-      { lat: gps1.lat, lon: gps1.lon, alt: -depth },
+      { lat: gps0.lat, lon: gps0.lon, alt: depth == null ? 0 : -depth },
+      { lat: gps1.lat, lon: gps1.lon, alt: depth == null ? 0 : -depth },
     ]
   );
 }
 
-function convertMetal(m, idx, gpsState) {
+function convertMetal(m, idx, gpsState, calibration) {
   const gps = localToGps(m.cx, m.cy);
   if (!gps) return null;
 
-  const depth = m.depthFromSurfaceM || 0;
+  const depth = calibration.depthScaleCalibrated ? Number(m.depthFromSurfaceM || 0) : null;
+  const width = calibration.metricScaleCalibrated ? Number(m.widthM || 0) : null;
+  const length = calibration.metricScaleCalibrated ? Number(m.lengthM || 0) : null;
   const desc = [
     `<b>Metal Anomali #${idx + 1}</b>`,
     `Güven: ${(m.strength * 100).toFixed(0)}%`,
-    `Derinlik: ~${depth.toFixed(1)}m`,
-    `Boyut: ${(m.widthM || 0).toFixed(1)}m × ${(m.lengthM || 0).toFixed(1)}m`,
+    `Derinlik: ${depth == null ? "Bilinmiyor (düşey ölçek kalibre değil)" : `~${depth.toFixed(1)} m`}`,
+    `Boyut: ${width == null || length == null ? "Şematik (plan ölçeği kalibre değil)" : `${width.toFixed(1)} m × ${length.toFixed(1)} m`}`,
     `Alan Şiddeti: ${(m.fieldStrength || 0).toFixed(2)}`,
     `GPS: ${gps.lat.toFixed(6)}°N, ${gps.lon.toFixed(6)}°E`,
     `Google Maps: <a href="https://maps.google.com/?q=${gps.lat},${gps.lon}">Aç</a>`,
@@ -201,7 +206,7 @@ function convertMetal(m, idx, gpsState) {
 
   return makePlacemark(
     `🧲 Metal #${idx + 1}`,
-    gps.lat, gps.lon, -depth,
+    gps.lat, gps.lon, depth == null ? 0 : -depth,
     'style-metal', desc
   );
 }
@@ -231,6 +236,14 @@ export function exportToKml() {
   }
 
   const { chambers = [], tunnels = [], metals = [] } = structures;
+  const calibration = {
+    metricScaleCalibrated: !!(state.surfaceState?.metricScaleCalibrated ?? state.surfaceState?.metric_scale_calibrated),
+    depthScaleCalibrated: !!(state.surfaceState?.depthScaleCalibrated ?? state.surfaceState?.depth_scale_calibrated),
+  };
+  if (!calibration.metricScaleCalibrated) {
+    alert("KML GPS konumlandırması için plan koordinatlarının metre ölçeğinde kalibre edilmiş olması gerekir.");
+    return;
+  }
   const total = chambers.length + tunnels.length + metals.length;
 
   if (total === 0) {
@@ -256,19 +269,19 @@ export function exportToKml() {
 
   // Oda/Mezarlar
   chambers.forEach((ch, i) => {
-    const pm = convertChamber(ch, i, gpsState);
+    const pm = convertChamber(ch, i, gpsState, calibration);
     if (pm) kml += '\n' + pm;
   });
 
   // Tüller
   tunnels.forEach((t, i) => {
-    const pm = convertTunnel(t, i, gpsState);
+    const pm = convertTunnel(t, i, gpsState, calibration);
     if (pm) kml += '\n' + pm;
   });
 
   // Metal anomalileri
   metals.forEach((m, i) => {
-    const pm = convertMetal(m, i, gpsState);
+    const pm = convertMetal(m, i, gpsState, calibration);
     if (pm) kml += '\n' + pm;
   });
 

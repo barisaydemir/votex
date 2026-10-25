@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { $, state } from "../app/state.js";
 import { selectedDetectionOf } from "./legacyTargetSession.js";
 import { invalidate } from "./scene.js";
-import { flyCameraTo, makeDetailSprite } from "./labels.js";
+import { flyCameraTo } from "./labels.js";
 
 let guideGroup = null;
 let bound = false;
@@ -132,44 +132,6 @@ function line(a, b, color = 0xffd27a, opacity = 0.9) {
   return result;
 }
 
-function verificationLabelOf(status) {
-  if (status === "confirmed") return "Doğrulandı";
-  if (status === "rejected") return "Reddedildi";
-  if (status === "reviewed") return "İncelendi";
-  return "Doğrulanmadı";
-}
-
-export function verificationBadgeAccentOf(status) {
-  if (status === "confirmed") return "#3edc8c";
-  if (status === "rejected") return "#e23a3a";
-  if (status === "reviewed") return "#e8a020";
-  return "#9ca3af";
-}
-
-export function legacySelectionBadgeDataOf(id, target, appState = state) {
-  const detection = appState.legacyFieldModel?.detections?.find((item) => String(item.detectionId) === String(id));
-  const checks = appState.legacyFieldSessionController?.session?.targetChecks
-    || appState.legacyCasePackage?.operator?.targetChecks
-    || {};
-  const status = String(checks[String(id)]?.status || "").toLowerCase();
-  const match = String(id || "").match(/(?:shape|target)-(\d+)$/i);
-  const ordinal = match?.[1] || String(detection?.stepIndex || "?");
-  const confidence = Number(detection?.confidence ?? target?.confidence);
-  const top = Number(detection?.depthTopM ?? target?.depthM);
-  const bottom = Number(detection?.depthBottomM ?? top);
-  const depthText = Number.isFinite(top)
-    ? `${top.toFixed(2)}–${(Number.isFinite(bottom) ? bottom : top).toFixed(2)} m`
-    : "derinlik —";
-  return {
-    title: `T-${ordinal}`,
-    lines: [
-      `${Number.isFinite(confidence) ? `%${Math.round(confidence * 100)} güven` : "güven —"} · ${depthText}`,
-      verificationLabelOf(status),
-    ],
-    status: status || "unverified",
-  };
-}
-
 function showDetectionGuides(target) {
   if (!state.scene || !target?.position) return;
   clearGuides();
@@ -181,23 +143,8 @@ function showDetectionGuides(target) {
   guideGroup.add(line(new THREE.Vector3(p.x - 0.7, p.y, p.z), new THREE.Vector3(p.x + 0.7, p.y, p.z), 0x50dcff, 0.9));
   guideGroup.add(line(new THREE.Vector3(p.x, p.y, p.z - 0.7), new THREE.Vector3(p.x, p.y, p.z + 0.7), 0x50dcff, 0.9));
 
-  const id = state.selectedStructureId || selectedDetectionOf(state.legacyTargetSession);
-  if (id && String(id).startsWith("legacy-dik-")) {
-    const badgeData = legacySelectionBadgeDataOf(id, target, state);
-    const badge = makeDetailSprite(badgeData.title, badgeData.lines, {
-      accentHex: verificationBadgeAccentOf(badgeData.status),
-    });
-    badge.visible = true;
-    badge.name = "selectedDetectionInfoBadge";
-    badge.position.set(p.x, p.y + Math.max(0.75, (target.radius || 1) * 0.7), p.z);
-    badge.scale.set(2.45, 0.72, 1);
-    badge.renderOrder = 1300;
-    badge.userData.selectedDetectionInfoBadge = true;
-    badge.userData.legacyDetectionId = String(id);
-    badge.userData.verificationStatus = badgeData.status;
-    guideGroup.add(badge);
-  }
-
+  // Seçili tespite ikinci bir etiket eklenmez: tek kaynak rank detay kartıdır.
+  // (“T-3” kısa rozeti kaldırıldı — kullanıcı isteği). Kılavuz çizgileri + halka kalır.
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(Math.max(0.45, (target.radius || 1) * 0.7), Math.max(0.5, (target.radius || 1) * 0.78), 48),
     new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthTest: false })

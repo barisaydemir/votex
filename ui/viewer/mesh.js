@@ -10,6 +10,7 @@ import { depthRangeOf } from "./coords.js";
 import { clearStructures, ensureViewer, invalidate, syncClipRange, refreshClipState, clipPlane } from "./scene.js";
 import { applyXrayIfActive } from "./xray.js";
 import { bindStructurePicking } from "./pick.js";
+import { visibleStructureLists } from "./structureFocusIds.js";
 
 /** Gölge kamerasını sahne kutusuna göre daralt → keskin gölge. */
 function fitSunToBox(box) {
@@ -66,12 +67,12 @@ function applyStructureConfidenceStyle(root, confidence) {
   });
 }
 
-/** mapW×mapD dikdörtgen 1 m ızgara. */
-function makeRectMeterGrid(mapW, mapD) {
+/** Plan grid: units are physical metres only on a calibrated surface. */
+function makeRectMeterGrid(mapW, mapD, metricScaleCalibrated) {
   const hw = mapW * 0.5;
   const hd = mapD * 0.5;
   const positions = [];
-  const step = 1;
+  const step = metricScaleCalibrated ? 1 : Math.max(mapW, mapD) / 10;
   for (let x = -hw; x <= hw + 1e-6; x += step) {
     positions.push(x, 0, -hd, x, 0, hd);
   }
@@ -133,6 +134,11 @@ export function buildMesh(surface, vertExag, wireframe, depressionScale) {
   const sideView = viewMode === "side";
 
   const { mesh: ground, mapW, mapD } = buildGroundSurface(surface, wireframe, vertExag, depressionScale);
+  const metricScaleCalibrated = !!(surface.metricScaleCalibrated ?? surface.metric_scale_calibrated);
+  const depthScaleCalibrated = !!(surface.depthScaleCalibrated ?? surface.depth_scale_calibrated);
+  ground.userData.votexLayer = "dta";
+  ground.userData.metricScaleCalibrated = metricScaleCalibrated;
+  ground.userData.depthScaleCalibrated = depthScaleCalibrated;
   // Alarm ile paylaşılan hesaplanmış boyutlar — tekrar hesaplama farklarını önlemek için
   surface._computedMapW = mapW;
   surface._computedMapD = mapD;
@@ -141,12 +147,16 @@ export function buildMesh(surface, vertExag, wireframe, depressionScale) {
   ground.receiveShadow = true;
   state.scene.add(state.groundPlane);
 
-  // meterGrid — boyut değiştiyse yeniden kur, değilse mevcudu koru
+  // Keep plan grid visible, but mark it as unitless unless scale was explicitly supplied.
   const existingGrid = state.scene.getObjectByName("meterGrid");
-  if (!existingGrid) {
-    const grid = makeRectMeterGrid(mapW, mapD);
+  if (existingGrid) state.scene.remove(existingGrid);
+  {
+    const metricScaleCalibrated = !!(surface.metricScaleCalibrated ?? surface.metric_scale_calibrated);
+    const grid = makeRectMeterGrid(mapW, mapD, metricScaleCalibrated);
     grid.name = "meterGrid";
     grid.userData.votexLayer = "dta";
+    grid.userData.metricScaleCalibrated = metricScaleCalibrated;
+    grid.userData.unit = metricScaleCalibrated ? "m" : "render unit";
     grid.position.y = 0.05;
     state.scene.add(grid);
   }
@@ -154,23 +164,12 @@ export function buildMesh(surface, vertExag, wireframe, depressionScale) {
   state.structureGroup = new THREE.Group();
   state.structureGroup.userData.votexLayer = "dta";
   const structs = surface.structures || {};
-  const chambers = structs.chambers || [];
-  const tunnels = structs.tunnels || [];
-  const metals = structs.metals || [];
-  const waters = structs.waters || [];
-  const minDisplayConfidence = Math.max(0, Math.min(0.8, Number(state.displayConfidencePercent ?? 50) / 100));
-  const minSymmetry = Math.max(0, Math.min(1, Number(state.symmetryPercent ?? 0) / 100));
-  const visibleChambers = chambers.filter((ch) => {
-    const score = Number(ch.confidence);
-    const symmetry = Number(ch.geometry?.symmetryIndex ?? ch.geometry?.symmetry_index);
-    return (!Number.isFinite(score) || score >= minDisplayConfidence)
-      && (!minSymmetry || !Number.isFinite(symmetry) || symmetry >= minSymmetry);
-  });
-  const visibleTunnels = tunnels.filter((t) => {
-    const score = Number(t.confidence);
-    const symmetry = Number(t.geometry?.symmetryIndex ?? t.geometry?.symmetry_index);
-    return (!Number.isFinite(score) || score >= minDisplayConfidence)
-      && (!minSymmetry || !Number.isFinite(symmetry) || symmetry >= minSymmetry);
+  // Görünürlük süzgeci ve odak kimliği şeması TEK kaynaktan gelir
+  // (`structureFocusIds.js`) — HİBRİT obje listesi aynı id ile aynı yapıya
+  // odaklanır; kural burada ikinci kez yazılmaz.
+  const { chambers: visibleChambers, tunnels: visibleTunnels, metals, waters } = visibleStructureLists(structs, {
+    displayConfidencePercent: state.displayConfidencePercent,
+    symmetryPercent: state.symmetryPercent,
   });
   let num = 1;
 
@@ -178,7 +177,7 @@ export function buildMesh(surface, vertExag, wireframe, depressionScale) {
     if (ch.kind === "cavity") return;
     const id = `chamber-${i}`;
     try {
-      const g = makeChamber(ch, mapW, mapD, vertExag, wireframe, id, num, sideView);
+      const g = makeChamber(ch, mapW, mapD, vertExag, wireframe, id, num, sideView, metricScaleCalibrated, depthScaleCalibrated);
       if (g) {
         applyStructureConfidenceStyle(g, ch.confidence);
         state.structureGroup.add(g);
@@ -191,7 +190,7 @@ export function buildMesh(surface, vertExag, wireframe, depressionScale) {
   visibleTunnels.forEach((t, i) => {
     const id = `tunnel-${i}`;
     try {
-      const tun = makeTunnel(t, mapW, mapD, vertExag, wireframe, id, num, sideView);
+      const tun = makeTunnel(t, mapW, mapD, vertExag, wireframe, id, num, sideView, metricScaleCalibrated, depthScaleCalibrated);
       if (tun) {
         applyStructureConfidenceStyle(tun, t.confidence);
         state.structureGroup.add(tun);
@@ -203,17 +202,17 @@ export function buildMesh(surface, vertExag, wireframe, depressionScale) {
   });
   metals.forEach((m, i) => {
     const id = `metal-${i}`;
-    const mesh = makeMetal(m, mapW, mapD, vertExag, wireframe, id, num, sideView);
+    const mesh = makeMetal(m, mapW, mapD, vertExag, wireframe, id, num, sideView, metricScaleCalibrated, depthScaleCalibrated);
     if (mesh) {
       state.structureGroup.add(mesh);
       num += 1;
     } else {
-      ensureMetalFocusTarget(m, id, mapW, mapD, vertExag, sideView);
+      ensureMetalFocusTarget(m, id, mapW, mapD, vertExag, sideView, depthScaleCalibrated);
     }
   });
   waters.forEach((wtr, i) => {
     const id = `water-${i}`;
-    const mesh = makeWater(wtr, mapW, mapD, vertExag, wireframe, id, num++, sideView);
+    const mesh = makeWater(wtr, mapW, mapD, vertExag, wireframe, id, num++, sideView, metricScaleCalibrated, depthScaleCalibrated);
     if (mesh) state.structureGroup.add(mesh);
   });
 
@@ -259,6 +258,9 @@ export function buildMesh(surface, vertExag, wireframe, depressionScale) {
     new THREE.Vector3(-mapW * 0.5, yDeep, -mapD * 0.5),
     new THREE.Vector3(mapW * 0.5, 2, mapD * 0.5)
   );
+  mapBox.userData = { metricScaleCalibrated, depthScaleCalibrated };
+  mapBox.userData.votexLayer = "dta";
+  mapBox.userData.unit = metricScaleCalibrated ? "m" : "render unit";
   const structBox = new THREE.Box3().setFromObject(state.structureGroup);
   const boxOk = (b) => {
     const c = b.getCenter(new THREE.Vector3());

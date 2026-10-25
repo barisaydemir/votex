@@ -31,6 +31,9 @@ import {
 
 const GROUP_NAME = "legacyDikShapes";
 /** Sabit dikey harita aralığı (metre) */
+/** Derinlik belirsizlik bandının ölçülen ayak izine göre azami doğrusal oranı. */
+const DEPTH_BAND_SCALE = 1.15;
+
 const DEPTH_MAX_M = 10;
 
 function clearGroup() {
@@ -682,16 +685,6 @@ export function applyFocusSafeStepVisibility(detectionId) {
   applyLegacyStepVisibility(selectedStepOf(state.legacyTargetSession), detectionId);
 }
 
-export function setLegacyStepNumberingDirection(direction) {
-  const next = String(direction || "rtl").toLowerCase() === "rtl" ? "rtl" : "ltr";
-  state.legacyStepNumberingDirection = next;
-  return next;
-}
-
-export function getLegacyStepNumberingDirection() {
-  return String(state.legacyStepNumberingDirection || "rtl").toLowerCase() === "rtl" ? "rtl" : "ltr";
-}
-
 export function setLegacyLabelMode(mode) {
   const next = String(mode || "badge").toLowerCase();
   state.legacyLabelMode = next === "off" || next === "full" ? next : "badge";
@@ -1014,8 +1007,9 @@ function drawDepthUncertainty(group, shape, cx, cz, rx, ry, num, maxDepth, id, r
   const interval = depthIntervalOf(shape, maxDepth);
   const bandHeight = Math.max(interval.high - interval.low, 0.08);
   const color = depthFitColor(interval.fitError);
+  // Ölçü sadakati: bant ölçülen ayak izini en fazla %15 aşar (eski katsayı 2.3 idi).
   const band = new THREE.Mesh(
-    new THREE.BoxGeometry(Math.max(rx * 2.3, 0.35), bandHeight, Math.max(ry * 2.3, 0.35)),
+    new THREE.BoxGeometry(Math.max(rx * 2 * DEPTH_BAND_SCALE, 0.12), bandHeight, Math.max(ry * 2 * DEPTH_BAND_SCALE, 0.12)),
     new THREE.MeshBasicMaterial({
       color,
       transparent: true,
@@ -1166,7 +1160,6 @@ function addLegacyGridTemplate(group, result, xMeters, zMeters, originX, originZ
     originXM: originX,
     originYM: originZ,
     scanSteps: normalized.scanSteps,
-    numberingDirection: state.legacyStepNumberingDirection,
   });
   if (!template) return null;
 
@@ -1175,6 +1168,10 @@ function addLegacyGridTemplate(group, result, xMeters, zMeters, originX, originZ
   layer.userData.legacyScanGridTemplate = true;
   layer.userData.template = template;
   template.cells.forEach((cell) => {
+    // Ölçümü olmayan hücre (dikdörtgen olmayan taramanın eksik adımı) 3B'de
+    // "Adım N" olarak ÇİZİLMEZ: numara yazmak ölçülmemiş bir adımı varmış
+    // gibi gösterir. Boşluk 2D haritada kesikli çerçeveyle görünür.
+    if (cell.hole) return;
     const centerX = cell.centerXM - (originX + xMeters * 0.5);
     const centerZ = cell.centerYM - (originZ + zMeters * 0.5);
     const material = new THREE.MeshBasicMaterial({
@@ -1833,7 +1830,9 @@ function drawMetalAtDepth(group, shape, ox, oz, num, maxDepth = DEPTH_MAX_M, map
   const depthHeight = Math.max(botM - topM, 0.2);
   let r0 = Number(shape.rx);
   if (!Number.isFinite(r0) || r0 <= 0) r0 = Number(shape.ry) || 0.2;
-  r0 = Math.max(Math.min(r0, 1.2), 0.08);
+  // Ölçü sadakati: ayak izi harita sınırından büyük olamaz ama 1.2 m gibi
+  // sabit bir tavanla küçültülmez (büyük anomaliler eskiden sessizce kırpılıyordu).
+  r0 = Math.max(Math.min(r0, Math.max(mapWidth, mapDepth) || 1.2), 0.08);
   const dimensions = dimensionsOf(shape, { width: r0 * 2, length: r0 * 2, height: depthHeight });
   const h = Math.max(dimensions.height || depthHeight, 0.2);
   const volumeM3 = volumeM3Of(shape, { mapWidthM: mapWidth, mapDepthM: mapDepth, height: h });
@@ -2171,7 +2170,6 @@ export function addLegacyDikShapesToScene(result, options = {}) {
     depthM: zMeters,
     originXM: originX,
     originYM: originZ,
-    numberingDirection: state.legacyStepNumberingDirection,
   });
   const modelOptions = {
     mergeProfile: options.mergeProfile ?? state.legacyMergeProfile,

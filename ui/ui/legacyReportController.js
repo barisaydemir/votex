@@ -3,6 +3,7 @@ import {
   exportLegacyDetectionsGeoJson,
   exportLegacyFieldSummary,
 } from "../viewer/legacyDikExport.js";
+import { RESIDUAL_NOTE_DEFAULT } from "../viewer/scopeNotes.js";
 
 export function bindLegacyReportExports({ get, state, readParams,  residualScaleOf, selectedTargetsHtml, getBrief = () => ({}), setStatus } = {}) {
   const detections = () => state.legacyFieldModel?.detections;
@@ -39,7 +40,7 @@ export function bindLegacyReportExports({ get, state, readParams,  residualScale
         fileName: state.legacyDikFileName || "legacy.json",
         briefHtml: getBrief().html || "",
         briefText: getBrief().text || "",
-        residualNote: scale?.display || "residual σ · kalibre nT değil",
+        residualNote: scale?.display || RESIDUAL_NOTE_DEFAULT,
         params: readParams(),
         fingerprint: state.legacyDikResult?.fingerprint || "",
         selectedTargetsHtml: selectedTargetsHtml(),

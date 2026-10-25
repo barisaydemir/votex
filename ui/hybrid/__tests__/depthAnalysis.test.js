@@ -205,3 +205,99 @@ describe('depthAnalysis', () => {
     });
   });
 });
+
+// ── Komşu araması: indeks ↔ dizi taraması ───────────────────────
+//
+// ÖLÇÜM: `grid.find(c => c.gx === nx && c.gy === ny)` hücre başına 129 kez tüm
+// diziyi tarıyordu; 4096 dolu hücreli gerçek karede derinlik analizi ~1 s
+// sürüyordu. İndeks O(1) yapar. Bu blok indeksin SONUCU DEĞİŞTİRMEDİĞİNİ
+// kilitler: eski tarama kuralının (ilk eşleşme, sınır kontrolü, aynı aritmetik)
+// birebir referansıyla bit-bit aynı derinlikler.
+
+describe('depthAnalysis — komşu araması indeksi', () => {
+  /** Eski davranış: doğrusal `find` ile gradyan (oracle). */
+  function refGradient(gx, gy, grid, gridRes) {
+    const neighbors = [];
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = gx + dx, ny = gy + dy;
+        if (nx < 0 || nx >= gridRes || ny < 0 || ny >= gridRes) continue;
+        const cell = grid.find((c) => c.gx === nx && c.gy === ny);
+        if (cell) neighbors.push(cell);
+      }
+    }
+    if (neighbors.length === 0) return 0;
+    let sumDx = 0, sumDy = 0, count = 0;
+    const source = grid.find((c) => c.gx === gx && c.gy === gy);
+    const centerMag = source ? source.magnetic : 0;
+    for (const n of neighbors) {
+      const dx = n.gx - gx, dy = n.gy - gy;
+      const diff = n.magnetic - centerMag;
+      sumDx += diff * dx; sumDy += diff * dy; count += 1;
+    }
+    return count > 0 ? Math.hypot(sumDx, sumDy) / count : 0;
+  }
+
+  /** Eski davranış: doğrusal `find` ile yayılım (oracle). */
+  function refSpread(cell, grid, gridRes, ntRange, factor) {
+    const threshold = Math.abs(cell.magnetic) * 0.5;
+    let spread = 0;
+    for (let dy = -5; dy <= 5; dy += 1) {
+      for (let dx = -5; dx <= 5; dx += 1) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = cell.gx + dx, ny = cell.gy + dy;
+        if (nx < 0 || nx >= gridRes || ny < 0 || ny >= gridRes) continue;
+        const neighbor = grid.find((c) => c.gx === nx && c.gy === ny);
+        if (neighbor && Math.abs(neighbor.magnetic) >= threshold) spread += 1;
+      }
+    }
+    return refSignal(cell.magnetic, ntRange, factor) * Math.max(0.3, Math.min(3, spread / 10));
+  }
+
+  function refSignal(signal, ntRange, factor) {
+    const abs = Math.abs(signal);
+    if (abs < 1) return 30;
+    return Math.max(0.5, Math.min(30, ((ntRange / (abs + 1)) * 2) * factor));
+  }
+
+  /** Delikli + çift kayıtlı sentetik grid (ilk kayıt kazanır — `find` kuralı). */
+  function sparseGrid(res) {
+    const grid = [];
+    for (let gy = 0; gy < res; gy += 1) {
+      for (let gx = 0; gx < res; gx += 1) {
+        if ((gx * 3 + gy * 5) % 7 === 0) continue;          // delikler
+        grid.push({
+          gx, gy, x: (gx + 0.5) / res, y: (gy + 0.5) / res,
+          magnetic: 240 * Math.sin(gx * 0.7) * Math.cos(gy * 0.5),
+          confidence: 0.55,
+          sources: ['image'],
+        });
+      }
+    }
+    // Çift kayıt: aynı (gx,gy) ikinci kez — eski `find` İLKİni bulur.
+    grid.push({ gx: 2, gy: 2, x: 0.1, y: 0.1, magnetic: 900, confidence: 0.9, sources: ['csv'] });
+    return grid;
+  }
+
+  it('indeksli arama, dizi taramasıyla bit-bit AYNI derinlikleri verir', () => {
+    const gridRes = 12;
+    const ntRange = 500;
+    const factor = SOIL_PROFILES.loam.factor;
+    const grid = sparseGrid(gridRes);
+
+    const result = analyzeDepth({ fusionGrid: grid, gridRes, ntRange, soilType: 'loam' });
+    const expected = grid.map((cell) => {
+      const gradient = refGradient(cell.gx, cell.gy, grid, gridRes);
+      const depthBySignal = refSignal(cell.magnetic, ntRange, factor);
+      const depthBySpread = refSpread(cell, grid, gridRes, ntRange, factor);
+      return Math.max(0.5, Math.min(30, depthBySignal * 0.6 + depthBySpread * 0.4));
+    });
+
+    expect(result.depthGrid.map((c) => c.depth)).toEqual(expected);
+    // Gradyan değeri de aynı kaynaktan gelir (yanlış komşu sessizce sızmaz).
+    expect(result.depthGrid.map((c) => c.gradient)).toEqual(
+      grid.map((cell) => refGradient(cell.gx, cell.gy, grid, gridRes)),
+    );
+  });
+});

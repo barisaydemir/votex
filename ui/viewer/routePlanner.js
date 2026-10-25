@@ -36,15 +36,23 @@ let panelEl = null;
 
 // ── Yardımcılar ──
 
-function mapMeters() {
-  const s = state.surfaceState;
-  const mapW = Number(s?.mapWidthM ?? s?.map_width_m ?? s?.mapSizeM ?? s?.map_size_m ?? 24);
-  const gw = Number(s?.gridW ?? s?.grid_w ?? 0) || 1;
-  const gh = Number(s?.gridH ?? s?.grid_h ?? 0) || 1;
-  const mapD = Number(s?.mapDepthM ?? s?.map_depth_m ?? mapW * (gh / Math.max(gw, 1)));
+function mapFrame() {
+  const surface = state.surfaceState;
+  const calibrated = !!(surface?.metricScaleCalibrated ?? surface?.metric_scale_calibrated);
+  const gw = Number(surface?.gridW ?? surface?.grid_w ?? 0) || 1;
+  const gh = Number(surface?.gridH ?? surface?.grid_h ?? 0) || 1;
+  const width = Number(calibrated
+    ? (surface?.mapWidthM ?? surface?.map_width_m)
+    : (surface?.renderWidthUnits ?? surface?.render_width_units));
+  const depth = Number(calibrated
+    ? (surface?.mapDepthM ?? surface?.map_depth_m)
+    : (surface?.renderDepthUnits ?? surface?.render_depth_units));
   return {
-    mapW: Number.isFinite(mapW) && mapW > 0 ? mapW : 24,
-    mapD: Number.isFinite(mapD) && mapD > 0 ? mapD : 24,
+    mapW: Number.isFinite(width) && width > 0 ? width : 10,
+    mapD: Number.isFinite(depth) && depth > 0 ? depth : 10 * gh / gw,
+    planUnit: calibrated ? "m" : "render unit",
+    metricScaleCalibrated: calibrated,
+    depthScaleCalibrated: !!(surface?.depthScaleCalibrated ?? surface?.depth_scale_calibrated),
   };
 }
 
@@ -223,6 +231,8 @@ function update3dVisuals() {
   });
 
   // Çizgiler + mesafe etiketleri
+  const { planUnit, depthScaleCalibrated, metricScaleCalibrated } = mapFrame();
+  const slopeCalibrated = metricScaleCalibrated && depthScaleCalibrated;
   for (let i = 0; i < waypoints.length - 1; i++) {
     const a = waypoints[i];
     const b = waypoints[i + 1];
@@ -245,8 +255,9 @@ function update3dVisuals() {
     // Mesafe etiketi
     const segDist = distXZ(a, b);
     const elev = elevDiff(a, b);
-    const slope = slopePercent(a, b);
-    const label = `${segDist.toFixed(1)}m${Math.abs(elev) > 0.1 ? ` ↑${Math.abs(elev).toFixed(1)}m` : ""}`;
+    const verticalUnit = depthScaleCalibrated ? "m" : "render unit";
+    const slopeLabel = slopeCalibrated ? ` · eğim %${slopePercent(a, b).toFixed(0)}` : "";
+    const label = `${segDist.toFixed(1)} ${planUnit}${Math.abs(elev) > 0.1 ? ` · ${Math.abs(elev).toFixed(1)} ${verticalUnit} düşey${slopeLabel}` : ""}`;
     g.add(distanceLabel(label, a, b));
   }
 }
@@ -301,6 +312,8 @@ function renderPanel() {
   const panel = ensurePanel();
   if (!active) { panel.style.display = "none"; return; }
 
+  const { planUnit, metricScaleCalibrated, depthScaleCalibrated } = mapFrame();
+  const slopeCalibrated = metricScaleCalibrated && depthScaleCalibrated;
   let totalDist = 0;
   let totalElevGain = 0;
   let totalElevLoss = 0;
@@ -317,9 +330,9 @@ function renderPanel() {
     segments.push({ from: i + 1, to: i + 2, dist: d, elev });
   }
 
-  const avgSlope = waypoints.length >= 2
+  const avgSlope = slopeCalibrated && waypoints.length >= 2
     ? (Math.abs(elevDiff(waypoints[0], waypoints[waypoints.length - 1])) / Math.max(totalDist, 0.01) * 100)
-    : 0;
+    : null;
 
   let wpHtml = "";
   if (waypoints.length === 0) {
@@ -331,15 +344,15 @@ function renderPanel() {
           <div class="rp-wp-num">${i + 1}</div>
           <div>
             <div>Nokta ${i + 1}</div>
-            <div class="rp-wp-coords">X: ${pt.x.toFixed(2)}m · Z: ${pt.z.toFixed(2)}m · Y: ${(-pt.y).toFixed(2)}m derinlik</div>
+            <div class="rp-wp-coords">X: ${pt.x.toFixed(2)} ${planUnit} · Z: ${pt.z.toFixed(2)} ${planUnit} · ${depthScaleCalibrated ? `${(-pt.y).toFixed(2)} m derinlik` : `${(-pt.y).toFixed(2)} render unit (şematik)`}</div>
           </div>
         </div>`;
       if (segments[i]) {
         const s = segments[i];
         const elevStr = Math.abs(s.elev) > 0.1
-          ? ` · eğim: ${s.elev > 0 ? "↑" : "↓"}${Math.abs(s.elev).toFixed(1)}m (${slopePercent(waypoints[i], waypoints[i + 1]).toFixed(0)}%)`
+          ? ` · düşey fark: ${s.elev > 0 ? "↑" : "↓"}${Math.abs(s.elev).toFixed(1)} ${depthScaleCalibrated ? "m" : "render unit"}${slopeCalibrated ? ` (${slopePercent(waypoints[i], waypoints[i + 1]).toFixed(0)}%)` : ""}`
           : "";
-        wpHtml += `<div class="rp-seg-detail">├── ${s.dist.toFixed(1)}m${elevStr}</div>`;
+        wpHtml += `<div class="rp-seg-detail">├── ${s.dist.toFixed(1)} ${planUnit}${elevStr}</div>`;
       }
     });
   }
@@ -351,12 +364,12 @@ function renderPanel() {
     </div>
     ${waypoints.length > 0 ? `
     <div class="rp-summary">
-      <div class="rp-total">${totalDist.toFixed(1)} m</div>
+      <div class="rp-total">${totalDist.toFixed(1)} ${planUnit}</div>
       <div class="rp-sub">
         ${waypoints.length} nokta · ${segments.length} segment
-        ${totalElevGain > 0 ? ` · ↑${totalElevGain.toFixed(1)}m kazanç` : ""}
-        ${totalElevLoss > 0 ? ` · ↓${totalElevLoss.toFixed(1)}m kayıp` : ""}
-        ${avgSlope > 0.5 ? ` · ort. eğim %${avgSlope.toFixed(0)}` : ""}
+        ${totalElevGain > 0 ? ` · ↑${totalElevGain.toFixed(1)} ${depthScaleCalibrated ? "m" : "render unit"} düşey fark` : ""}
+        ${totalElevLoss > 0 ? ` · ↓${totalElevLoss.toFixed(1)} ${depthScaleCalibrated ? "m" : "render unit"} düşey fark` : ""}
+        ${avgSlope != null && avgSlope > 0.5 ? ` · ort. eğim %${avgSlope.toFixed(0)}` : ""}
       </div>
     </div>` : ""}
     <div class="rp-waypoints">${wpHtml}</div>
@@ -405,6 +418,8 @@ function exportRoute() {
 
   let totalDist = 0;
   const segments = [];
+  const { planUnit, metricScaleCalibrated, depthScaleCalibrated } = mapFrame();
+  const slopeCalibrated = metricScaleCalibrated && depthScaleCalibrated;
   for (let i = 0; i < waypoints.length - 1; i++) {
     const a = waypoints[i];
     const b = waypoints[i + 1];
@@ -413,22 +428,29 @@ function exportRoute() {
     segments.push({
       from: i + 1,
       to: i + 2,
-      distance_m: Math.round(d * 100) / 100,
-      elev_diff_m: Math.round(elevDiff(a, b) * 100) / 100,
-      slope_pct: Math.round(slopePercent(a, b) * 10) / 10,
+      distance: Math.round(d * 100) / 100,
+      vertical_offset: Math.round(elevDiff(a, b) * 100) / 100,
+      vertical_offset_unit: depthScaleCalibrated ? "m" : "render unit",
+      slope_pct: slopeCalibrated ? Math.round(slopePercent(a, b) * 10) / 10 : null,
     });
   }
 
   const data = {
     name: `Rota ${new Date().toLocaleDateString("tr-TR")}`,
     created: new Date().toISOString(),
-    total_distance_m: Math.round(totalDist * 100) / 100,
+    total_distance: Math.round(totalDist * 100) / 100,
+    coordinate_unit: planUnit,
+    vertical_unit: depthScaleCalibrated ? "m" : "render unit",
+    vertical_scale_calibrated: depthScaleCalibrated,
+    plan_scale_calibrated: metricScaleCalibrated,
+    slope_calibrated: slopeCalibrated,
     waypoint_count: waypoints.length,
     waypoints: waypoints.map((pt, i) => ({
       num: i + 1,
       x: Math.round(pt.x * 100) / 100,
       z: Math.round(pt.z * 100) / 100,
-      depth_m: Math.round((-pt.y) * 100) / 100,
+      vertical_offset: Math.round((-pt.y) * 100) / 100,
+      vertical_offset_unit: depthScaleCalibrated ? "m" : "render unit",
     })),
     segments,
   };

@@ -1,11 +1,14 @@
 /**
  * dtaChatPanel.js — 3D sahnenin altında yarı saydam DTA sohbet paneli.
  *
- * Veri kaynağı: Rust köprüsündeki sohbet halkası.
- * - Turlar: get_dta_chat_since(cursor) ile 2 sn'de bir çekilir (DTA'nın
- *   POST /dta/chat ile ittiği konuşma turları).
- * - Panel mesajı: send_dta_panel_message → outbox'a yazılır; DTA poller'ı
- *   2 sn'de bir çeker ve Jarvis'e iletir.
+ * İKİ VERİ KAYNAĞI (biri diğerini dışlamaz):
+ *  - DTA bağlıysa Rust köprüsündeki sohbet halkası: turlar
+ *    get_dta_chat_since(cursor) ile 2 sn'de bir çekilir (DTA'nın POST /dta/chat
+ *    ile ittiği turlar); panel mesajı send_dta_panel_message → outbox.
+ *  - DTA bağlı DEĞİLSE yerel asistan (ui/ai/localAssistant.js) yanıtlar:
+ *    soru + ÖLÇÜLMÜŞ vaka modeli → yanıt, aynı günlüğe yazılır. VotexArtemis
+ *    DTA paketlemediği için bu mod orada normal durumdur; DTA sonradan
+ *    bağlanırsa yoklama döngüsü onu kendiliğinden devralır.
  *
  * Saf modül: DOM'a doğrudan erişir ama Three.js/analiz durumuna dokunmaz;
  * index.html'deki #dta-chat-panel hostuna bağlanır.
@@ -14,10 +17,44 @@
  */
 
 import { state } from "../app/state.js";
+import { appLabelFor, isArtemisMode } from "../app/appMode.js";
 import { rankLegacyTargetsForReview } from "../viewer/legacyMergedTargetModel.js";
+import {
+  LOCAL_ASSISTANT_PROVIDER,
+  assistantProviderFor,
+  localAssistantReady,
+  localAssistantStatus,
+  planLocalAnswer,
+} from "../ai/localAssistant.js";
 
 const POLL_INTERVAL_MS = 2000;
 const TARGET_SHORTCUT_LIMIT = 4;
+const DEVICE_PROFILE_STORAGE_KEY = "votex-dta-device-profile-v1";
+export const DTA_DEVICE_PROFILES = Object.freeze({
+  PROTON_ELIC: "proton_elic",
+  ARTEMIS_LEGACY3DMAG: "artemis_legacy3dmag",
+});
+
+/**
+ * Moda göre varsayılan cihaz profili (saf): VotexArtemis derlemesi saha işini
+ * hep LEGACY3DMAG profiliyle konuşur — cihaz profili yanlış kalırsa DTA yanlış
+ * araç setini önerir. Kullanıcı elle seçtiyse kayıtlı tercih kazanır.
+ */
+export function defaultDeviceProfileFor(mode) {
+  return isArtemisMode(mode)
+    ? DTA_DEVICE_PROFILES.ARTEMIS_LEGACY3DMAG
+    : DTA_DEVICE_PROFILES.PROTON_ELIC;
+}
+
+let selectedDeviceProfile = (() => {
+  const fallback = defaultDeviceProfileFor();
+  try {
+    const stored = localStorage.getItem(DEVICE_PROFILE_STORAGE_KEY);
+    return Object.values(DTA_DEVICE_PROFILES).includes(stored) ? stored : fallback;
+  } catch {
+    return fallback;
+  }
+})();
 
 let chatCursor = 0;
 let pollTimer = null;
@@ -42,6 +79,8 @@ let autoCollapseTimer = null;
 let autoCollapseSecs = 0;
 /** DTA penceresi tray'de gizli mi (Rust dta_window_hidden ile senkron) */
 let dtaWindowHidden = false;
+/** Yerel asistanın konuşacak verisi var mı (durum satırı tazeleme için) */
+let localReadyState = false;
 
 /** DOM referansları (bind sonrası dolar) */
 let els = null;
@@ -77,6 +116,7 @@ export function planTargetShortcuts(targets = [], limit = TARGET_SHORTCUT_LIMIT)
   });
   if (ranked.length) {
     chips.push({ targetId: "", rank: 0, label: "Özet", question: "3D'deki tüm hedefleri özetle" });
+    chips.push({ targetId: "", rank: 0, label: "📄 Rapor taslağı", question: "saha raporu taslağı hazırla" });
   }
   return chips;
 }
@@ -91,14 +131,28 @@ export function planChatTurns(turns) {
     const role = String(turn?.role || "assistant").toLowerCase();
     const isUser = role === "user";
     const isSystem = role === "system";
+    const who = isUser ? "Siz" : isSystem ? "Sistem" : assistantWho(turn?.meta);
     return {
       role,
-      who: isUser ? "Siz" : isSystem ? "Sistem" : "DTA",
+      who,
       text: String(turn?.text || ""),
       cls: isUser ? "is-user" : isSystem ? "is-system" : "is-assistant",
-      meta: hhmm(turn?.ts) ? `${isUser ? "Siz" : isSystem ? "Sistem" : "DTA"} · ${hhmm(turn?.ts)}` : isUser ? "Siz" : isSystem ? "Sistem" : "DTA",
+      meta: hhmm(turn?.ts) ? `${who} · ${hhmm(turn?.ts)}` : who,
     };
   });
+}
+
+/**
+ * Asistan turunun etiketi (saf). DTA turu "DTA", yerel asistan turu "Yerel
+ * asistan"; oturumdan geri yüklenen turda sağlayıcı bilgisi saklanmadığı için
+ * (bkz. legacyFieldSession normalizeDtaChatTurn) nötr "Asistan" yazılır —
+ * yerel yanıtı DTA'ymış gibi göstermek yanlış olurdu.
+ */
+function assistantWho(meta) {
+  const provider = String(meta || "").toLowerCase();
+  if (provider === "local") return "Yerel asistan";
+  if (provider === "dta") return "DTA";
+  return "Asistan";
 }
 
 /**
@@ -152,6 +206,13 @@ async function pollOnce() {
     const wasOnline = onlineState;
     onlineState = !!resp.dtaOnline;
     if (onlineState !== wasOnline) updateStatus();
+    // Yerel asistan hazırlığı değiştiyse (vaka analiz edildi/temizlendi)
+    // durum satırı da tazelenir; aksi hâlde "vaka verisi yok" bayat kalır.
+    const ready = localReady();
+    if (ready !== localReadyState) {
+      localReadyState = ready;
+      updateStatus();
+    }
     // Panel-gizli durumu Rust AppState ile senkron tut (rozet + buton etiketi)
     const hidden = !!resp.windowHidden;
     if (hidden !== dtaWindowHidden) {
@@ -166,6 +227,7 @@ async function pollOnce() {
         role: String(t.role || "assistant"),
         text: String(t.text || ""),
         ts: Number(t.ts) || 0,
+        meta: "dta",
       }));
       recordTurnsToSession(canonical);
       renderTurns(resp.turns);
@@ -188,10 +250,46 @@ async function pollOnce() {
   }
 }
 
+/**
+ * Durum satırı: DTA bağlıysa DTA, değilse YEREL ASİSTAN (ölçüm verisinden).
+ * VotexArtemis DTA paketlemez; bu yüzden DTA yokluğu bir hata değil, yerel
+ * yanıt modudur. Vaka verisi de yoksa dürüstçe söylenir.
+ */
+/**
+ * Panel durum satırı planı (DOM'suz, test edilebilir).
+ * DTA bağlıysa DTA; değilse yeri asistan (ölçüm verisinden). Vaka verisi de
+ * yoksa Artemis'te ne yapılacağı söylenir, Votex'te DTA beklenir.
+ */
+export function planPanelStatus({ dtaOnline = false, ready = false, artemis = isArtemisMode() } = {}) {
+  if (dtaOnline) return { state: "online", text: "DTA bağlı" };
+  const local = localAssistantStatus({ ready });
+  if (ready || artemis) return local;
+  return { state: "off", text: "DTA bekleniyor" };
+}
+
 function updateStatus() {
   if (!els?.status) return;
-  els.status.dataset.state = onlineState ? "online" : "off";
-  els.status.textContent = onlineState ? "DTA bağlı" : "DTA bekleniyor";
+  const status = planPanelStatus({ dtaOnline: onlineState, ready: localReady() });
+  els.status.dataset.state = status.state;
+  els.status.textContent = status.text;
+}
+
+/** Vaka modeli yüklü mü — yerel asistan bu veriden yanıtlar. */
+function localReady() {
+  return localAssistantReady(localContextSync());
+}
+
+/** Ağ gerektirmeyen bağlam parçaları (motor durumu ayrıca çekilir). */
+function localContextSync() {
+  return {
+    fieldModel: state.legacyFieldModel || null,
+    casePackage: state.legacyCasePackage || null,
+    // Rapor taslağı operatörün raporda işaretlediği hedefleri önceler.
+    reportTargetIds: Array.isArray(state.legacyReportTargetIds) ? state.legacyReportTargetIds : [],
+    fileName: state.legacyDikFileName || "",
+    mergeProfile: state.legacyMergeProfile || "normal",
+    programLabel: appLabelFor(),
+  };
 }
 
 /** 'D gizli' rozetini panel-gizli durumuna göre senkronlar. */
@@ -317,8 +415,15 @@ async function sendText(text) {
   sending = true;
   if (els?.send) els.send.disabled = true;
   try {
+    // DTA bağlı değilse yerel asistan yanıtlar (DTA gelince kendiliğinden
+    // devralır; yoklama döngüsü durmadığı için geçiş otomatiktir).
+    if (assistantProviderFor({ dtaOnline: onlineState }) === LOCAL_ASSISTANT_PROVIDER) {
+      await answerLocally(trimmed);
+      return;
+    }
     const { sendDtaPanelMessage } = await import("../api/tauri.js");
-    await sendDtaPanelMessage(trimmed);
+    const expectedProfile = selectedDeviceProfile;
+    await sendDtaPanelMessage(trimmed, expectedProfile);
     // Kendi mesajımızı hemen gösterelim + oturuma yazalım; tur yanıtı DTA'dan gelecek
     const turn = { role: "user", text: trimmed, ts: Date.now(), meta: "panel" };
     recordTurnsToSession([turn]);
@@ -334,6 +439,86 @@ async function sendText(text) {
   } finally {
     sending = false;
     if (els?.send) els.send.disabled = false;
+  }
+}
+
+/**
+ * Yerel asistan yanıtı: soru + ölçüm verisi → yanıt, AYNI sohbet günlüğüne
+ * yazılır (oturum kalıcılığı ve vaka arşivi değişmez).
+ */
+async function answerLocally(question) {
+  const context = { ...localContextSync(), engine: await probEngineInfo() };
+  const answer = planLocalAnswer(question, context);
+  // Rapor taslağı kaydetme isteği: yazdırılabilir HTML'i diske bırak.
+  let answerText = answer.text;
+  if (answer.attachment?.kind === "report" && answer.intent === "report-save") {
+    const saved = await saveReportDraft(answer.attachment);
+    answerText = saved
+      ? `Saha raporu taslağı kaydedildi:\n${saved}\nDosyayı tarayıcıda açıp Yazdır / PDF alabilirsiniz.`
+      : "Rapor taslağı kaydedilemedi — masaüstü uygulaması gerekli (tarayıcı indirmesi engellendi).";
+  }
+  const ts = Date.now();
+  const turns = [
+    { role: "user", text: question, ts, meta: "panel" },
+    { role: "assistant", text: answerText, ts: ts + 1, meta: answer.provider },
+  ];
+  recordTurnsToSession(turns);
+  renderTurns(turns);
+  const status = localAssistantStatus({ ready: localAssistantReady(context) });
+  if (els?.status) {
+    els.status.dataset.state = status.state;
+    els.status.textContent = status.text;
+    setTimeout(updateStatus, 2500);
+  }
+  if (els?.host && els.host.dataset.open !== "1") {
+    els.host.dataset.open = "1";
+    if (els.badge) els.badge.hidden = true;
+    syncHiddenBadge();
+    scheduleAutoCollapse();
+  }
+  updateCollapsedHeight();
+}
+
+/**
+ * Rapor taslağını diske yazar: masaüstünde kaydetme diyaloğu, tarayıcıda
+ * indirme yedeği. Başarılıysa yol/etiket, olmazsa boş dize döner.
+ */
+async function saveReportDraft(attachment) {
+  const { html, fileName } = attachment || {};
+  if (!html) return "";
+  try {
+    const { saveFileDialog } = await import("../api/tauri.js");
+    const saved = await saveFileDialog(html, fileName, "HTML Raporu", ["html"]);
+    if (saved) return String(saved);
+  } catch {
+    /* tarayıcı/izinsiz ortam: indirmeye düş */
+  }
+  try {
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName || "saha-rapor-taslagi.html";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return a.download;
+  } catch {
+    return "";
+  }
+}
+
+/** Hesap motoru (VotexProb) durumu; masaüstü yoksa sessizce null. */
+async function probEngineInfo() {
+  try {
+    const { getProbEngineStatus } = await import("../api/tauri.js");
+    const st = await getProbEngineStatus();
+    return {
+      online: !!st?.online,
+      label: st?.label || "",
+      policy: st?.policyId || st?.policy_id || "",
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -439,6 +624,34 @@ function bindScroll() {
   });
 }
 
+export async function setSelectedDtaDeviceProfile(profile, { clearCaseContext = false } = {}) {
+  const next = String(profile || "");
+  if (!Object.values(DTA_DEVICE_PROFILES).includes(next)) {
+    throw new Error("Desteklenmeyen DTA cihaz profili");
+  }
+  const previous = selectedDeviceProfile;
+  selectedDeviceProfile = next;
+  if (els?.profile) els.profile.value = next;
+  try { localStorage.setItem(DEVICE_PROFILE_STORAGE_KEY, next); } catch { /* ephemeral preference */ }
+  let result;
+  try {
+    const { setDtaDeviceProfile } = await import("../api/tauri.js");
+    result = await setDtaDeviceProfile(next, { clearCaseContext });
+  } catch (error) {
+    selectedDeviceProfile = previous;
+    if (els?.profile) els.profile.value = previous;
+    try { localStorage.setItem(DEVICE_PROFILE_STORAGE_KEY, previous); } catch { /* ephemeral preference */ }
+    throw error;
+  }
+  if (els?.status) {
+    els.status.textContent = next === DTA_DEVICE_PROFILES.ARTEMIS_LEGACY3DMAG
+      ? "Artemis / Legacy3DMAG seçildi"
+      : "Proton ELIC seçildi";
+    setTimeout(updateStatus, 2500);
+  }
+  return result;
+}
+
 export function bindDtaChatPanel() {
   const host = $("dta-chat-panel");
   if (!host || host.dataset.bound === "1") return host;
@@ -449,6 +662,7 @@ export function bindDtaChatPanel() {
     input: $("dta-chat-input"),
     send: $("dta-chat-send"),
     status: $("dta-chat-status"),
+    profile: $("dta-device-profile"),
     badge: $("dta-chat-badge"),
     toggle: $("dta-chat-toggle"),
     chips: $("dta-chat-chips"),
@@ -457,9 +671,27 @@ export function bindDtaChatPanel() {
     hiddenBadge: $("dta-chat-hidden-badge"),
   };
 
+  if (els.profile) {
+    els.profile.value = selectedDeviceProfile;
+    els.profile.addEventListener("change", () => {
+      void setSelectedDtaDeviceProfile(els.profile.value).catch((error) => {
+        console.warn("dta device profile:", error);
+        if (els.status) els.status.textContent = "Cihaz profili DTA'ya iletilemedi";
+      });
+    });
+  }
+  // Başlangıç seçimini çalışma zamanı ile eşzamanlı tut.
+  void setSelectedDtaDeviceProfile(selectedDeviceProfile).catch(() => {
+    /* DTA köprüsü henüz hazır değilse sonraki seçim tekrar yollar. */
+  });
+
+  const renderCollapsedState = () => {
+    if (els.toggle) els.toggle.setAttribute("aria-expanded", host.dataset.open === "1" ? "true" : "false");
+  };
   els.toggle?.addEventListener("click", () => {
     const collapsed = host.dataset.open !== "1";
     host.dataset.open = collapsed ? "1" : "0";
+    renderCollapsedState();
     if (collapsed) {
       els.badge.hidden = true;
       els.input?.focus();
@@ -485,7 +717,9 @@ export function bindDtaChatPanel() {
       sendMessage();
     }
   });
+  renderCollapsedState();
   bindScroll();
+  localReadyState = localReady();
   updateStatus();
 
   if (!pollTimer) {

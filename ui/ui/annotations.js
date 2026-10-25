@@ -167,8 +167,11 @@ function showFloating(nx, ny, text) {
   if (!drawInfo) return;
 
   const { offsetX, offsetY, drawW, drawH } = drawInfo;
-  const px = offsetX + nx * drawW;
-  const py = offsetY + ny * drawH;
+  // Popup wrap içindedir; img görsel (zoom'lu) konumu wrap başlangıcına göre eklenir
+  const wrapEl = document.getElementById("preview-wrap");
+  const wrapRect = wrapEl ? wrapEl.getBoundingClientRect() : { left: 0, top: 0 };
+  const px = (rect.left - wrapRect.left) + offsetX + nx * drawW;
+  const py = (rect.top - wrapRect.top) + offsetY + ny * drawH;
 
   floatingEl = document.createElement("div");
   floatingEl.className = "annotation-popup";

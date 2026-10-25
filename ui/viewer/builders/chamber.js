@@ -1,51 +1,21 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { state } from "../../app/state.js";
-import { colorByDepth, formatDepthM } from "../colors.js";
+import { syntheticEnabled } from "../measuredScale.js";
+import { colorByDepth } from "../colors.js";
+import { formatDepthUnit } from "../depthDisplay.js";
 import { makeBadgeSprite, makeDetailSprite } from "../labels.js";
-import { mapToWorld, recordPointToWorld } from "../coords.js";
+import { recordPointToWorld } from "../coords.js";
 import { makeShaft } from "./shaft.js";
 import { applyTierGhost, makeTierLabel } from "./tierGhost.js";
-import { t } from "../../i18n/index.js";
 
-function finishChamber(group, ch, id, num, kindLabel, detailTop, radius, sy) {
-  group.userData.focusId = id;
-  group.userData.type = "chamber";
-  const badge = makeBadgeSprite(num, "#7eb6ff");
-  badge.position.set(0.2 * ((num % 3) - 1), sy * 0.55 + 0.7, 0.1);
-  group.add(badge);
-  const detail = makeDetailSprite(`${num}. ${kindLabel}`, [
-    `yüzey ${formatDepthM(detailTop)}`,
-  ]);
-  detail.position.set(0, sy * 0.55 + 2.2, 0);
-  group.add(detail);
-  state.structureTargets[id] = {
-    position: group.position.clone(),
-    object: group,
-    detailLabel: detail,
-    radius,
-    title: `${num}. ${kindLabel}`,
-    depthM: detailTop,
-  };
-  const tier = Number(ch.tier ?? 0);
-  if (tier > 0) {
-    applyTierGhost(group, tier);
-    const tl = makeTierLabel(tier, ch.depthEstimateM ?? ch.depth_estimate_m);
-    if (tl) {
-      tl.position.set(0, sy * 0.55 + 2.6, 0);
-      group.add(tl);
-    }
-  }
-  return group;
-}
-
-/** 1 world unit = 1 metre; vertExag dikey abartı */
-export function makeChamber(ch, mapW, mapD, vertExag, wireframe, id, num, sideView = false) {
+/** XZ uses metres only on explicitly calibrated image plans; otherwise render units. */
+export function makeChamber(ch, mapW, mapD, vertExag, wireframe, id, num, sideView = false, metricScaleCalibrated = false, depthScaleCalibrated = false) {
   const topM = Number(ch.topFromSurfaceM ?? ch.top_from_surface_m ?? 0.4);
   const botM = Number(ch.bottomFromSurfaceM ?? ch.bottom_from_surface_m ?? topM + 2.5);
   const hM = Math.max(Number(ch.heightM ?? ch.height_m ?? botM - topM), 0.4);
   if (ch.kind === "shaft") {
-    return makeShaft(ch, mapW, mapD, vertExag, wireframe, id, num, sideView);
+    return makeShaft(ch, mapW, mapD, vertExag, wireframe, id, num, sideView, metricScaleCalibrated, depthScaleCalibrated);
   }
   // Konum = blob (cx,cy) — ortaya çekilmez
   const { x, z } = recordPointToWorld(ch, "cx", "cy", mapW, mapD, sideView);
@@ -106,18 +76,22 @@ export function makeChamber(ch, mapW, mapD, vertExag, wireframe, id, num, sideVi
   // ── KAPALI ODA / MEZAR ──
   const outer = new RoundedBoxGeometry(sx, sy, sz, 3, Math.min(0.25, Math.min(sx, sy, sz) * 0.12));
 
-  // Vertex noise — kayamsı doku
-  const outerPos = outer.attributes.position;
-  for (let i = 0; i < outerPos.count; i++) {
-    const vx = outerPos.getX(i);
-    const vy = outerPos.getY(i);
-    const vz = outerPos.getZ(i);
-    const noise = Math.sin(vx * 4.7 + vy * 3.2) * Math.cos(vz * 5.1 + vx * 2.8) * 0.035;
-    outerPos.setX(i, vx + vx * noise);
-    outerPos.setY(i, vy + vy * noise);
-    outerPos.setZ(i, vz + vz * noise);
+  // Ölçümsel sadakat: sentetik kayamsı doku varsayılan KAPALI.
+  // Yalnızca ölçülen genişlik/yükseklik/uzunluk çizilir.
+  const showSyntheticRoughness = syntheticEnabled("chamberRoughness", ch.syntheticRoughness === true);
+  if (showSyntheticRoughness) {
+    const outerPos = outer.attributes.position;
+    for (let i = 0; i < outerPos.count; i++) {
+      const vx = outerPos.getX(i);
+      const vy = outerPos.getY(i);
+      const vz = outerPos.getZ(i);
+      const noise = Math.sin(vx * 4.7 + vy * 3.2) * Math.cos(vz * 5.1 + vx * 2.8) * 0.035;
+      outerPos.setX(i, vx + vx * noise);
+      outerPos.setY(i, vy + vy * noise);
+      outerPos.setZ(i, vz + vz * noise);
+    }
+    outer.computeVertexNormals();
   }
-  outer.computeVertexNormals();
 
   group.add(
     new THREE.Mesh(
@@ -174,21 +148,22 @@ export function makeChamber(ch, mapW, mapD, vertExag, wireframe, id, num, sideVi
   floor.position.y = -sy * 0.5 + 0.02;
   group.add(floor);
 
-  // İç parıltılar — mağara atmosferi
-  const nParticles = Math.min(12, Math.round(sx * sz * 2));
-  const particleGeo = new THREE.BufferGeometry();
-  const pPositions = new Float32Array(nParticles * 3);
-  for (let i = 0; i < nParticles; i++) {
-    pPositions[i * 3] = (Math.random() - 0.5) * sx * 0.8;
-    pPositions[i * 3 + 1] = (Math.random() - 0.5) * sy * 0.7;
-    pPositions[i * 3 + 2] = (Math.random() - 0.5) * sz * 0.8;
+  // İç parıltılar — dekoratif atmosfer; ölçüye sadık görünüm varsayılan kapalı
+  if (syntheticEnabled("chamberSparkles", ch.syntheticSparkles === true)) {
+    const nParticles = Math.min(12, Math.round(sx * sz * 2));
+    const particleGeo = new THREE.BufferGeometry();
+    const pPositions = new Float32Array(nParticles * 3);
+    for (let i = 0; i < nParticles; i++) {
+      pPositions[i * 3] = (Math.random() - 0.5) * sx * 0.8;
+      pPositions[i * 3 + 1] = (Math.random() - 0.5) * sy * 0.7;
+      pPositions[i * 3 + 2] = (Math.random() - 0.5) * sz * 0.8;
+    }
+    particleGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPositions, 3));
+    group.add(new THREE.Points(particleGeo, new THREE.PointsMaterial({
+      color: 0x88ccff, size: 0.06, transparent: true, opacity: 0.5,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    })));
   }
-  particleGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPositions, 3));
-  const particles = new THREE.Points(particleGeo, new THREE.PointsMaterial({
-    color: 0x88ccff, size: 0.06, transparent: true, opacity: 0.5,
-    depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-  group.add(particles);
 
   // Kenar çizgisi
   const wallS = Number(ch.evidence?.wallSupport ?? ch.evidence?.wall_support ?? 0.3);
@@ -210,9 +185,12 @@ export function makeChamber(ch, mapW, mapD, vertExag, wireframe, id, num, sideVi
   group.add(badge);
 
   const detailTop = topM + (Number(state.structureKotM?.[id]) || 0);
+  const planUnit = metricScaleCalibrated ? "m" : "render unit";
+  const depthValue = formatDepthUnit(detailTop, state.surfaceState);
   const detail = makeDetailSprite(`${num}. ${kindLabel}`, [
-    `merkez noktası: ${x.toFixed(1)}, ${(-detailTop).toFixed(1)}, ${z.toFixed(1)} m`,
-    `yüzey ${formatDepthM(detailTop)} · ${sx.toFixed(1)}×${sz.toFixed(1)}×${Number(hM).toFixed(2)} m`,
+    `merkez X/Z: ${x.toFixed(2)}, ${z.toFixed(2)} ${planUnit}`,
+    `derinlik: ${depthValue}`,
+    `plan boyutu: ${sx.toFixed(1)}×${sz.toFixed(1)} ${planUnit} · düşey boyut: ${depthScaleCalibrated ? `${Number(hM).toFixed(2)} m` : `${Number(hM).toFixed(2)} render unit (şematik)`}`,
   ]);
   detail.position.set(0, sy * 0.55 + 2.2, 0);
   group.add(detail);
@@ -223,13 +201,15 @@ export function makeChamber(ch, mapW, mapD, vertExag, wireframe, id, num, sideVi
     detailLabel: detail,
     radius: Math.max(sx, sz, sy) * 0.6,
     title: `${num}. ${kindLabel}`,
-    depthM: detailTop,
+    depthM: depthScaleCalibrated ? detailTop : null,
+    depthUnits: depthScaleCalibrated ? 0 : detailTop,
+    depthScaleCalibrated,
   };
 
   const tier = Number(ch.tier ?? 0);
   if (tier > 0) {
     applyTierGhost(group, tier);
-    const tl = makeTierLabel(tier, ch.depthEstimateM ?? ch.depth_estimate_m);
+    const tl = makeTierLabel(tier, ch.depthEstimateM ?? ch.depth_estimate_m, depthScaleCalibrated);
     if (tl) {
       tl.position.set(0, sy * 0.55 + 2.6, 0);
       group.add(tl);

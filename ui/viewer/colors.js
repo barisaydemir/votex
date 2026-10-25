@@ -1,9 +1,8 @@
-export function formatDepthM(meters) {
-  const m = Math.max(0, Number(meters) || 0);
-  const whole = Math.floor(m);
-  const cm = Math.round((m - whole) * 100);
-  if (whole <= 0) return `${cm} cm`;
-  return `${whole} m ${String(cm).padStart(2, "0")} cm`;
+import { formatDepthUnit } from "./depthDisplay.js";
+
+/** Legacy display API; numeric calculation values remain unchanged. */
+export function formatDepthM(value) {
+  return formatDepthUnit(value);
 }
 
 /** Derinlik → Kontrastlı renkler (heatmap'ten net ayrılacak) */

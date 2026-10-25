@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { state } from "../app/state.js";
+import { syntheticEnabled } from "./measuredScale.js";
 import { mapToWorld } from "./coords.js";
 import { invalidate } from "./scene.js";
 
@@ -8,6 +9,25 @@ const TERRAIN_NORMAL_STRENGTH = 0.18;
 /** Soft relief amplitude (m) — view-mode default (yapı kot farkı ayrı). */
 export function reliefAmpM(viewMode) {
   return viewMode === "side" ? 0.15 : 1.0;
+}
+
+function surfaceMapDimensions(surface, gw, gh) {
+  const metric = surface.metricScaleCalibrated ?? surface.metric_scale_calibrated ?? false;
+  const renderW = Number(surface.renderWidthUnits ?? surface.render_width_units);
+  const renderD = Number(surface.renderDepthUnits ?? surface.render_depth_units);
+  const metricW = Number(surface.mapWidthM ?? surface.map_width_m ?? surface.mapSizeM ?? surface.map_size_m);
+  const metricD = Number(surface.mapDepthM ?? surface.map_depth_m);
+  const mapW = metric
+    ? metricW
+    : renderW;
+  const mapD = metric
+    ? metricD
+    : renderD;
+  return {
+    mapW: Number.isFinite(mapW) && mapW > 0 ? mapW : 10,
+    mapD: Number.isFinite(mapD) && mapD > 0 ? mapD : 10 * (gh / Math.max(gw, 1)),
+    metricScaleCalibrated: !!metric,
+  };
 }
 
 function distToSeg2d(px, pz, ax, az, bx, bz) {
@@ -217,6 +237,20 @@ export function multiOctaveTerrainNoise(x, z, octaves = 4) {
   return amplitudeSum > 0 ? total / amplitudeSum : 0;
 }
 
+/**
+ * Sentetik arazi pürüzü çözümü: varsayılan KAPALI (yalnızca ölçülen kabartma).
+ * Açıkça istenirse terrainNoise === true veya pozitif amplitude ile etkinleşir.
+ */
+export function resolveTerrainNoiseAmplitude(surface, amp = 1) {
+  const flag = surface?.terrainNoise ?? surface?.terrain_noise;
+  const requested = Number(surface?.terrainNoiseAmplitudeM ?? surface?.terrain_noise_amplitude_m);
+  const explicit = Number.isFinite(requested) && requested > 0 ? requested : null;
+  if (flag === true || explicit !== null || syntheticEnabled("terrainNoise")) {
+    return explicit ?? Math.min(0.12, Math.max(0.03, amp * 0.08));
+  }
+  return 0;
+}
+
 function terrainNoiseAt(ix, iz, gw, gh, amplitude) {
   if (!(amplitude > 0)) return 0;
   const u = gw > 1 ? ix / (gw - 1) : 0;
@@ -407,26 +441,18 @@ function makeMaterial(tex, wireframe, contour = null, normalMap = null) {
 export function buildGroundSurface(surface, wireframe = false, vertExag = 1, depressionScale = 1) {
   const gw = Math.max(2, surface.gridW ?? surface.grid_w ?? 2);
   const gh = Math.max(2, surface.gridH ?? surface.grid_h ?? 2);
-  const mapW = Number(
-    surface.mapWidthM ?? surface.map_width_m ?? surface.mapSizeM ?? surface.map_size_m ?? 24
-  );
-  const mapD = Number(
-    surface.mapDepthM ?? surface.map_depth_m ?? mapW * (gh / Math.max(gw, 1))
-  );
+  const { mapW, mapD, metricScaleCalibrated } = surfaceMapDimensions(surface, gw, gh);
   const viewMode = surface.viewMode || surface.view_mode || "top";
-  // Veri aralığına göre bağımsız de Amp — haritanın derinliğine oranla
-  const baseAmp = reliefAmpM(viewMode);
+  // Terrain texture relief is illustrative; its vertical unit follows the plan only when calibrated.
+  const baseAmp = reliefAmpM(viewMode) * (metricScaleCalibrated ? 1 : mapW / 10);
   const amp = baseAmp * Math.max(0, depressionScale);
   const heights = surface.heights || [];
   const colors = resolveColors(surface);
   const previewUrl =
     surface.cleanedPreviewBase64 || surface.cleaned_preview_base64 || "";
   const kotPatches = collectKotPatches(surface, mapW, mapD, vertExag);
-  // Veri kabartmasına çok küçük, deterministik çok oktavlı relief ekle.
-  // Böylece düz/seyrek örnekli alanlar tamamen sentetik görünmeden mikro-doku kazanır.
-  const noiseAmplitude = surface.terrainNoise === false
-    ? 0
-    : Number(surface.terrainNoiseAmplitudeM ?? surface.terrain_noise_amplitude_m ?? Math.min(0.12, Math.max(0.03, amp * 0.08)));
+  // Sentetik arazi pürüzü varsayılan KAPALI — çizim yalnızca ölçülen kabartmayı gösterir.
+  const noiseAmplitude = resolveTerrainNoiseAmplitude(surface, amp);
 
   let tex = null;
   if (!wireframe) {
@@ -472,6 +498,9 @@ export function buildGroundSurface(surface, wireframe = false, vertExag = 1, dep
   mesh.userData.normalMap = normalMap;
   mesh.userData.reliefAmpM = amp;
   mesh.userData.terrainNoiseAmplitudeM = noiseAmplitude;
+  mesh.userData.metricScaleCalibrated = metricScaleCalibrated;
+  mesh.userData.unit = metricScaleCalibrated ? "m" : "render unit";
+  mesh.userData.gridLabel = metricScaleCalibrated ? "m" : "render units";
   // Mesafe bazlı LOD: yakın plan veri çözünürlüğü, uzakta daha hafif geometri.
   const maxSegments = Math.max(gw - 1, gh - 1);
   const midScale = Math.max(8, Math.floor(maxSegments * 0.5));

@@ -213,6 +213,10 @@ export function ensureViewer() {
   host.appendChild(state.renderer.domElement);
 
   state.scene = new THREE.Scene();
+  // Arazi/görüntü görünümünün sis zarfı (VARSAYILAN). Ölçüm çerçevesiyle
+  // çalışan HİBRİT kadrajı bunu içeriğe göre kurar ve sahne kaldırılınca
+  // varsayılana döndürür — kural `ui/hybrid/viewFit.js` → `applyFogRange`/
+  // `resetFogRange` (burada paralel bir zarf kuralı yazma).
   state.scene.fog = new THREE.Fog(0x080c10, 45, 160);
 
   // Sıfır asset ile PBR ortam yansıması (metal/plume malzemelerini canlandırır)

@@ -2,8 +2,15 @@
  * Legacy3DMAG saha ızgarası: fiziksel ölçüm merkezi ile hücre numarasını
  * aynı kayda bağlar. 6×3 = 6 satır (hareket yönü) × 3 sütun (hat).
  *
- * Numaralandırma yönü (ltr/rtl) fiziksel konumu değiştirmez; yalnız
- * hangi sütunun 1’den başladığını belirler.
+ * BAŞLANGIÇ SABİTTİR: 1 numara SOL sütunun ALT ucundadır, sütun içinde yukarı
+ * doğru artar ve komşu sütunlara serpantin olarak devam eder (operatör kararı —
+ * sahada yürüyüş böyle başlıyor). Bu bir TERCİH DEĞİLDİR: eski “Adım sırası”
+ * (Sağdan sola / Soldan sağa) seçicisi kaldırıldı, ikinci bir numaralandırma
+ * kuralı yazmayın. Değişecekse tek yer burasıdır — panel/overlay/2D harita
+ * numarayı buradan okur.
+ *
+ * Eksen sözleşmesi: `row 0` 2D planda ÜST kenardır (bkz. `legacy2dMap.planFrame`
+ * “Y ekseni aşağı büyür”), bu yüzden “alt uç” `rowCount - 1` satırıdır.
  */
 
 function positiveInt(value, fallback = 0) {
@@ -33,12 +40,20 @@ export function findLegacyGridCell(template, xM, yM) {
 }
 
 /**
- * Sütun-major görünen adım no: LTR’de sol sütun 1’den, RTL’de sağ sütun 1’den.
+ * Görünen adım no — SABİT başlangıç: sol sütunun ALT ucu = 1.
+ *
+ * Sütun içinde yukarı doğru artar (1…satır), sonraki sütun komşu uçtan devam
+ * eder (yukarıdan aşağı) ve böyle sürer. Ardışık numaralar hat dönüşünde YAN
+ * YANA kalır: 5’ten sonra 6 hemen yanındaki hattın üst ucunda, 10’dan sonra 11
+ * yine komşu (satır başına geri zıplama yok).
+ *
+ * @param {number} row — 0 = minYM = plan görünümünde ÜST kenar
+ * @param {number} col — 0 = sol sütun
  */
-export function displayStepIndexForCell(row, col, rowCount, colCount, numberingDirection = "rtl") {
-  const leftToRight = String(numberingDirection).toLowerCase() !== "rtl";
-  const orderedCol = leftToRight ? col : (colCount - 1 - col);
-  return orderedCol * rowCount + row + 1;
+export function displayStepIndexForCell(row, col, rowCount, colCount) {
+  // Çift sütunlar alttan yukarı (rowInRun ters), tek sütunlar yukarıdan aşağı.
+  const rowInRun = col % 2 === 0 ? (rowCount - 1 - row) : row;
+  return col * rowCount + rowInRun + 1;
 }
 
 /**
@@ -53,7 +68,6 @@ export function buildLegacyGridTemplate({
   originXM = 0,
   originYM = 0,
   scanSteps = [],
-  numberingDirection = "rtl",
 } = {}) {
   const rowCount = positiveInt(rows);
   const colCount = positiveInt(cols);
@@ -64,7 +78,6 @@ export function buildLegacyGridTemplate({
   const cellHeightM = depth / rowCount;
   if (!(cellWidthM > 0) || !(cellHeightM > 0)) return null;
   const orderedSteps = Array.isArray(scanSteps) ? scanSteps : [];
-  const direction = String(numberingDirection || "rtl").toLowerCase() === "rtl" ? "rtl" : "ltr";
   const cells = [];
 
   for (let col = 0; col < colCount; col += 1) {
@@ -73,7 +86,7 @@ export function buildLegacyGridTemplate({
       const minYM = originYM + row * cellHeightM;
       const centerXM = minXM + cellWidthM * 0.5;
       const centerYM = minYM + cellHeightM * 0.5;
-      const stepIndex = displayStepIndexForCell(row, col, rowCount, colCount, direction);
+      const stepIndex = displayStepIndexForCell(row, col, rowCount, colCount);
       cells.push({
         cellIndex: row * colCount + col,
         row,
@@ -102,9 +115,10 @@ export function buildLegacyGridTemplate({
       cell = findLegacyGridCell({ cells }, x, y);
     }
     if (!cell) {
-      // Konum yoksa tarama sırası → sütun-major LTR yerleşim
+      // Konum yoksa tarama sırası → hat hat serpantin yerleşim (gidiş-dönüş)
       const logicalCol = Math.min(colCount - 1, Math.floor(scanIndex / rowCount));
-      const row = scanIndex % rowCount;
+      const offset = scanIndex % rowCount;
+      const row = logicalCol % 2 === 0 ? offset : (rowCount - 1 - offset);
       cell = cells.find((item) => item.row === row && item.col === logicalCol) || null;
     }
     if (!cell) return;
@@ -117,6 +131,18 @@ export function buildLegacyGridTemplate({
     }
   });
 
+  // Dikdörtgen olmayan taramada (ör. 10/10/9) matris en uzun geçişe göre
+  // kurulur ve ölçümü olmayan hücre BOŞ kalır: `hole` işaretlenir, numara
+  // yazılmaz (uydurma adım yok). Adım sayısı hücre sayısına eşitse hiçbir
+  // hücre boş sayılmaz — yinelenen konumlar boş hücre uydurmaz.
+  const filledCells = cells.filter((cell) => cell.scanOrder != null).length;
+  const hasHoles = orderedSteps.length > 0 && orderedSteps.length < cells.length;
+  if (hasHoles) {
+    for (const cell of cells) {
+      cell.hole = cell.scanOrder == null;
+    }
+  }
+
   return {
     rows: rowCount,
     cols: colCount,
@@ -126,7 +152,8 @@ export function buildLegacyGridTemplate({
     cellHeightM,
     nominalCellWidthM: cellWidthM,
     nominalCellHeightM: cellHeightM,
-    numberingDirection: direction,
+    filledCells: hasHoles ? filledCells : cells.length,
+    emptyCells: hasHoles ? cells.length - filledCells : 0,
     cells,
   };
 }
@@ -141,7 +168,6 @@ export function applyDisplayStepNumbering(steps, {
   depthM,
   originXM = 0,
   originYM = 0,
-  numberingDirection = "rtl",
 } = {}) {
   const list = Array.isArray(steps) ? steps.map((step) => ({ ...step })) : [];
   if (!list.length) return list;
@@ -153,7 +179,6 @@ export function applyDisplayStepNumbering(steps, {
     originXM,
     originYM,
     scanSteps: list,
-    numberingDirection,
   });
   if (!template) {
     return list.map((step, index) => ({ ...step, index: index + 1 }));
@@ -179,7 +204,6 @@ export function applyLegacyNumberingToNormalized(normalized, {
   depthM,
   originXM = 0,
   originYM = 0,
-  numberingDirection = "rtl",
 } = {}) {
   if (!normalized || typeof normalized !== "object") return normalized;
   const rows = Number(normalized.matrixRows);
@@ -196,7 +220,6 @@ export function applyLegacyNumberingToNormalized(normalized, {
     depthM: zMeters,
     originXM: Number(originXM ?? normalized.gridOriginXM ?? 0),
     originYM: Number(originYM ?? normalized.gridOriginYM ?? 0),
-    numberingDirection,
   });
   return normalized;
 }

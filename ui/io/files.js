@@ -37,6 +37,7 @@ export async function setPendingFromPicked(picked) {
     return;
   }
   state.pendingFile = { name, base64 };
+  window.dispatchEvent(new CustomEvent("votex:pending-file-set"));
   $("file-name").textContent = `${name} (${Math.round(size / 1024)} KB)`;
   $("btn-build-3d").disabled = false;
   const prev = $("preview");
@@ -58,6 +59,7 @@ export async function setPendingFile(file) {
   try {
     const base64 = await fileToBase64(file);
     state.pendingFile = { name: file.name, base64 };
+    window.dispatchEvent(new CustomEvent("votex:pending-file-set"));
     $("file-name").textContent = `${file.name} (${Math.round(file.size / 1024)} KB)`;
     $("btn-build-3d").disabled = false;
     const prev = $("preview");

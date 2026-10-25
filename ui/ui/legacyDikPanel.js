@@ -4,9 +4,12 @@
  */
 import { $, state } from "../app/state.js";
 import { setStatus } from "../app/status.js";
+import { analysisNote, clearAnalysisSurface, registerAnalysisSurface } from "../app/analysisContract.js";
 import {
-  pickLegacyDikJson,
+  pickLegacyInput,
+  analyzeCsvData,
   analyzeLegacyDikJson,
+  sendDtaPanelMessage,
   saveLegacyArchive,
   levelLegacyMagJson,
   getAppSettings,
@@ -20,7 +23,18 @@ import {
 import { ensureViewer } from "../viewer/scene.js";
 import { removeCsvOverlay } from "../viewer/csvOverlay.js";
 import { formatLegacyMatrixProductStatus } from "../viewer/legacyMatrixValidate.js";
+import { applyScanPassesToContent, buildLegacyScanFromMeasurements } from "../viewer/legacyMeasurementImport.js";
+import { deriveScanMatrix, passesFromSegments } from "../viewer/legacyScanPasses.js";
+import {
+  mergePassBoundary,
+  movePassBoundary,
+  segmentsEqual,
+  splitPass,
+} from "../viewer/legacyPassEdit.js";
+import { buildPassPreview } from "../viewer/legacyPassPreview.js";
+import { bindLegacyPassPreview, clearLegacyPassPreview, renderLegacyPassPreview } from "./legacyPassPreviewPanel.js";
 import { applyLegacyNumberingToNormalized } from "../viewer/legacyGridTemplate.js";
+import { fieldSizeStatusSuffix } from "../viewer/legacyFieldSize.js";
 import { bindLegacyReportExports } from "./legacyReportController.js";
 import { bindLegacyCalibrationControls } from "./legacyCalibrationController.js";
 import { bindLegacyDataControls } from "./legacyDataController.js";
@@ -37,8 +51,6 @@ import {
   focusLegacyDetection,
   clearLegacySelection,
   getLegacyLabelMode,
-  setLegacyStepNumberingDirection,
-  getLegacyStepNumberingDirection,
   getLegacySceneViewMode,
   setLegacySceneViewMode,
   applyLegacySceneViewMode,
@@ -82,6 +94,7 @@ import {
 import { buildDepthCalibSummary, summarizeFieldStakeReadings, suggestDepthParamsWithAi } from "../viewer/legacyDepthCalibAi.js";
 import { buildLegacyDtaCaseBrief, formatLegacyDtaCaseBriefText } from "../viewer/legacyDtaBridge.js";
 import { findSimilarReviewedCases, formatSimilarReviewedCases } from "../viewer/legacyReviewedCaseSearch.js";
+import { bindLegacy2dMap, renderLegacy2dMapCard } from "../viewer/legacy2dMap.js";
 import {
   buildLearnedThresholds,
   collectVerifiedSamples,
@@ -128,6 +141,12 @@ import { getDetectionNotes, openDetectionNoteModal } from "./detectionNotes.js";
 import { renderLegacyWorkflowView } from "./legacyWorkflowView.js";
 import { bindLegacyVisualizationToggles } from "./legacyVisualizationController.js";
 import { dimensionsOf, volumeM3Of, formatVolumeM3 } from "../viewer/volume.js";
+import {
+  bindLegacyIntelReport,
+  clearLegacyIntelReport,
+  renderLegacyIntelReport,
+  syncLegacyIntelSelection,
+} from "./legacyIntelPanel.js";
 import { unifiedObjectMapVisibleOf } from "../viewer/legacyVisibilityController.js";
 import { createLegacyCase } from "../viewer/legacyCaseModel.js";
 import { createLegacyCaseStore } from "../viewer/legacyCaseStore.js";
@@ -168,14 +187,14 @@ function syncLegacyRuntimeContext() {
   const el = $("legacy-runtime-context");
   if (!el) return;
   const session = state.legacyTargetSession || {};
-  const direction = String(state.legacyStepNumberingDirection || "rtl") === "rtl" ? "Sağdan sola" : "Soldan sağa";
+  // Adım sırası sabittir (sol-alt = 1); başlangıç kuralı legacyGridTemplate'te.
   const view = state.legacySceneViewMode === "plan" ? "Saha planı" : state.legacySceneViewMode === "objects" ? "Objeler" : "Birleşik 3D";
   const profile = state.legacyMergeProfile === "cautious" ? "Temkinli" : state.legacyMergeProfile === "research" ? "Araştırma" : "Normal";
   const selection = session.detectionId ? `Obje ${session.detectionId.replace(/^legacy-dik-shape-/, "#")}` : session.stepIndex ? `Adım ${session.stepIndex}` : "Seçim yok";
   const calibration = state.legacyFieldCalibrationRestored && state.legacyFieldModel?.lateralCalibration?.applied
     ? " · ✓ kalibrasyon geri yüklendi"
     : "";
-  el.textContent = `v${document.documentElement.dataset.votexVersion || "—"} · ${direction} · ${view} · ${profile} · ${selection}${calibration}`;
+  el.textContent = `v${document.documentElement.dataset.votexVersion || "—"} · ${view} · ${profile} · ${selection}${calibration}`;
   el.title = `UI sözleşmesi: legacy-result-v1 · seçim: ${session.kind || "none"} · görünürlük: ${session.visibility || "step"}${calibration ? " · fingerprint oturumundan lateral kalibrasyon" : ""}`;
 }
 
@@ -327,9 +346,7 @@ async function reanalyzeCurrentLegacyJson(depthParams) {
   );
   const normalized = normalizeLegacyResult(result, matrix.hint);
   state.legacyMatrixHint = matrix.hint;
-  applyLegacyNumberingToNormalized(normalized, {
-    numberingDirection: state.legacyStepNumberingDirection,
-  });
+  applyLegacyNumberingToNormalized(normalized);
   const resultSteps = Array.isArray(normalized.scanSteps) ? normalized.scanSteps : [];
   const hadSelection = selectedStepOf(state.legacyTargetSession) != null
     || selectedDetectionOf(state.legacyTargetSession) != null;
@@ -409,7 +426,16 @@ async function copyLegacyDtaCaseBrief() {
     setStatus("DTA özeti üretilemedi — vaka verisi eksik");
     return;
   }
-  let text = formatLegacyDtaCaseBriefText(brief);
+  // Structured device context deliberately excludes free-form operator notes;
+  // the readable summary keeps them only as untrusted user-supplied content.
+  let text = formatLegacyDtaCaseBriefText(brief, { includeOperatorNotes: true });
+  const trustedContext = {
+    ...brief,
+    detections: brief.detections.map((detection) => ({
+      ...detection,
+      review: { ...detection.review, notePreview: "" },
+    })),
+  };
   let similarCount = 0;
   const includeSimilar = $("legacy-dta-similar-cases")?.checked === true;
   if (includeSimilar) {
@@ -460,17 +486,30 @@ async function copyLegacyDtaCaseBrief() {
     }
   }
   try {
-    if (navigator?.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      setStatus(similarCount
-        ? `DTA özeti ve ${similarCount} benzer arşiv vakası panoya kopyalandı — DTA'ya yapıştırın`
-        : "DTA/Gemini vaka özeti panoya kopyalandı — DTA'ya yapıştırın");
-      return;
+    // Queue the explicit profile first; then the case-bound message so the DTA
+    // can reconnect into Artemis before consuming its canonical snapshot.
+    try {
+      const { setSelectedDtaDeviceProfile } = await import("./dtaChatPanel.js");
+      await setSelectedDtaDeviceProfile("artemis_legacy3dmag", { clearCaseContext: true });
+    } catch (profileError) {
+      logLine(`Artemis profili DTA seçim alanıyla eşitlenemedi (${profileError})`, "info");
+      throw profileError;
     }
-  } catch {
-    /* fallback below */
+    await sendDtaPanelMessage(text, "artemis_legacy3dmag", trustedContext);
+    setStatus(similarCount
+      ? `Artemis / Legacy3DMAG profiliyle DTA'ya iletildi · ${similarCount} benzer vaka eklendi`
+      : "Legacy3DMAG özeti Artemis cihaz profiliyle DTA'ya iletildi");
+  } catch (error) {
+    logLine(`DTA'ya yapılandırılmış Legacy3DMAG özeti iletilemedi (${error})`, "info");
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setStatus("Özet panoya kopyalandı; DTA masaüstü köprüsü bulunamadığı için profil iletilemedi");
+        return;
+      }
+    } catch { /* kopyalama da mümkün değil */ }
+    setStatus("DTA'ya iletilemedi ve panoya kopyalanamadı");
   }
-  setStatus("DTA özeti üretildi ama panoya kopyalanamadı");
 }
 
 async function refreshArchives() {
@@ -1230,9 +1269,16 @@ function selectTargetByOffset(offset) {
   updateLegacyTargetCard(nextSession.detectionId);
 }
 
-function calibrateSelectedTarget() {
-  const detection = targetDetectionList().find((item) => String(item.detectionId) === String(selectedDetectionOf(state.legacyTargetSession)));
-  if (!detection) return;
+/**
+ * Kalibrasyon komutu — sol paneldeki "Kalibrasyona al" düğmesi ve sağ panelin
+ * kalibrasyon eylemi AYNI yolu kullanır (tek kaynak).
+ * @param {string} [detectionId] verilmezse seçili tespit
+ * @returns {boolean}
+ */
+export function calibrateLegacyTarget(detectionId = null) {
+  const id = detectionId || selectedDetectionOf(state.legacyTargetSession);
+  const detection = targetDetectionList().find((item) => String(item.detectionId) === String(id));
+  if (!detection) return false;
   const fold = $("legacy-depth-params-fold");
   if (fold) fold.open = true;
   const mode = $("legacy-calibration-mode");
@@ -1242,15 +1288,13 @@ function calibrateSelectedTarget() {
   if (label && Number.isFinite(depth) && depth > 0) label.value = depth.toFixed(1);
   setStatus(`Adım ${detection.stepIndex ?? "—"} hedefi kalibrasyona alındı · bilinen derinliği girin`);
   fold?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  return true;
 }
 
 function syncSceneViewUi() {
   syncSelectView({ get: (id) => $(id), id: "legacy-scene-view", value: getLegacySceneViewMode(), disabled: !state.legacyDikResult });
 }
 
-function syncStepNumberingUi() {
-  syncSelectView({ get: (id) => $(id), id: "legacy-step-numbering", value: getLegacyStepNumberingDirection(), disabled: !state.legacyDikResult });
-}
 function syncLabelModeUi() {
   syncSelectView({ get: (id) => $(id), id: "legacy-label-mode", value: getLegacyLabelMode(), disabled: !state.legacyDikResult });
 }
@@ -1269,6 +1313,7 @@ function focusLegacyStepFromInput() {
   }
   focusLegacyStep(step);
   if (input) input.value = String(step);
+  renderLegacy2dMapCard();
   const list = $("legacy-dik-list");
   list?.querySelectorAll("[data-legacy-step]").forEach((el) => {
     const active = Number(el.dataset.legacyStep) === step;
@@ -1408,9 +1453,7 @@ function renderMergedTargetWorkspace(target) {
  */
 export function renderLegacyDikPanel(result, options = {}) {
   const normalized = normalizeLegacyResult(result, state.legacyMatrixHint || null);
-  applyLegacyNumberingToNormalized(normalized, {
-    numberingDirection: state.legacyStepNumberingDirection,
-  });
+  applyLegacyNumberingToNormalized(normalized);
   const fileName = options.fileName || state.legacyDikFileName || "legacy_dik.json";
   const modelOptions = {
     mergeProfile: state.legacyMergeProfile,
@@ -1468,7 +1511,6 @@ export function renderLegacyDikPanel(result, options = {}) {
   syncDepthButtonUi(isLegacyDepthMapAvailable(normalized));
   syncInvertProxyButtonUi(isLegacyInvertProxyAvailable(normalized));
   syncLabelModeUi();
-  syncStepNumberingUi();
   syncSceneViewUi();
   applyFocusSafeStepVisibility(selectedDetectionOf(state.legacyTargetSession));
   syncStepNumberInput();
@@ -1482,8 +1524,24 @@ export function renderLegacyDikPanel(result, options = {}) {
   if (st) {
     const fp = normalized.fingerprint || "";
     const suffix = options.statusSuffix || legacyDikSummary(normalized);
-    st.textContent = `${fileName} · ${suffix}${fp ? ` · ${fp}` : ""}`;
+    // Alan ölçüsü operatörden gelmediyse SESSİZ KALMAZ: sahnenin hangi ölçüyle
+    // kurulduğu durum satırında yazılır (kaynak motordan: `meta.fieldSizeSource`).
+    const fieldNote = fieldSizeStatusSuffix(normalized.meta?.fieldSizeSource);
+    st.textContent = `${fileName} · ${suffix}${fp ? ` · ${fp}` : ""}${fieldNote}`;
   }
+
+  // Analiz akışı TEK kez kurulur; hem varsayılan rapor (Votex yolu) hem
+  // LEGACY3DMAG sağ panel grubu (Artemis) aynı metni okur.
+  const analysisTrace = buildLegacyAnalysisTrace(normalized, fieldModel, {
+    inputPresent: !!state.legacyDikRawContent || !!normalized,
+    fileName,
+  });
+  const analysisTraceRows = analysisTrace.stages.map((item) => {
+    const icon = item.status === "complete" ? "✓" : "△";
+    const count = item.count == null ? "" : `<b class="legacy-analysis-trace-count">${item.count}</b>`;
+    return `<div class="legacy-analysis-trace-row is-${escapeLegacyHtml(item.status)}"><span class="legacy-analysis-trace-icon" aria-hidden="true">${icon}</span><span class="legacy-analysis-trace-label">${escapeLegacyHtml(item.label)}</span>${count}<span class="legacy-analysis-trace-detail">${escapeLegacyHtml(item.detail)}</span></div>`;
+  }).join("");
+  const analysisTraceHtml = `<details class="legacy-analysis-trace"><summary>Analiz akışı <span>${analysisTrace.status === "complete" ? "tamamlandı" : "uyarı var"}</span></summary><div class="legacy-analysis-trace-list">${analysisTraceRows}</div><div class="legacy-analysis-trace-foot">Sözleşme v${analysisTrace.schemaVersion}${analysisTrace.fingerprint ? ` · ${escapeLegacyHtml(analysisTrace.fingerprint)}` : ""}</div></details>`;
 
   const summaryHost = $("legacy-field-summary-content");
   const summarySection = $("legacy-field-summary");
@@ -1491,18 +1549,17 @@ export function renderLegacyDikPanel(result, options = {}) {
     const strong = fieldModel.detections.filter((detection) => detection.status === "strong");
     const first = strong[0] || fieldModel.detections[0];
     summarySection.style.display = fieldModel.steps.length || fieldModel.detections.length ? "" : "none";
-    const trace = buildLegacyAnalysisTrace(normalized, fieldModel, {
-      inputPresent: !!state.legacyDikRawContent || !!normalized,
-      fileName,
-    });
-    const traceRows = trace.stages.map((item) => {
-      const icon = item.status === "complete" ? "✓" : "△";
-      const count = item.count == null ? "" : `<b class="legacy-analysis-trace-count">${item.count}</b>`;
-      return `<div class="legacy-analysis-trace-row is-${escapeLegacyHtml(item.status)}"><span class="legacy-analysis-trace-icon" aria-hidden="true">${icon}</span><span class="legacy-analysis-trace-label">${escapeLegacyHtml(item.label)}</span>${count}<span class="legacy-analysis-trace-detail">${escapeLegacyHtml(item.detail)}</span></div>`;
-    }).join("");
-    const traceHtml = `<details class="legacy-analysis-trace"><summary>Analiz akışı <span>${trace.status === "complete" ? "tamamlandı" : "uyarı var"}</span></summary><div class="legacy-analysis-trace-list">${traceRows}</div><div class="legacy-analysis-trace-foot">Sözleşme v${trace.schemaVersion}${trace.fingerprint ? ` · ${escapeLegacyHtml(trace.fingerprint)}` : ""}</div></details>`;
-    summaryHost.innerHTML = `<div style="font-size:0.72rem;color:var(--text);margin-top:0.25rem;"><b>${fieldModel.steps.length}</b> adım · <b>${fieldModel.detections.length}</b> tespit · <b style="color:#ff7777;">${strong.length}</b> güçlü</div>${first ? `<div style="font-size:0.68rem;line-height:1.45;margin-top:0.3rem;color:#dce8ef;"><b>${escapeLegacyHtml(first.type)}</b><br/>Adım ${first.stepIndex ?? "—"} · hat ${first.stationM.toFixed(2)} m · derinlik ${first.depthTopM.toFixed(2)}–${first.depthBottomM.toFixed(2)} m · güven %${Math.round(first.confidence * 100)}<br/><span style="color:#8fe3ae;">${escapeLegacyHtml(first.recommendation)}</span></div>` : `<div style="font-size:0.66rem;color:var(--muted);margin-top:0.25rem;">Önemli tespit bulunamadı.</div>`}${traceHtml}`;
+    summaryHost.innerHTML = `<div style="font-size:0.72rem;color:var(--text);margin-top:0.25rem;"><b>${fieldModel.steps.length}</b> adım · <b>${fieldModel.detections.length}</b> tespit · <b style="color:#ff7777;">${strong.length}</b> güçlü</div>${first ? `<div style="font-size:0.68rem;line-height:1.45;margin-top:0.3rem;color:#dce8ef;"><b>${escapeLegacyHtml(first.type)}</b><br/>Adım ${first.stepIndex ?? "—"} · hat ${first.stationM.toFixed(2)} m · derinlik ${first.depthTopM.toFixed(2)}–${first.depthBottomM.toFixed(2)} m · güven %${Math.round(first.confidence * 100)}<br/><span style="color:#8fe3ae;">${escapeLegacyHtml(first.recommendation)}</span></div>` : `<div style="font-size:0.66rem;color:var(--muted);margin-top:0.25rem;">Önemli tespit bulunamadı.</div>`}${analysisTraceHtml}`;
   }
+
+  // LEGACY3DMAG sağ panel grubu (Artemis): objeler · oranlar · yapılar.
+  // Veri saf modülden gelir; panel yalnız basar.
+  renderLegacyIntelReport({
+    fieldModel,
+    normalized,
+    fileName,
+    traceHtml: analysisTraceHtml,
+  });
 
   const list = $("legacy-dik-list");
   if (list) {
@@ -1600,9 +1657,22 @@ export function renderLegacyDikPanel(result, options = {}) {
   syncLegacyTargetModeUi();
   syncLegacyMatrixProductLabel();
   syncLegacyRuntimeContext();
+  // Sol panel 2D saha haritası — panel listesi ile aynı adım/tespit numaraları.
+  renderLegacy2dMapCard();
 }
 
+/**
+ * Temizlik sözleşmesi: LEGACY3DMAG sekmesinin sonucu bu fonksiyonla kalkar.
+ * Hem "Temizle" düğmesi hem yeni dosya yolu (`analyzeLegacyContent`) buradan
+ * geçer; `clearAnalysisSurface("legacy")` aynı fonksiyonu çağırır.
+ */
 export function clearLegacyDikPanel() {
+  const hadResult = Boolean(
+    state.legacyDikResult
+    || state.legacyFieldModel
+    || state.legacy2dMapModel
+    || $("legacy-dik-list")?.innerHTML
+  );
   removeLegacyTomography();
   removeLegacySubsurfaceMap();
   removeLegacyUndergroundMap();
@@ -1617,10 +1687,15 @@ export function clearLegacyDikPanel() {
   state.legacyArchiveDepthSpread = null;
   const summary = $("legacy-field-summary");
   if (summary) summary.style.display = "none";
+  clearLegacyIntelReport();
   const st = $("legacy-dik-status");
   if (st) st.textContent = "";
   const list = $("legacy-dik-list");
   if (list) list.innerHTML = "";
+  state.legacyFieldModel = null;
+  state.legacy2dMapModel = null;
+  state.legacy2dMapKey = null;
+  renderLegacy2dMapCard();
   const clr = $("btn-legacy-dik-clear");
   if (clr) clr.disabled = true;
   const tomographyButton = $("btn-legacy-tomography");
@@ -1645,7 +1720,16 @@ export function clearLegacyDikPanel() {
   updateLegacySahaBrief(null);
   syncLegacyMatrixProductLabel();
   syncLegacyRuntimeContext();
+  return hadResult;
 }
+
+registerAnalysisSurface({
+  tab: "legacy",
+  label: "LEGACY3DMAG",
+  inputLabel: "dosya seçildi",
+  hint: "Dosya Seç ile yeniden çözün.",
+  clear: clearLegacyDikPanel,
+});
 
 function readLegacyMatrixInput() {
   return readAnalyzeInputs({
@@ -1653,6 +1737,17 @@ function readLegacyMatrixInput() {
     cols: $("legacy-dik-matrix-cols")?.value,
     spacing: "0",
   }).matrix;
+}
+
+/**
+ * Birim seçimi «piksel» değilse alan ölçüsü satırı gizlenir: yalnız pikselde
+ * metre çerçevesi gerekir (m/cm/mm doğrudan ölçeklenir).
+ */
+function syncLegacyImportUnitUi() {
+  const unit = $("legacy-import-unit")?.value || "m";
+  const row = $("legacy-import-frame-row");
+  // `.legacy-input-row` display:grid kuralı [hidden]'ı ezer — satır stille gizlenir.
+  if (row) row.style.display = unit === "px" ? "" : "none";
 }
 
 function syncLegacyMatrixProductLabel() {
@@ -1663,7 +1758,17 @@ function syncLegacyMatrixProductLabel() {
     const analyzed = Array.isArray(state.legacyDikResult?.scanSteps)
       ? state.legacyDikResult.scanSteps.length
       : (Number(state.legacyDikResult?.scanStepCount) || null);
-    const { text, status } = formatLegacyMatrixProductStatus(matrix, analyzed);
+    // Türetilen matris hâlâ girdilerdeyse boş hücre sayısı geçerlidir: dikdörtgen
+    // olmayan taramada satır×sütun ölçülen adımdan büyüktür ve bu uyuşmazlık
+    // DEĞİLDİR. Operatör girdileri değiştirirse boş hücre iddiası düşer.
+    const rows = Number(matrix?.matrixRows) || 0;
+    const cols = Number(matrix?.matrixCols) || 0;
+    const emptyCells = derivedMatrixCells
+      && derivedMatrixCells.rows === rows
+      && derivedMatrixCells.cols === cols
+      ? derivedMatrixCells.emptyCells
+      : 0;
+    const { text, status } = formatLegacyMatrixProductStatus(matrix, analyzed, { emptyCells });
     el.textContent = text;
     el.classList.toggle("is-mismatch", status === "mismatch");
     el.classList.toggle("is-match", status === "match");
@@ -1674,11 +1779,133 @@ function syncLegacyMatrixProductLabel() {
   }
 }
 
+/**
+ * Geçişlerden türetilen matrisin BOŞ hücre sayısı (girdiler o matrise aitse).
+ * Dikdörtgen olmayan taramada matris en uzun geçişe göre kurulur; eksik hücre
+ * ölçümsüzdür ve numara almaz — sayaç/girdi etiketi bunu söyler.
+ */
+let derivedMatrixCells = null;
+
+/**
+ * Geçişlerden türetilen matrisi (satır×sütun) panel girdilerine yazar.
+ *
+ * Tek kaynak `legacyScanPasses.deriveScanMatrix`: panel yalnız yazar. Ölçüm
+ * dosyası bu iki girdiyi SAHİPLENİR: matris türetilemediyse ikisi de 0'a
+ * çekilir — aksi hâlde ÖNCEKİ dosyanın matrisi yeni taramaya sessizce
+ * uygulanırdı. Uydurma satır/sütun yazılmaz. Dikdörtgen olmayan taramada
+ * (10/10/9) matris kurulur ve boş hücre sayısı saklanır; motor geçiş başına
+ * gerçek adım sayısını belgedeki `segment_steps`ten okur.
+ */
+function applyDerivedLegacyMatrix(matrix) {
+  const rowsInput = $("legacy-dik-matrix-rows");
+  const colsInput = $("legacy-dik-matrix-cols");
+  if (!rowsInput || !colsInput) return false;
+  const rows = Number(matrix?.rows) || 0;
+  const cols = Number(matrix?.cols) || 0;
+  const reliable = Boolean(matrix?.reliable) && rows > 0 && cols > 0;
+  rowsInput.value = reliable ? String(rows) : "0";
+  colsInput.value = reliable ? String(cols) : "0";
+  const cells = rows * cols;
+  const filled = Number(matrix?.filledCells);
+  const emptyCells = reliable && Number.isFinite(filled)
+    ? Math.max(0, Math.min(cells - 1, cells - filled))
+    : 0;
+  derivedMatrixCells = reliable ? { rows, cols, emptyCells } : null;
+  syncLegacyMatrixProductLabel();
+  return reliable;
+}
+
+/** Bekleyen onay varsa çözücüsü; yeni dosya seçimi/iptal aynı yuvayı kapatır. */
+let pendingPassConfirmation = null;
+
+/**
+ * Önizlemede düzenlenen geçiş oturumu. Onay gelene kadar yaşar; onayda
+ * düzeltilmiş aralıklar analize gider, iptalde atılır. Tek durum: ikinci bir
+ * düzenleme kopyası (state) yok.
+ */
+let passEditSession = null;
+
+/**
+ * Oturumun aralıklarından önizlemeyi yeniden kurar ve basar.
+ *
+ * Kurallar panelde DEĞİL: geçiş nesnesi `passesFromSegments`, matris
+ * `deriveScanMatrix`, sınır matematiği `legacyPassEdit`. Panel yalnız çağırır.
+ * Düzenleme otomatik sonuca eşitse (↺ Otomatik) ÖZGÜN geçişler kullanılır —
+ * böylece güvenilmez çıkarımın uyarısı geri gelir.
+ */
+function renderPassEditSession() {
+  const session = passEditSession;
+  if (!session) return false;
+  const edited = !segmentsEqual(session.segments, session.originalSegments);
+  const editedPasses = edited
+    ? passesFromSegments(session.points, session.segments, { manual: true })
+    : session.originalPasses;
+  session.passes = editedPasses;
+  session.matrix = edited ? deriveScanMatrix(editedPasses) : session.originalMatrix;
+  session.edited = edited;
+  session.model = buildPassPreview({
+    points: session.points,
+    passes: editedPasses,
+    matrix: session.matrix,
+    edited,
+  });
+  renderLegacyPassPreview(session.model, { get: (id) => $(id) });
+  setStatus(`Geçiş önizlemesi — ${session.model.detail} · onaylayınca analiz başlar`);
+  return true;
+}
+
+/** Sınır düzenlemesi: aralıkları değiştir, değiştiyse yeniden bas. */
+function editPassSession(mutate) {
+  const session = passEditSession;
+  if (!session || typeof mutate !== "function") return false;
+  const next = mutate(session.segments.slice(), session.points.length);
+  if (!Array.isArray(next)) return false;
+  if (segmentsEqual(next, session.segments)) return false;
+  session.segments = next;
+  return renderPassEditSession();
+}
+
+/**
+ * Geçiş önizlemesini göster ve operatörün kararını bekle.
+ * Analiz BU onaydan önce BAŞLAMAZ: yanlış bölünme motora girmeden yakalanır.
+ */
+function askPassConfirmation(preview) {
+  return new Promise((resolve) => {
+    pendingPassConfirmation = resolve;
+    renderLegacyPassPreview(preview, { get: (id) => $(id) });
+    setStatus(`Geçiş önizlemesi — ${preview.detail} · onaylayınca analiz başlar`);
+  });
+}
+
+/**
+ * Bekleyen onayı kapat. `true` dönerse bir onay gerçekten bekliyordu (ikinci
+ * tıklama/ikinci çözüm yok).
+ */
+function settlePassConfirmation(confirmed) {
+  const resolve = pendingPassConfirmation;
+  pendingPassConfirmation = null;
+  clearLegacyPassPreview({ get: (id) => $(id) });
+  if (!resolve) return false;
+  resolve(Boolean(confirmed));
+  return true;
+}
+
 async function runLegacyDik() {
+  // Yeni dosya seçimi bekleyen önizlemeyi geçersiz kılar (iki analiz birden başlamaz).
+  settlePassConfirmation(false);
   try {
-    const picked = await pickLegacyDikJson();
+    const picked = await pickLegacyInput();
     if (!picked?.content) return;
-    await analyzeLegacyContent(picked.content, picked.fileName || picked.file_name || "scan.json");
+    const kind = String(picked.kind || "json").toLowerCase();
+    const fileName = picked.fileName || picked.file_name
+      || (kind === "json" ? "scan.json" : "olcum.csv");
+    // JSON doğrudan hatta girer; CSV/DAT önce AYNI hattın beklediği scan
+    // tablosuna çevrilir (tek dönüşüm: legacyMeasurementImport.js).
+    if (kind === "json") {
+      await analyzeLegacyContent(picked.content, fileName);
+      return;
+    }
+    await analyzeMeasurementContent(picked.content, fileName);
   } catch (e) {
     console.warn("[legacy-dik]", e);
     const message = e instanceof Error ? e.message : String(e);
@@ -1687,15 +1914,89 @@ async function runLegacyDik() {
 }
 
 /**
+ * CSV/DAT ölçüm metni → legacy scan JSON → mevcut analiz hattı.
+ *
+ * Ayrıştırma Rust `analyze_csv_data` ile yapılır (virgül/noktalı virgül/tab,
+ * binlik ayraç) — ikinci bir ayrıştırıcı yazılmaz. Birim operatörden gelir;
+ * otomatik birim tahmini YOK.
+ */
+async function analyzeMeasurementContent(content, fileName) {
+  const unit = $("legacy-import-unit")?.value || "m";
+  const frame = unit === "px"
+    ? {
+      widthM: Number($("legacy-import-frame-width")?.value),
+      lengthM: Number($("legacy-import-frame-length")?.value),
+    }
+    : null;
+  setStatus("Ölçüm dosyası ayrıştırılıyor…");
+  const parsed = await analyzeCsvData({
+    csvContent: content,
+    fileName,
+    viewMode: "side",
+    mapSizeM: 24,
+  });
+  const converted = buildLegacyScanFromMeasurements(parsed, {
+    unit,
+    frame,
+    fileName,
+    now: new Date(),
+  });
+  // Önizleme AYNI dönüşümün noktalarını/geçişlerini çizer (ikinci hesap yok).
+  const preview = buildPassPreview({
+    points: converted.mappedPoints,
+    passes: converted.passes,
+    matrix: converted.matrix,
+  });
+  // Önizleme düzenlenebilir: aralıklar oturumda tutulur, onayda analize
+  // düzeltilmiş hâlleri gider (iptalde hiçbir şey yazılmaz).
+  passEditSession = {
+    points: converted.mappedPoints,
+    segments: preview.segments.map((range) => [...range]),
+    originalSegments: preview.segments.map((range) => [...range]),
+    originalPasses: converted.passes,
+    originalMatrix: converted.matrix,
+    passes: converted.passes,
+    matrix: converted.matrix,
+    edited: false,
+    model: preview,
+  };
+  const approved = await askPassConfirmation(preview);
+  const session = passEditSession;
+  passEditSession = null;
+  if (!approved) return;
+  const finalPasses = session?.edited ? session.passes : converted.passes;
+  const finalMatrix = session?.edited ? session.matrix : converted.matrix;
+  // Onaydan SONRA matris yazılır: iptal edilen dosyanın matrisi paneli bırakmaz.
+  applyDerivedLegacyMatrix(finalMatrix);
+  const finalContent = session?.edited
+    ? applyScanPassesToContent(converted.content, finalPasses)
+    : converted.content;
+  const finalNote = session?.edited
+    ? `${converted.note} · geçişler elle düzeltildi (${finalPasses.counts.join("/")})`
+    : converted.note;
+  await analyzeLegacyContent(finalContent, fileName, { note: finalNote });
+}
+
+/**
  * Legacy JSON içeriğini mevcut analiz hattından geçirir (dosya seçimi olmadan).
  * Bluetooth canlı akışı gibi dış kaynaklar bu giriş noktasını kullanır.
  */
-export async function analyzeLegacyContent(content, fileName = "scan.json") {
+export async function analyzeLegacyContent(content, fileName = "scan.json", options = {}) {
   try {
     setStatus("Dik çekim analiz ediliyor…");
     await ensureViewer();
     try { removeCsvOverlay(); } catch (_) {}
-    try { removeLegacyDikShapes(); } catch (_) {}
+    // YENİ DOSYA → ÖNCEKİ analiz BÜTÜN olarak kalkar (3B şekiller + sol liste +
+    // 2D saha haritası + kartlar + katman düğmeleri). Eskiden yalnız 3B şekiller
+    // kaldırılıyordu: yeni analiz hata verirse 3B'si boş ama listesi/2D haritası
+    // ESKİ dosyaya ait yarım bir görünüm kalıyordu. Tek yol sözleşme
+    // (`clearAnalysisSurface("legacy")` → "Temizle"nin okuduğu `clearLegacyDikPanel`)
+    // — ikinci bir temizlik kuralı yazma.
+    clearAnalysisSurface("legacy");
+    const pendingStatus = $("legacy-dik-status");
+    if (pendingStatus) {
+      pendingStatus.textContent = analysisNote("legacy", { input: "dosya seçildi", hint: "Çözülüyor…" });
+    }
     const { matrix, effectiveStepSpacingM } = readLegacyAnalyzeInputs();
     const depthParams = readDepthParamsFromUi();
     const result = await analyzeLegacyDikJson(
@@ -1740,7 +2041,8 @@ export async function analyzeLegacyContent(content, fileName = "scan.json") {
       console.warn("[legacy-dik] arşiv kaydı yapılamadı:", archiveError);
     }
     const progressNote = sessionProgressStatusText();
-    setStatus(`${normalized.message || "Dik çekim hazır"}${progressNote ? ` — ${progressNote.replace(/^ · önceki oturum: /, "")} geri yüklendi` : ""}`);
+    const importNote = String(options?.note || "").trim();
+    setStatus(`${normalized.message || "Dik çekim hazır"}${progressNote ? ` — ${progressNote.replace(/^ · önceki oturum: /, "")} geri yüklendi` : ""}${importNote ? ` · ${importNote}` : ""}`);
   } catch (e) {
     console.warn("[legacy-dik]", e);
     const message = e instanceof Error ? e.message : String(e);
@@ -1752,7 +2054,7 @@ async function runLegacyLeveling() {
   try {
     const content = state.legacyDikRawContent;
     if (!content) {
-      setStatus("Önce bir Legacy JSON yükleyin");
+      setStatus("Önce bir Legacy dosyası yükleyin (JSON · CSV · DAT)");
       return;
     }
     setStatus("Median leveling uygulanıyor…");
@@ -2047,9 +2349,134 @@ function fillDepthParamsFromSuggestion() {
   setStatus("Öneri alanlara yazıldı — kaydetmek için Uygula");
 }
 
+/**
+ * Obje odağı — sol paneldeki "3D'de göster" düğmesi ve sağ panelin obje satırı
+ * AYNI yolu kullanır (tek seçim sözleşmesi; ikinci bir odak kuralı yazma).
+ * @returns {boolean} gerçekten odaklandı mı (sahnede karşılığı yoksa false)
+ */
+export function focusLegacyObjectRow(detectionId) {
+  state.legacySelectedMergedTargetId = null;
+  const id = detectionId;
+  if (!id || !state.structureTargets?.[id]) {
+    syncLegacyIntelSelection();
+    return false;
+  }
+  focusLegacyDetection(id);
+  const detection = state.legacyFieldModel?.detections?.find((item) => item.detectionId === id);
+  maybeFocusTomography(detection);
+  updateLegacySahaBrief(id);
+  updateLegacyTargetCard(id);
+  syncLegacyIntelSelection();
+  return true;
+}
+
+/**
+ * Kesit aç — sol panel satır kartındaki "Kesiti aç" ve sağ panelin kesit
+ * eylemi aynı yol: odak + saha özeti + hedef kartı + kesit katı.
+ */
+export function openLegacyTargetSection(detectionId) {
+  const id = detectionId;
+  state.legacySelectedMergedTargetId = null;
+  if (!id || !state.structureTargets?.[id]) {
+    syncLegacyIntelSelection();
+    return false;
+  }
+  focusLegacyDetection(id);
+  updateLegacySahaBrief(id);
+  updateLegacyTargetCard(id);
+  const sectionDetails = $("legacy-target-section");
+  if (sectionDetails) sectionDetails.open = true;
+  sectionDetails?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  syncLegacyIntelSelection();
+  return true;
+}
+
+/** Rapora ekle/çıkar (tespit) — sol panel düğmesi ve sağ panel eylemi aynı yol. */
+export function toggleLegacyTargetReport(detectionId = null) {
+  const id = detectionId || selectedTargetId();
+  if (!id) {
+    syncLegacyIntelSelection();
+    return false;
+  }
+  const added = toggleTargetReport(id);
+  syncLegacyIntelSelection();
+  return added;
+}
+
+/** Yapı incelemesi — sol panel "İncelemeyi aç" ve sağ panel yapı eylemi aynı yol. */
+export function inspectLegacyMergedTarget(targetId) {
+  const id = targetId || null;
+  state.legacySelectedMergedTargetId = id;
+  state.legacyMergedTargetViewMode = "simple";
+  state.legacyMapViewMode = "both";
+  const target = state.legacyFieldModel?.mergedTargets?.find((item) => item.targetId === id);
+  const evidenceId = target?.detectionIds?.[0];
+  if (evidenceId && state.structureTargets?.[evidenceId]) focusLegacyDetection(evidenceId);
+  renderLegacyDikPanel(state.legacyDikResult, { fileName: state.legacyDikFileName });
+  setStatus(target ? `${target.targetId.replace("legacy-target-", "Hedef ")} inceleme alanı açıldı` : "Birleşik hedef seçilemedi");
+  syncLegacyIntelSelection();
+  return !!target;
+}
+
+/** Birleşik hedefin kanıtlarını rapora ekle/çıkar. */
+export function toggleLegacyMergedReport(targetId) {
+  if (!targetId) return false;
+  toggleMergedTargetReport(targetId);
+  syncLegacyIntelSelection();
+  return true;
+}
+
+/** Birleşik hedefi ayrı hedefler olarak işaretle. */
+export function splitLegacyMergedTarget(targetId) {
+  if (!targetId) return false;
+  splitMergedTarget(targetId);
+  syncLegacyIntelSelection();
+  return true;
+}
+
+/**
+ * Birleşik hedef seçimi — sol liste kartı ve sağ panelin yapı satırı aynı yol.
+ * `legacySelectedMergedTargetId` yazan tek yer burasıdır.
+ */
+export function selectLegacyMergedTargetRow(targetId) {
+  const target = state.legacyFieldModel?.mergedTargets?.find((item) => item.targetId === targetId);
+  state.legacySelectedMergedTargetId = target?.targetId || null;
+  state.legacyMergedTargetViewMode = "simple";
+  const evidenceId = target?.detectionIds?.[0];
+  if (evidenceId && state.structureTargets?.[evidenceId]) focusLegacyDetection(evidenceId);
+  updateLegacyTargetCard(evidenceId);
+  syncLegacyIntelSelection();
+  setStatus(target ? `${target.targetId.replace("legacy-target-", "Hedef ")} seçildi · ${target.detectionIds.length} kanıt` : "Birleşik hedef seçilemedi");
+  return !!target;
+}
+
 let _bound = false;
 
+/**
+ * Sağ panel (INTEL) eylem komutları TEK kaynaktır: bağlayıcıya bu nesne verilir
+ * ve testler de bu nesneyi ölçer (`legacyIntelUnboundActions` boş dönmeli).
+ * Komutları bağlayıcı çağrısının içine gömme — ölçülemez hale gelir.
+ */
+export const LEGACY_DIK_INTEL_COMMANDS = Object.freeze({
+  focusObject: focusLegacyObjectRow,
+  selectStructure: selectLegacyMergedTargetRow,
+  openSection: openLegacyTargetSection,
+  toggleReport: toggleLegacyTargetReport,
+  calibrate: calibrateLegacyTarget,
+  inspectStructure: inspectLegacyMergedTarget,
+  toggleStructureReport: toggleLegacyMergedReport,
+  splitStructure: splitLegacyMergedTarget,
+});
+
 export function bindLegacyDikPanel() {
+  bindLegacyIntelReport({
+    ...LEGACY_DIK_INTEL_COMMANDS,
+    // Komutsuz bildirilen eylem sessizce ölmez: yuva tablosuyla uyuşmazlık
+    // hem bağlama anında hem tıklamada durum satırına yazılır.
+    onUnbound: ({ action, slot, at }) => setStatus(at === "bind"
+      ? `Sağ panel eylemi komutsuz: ${action} → ${slot}`
+      : `Sağ panel eylemi bağlı değil: ${action}`),
+  });
   if (_bound) return;
   _bound = true;
 
@@ -2067,47 +2494,24 @@ export function bindLegacyDikPanel() {
     const mergedSplit = event.target.closest("[data-legacy-merged-split]");
     const mergedCard = event.target.closest("[data-legacy-merged-target]");
     if (mergedReport) {
-      toggleMergedTargetReport(mergedReport.dataset.legacyMergedReport);
+      toggleLegacyMergedReport(mergedReport.dataset.legacyMergedReport);
       return;
     }
     if (mergedSplit) {
-      splitMergedTarget(mergedSplit.dataset.legacyMergedSplit);
+      splitLegacyMergedTarget(mergedSplit.dataset.legacyMergedSplit);
       return;
     }
     if (mergedExpand) {
-      const targetId = mergedExpand.dataset.legacyMergedExpand;
-      state.legacySelectedMergedTargetId = targetId || null;
-      state.legacyMergedTargetViewMode = "simple";
-      state.legacyMapViewMode = "both";
-      const target = state.legacyFieldModel?.mergedTargets?.find((item) => item.targetId === targetId);
-      const evidenceId = target?.detectionIds?.[0];
-      if (evidenceId && state.structureTargets?.[evidenceId]) focusLegacyDetection(evidenceId);
-      renderLegacyDikPanel(state.legacyDikResult, { fileName: state.legacyDikFileName });
-      setStatus(target ? `${target.targetId.replace("legacy-target-", "Hedef ")} inceleme alanı açıldı` : "Birleşik hedef seçilemedi");
+      inspectLegacyMergedTarget(mergedExpand.dataset.legacyMergedExpand);
       return;
     }
     if (mergedCard) {
-      const target = state.legacyFieldModel?.mergedTargets?.find((item) => item.targetId === mergedCard.dataset.legacyMergedTarget);
-      state.legacySelectedMergedTargetId = target?.targetId || null;
-      state.legacyMergedTargetViewMode = "simple";
-      const evidenceId = target?.detectionIds?.[0];
-      if (evidenceId && state.structureTargets?.[evidenceId]) focusLegacyDetection(evidenceId);
-      updateLegacyTargetCard(evidenceId);
-      setStatus(target ? `${target.targetId.replace("legacy-target-", "Hedef ")} seçildi · ${target.detectionIds.length} kanıt` : "Birleşik hedef seçilemedi");
+      selectLegacyMergedTargetRow(mergedCard.dataset.legacyMergedTarget);
       return;
     }
     const sectionButton = event.target.closest("[data-legacy-section]");
     if (sectionButton) {
-      const id = sectionButton.dataset.legacySection;
-      state.legacySelectedMergedTargetId = null;
-      if (id && state.structureTargets?.[id]) {
-        focusLegacyDetection(id);
-        updateLegacySahaBrief(id);
-        updateLegacyTargetCard(id);
-        const sectionDetails = $("legacy-target-section");
-        if (sectionDetails) sectionDetails.open = true;
-        sectionDetails?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
+      openLegacyTargetSection(sectionButton.dataset.legacySection);
       return;
     }
     const mergedEvidence = event.target.closest("[data-legacy-merged-evidence]");
@@ -2132,15 +2536,7 @@ export function bindLegacyDikPanel() {
     }
     const showButton = event.target.closest("[data-legacy-show]");
     if (showButton) {
-      state.legacySelectedMergedTargetId = null;
-      const id = showButton.dataset.legacyShow;
-      if (id && state.structureTargets?.[id]) {
-        focusLegacyDetection(id);
-        const detection = state.legacyFieldModel?.detections?.find((item) => item.detectionId === id);
-        maybeFocusTomography(detection);
-        updateLegacySahaBrief(id);
-        updateLegacyTargetCard(id);
-      }
+      focusLegacyObjectRow(showButton.dataset.legacyShow);
       return;
     }
     const onlyButton = event.target.closest("[data-legacy-only]");
@@ -2174,6 +2570,7 @@ export function bindLegacyDikPanel() {
           el.style.borderColor = el === stepCard ? "#f4c875" : "var(--line)";
           el.style.background = el === stepCard ? "rgba(244,200,117,0.14)" : "rgba(255,255,255,0.025)";
         });
+        renderLegacy2dMapCard();
         return;
       }
       const stepIndex = Number(rawStep);
@@ -2191,6 +2588,7 @@ export function bindLegacyDikPanel() {
           el.style.borderColor = active ? "#f4c875" : "var(--line)";
           el.style.background = active ? "rgba(244,200,117,0.14)" : "rgba(255,255,255,0.025)";
         });
+        renderLegacy2dMapCard();
       }
       return;
     }
@@ -2204,7 +2602,25 @@ export function bindLegacyDikPanel() {
       updateLegacySahaBrief(id);
       updateLegacyTargetCard(id);
       card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      renderLegacy2dMapCard();
     }
+  });
+
+  // Sol panel 2D haritası: tıklama, panel listesindeki aynı kartı tetikler →
+  // 3D odak, kart vurgusu ve durum mesajı tek yoldan yürür.
+  bindLegacy2dMap({
+    onSelectStep: (stepIndex) => {
+      const stepCard = legacyList?.querySelector(`[data-legacy-step="${stepIndex}"]`);
+      if (stepCard) { stepCard.click(); return; }
+      focusLegacyStep(stepIndex);
+      renderLegacy2dMapCard();
+    },
+    onSelectDetection: (id) => {
+      const detectionCard = legacyList?.querySelector(`[data-legacy-focus="${id}"]`);
+      if (detectionCard) { detectionCard.click(); return; }
+      if (id && state.structureTargets?.[id]) focusLegacyDetection(id);
+      renderLegacy2dMapCard();
+    },
   });
 
   $("legacy-target-section-content")?.addEventListener("click", (event) => {
@@ -2283,7 +2699,7 @@ export function bindLegacyDikPanel() {
     const selectedDetectionId = selectedDetectionOf(state.legacyTargetSession);
     if (selectedDetectionId) focusLegacyDetection(selectedDetectionId);
   });
-  $("btn-legacy-target-calibrate")?.addEventListener("click", calibrateSelectedTarget);
+  $("btn-legacy-target-calibrate")?.addEventListener("click", () => calibrateLegacyTarget());
   $("btn-legacy-target-confirm")?.addEventListener("click", () => { void setTargetCheckStatusFromUi("confirmed"); });
   $("btn-legacy-target-reject")?.addEventListener("click", () => { void setTargetCheckStatusFromUi("rejected"); });
   $("legacy-target-card")?.addEventListener("click", (event) => {
@@ -2300,8 +2716,7 @@ export function bindLegacyDikPanel() {
     if (id) openDetectionNoteModal(id);
   });
   $("btn-legacy-target-report")?.addEventListener("click", () => {
-    const id = selectedTargetId();
-    if (id) toggleTargetReport(id);
+    toggleLegacyTargetReport(selectedTargetId());
   });
   window.addEventListener("votex:detection-notes-change", (event) => {
     updateLegacyTargetCard(event.detail?.focusId || selectedTargetId());
@@ -2331,6 +2746,10 @@ export function bindLegacyDikPanel() {
     setStatus,
   });
 
+  // Sol listedeki her etkileşimden SONRA sağ panel işaretleri tazelenir: seçim
+  // sözleşmesi aynı (`legacyTargetSession` + birleşik hedef), ikinci durum yok.
+  legacyList?.addEventListener("click", () => syncLegacyIntelSelection());
+
   $("legacy-step-number-input")?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -2339,38 +2758,6 @@ export function bindLegacyDikPanel() {
   });
   $("btn-legacy-step-go")?.addEventListener("click", () => focusLegacyStepFromInput());
 
-  $("legacy-step-numbering")?.addEventListener("change", async (event) => {
-    const direction = setLegacyStepNumberingDirection(event.target.value);
-    syncStepNumberingUi();
-    if (!state.legacyDikResult && !state.legacyDikRawContent) {
-      setStatus(direction === "rtl" ? "Adım yönü: sağdan sola" : "Adım yönü: soldan sağa");
-      return;
-    }
-    try {
-      let matrixHint = state.legacyMatrixHint;
-      try {
-        const matrix = readLegacyMatrixInput();
-        matrixHint = matrix.hint || matrixHint;
-        state.legacyMatrixHint = matrixHint;
-      } catch {
-        /* matris boşsa mevcut hint */
-      }
-      const normalized = normalizeLegacyResult(state.legacyDikResult || {}, matrixHint);
-      if (!normalized?.scanSteps?.length && state.legacyDikRawContent) {
-        await reanalyzeCurrentLegacyJson(readDepthParamsFromUi());
-      } else {
-        applyLegacyNumberingToNormalized(normalized, { numberingDirection: direction });
-        await ensureViewer();
-        try { removeLegacyDikShapes(); } catch (_) {}
-        addLegacyDikShapesToScene(normalized);
-        renderLegacyDikPanel(normalized, { fileName: state.legacyDikFileName || "legacy.json" });
-      }
-      setStatus(direction === "rtl" ? "Adımlar sağdan sola numaralandırıldı" : "Adımlar soldan sağa numaralandırıldı");
-    } catch (error) {
-      console.warn("[legacy-dik] step numbering:", error);
-      setStatus(`Adım yönü: ${error?.message || error}`);
-    }
-  });
   $("legacy-scene-view")?.addEventListener("change", (event) => {
     const mode = setLegacySceneViewMode(event.target.value);
     event.target.value = mode;
@@ -2387,6 +2774,29 @@ export function bindLegacyDikPanel() {
   $("legacy-dik-matrix-rows")?.addEventListener("input", syncLegacyMatrixProductLabel);
   $("legacy-dik-matrix-cols")?.addEventListener("input", syncLegacyMatrixProductLabel);
   syncLegacyMatrixProductLabel();
+  $("legacy-import-unit")?.addEventListener("change", syncLegacyImportUnitUi);
+  syncLegacyImportUnitUi();
+  bindLegacyPassPreview({
+    get: (id) => $(id),
+    decide: (confirmed) => {
+      if (!settlePassConfirmation(confirmed) || confirmed) return;
+      passEditSession = null;
+      setStatus("Ölçüm içe aktarma iptal edildi · analiz başlatılmadı");
+    },
+    edit: {
+      model: () => passEditSession?.model || null,
+      onMove: (ordinal, index) => editPassSession((segments, count) =>
+        movePassBoundary(segments, ordinal, index, { pointCount: count })),
+      onMerge: (ordinal) => editPassSession((segments, count) =>
+        mergePassBoundary(segments, ordinal, { pointCount: count })),
+      onSplit: (passIndex) => editPassSession((segments, count) =>
+        splitPass(segments, passIndex, null, { pointCount: count })),
+      onReset: () => editPassSession((segments) => {
+        const session = passEditSession;
+        return session ? session.originalSegments.map((range) => [...range]) : segments;
+      }),
+    },
+  });
   bindLegacyVisualizationToggles({
     get: (id) => $(id),
     state,

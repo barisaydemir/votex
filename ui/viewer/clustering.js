@@ -259,7 +259,7 @@ export function formatClusterHTML(clusters) {
   const stats = getClusterStats(clusters);
   let html = `
     <div style="font-size:0.6rem;color:var(--muted);margin-bottom:0.3rem;">
-      ${stats.total} küme · ${stats.members} yapı · Ort. yarıçap: ${stats.avgRadius}m
+      ${stats.total} küme · ${stats.members} yapı · Ort. yarıçap: ${stats.avgRadius} m
     </div>
   `;
 
@@ -273,7 +273,7 @@ export function formatClusterHTML(clusters) {
         </div>
         <div style="font-size:0.55rem;color:var(--muted);margin-bottom:0.2rem;">
           Merkez: ${cl.centroid.x.toFixed(1)}, ${cl.centroid.y.toFixed(1)}, ${cl.centroid.z.toFixed(1)} m
-          · Yarıçap: ${cl.radius.toFixed(1)}m
+          · Yarıçap: ${cl.radius.toFixed(1)} m
         </div>
         <div style="font-size:0.55rem;color:var(--text);">
           ${cl.members.map((m) => {

@@ -9,8 +9,11 @@
  */
 
 import * as THREE from 'three';
+import { metalCueTitle } from '../i18n/labels.js';
 import { recordPointToWorld, recordSegmentToWorld } from './coords.js';
 import { invalidate } from './scene.js';
+import { state } from '../app/state.js';
+import { layerVisibleInWorld, worldForModule } from '../app/worldLayers.js';
 
 // ── Görünürlük kontrolü (kullanıcı açıp kapatabilir) ──
 // hintLayer her zaman tek bir grup olduğu için kayıt dizisi küçüktür.
@@ -20,10 +23,17 @@ const hintGroups = [];
 /**
  * 3D ipucu toplarını göster/gizle (tüm modüllerde geçerli).
  * Görünürlük ayrıca kaynağın modülüne göre de kısıtlanır (bkz. applyHintVisibility).
+ *
+ * Tercih TEK kaynaktır: araç çubuğundaki İPUÇLARI kutusu ile HİBRİT panelindeki
+ * katman düğmesi aynı fonksiyonu yazar. Duyması gereken yüzeyler `votex:hints-visibility`
+ * olayıyla kendini tazeler (düğme/kutu durumu senkron kalsın).
  */
 export function setHintsVisible(visible) {
   hintsVisible = !!visible;
   applyHintVisibility();
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent("votex:hints-visibility", { detail: { visible: hintsVisible } }));
+  }
 }
 
 export function isHintsVisible() {
@@ -31,20 +41,22 @@ export function isHintsVisible() {
 }
 
 /**
- * Her ipucu grubunu kaynağına göre gösterir:
- *   hint-dta → yalnız GÖRÜNTÜ / HİBRİT
- *   hint-csv → yalnız CSV / HİBRİT
+ * Her ipucu grubunu gösterdiği DÜNYAya göre görünür yapar.
+ *
+ * Dünya kararı tek kaynaktan gelir (`ui/app/worldLayers.js`): GÖRÜNTÜ → ELIC,
+ * CSV/LEGACY → CSV verisi, HİBRİT → operatörün seçtiği dünya. ELIC ipuçları
+ * kendi harita ölçeğinde çizildiği için hibrit çerçevesiyle üst üste
+ * konmaz.
  * Ayrıca kullanıcının aç/kapa tercihine uyar.
  */
 function applyHintVisibility() {
   const activeMod = document.querySelector("#votex-ray .vr-btn.active")?.dataset?.mod || "image";
-  const isImageLike = activeMod === "image" || activeMod === "hybrid";
-  const isCsvLike = activeMod === "csv" || activeMod === "hybrid";
+  const world = worldForModule(activeMod, state.hybridWorld);
   for (const g of hintGroups) {
     if (!g.parent) continue;
     const src = g.userData?.hintSource || "dta";
-    const inModule = src === "csv" ? isCsvLike : isImageLike;
-    g.visible = hintsVisible && inModule;
+    const layer = src === "csv" ? "hint-csv" : "hint-dta";
+    g.visible = hintsVisible && world !== null && layerVisibleInWorld(layer, world);
   }
   invalidate();
 }
@@ -119,10 +131,8 @@ function structuresToHints(structures) {
       cx: m.cx, cy: m.cy, rx: m.rx, ry: m.ry,
       confidence: m.confidence || 0.5,
       depth: m.depth_from_surface_m || m.depthFromSurfaceM || 0,
-      metalGuess: m.metal_guess || m.metalGuess || '',
-      label: m.metal_guess
-        ? `${m.metal_guess} #${i + 1}`
-        : `Metal #${i + 1}`,
+      metalGuess: '',
+      label: `${metalCueTitle(m)} #${i + 1}`,
       sourceIdx: i,
     });
   });
@@ -202,7 +212,7 @@ function createHintMeshes(hints, mapW, mapD, vertExag, source, sideView = false)
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const shortLabel = hint.label.length > 24 ? hint.label.substring(0, 21) + '...' : hint.label;
-    ctx.fillText(`${shortLabel} · %${(hint.confidence * 100).toFixed(0)} · ${depthM.toFixed(1)}m`, 130, 16);
+    ctx.fillText(`${shortLabel} · %${(hint.confidence * 100).toFixed(0)} · ${depthM.toFixed(1)} m`, 130, 16);
 
     const texture = new THREE.CanvasTexture(canvas);
     const spriteMat = new THREE.SpriteMaterial({

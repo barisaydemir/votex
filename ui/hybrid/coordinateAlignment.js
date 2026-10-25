@@ -6,7 +6,9 @@
  *
  * İki hizalama modu:
  *   1. Otomatik: Sınır kutularından (bounds) otomatik eşleme
- *   2. Manuel: 3 referans noktası ile projektif dönüşüm
+ *   2. Manuel: en az `MIN_CONTROL_POINTS` (4) referans noktası ile doğrusal
+ *      dönüşüm — altındaki hizalamalar REDDEDİLİR (bkz. sabit açıklaması)
+ *      ve artığı diğerlerinden ayrışan nokta `suspectPoint()` ile işaretlenir
  */
 
 // ── Yardımcılar ──
@@ -35,6 +37,74 @@ function linearRegression(points) {
   const r2 = ssTot > 0 ? 1 - ssRes / ssTot : 0;
   return { a, b, r2 };
 }
+
+// ── Asgari Nokta Sayısı ──
+
+/**
+ * Manuel hizalama için gereken EN AZ referans noktası.
+ *
+ * 2 nokta doğrusal bir dönüşümü TAM çözer: artık (residual) tanım gereği sıfır
+ * çıkar, yani RMSE yanlış eşleştirilmiş noktaları da "mükemmel" gösterir.
+ * 3 nokta da ölçek/eksen hatasını göremez. 4 noktada denklem sistemi fazla
+ * belirlenmiş olur ve RMSE gerçek bir hata ölçüsüne dönüşür; bu yüzden bu
+ * sayının altındaki hizalamalar UYGULANMAZ ve kullanıcı kalite uyarısı görür.
+ */
+export const MIN_CONTROL_POINTS = 4;
+
+/**
+ * Referans noktalarından image→CSV doğrusal dönüşümünü kur (saf).
+ *
+ * `computeManualTransform` ve şüpheli çözümlemesi (`suspectArbitration.js`)
+ * AYNI matematiği kullanmak zorundadır. Çözümlemede hipotez dönüşümleri asgari
+ * nokta sayısının ALTINDA olabilir (4 noktada bir aday dışlannca 3 nokta kalır),
+ * bu yüzden bu fonksiyon kapı UYGULAMAZ: `MIN_CONTROL_POINTS` kapısı kullanıcıya
+ * dönük kalite iddialarını korur, dış veriyle (CSV alanı) puanlanan hipotezleri
+ * değil.
+ *
+ * @param {Array<{imageX,imageY,csvX,csvY}>} controlPoints
+ * @returns {{scaleX,scaleY,offsetX,offsetY,rmse,r2X,r2Y}}
+ */
+export function fitTransform(controlPoints = []) {
+  if (controlPoints.length < 2) {
+    return { scaleX: 0, scaleY: 0, offsetX: 0, offsetY: 0, rmse: 0, r2X: 0, r2Y: 0 };
+  }
+
+  const xReg = linearRegression(controlPoints.map(p => ({ x: p.imageX, y: p.csvX })));
+  const yReg = linearRegression(controlPoints.map(p => ({ x: p.imageY, y: p.csvY })));
+
+  let sumSqErr = 0;
+  for (const p of controlPoints) {
+    const predX = xReg.a * p.imageX + xReg.b;
+    const predY = yReg.a * p.imageY + yReg.b;
+    sumSqErr += (predX - p.csvX) ** 2 + (predY - p.csvY) ** 2;
+  }
+
+  return {
+    scaleX: xReg.a,
+    scaleY: yReg.a,
+    offsetX: xReg.b,
+    offsetY: yReg.b,
+    rmse: Math.sqrt(sumSqErr / controlPoints.length),
+    r2X: xReg.r2,
+    r2Y: yReg.r2,
+  };
+}
+
+// ── Şüpheli Nokta Eşikleri ──
+
+/**
+ * Bir noktanın "şüpheli" sayılması için gereken EN AZ artık (metre).
+ * Bunun altındaki sapmalar ölçüm/enterpolasyon gürültüsüdür; kullanıcıyı
+ * gereksiz yere nokta silmeye itmemek için uyarı gösterilmez.
+ */
+export const SUSPECT_RESIDUAL_M = 1.0;
+
+/**
+ * En kötü noktanın artığı, diğer noktaların ORTALAMA artığının en az bu katı
+ * olmalıdır. Tek başına büyük artık, diğerleri de kötüyken "aykırı" demek
+ * değildir: o durumda sorun tek noktada değil, hizalamanın bütünündedir.
+ */
+export const SUSPECT_RATIO = 2.5;
 
 // ── Ana Sınıf ──
 
@@ -125,8 +195,8 @@ export class CoordinateAligner {
       console.log(`[CoordAlign] Referans eklendi: (${imageX.toFixed(2)}, ${imageY.toFixed(2)}) → (${csvX.toFixed(1)}, ${csvY.toFixed(1)})`);
     }
 
-    // En az 2 nokta varsa hesapla
-    if (this.controlPoints.length >= 2) {
+    // Dönüşüm yalnız asgari nokta sayısına ulaşınca hesaplanır.
+    if (this.controlPoints.length >= MIN_CONTROL_POINTS) {
       return this.computeManualTransform();
     }
     return null;
@@ -150,38 +220,121 @@ export class CoordinateAligner {
    * @returns {{ scaleX,scaleY,offsetX,offsetY,rmse,r2X,r2Y }}
    */
   computeManualTransform() {
-    if (this.controlPoints.length < 2) return null;
+    if (this.controlPoints.length < MIN_CONTROL_POINTS) {
+      // Yetersiz referans: dönüşüm ÜRETİLMEZ. 2-3 noktanın artığı sıfır
+      // olacağı için hesaplanan "mükemmel" dönüşüm hatalı eşleştirmeyi doğru
+      // sanmaya yol açardı; çağıran taraf bunun yerine uyarı gösterir.
+      if (this.mode === 'manual') {
+        this.transform = null;
+        this.mode = null;
+        this.rmse = 0;
+      }
+      return null;
+    }
 
     this.mode = 'manual';
 
-    // X ekseni regresyonu
-    const xPairs = this.controlPoints.map(p => ({ x: p.imageX, y: p.csvX }));
-    const xReg = linearRegression(xPairs);
-
-    // Y ekseni regresyonu
-    const yPairs = this.controlPoints.map(p => ({ x: p.imageY, y: p.csvY }));
-    const yReg = linearRegression(yPairs);
-
+    // Dönüşümün TEK kaynağı `fitTransform` — çözümleme de aynı fonksiyonu okur.
+    const fit = fitTransform(this.controlPoints);
     this.transform = {
-      scaleX: xReg.a,
-      scaleY: yReg.a,
-      offsetX: xReg.b,
-      offsetY: yReg.b,
+      scaleX: fit.scaleX,
+      scaleY: fit.scaleY,
+      offsetX: fit.offsetX,
+      offsetY: fit.offsetY,
     };
+    this.rmse = fit.rmse;
 
-    // RMSE hesapla
-    let sumSqErr = 0;
-    for (const p of this.controlPoints) {
-      const predX = xReg.a * p.imageX + xReg.b;
-      const predY = yReg.a * p.imageY + yReg.b;
-      sumSqErr += (predX - p.csvX) ** 2 + (predY - p.csvY) ** 2;
-    }
-    this.rmse = Math.sqrt(sumSqErr / this.controlPoints.length);
+    console.log(`[CoordAlign] Manuel: scaleX=${fit.scaleX.toFixed(4)}, scaleY=${fit.scaleY.toFixed(4)}`);
+    console.log(`[CoordAlign] RMSE=${this.rmse.toFixed(3)}m, R²x=${fit.r2X.toFixed(4)}, R²y=${fit.r2Y.toFixed(4)}`);
 
-    console.log(`[CoordAlign] Manuel: scaleX=${xReg.a.toFixed(4)}, scaleY=${yReg.a.toFixed(4)}`);
-    console.log(`[CoordAlign] RMSE=${this.rmse.toFixed(3)}m, R²x=${xReg.r2.toFixed(4)}, R²y=${yReg.r2.toFixed(4)}`);
+    return { ...this.transform, rmse: this.rmse, r2X: fit.r2X, r2Y: fit.r2Y };
+  }
 
-    return { ...this.transform, rmse: this.rmse, r2X: xReg.r2, r2Y: yReg.r2 };
+  // ── 2b. Artık (Residual) Analizi — şüpheli referans noktası ──
+
+  /**
+   * Her referans noktasının artığı: kullanıcının girdiği CSV koordinatı ile
+   * dönüşümün o nokta için ürettiği koordinat arasındaki mesafe (metre).
+   *
+   * Dönüşüm `computeManualTransform` içinde en küçük kareler ile kurulduğu
+   * için her nokta sonuca biraz çekilir; bu yüzden artık tek tek okunur ve
+   * en büyüğü diğerleriyle karşılaştırılır (bkz. `suspectPoint`).
+   *
+   * @returns {Array<{index:number,residual:number,dx:number,dy:number,
+   *   csvX:number,csvY:number,predictedX:number,predictedY:number}>}
+   */
+  pointResiduals() {
+    if (this.mode !== 'manual' || !this.transform) return [];
+    if (this.controlPoints.length < MIN_CONTROL_POINTS) return [];
+
+    const { scaleX, scaleY, offsetX, offsetY } = this.transform;
+    return this.controlPoints.map((p, index) => {
+      const predictedX = scaleX * p.imageX + offsetX;
+      const predictedY = scaleY * p.imageY + offsetY;
+      const dx = predictedX - p.csvX;
+      const dy = predictedY - p.csvY;
+      return {
+        index,
+        residual: Math.hypot(dx, dy),
+        dx,
+        dy,
+        csvX: p.csvX,
+        csvY: p.csvY,
+        predictedX,
+        predictedY,
+      };
+    });
+  }
+
+  /**
+   * Şüpheli referans noktaları: artığı diğerlerinden belirgin şekilde ayrışan
+   * noktalar, en büyük artıktan küçüğe sıralı. Hiçbiri ayrışmıyorsa boş dizi.
+   *
+   * Ölçüt iki kapıdan geçer (bkz. `SUSPECT_RESIDUAL_M`, `SUSPECT_RATIO`):
+   *   - artık en az 1 m olmalı (altı tıklama/ölçüm gürültüsüdür), ve
+   *   - diğer noktaların ortalama artığının en az 2.5 katı olmalı.
+   * Böylece dört nokta da aynı yönde kaymışsa (hizalama bütün olarak kötü)
+   * kullanıcıya yanlışlıkla "şu noktayı sil" denmez.
+   *
+   * DİKKAT: 4 noktada tek bir yanlış nokta, en küçük kareler dönüşümünü ikiye
+   * böler; iki nokta EŞİT artık verebilir (hangisinin yanlış olduğu veriden
+   * çıkarılamaz). Bu yüzden dönüş tekil değil KÜME'dir ve arayüz "P3 ve P4
+   * çelişiyor" diyebilir.
+   *
+   * @returns {Array<{index:number,residual:number,dx:number,dy:number,
+   *   othersMean:number,threshold:number,ratio:number,label:string}>}
+   */
+  suspectPoints() {
+    const residuals = this.pointResiduals();
+    if (residuals.length === 0) return [];
+
+    const sorted = [...residuals].sort((a, b) => b.residual - a.residual);
+    const worst = sorted[0];
+    const others = sorted.slice(1);
+    const othersMean = others.reduce((s, r) => s + r.residual, 0) / (others.length || 1);
+    const threshold = Math.max(SUSPECT_RESIDUAL_M, othersMean * SUSPECT_RATIO);
+
+    if (!(worst.residual > threshold)) return [];
+
+    return sorted
+      .filter(r => r.residual > threshold)
+      .map(r => ({
+        ...r,
+        othersMean,
+        threshold,
+        ratio: othersMean > 0 ? r.residual / othersMean : Infinity,
+        label: `P${r.index + 1}`,
+      }));
+  }
+
+  /**
+   * Silinmesi önerilecek nokta: şüphelilerin en büyük artıklısı, yoksa null.
+   *
+   * @returns {{index:number,residual:number,othersMean:number,threshold:number,
+   *   ratio:number,label:string}|null}
+   */
+  suspectPoint() {
+    return this.suspectPoints()[0] || null;
   }
 
   // ── 3. Dönüşüm Fonksiyonları ──
@@ -260,7 +413,18 @@ export class CoordinateAligner {
    */
   qualityCheck() {
     if (!this.transform) {
-      return { quality: 'kötü', score: 0, details: 'Dönüşüm hesaplanmadı' };
+      const have = this.controlPoints.length;
+      return {
+        quality: 'kötü',
+        score: 0,
+        details: have > 0
+          ? `Yetersiz referans: ${have}/${MIN_CONTROL_POINTS} nokta — en az ${MIN_CONTROL_POINTS} nokta gerekli, hizalama uygulanmaz`
+          : 'Dönüşüm hesaplanmadı',
+        providedPoints: have,
+        requiredPoints: MIN_CONTROL_POINTS,
+        suspect: null,
+        suspects: [],
+      };
     }
 
     let score = 0;
@@ -271,22 +435,23 @@ export class CoordinateAligner {
     if (this.mode === 'auto') {
       score += 60; // Otomatik mod varsayılan güvenilir
       details.push('Otomatik mod (sınır bazlı)');
-    } else if (cpCount >= 4) {
+    } else if (cpCount >= 5) {
       score += 40;
       details.push(`${cpCount} referans noktası (yeterli)`);
-    } else if (cpCount >= 2) {
-      score += 20;
-      details.push(`${cpCount} referans noktası (minimum)`);
+    } else if (cpCount >= MIN_CONTROL_POINTS) {
+      score += 30;
+      details.push(`${cpCount} referans noktası (asgari)`);
     } else {
-      details.push(`${cpCount} referans noktası (yetersiz)`);
+      details.push(`${cpCount} referans noktası (yetersiz — en az ${MIN_CONTROL_POINTS})`);
     }
 
-    // 2. RMSE (manuel modda)
-    if (this.mode === 'manual' && this.rmse > 0) {
-      if (this.rmse < 0.5) { score += 40; details.push(`RMSE=${this.rmse.toFixed(2)}m (mükemmel)`); }
-      else if (this.rmse < 2) { score += 25; details.push(`RMSE=${this.rmse.toFixed(2)}m (iyi)`); }
-      else if (this.rmse < 5) { score += 10; details.push(`RMSE=${this.rmse.toFixed(2)}m (orta)`); }
-      else { details.push(`RMSE=${this.rmse.toFixed(2)}m (kötü)`); }
+    // 2. RMSE (manuel modda). Ölçülmüş bir değerdir: 0 = kusursuz eşleşme,
+    // bu yüzden sıfırı "ölçüm yok" sayan `> 0` koşulu kullanılmaz.
+    if (this.mode === 'manual' && Number.isFinite(this.rmse)) {
+      if (this.rmse < 0.5) { score += 40; details.push(`RMSE=${this.rmse.toFixed(2)} m (mükemmel)`); }
+      else if (this.rmse < 2) { score += 25; details.push(`RMSE=${this.rmse.toFixed(2)} m (iyi)`); }
+      else if (this.rmse < 5) { score += 10; details.push(`RMSE=${this.rmse.toFixed(2)} m (orta)`); }
+      else { details.push(`RMSE=${this.rmse.toFixed(2)} m (kötü)`); }
     } else if (this.mode === 'auto') {
       score += 40; // Otomatik modda RMSE yok
     }
@@ -302,6 +467,19 @@ export class CoordinateAligner {
       }
     }
 
+    // 4. Şüpheli referans noktaları (artığı diğerlerinden ayrışanlar)
+    const suspects = this.suspectPoints();
+    if (suspects.length > 0) {
+      score = Math.max(0, score - (suspects.length === 1 ? 25 : 35));
+      const worst = suspects[0];
+      const names = suspects.map(s => s.label).join(' ve ');
+      details.push(
+        `⚠ ${names} şüpheli: ${worst.label} ${worst.residual.toFixed(1)} m sapıyor, ` +
+        `diğer ${cpCount - suspects.length} nokta ortalama ${worst.othersMean.toFixed(1)} m — ` +
+        `muhtemelen yanlış eşleşti, silmeyi deneyin`
+      );
+    }
+
     // 100'yi aşmaması için sınırla
     score = Math.min(score, 100);
 
@@ -309,7 +487,7 @@ export class CoordinateAligner {
 
     console.log(`[CoordAlign] Kalite: ${quality} (${score}/100) — ${details.join(', ')}`);
 
-    return { quality, score, details: details.join(' · ') };
+    return { quality, score, details: details.join(' · '), suspect: this.suspectPoint(), suspects };
   }
 
   // ── 6. JSON Serileştirme ──
@@ -400,7 +578,7 @@ export function drawControlPoints(ctx, points, canvasW, canvasH) {
     ctx.fillText(`P${i + 1}`, px + 10, py - 4);
     ctx.font = '9px monospace';
     ctx.fillStyle = '#3edc8c';
-    ctx.fillText(`→ ${p.csvX.toFixed(1)}, ${p.csvY.toFixed(1)}m`, px + 10, py + 8);
+    ctx.fillText(`→ ${p.csvX.toFixed(1)}, ${p.csvY.toFixed(1)} m`, px + 10, py + 8);
   }
 
   // Çizgiler (noktalar arası)

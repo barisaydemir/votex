@@ -76,13 +76,13 @@ export async function addFile(file) {
  * @param {string} [fileName] — Orijinal dosya adı
  * @returns {Promise<Object>} Dataset nesnesi
  */
-export async function addCsvContent(content, name, fileName) {
+export async function addCsvContent(content, name, fileName, parsedData = null) {
   const id = `csv-${_nextId++}`;
   const color = DATASET_COLORS[(_datasets.length) % DATASET_COLORS.length];
 
   // Rust backend ile parse et
-  let csvData = null;
-  try {
+  let csvData = parsedData;
+  if (!csvData) try {
     csvData = await invoke("analyze_csv_data", {
       csvContent: content,
       fileName: fileName || name,

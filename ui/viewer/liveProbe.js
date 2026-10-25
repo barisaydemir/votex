@@ -13,6 +13,7 @@
  *   initLiveProbe(renderer, scene, camera);
  */
 import * as THREE from "three";
+import { depthUnitValue } from "./depthDisplay.js";
 import { state } from "../app/state.js";
 import { invalidate } from "./scene.js";
 
@@ -187,10 +188,26 @@ function _doProbe(e) {
   const hit = intersects[0];
   const point = hit.point;
 
-  // XYZ koordinatları
+  // Scene coordinates are metres for CSV layers; image-derived surfaces declare
+  // their plan and vertical units independently.
   const x = point.x;
   const y = point.y;
   const z = point.z;
+  let hitLayer = hit.object;
+  while (hitLayer && !hitLayer.userData?.votexLayer) hitLayer = hitLayer.parent;
+  const csvCoordinates = hitLayer?.userData?.votexLayer === "csv";
+  const dtaCoordinates = hitLayer?.userData?.votexLayer === "dta";
+  const surface = state.surfaceState;
+  const planCalibrated = !!(surface?.metricScaleCalibrated ?? surface?.metric_scale_calibrated);
+  const depthCalibrated = !!(surface?.depthScaleCalibrated ?? surface?.depth_scale_calibrated);
+  const groundHit = hit.object === state.groundPlane || hit.object?.name === "groundMap";
+  const verticalScale = Math.max(Number(document.getElementById("z-scale")?.value || 10) / 10, 0.15);
+  const probeY = dtaCoordinates && !groundHit ? y / verticalScale : y;
+  const planUnit = csvCoordinates || (dtaCoordinates && planCalibrated) ? "m" : "render unit";
+  // Ground relief is illustrative, not an elevation survey. DTA structure Y is
+  // un-exaggerated only when reported as a calibrated vertical coordinate.
+  const verticalUnit = "unit";
+  const depthContext = csvCoordinates ? state.csvData : {};
 
   // ── Yapı tespiti (metal/oda/tünel) ──
   let structInfo = null;
@@ -204,10 +221,10 @@ function _doProbe(e) {
       label: s.label || s.guess || s.cue || structKind,
       cx: Number(s.cx) || 0,
       cy: Number(s.cy) || 0,
-      depthM: Number(s.depthFromSurfaceM ?? s.depth_from_surface_m ?? 0),
-      widthM: Number(s.widthM ?? s.width_m ?? 0),
-      lengthM: Number(s.lengthM ?? s.length_m ?? 0),
-      spreadM: Number(s.spreadM ?? s.spread_m ?? 0),
+      depth: Number(s.depthFromSurfaceM ?? s.depth_from_surface_m ?? 0),
+      width: Number(s.widthM ?? s.width_m ?? 0),
+      length: Number(s.lengthM ?? s.length_m ?? 0),
+      spread: Number(s.spreadM ?? s.spread_m ?? 0),
       magnetic: Number(s.magnetic ?? s.fieldStrength ?? 0),
       confidence: Number(s.confidence ?? s.score ?? 0),
       neden: s.neden || s.reason || "",
@@ -229,8 +246,6 @@ function _doProbe(e) {
     // Normalize → metre dönüşüm parametreleri
     const dims = anomalyStats?.dims;
     if (dims && normCenter) {
-      const halfW = dims.w / 2;
-      const halfD = dims.d / 2;
 
       for (let i = 0; i < normPoints.length; i++) {
         const p = normPoints[i];
@@ -250,12 +265,21 @@ function _doProbe(e) {
   }
 
   // Image grid'den de manyetik oku (hybrid modda)
-  if (magnetic === null && state.surfaceState?.imageGrid) {
-    const grid = state.surfaceState.imageGrid;
-    const gridRes = state.surfaceState.gridRes || 64;
-    const gx = Math.round(Math.max(0, Math.min(gridRes - 1, (x / (state.surfaceState.mapWidthM || 24) + 0.5) * gridRes)));
-    const gz = Math.round(Math.max(0, Math.min(gridRes - 1, (z / (state.surfaceState.mapDepthM || 24) + 0.5) * gridRes)));
-    const idx = gz * gridRes + gx;
+  if (magnetic === null && dtaCoordinates && surface?.imageGrid) {
+    const grid = surface.imageGrid;
+    const gridW = Number(surface.gridW ?? surface.grid_w ?? surface.gridRes ?? 64);
+    const gridH = Number(surface.gridH ?? surface.grid_h ?? surface.gridRes ?? 64);
+    const mapW = Number(planCalibrated
+      ? (surface.mapWidthM ?? surface.map_width_m)
+      : (surface.renderWidthUnits ?? surface.render_width_units));
+    const mapD = Number(planCalibrated
+      ? (surface.mapDepthM ?? surface.map_depth_m)
+      : (surface.renderDepthUnits ?? surface.render_depth_units));
+    const halfW = Number.isFinite(mapW) && mapW > 0 ? mapW / 2 : 5;
+    const halfD = Number.isFinite(mapD) && mapD > 0 ? mapD / 2 : halfW;
+    const gx = Math.round(Math.max(0, Math.min(gridW - 1, (x / (halfW * 2) + 0.5) * (gridW - 1))));
+    const gz = Math.round(Math.max(0, Math.min(gridH - 1, (z / (halfD * 2) + 0.5) * (gridH - 1))));
+    const idx = gz * gridW + gx;
     if (idx >= 0 && idx < grid.length && grid[idx]?.nT !== undefined) {
       magnetic = grid[idx].nT;
       magneticSource = "image";
@@ -267,16 +291,16 @@ function _doProbe(e) {
   if (structInfo) {
     const cx = structInfo.cx;
     const cz = structInfo.cy;
-    const depthM = structInfo.depthM;
-    const wM = structInfo.widthM;
-    const lM = structInfo.lengthM;
-    const spreadM = structInfo.spreadM;
+    const depthValue = structInfo.depth;
+    const wValue = structInfo.width;
+    const lValue = structInfo.length;
+    const spreadValue = structInfo.spread;
     const mag = structInfo.magnetic;
     const conf = structInfo.confidence;
 
     // Anomali merkezi → yüzey noktası
     const surfacePt = { x: cx.toFixed(2), z: cz.toFixed(2) };
-    const anomalyCenter = { x: cx.toFixed(2), y: (-depthM).toFixed(2), z: cz.toFixed(2) };
+    const anomalyCenter = { x: cx.toFixed(2), y: (-depthValue).toFixed(2), z: cz.toFixed(2) };
 
     // Yüzeye en yakın nokta (raycast yüzey noktası)
     const surfaceHit = { x: x.toFixed(2), y: "0.00", z: z.toFixed(2) };
@@ -290,10 +314,12 @@ function _doProbe(e) {
       surfacePt,
       anomalyCenter,
       surfaceHit,
-      depthM: depthM.toFixed(2),
-      widthM: wM.toFixed(2),
-      lengthM: lM.toFixed(2),
-      spreadM: spreadM.toFixed(2),
+      depth: (depthUnitValue(depthValue, hitObj?.userData?.csvStructure?.depthDisplaySource === "scene" ? {} : depthContext) ?? 0).toFixed(2),
+      width: wValue.toFixed(2),
+      length: lValue.toFixed(2),
+      spread: spreadValue.toFixed(2),
+      verticalUnit,
+      planUnit,
       magnetic: mag ? mag.toFixed(1) : "—",
       confidence: conf ? (conf * 100).toFixed(0) + "%" : "—",
       distToSurface,
@@ -304,8 +330,10 @@ function _doProbe(e) {
   // Probe sonucu
   const probe = {
     x: x.toFixed(2),
-    y: y.toFixed(2),
+    y: (depthUnitValue(probeY, depthContext) ?? 0).toFixed(2),
     z: z.toFixed(2),
+    planUnit,
+    verticalUnit,
     magnetic: magnetic !== null ? (typeof magnetic === "number" ? magnetic.toFixed(1) : magnetic) : "—",
     magneticSource,
     distance: Math.sqrt(nearestDist).toFixed(2),
@@ -316,7 +344,7 @@ function _doProbe(e) {
       x: nearestPoint.x?.toFixed(2),
       z: nearestPoint.z?.toFixed(2),
       mag: (nearestPoint.magnetic ?? nearestPoint.anomaly)?.toFixed(1),
-      depth: nearestPoint.y?.toFixed(2),
+      depth: (depthUnitValue(nearestPoint.y, state.csvData) ?? 0).toFixed(2),
     } : null,
   };
 
@@ -339,7 +367,7 @@ function _updateLabel(cx, cy, probe) {
 
   // Temel XYZ + Manyetik
   html += `<span style="color:#3edc8c;font-weight:600;">XYZ</span> `;
-  html += `<span style="color:#e0e0e0;">${probe.x}, ${probe.y}, ${probe.z}</span> m`;
+  html += `<span style="color:#e0e0e0;">X/Z ${probe.x}, ${probe.z} ${probe.planUnit} · Y ${probe.y} ${probe.verticalUnit}</span>`;
   if (probe.magnetic !== "—") {
     html += `\n<span style="color:${magColor};font-weight:600;">B</span> `;
     html += `<span style="color:#e0e0e0;">${probe.magnetic} nT</span>`;
@@ -355,26 +383,26 @@ function _updateLabel(cx, cy, probe) {
     html += `\n<span style="color:#ffd27a;font-weight:600;">${kindEmoji} ${kindLabel}</span> <span style="color:#888;">${sd.label}</span>`;
 
     // Anomali merkezi
-    html += `\n<span style="color:#555;">Merkez:</span> <span style="color:#e0e0e0;">${sd.anomalyCenter.x}, ${sd.anomalyCenter.y}, ${sd.anomalyCenter.z}</span> m`;
+    html += `\n<span style="color:#555;">Merkez:</span> <span style="color:#e0e0e0;">${sd.anomalyCenter.x}, ${sd.anomalyCenter.y}, ${sd.anomalyCenter.z}</span> ${sd.planUnit}/${sd.verticalUnit}`;
 
     // Yüzey noktası
-    html += `\n<span style="color:#555;">Yüzey:</span> <span style="color:#3edc8c;">${sd.surfacePt.x}, 0, ${sd.surfacePt.z}</span> m`;
+    html += `\n<span style="color:#555;">Yüzey:</span> <span style="color:#3edc8c;">${sd.surfacePt.x}, 0, ${sd.surfacePt.z}</span> ${sd.planUnit}/${sd.verticalUnit}`;
 
     // Derinlik + Boyut
-    html += `\n<span style="color:#555;">Derinlik:</span> <span style="color:#e0e0e0;">${sd.depthM}m</span>`;
-    if (sd.widthM !== "0.00") html += ` <span style="color:#555;">Genişlik:</span> <span style="color:#e0e0e0;">${sd.widthM}m</span>`;
-    if (sd.lengthM !== "0.00") html += ` <span style="color:#555;">Uzunluk:</span> <span style="color:#e0e0e0;">${sd.lengthM}m</span>`;
+    html += `\n<span style="color:#555;">Derinlik:</span> <span style="color:#e0e0e0;">${csvCoordinates || (dtaCoordinates && depthCalibrated) ? `${sd.depth}${sd.verticalUnit}` : `${sd.depth} ${sd.verticalUnit} (şematik)`}</span>`;
+    if (sd.width !== "0.00") html += ` <span style="color:#555;">Genişlik:</span> <span style="color:#e0e0e0;">${sd.width} ${sd.planUnit}${sd.planUnit === "render unit" ? " (şematik)" : ""}</span>`;
+    if (sd.length !== "0.00") html += ` <span style="color:#555;">Uzunluk:</span> <span style="color:#e0e0e0;">${sd.length} ${sd.planUnit}${sd.planUnit === "render unit" ? " (şematik)" : ""}</span>`;
 
     // Manyetik + Güven
     if (sd.magnetic !== "—") html += `\n<span style="color:#e85858;">Manyetik:</span> <span style="color:#e0e0e0;">${sd.magnetic} nT</span>`;
     if (sd.confidence !== "—") html += ` <span style="color:#555;">Güven:</span> <span style="color:#eab308;">${sd.confidence}</span>`;
 
     // Mesafe: cursor ile anomali merkezi arası
-    html += `\n<span style="color:#555;">Merkeze uzaklık:</span> <span style="color:#e0e0e0;">${sd.distToSurface}m</span>`;
+    html += `\n<span style="color:#555;">Merkeze yatay uzaklık:</span> <span style="color:#e0e0e0;">${sd.distToSurface} ${sd.planUnit}</span>`;
   } else if (probe.nearestCsvPoint) {
     // Yapı değil ama en yakın CSV noktası var
     const np = probe.nearestCsvPoint;
-    html += `\n<span style="color:#555;">En yakın nokta:</span> <span style="color:#e0e0e0;">(${np.x}, ${np.z}) derinlik:${np.depth}m</span>`;
+    html += `\n<span style="color:#555;">En yakın nokta:</span> <span style="color:#e0e0e0;">(${np.x}, ${np.z}) düşey:${np.depth} ${probe.verticalUnit}</span>`;
   }
 
   _labelEl.innerHTML = html;
@@ -406,9 +434,8 @@ function _updateStatusBar(probe) {
 
   let html =
     `<span style="color:#3edc8c;">⊕</span> ` +
-    `<span style="color:#555;">X:</span><span style="color:#e0e0e0;">${probe.x}</span> ` +
-    `<span style="color:#555;">Y:</span><span style="color:#e0e0e0;">${probe.y}</span> ` +
-    `<span style="color:#555;">Z:</span><span style="color:#e0e0e0;">${probe.z}</span> ` +
+    `<span style="color:#555;">X/Z (${probe.planUnit}):</span><span style="color:#e0e0e0;">${probe.x}, ${probe.z}</span> ` +
+    `<span style="color:#555;">Y (${probe.verticalUnit}):</span><span style="color:#e0e0e0;">${probe.y}</span> ` +
     `<span style="color:#444;">│</span> ` +
     `<span style="color:${magColor};">B:</span><span style="color:#e0e0e0;">${probe.magnetic} nT</span>`;
 
@@ -419,7 +446,7 @@ function _updateStatusBar(probe) {
     html += ` <span style="color:#444;">│</span> `;
     html += `<span style="color:#ffd27a;font-weight:600;">${kindLabel}</span> `;
     html += `<span style="color:#888;">${sd.label}</span> `;
-    html += `<span style="color:#555;">D:</span><span style="color:#e0e0e0;">${sd.depthM}m</span> `;
+    html += `<span style="color:#555;">D (${sd.verticalUnit}):</span><span style="color:#e0e0e0;">${sd.depth}</span> `;
     html += `<span style="color:#555;">M:</span><span style="color:#e85858;">${sd.magnetic}nT</span> `;
     html += `<span style="color:#555;">G:</span><span style="color:#eab308;">${sd.confidence}</span>`;
   }

@@ -13,6 +13,18 @@ export function depthRangeOf(surfaceOrMode) {
   return mode === "side" ? 15 : 30;
 }
 
+/**
+ * 0.4.189 öncesi kayıtlarda ölçek bayrakları yoktur; açılışta harita boyutundan
+ * türetilir (map_size_m > 0 ⇒ fiziksel metre) — eski kayıtlar 188 davranışıyla açılır.
+ */
+export function normalizeScaleFlags(surface) {
+  if (!surface || surface.metricScaleCalibrated !== undefined || surface.metric_scale_calibrated !== undefined) return surface;
+  const legacyMetric = Number(surface.mapSizeM ?? surface.map_size_m ?? 0) > 0;
+  surface.metricScaleCalibrated = legacyMetric;
+  surface.depthScaleCalibrated = legacyMetric;
+  return surface;
+}
+
 /** Normalize → dünya XZ (yan/dik aynı; mapD = görüntü en-boyu). */
 export function mapToWorld(nx, ny, mapW, mapD, _sideView = false) {
   const x = (nx - 0.5) * mapW;

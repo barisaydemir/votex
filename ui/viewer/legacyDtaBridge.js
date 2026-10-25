@@ -177,7 +177,7 @@ export function buildLegacyDtaCaseBrief(input = {}) {
  * Brief'i DTA/Gemini bağlamına uygun kompakt Türkçe metne çevirir.
  * Amaç: asistanın saha dilinde cevap verebilmesi için ölçüm-özeti bağlamı.
  */
-export function formatLegacyDtaCaseBriefText(brief) {
+export function formatLegacyDtaCaseBriefText(brief, { includeOperatorNotes = true } = {}) {
   if (!brief) return "";
   const lines = [
     "LEGACY3DMAG DİK ÇEKİM VAKA ÖZETİ (VOTEX → DTA bağlamı)",
@@ -211,8 +211,9 @@ export function formatLegacyDtaCaseBriefText(brief) {
   lines.push("", "TESPİTLER (güçten zayıfa):");
   brief.detections.forEach((detection, index) => {
     const lateral = detection.lateral ? ` · lateral aday %${detection.lateral.bestScorePct}` : "";
-    const review = detection.review.reviewed || detection.review.inReport || detection.review.notePreview
-      ? ` · incelendi=${detection.review.reviewed ? "evet" : "hayır"} · raporda=${detection.review.inReport ? "evet" : "hayır"}${detection.review.photoCount ? ` · ${detection.review.photoCount} foto` : ""}${detection.review.notePreview ? ` · not: "${detection.review.notePreview}"` : ""}`
+    const notePreview = includeOperatorNotes ? detection.review.notePreview : "";
+    const review = detection.review.reviewed || detection.review.inReport || notePreview
+      ? ` · incelendi=${detection.review.reviewed ? "evet" : "hayır"} · raporda=${detection.review.inReport ? "evet" : "hayır"}${detection.review.photoCount ? ` · ${detection.review.photoCount} foto` : ""}${notePreview ? ` · not: "${notePreview}"` : ""}`
       : "";
     lines.push(
       `  #${index + 1} ${detection.id} · Adım ${detection.stepIndex ?? "—"} · ${detection.type} · hat ${detection.stationM} m · offset ${detection.offsetM} m · derinlik ${detection.depthTopM}–${detection.depthBottomM} m · güven %${detection.confidencePct} · ${detection.strengthSigma}σ · ${detection.status}${detection.magneticResponse ? ` · ${detection.magneticResponse}` : ""}${lateral}${review}`,

@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { crossValidate, findConsensusDetections } from './crossValidation.js';
 import { invalidate } from '../viewer/scene.js';
+import { applyLayerVisibility } from '../modules/rail.js';
 
 // ── Sabitler ──
 
@@ -25,6 +26,12 @@ export const HINT_TYPES = {
   csvStrong: { color: 0x3b82f6, label: 'CSV Güçlü', priority: 3 },    // Mavi
   uncertain: { color: 0x6b7280, label: 'Belirsiz', priority: 4 },     // Gri
 };
+
+/**
+ * Sahne katmanı: HİBRİT dünyasında kalır ama İPUÇLARI aç/kapa tercihine uyar.
+ * Tek kaynak `ui/app/worldLayers.js` → `HINT_LAYERS` (bkz. rail.applyLayerVisibility).
+ */
+export const HYBRID_HINTS_LAYER = "hybrid-hints";
 
 /** İpucu boyutu (metre) */
 export const HINT_SIZES = {
@@ -114,7 +121,7 @@ export function generateHints(crossValResult, options = {}) {
         magnetic: ((m.image.magnetic || 0) + (m.csv.magnetic || 0)) / 2,
         confidence: m.confidence * 0.5,
         source: 'mismatch',
-        label: `Belirsiz · fark: ${m.depthDiff.toFixed(1)}m`,
+        label: `Belirsiz · fark: ${m.depthDiff.toFixed(1)} m`,
         data: m,
       });
     }
@@ -151,7 +158,8 @@ export function addHintsToScene(scene, hints, options = {}) {
 
   const group = new THREE.Group();
   group.name = 'hybridHints';
-  group.userData.votexLayer = 'hybrid'; // yalnız HİBRİT modülünde görünür
+  // Yalnız HİBRİT dünyasında çizilir; ayrıca İPUÇLARI tercihi kapalıysa gizlenir.
+  group.userData.votexLayer = HYBRID_HINTS_LAYER;
 
   for (const hint of hints) {
     const hintType = HINT_TYPES[hint.type] || HINT_TYPES.uncertain;
@@ -175,7 +183,8 @@ export function addHintsToScene(scene, hints, options = {}) {
     });
     const sphere = new THREE.Mesh(sphereGeo, sphereMat);
     sphere.position.set(worldX, worldY, worldZ);
-    sphere.userData = { hint };
+    // `hintMarker`: "bu ipucunun TOPU" — odak/uçuş bu nesneye yapılır.
+    sphere.userData = { hint, hintMarker: true };
     group.add(sphere);
 
     // 2) Dış halka (parlak kenar)
@@ -189,6 +198,9 @@ export function addHintsToScene(scene, hints, options = {}) {
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.copy(sphere.position);
     ring.lookAt(0, worldY, 0); // Kameraya bakacak
+    // Halka ve çizgi de AYNI ipucuna bağlıdır: tek ipucu kaldırılınca
+    // üçü birlikte gider (referans eşleşmesi, konum tahmini yok).
+    ring.userData = { hint };
     group.add(ring);
 
     // 3) Yüzeyden derinliğe çizgi (kılavuz)
@@ -208,11 +220,15 @@ export function addHintsToScene(scene, hints, options = {}) {
       });
       const line = new THREE.Line(lineGeo, lineMat);
       line.computeLineDistances();
+      line.userData = { hint };
       group.add(line);
     }
   }
 
   scene.add(group);
+  // Yeni grup varsayılan olarak görünür gelir; dünya + İPUÇLARI tercihi TEK
+  // kaynaktan uygulanır (aksi hâlde ipuçları kapalıyken de çizilirdi).
+  applyLayerVisibility();
   invalidate();
   console.log(`[HybridHints] ${hints.length} ipucu 3D sahneye eklendi`);
 
@@ -239,6 +255,131 @@ export function removeHintsFromScene(scene) {
     return true;
   }
   return false;
+}
+
+// ── İpucu Listesi (HİBRİT paneli — tıklanır, tek tek kaldırılır) ──
+
+/** Panelde gösterilen en fazla ipucu satırı (kalanı "+N ipucu daha" diye söylenir). */
+export const HINT_LIST_LIMIT = 12;
+
+/** İpucu tipinin görünen adı (tek kaynak: HINT_TYPES). */
+export function hintTypeLabel(type) {
+  return (HINT_TYPES[type] || HINT_TYPES.uncertain).label;
+}
+
+function hintColorHex(type) {
+  const ht = HINT_TYPES[type] || HINT_TYPES.uncertain;
+  return `#${ht.color.toString(16).padStart(6, '0')}`;
+}
+
+/** Satırın gösterdiği ölçüler — ölçü yoksa "—" (uydurma sayı yok). */
+export function hintRowFields(hint = {}) {
+  const depth = Number(hint?.depth);
+  const conf = Number(hint?.confidence);
+  return {
+    type: hintTypeLabel(hint?.type),
+    color: hintColorHex(hint?.type),
+    confidenceText: Number.isFinite(conf) ? `%${(conf * 100).toFixed(0)}` : '—',
+    depthText: Number.isFinite(depth) ? `${depth.toFixed(1)} m` : 'derinlik belirsiz',
+  };
+}
+
+/**
+ * Tek ipucu satırı: tip · güven · derinlik + ✕ (bu ipucunu sahneden kaldır).
+ *
+ * Satır TIKLANABİLİR (`data-hint-focus`) — panel 3B'de o topa uçar.
+ *
+ * @param {Object} hint
+ * @param {number} index — paneldeki satır indeksi (sahne nesnesi bu indeksle değil,
+ *   REFERANSLA bulunur — bkz. sceneObjectForHint)
+ * @param {{dismissed?: boolean}} [options]
+ */
+export function formatHintRow(hint, index, { dismissed = false } = {}) {
+  const f = hintRowFields(hint);
+  return `
+    <div class="hint-row-wrap${dismissed ? ' is-dismissed' : ''}" data-hint-row="${index}">
+      <button type="button" class="hint-row" data-hint-focus="${index}" title="${dismissed ? 'Kaldırıldı' : "3B'de bu ipucuna uç"}"${dismissed ? ' disabled' : ''}>
+        <span class="hint-dot" style="background:${f.color}"></span>
+        <span class="hint-label">${f.type}</span>
+        <span class="hint-conf">${f.confidenceText}</span>
+        <span class="hint-depth">${f.depthText}</span>
+      </button>
+      <button type="button" class="hint-dismiss" data-hint-dismiss="${index}" title="${dismissed ? 'Kaldırıldı' : 'Bu ipucunu sahneden kaldır'}" aria-label="İpucu ${index + 1} kaldır"${dismissed ? ' disabled' : ''}>✕</button>
+    </div>`;
+}
+
+/**
+ * İpucu listesi (düz, indeksli satırlar) + dürüst sayı satırı.
+ *
+ * @param {Array} hints
+ * @param {{limit?:number, dismissed?:(index:number, hint:Object)=>boolean}} [options]
+ *   `dismissed` yalnız GÖRÜNÜMÜ işaretler; sahneden kaldırma `removeHintFromScene` işidir.
+ */
+export function formatHintRows(hints = [], options = {}) {
+  const { limit = HINT_LIST_LIMIT, dismissed = null } = options;
+  const list = Array.isArray(hints) ? hints : [];
+  if (!list.length) {
+    return '<div class="hints-empty">Bu analizde çapraz doğrulama ipucu üretilmedi (image + CSV tespitleri çaprazlanmadı).</div>';
+  }
+  const isOut = typeof dismissed === 'function' ? dismissed : () => false;
+  const shown = list.slice(0, Math.max(1, limit));
+  const dismissedCount = list.filter((h, i) => isOut(i, h)).length;
+  const rows = shown.map((h, i) => formatHintRow(h, i, { dismissed: isOut(i, h) }));
+  const hidden = list.length - shown.length;
+  return `
+    <div class="hints-list">
+      <div class="hints-count">${list.length} ipucu${dismissedCount > 0 ? ` · ${dismissedCount} kaldırıldı` : ''}</div>
+      ${rows.join('')}
+      ${hidden > 0 ? `<div class="hints-more">+${hidden} ipucu daha (ilk ${shown.length} gösterilir)</div>` : ''}
+    </div>`;
+}
+
+/**
+ * Sahnede bu ipucuna karşılık gelen TOP nesnesini bul.
+ *
+ * Eşleşme REFERANS iledir: `unifiedAnalysis` ipuçlarını çerçeveye taşırken
+ * kopya üretir ve kopya `source` alanıyla kaynağını taşır. Sıraya/tahmine göre
+ * eşleştirme yapılmaz — yanlış topa uçulmaz.
+ *
+ * @param {THREE.Scene} scene
+ * @param {Object} hint — panelin gösterdiği ipucu nesnesi
+ * @returns {THREE.Object3D|null}
+ */
+export function sceneObjectForHint(scene, hint) {
+  const group = scene?.getObjectByName?.('hybridHints');
+  if (!group || !hint) return null;
+  let found = null;
+  group.children.forEach((obj) => {
+    if (found || !obj.userData?.hintMarker) return;
+    const h = obj.userData.hint;
+    if (h === hint || h?.source === hint) found = obj;
+  });
+  return found;
+}
+
+/**
+ * Tek ipucunu sahneden kaldır (top + halka + derinlik çizgisi).
+ *
+ * Kaldırma OTURUMLUKTUR: yeni analiz ipuçlarını yeniden üretir. Sahneye
+ * dokunmayan bir istek için sessizce "olmadı" denir (uydurma başarı yok).
+ *
+ * @returns {number} kaldırılan nesne sayısı (0 = bu ipucu sahnede yok)
+ */
+export function removeHintFromScene(scene, hint) {
+  const group = scene?.getObjectByName?.('hybridHints');
+  if (!group || !hint) return 0;
+  const doomed = group.children.filter((obj) => {
+    const h = obj.userData?.hint;
+    return h === hint || h?.source === hint;
+  });
+  for (const obj of doomed) {
+    group.remove(obj);
+    obj.geometry?.dispose?.();
+    const materials = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+    for (const mat of materials) { mat.map?.dispose?.(); mat.dispose?.(); }
+  }
+  if (doomed.length > 0) invalidate();
+  return doomed.length;
 }
 
 // ── İpucu Listesi (2D Panel) ──
@@ -273,7 +414,7 @@ export function formatHintsList(hints) {
         <div class="hint-row" data-hint-x="${h.x}" data-hint-y="${h.y}" data-hint-depth="${h.depth}">
           <span class="hint-dot" style="background:${color}"></span>
           <span class="hint-label">${h.label}</span>
-          <span class="hint-depth">${h.depth.toFixed(1)}m</span>
+          <span class="hint-depth">${h.depth.toFixed(1)} m</span>
           <span class="hint-conf">${(h.confidence * 100).toFixed(0)}%</span>
         </div>
       `);

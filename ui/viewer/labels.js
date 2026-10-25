@@ -4,7 +4,7 @@ import { invalidate } from "./scene.js";
 import { setStatus } from "../app/status.js";
 import { updateStageHud } from "../ui/stageHud.js";
 import { applyFreeDrawVisibility } from "./builders/freeDraw.js";
-import { isValuableMetal } from "../i18n/labels.js";
+import { isStrongMetalAnomaly } from "../i18n/labels.js";
 
 export function fitText(ctx, text, maxWidth, baseSize, minSize = 11) {
   let size = baseSize;
@@ -126,14 +126,26 @@ function worldPosOf(object, fallback) {
   return fallback?.clone?.() || new THREE.Vector3();
 }
 
+/**
+ * Seçim halkasını kaldır (odak bırakıldığında çağrılır).
+ *
+ * Tek sahibi burasıdır: halkayı kuran da kaldıran da bu dosyadır; panel
+ * `state.selectionMarker`ı elle sökmaz.
+ * @returns {boolean} kaldırılacak halka var mıydı
+ */
+export function clearSelectionMarker() {
+  if (!state.selectionMarker) return false;
+  state.scene?.remove(state.selectionMarker);
+  state.selectionMarker.geometry?.dispose();
+  state.selectionMarker.material?.dispose();
+  state.selectionMarker = null;
+  invalidate();
+  return true;
+}
+
 function placeSelectionRing(position) {
   if (!state.scene || !position) return;
-  if (state.selectionMarker) {
-    state.scene.remove(state.selectionMarker);
-    state.selectionMarker.geometry?.dispose();
-    state.selectionMarker.material?.dispose();
-    state.selectionMarker = null;
-  }
+  clearSelectionMarker();
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.55, 0.85, 48),
     new THREE.MeshBasicMaterial({
@@ -154,27 +166,23 @@ function placeSelectionRing(position) {
 }
 
 /**
- * Kamerayı animasyonla bir pozisyona taşı.
- * @param {THREE.Vector3} position - hedef nokta
- * @param {number} radius - yapı yarıçapı / boyutu
- * @param {string} title - HUD başlığı
- * @param {Object} [opts] - opsiyonel ayarlar
- * @param {number} [opts.duration] - animasyon süresi (ms, varsayılan 650)
- * @param {number} [opts.distScale] - kamera uzaklık çarpanı (varsayılan 2.4)
- * @param {number} [opts.heightScale] - kamera yükseklik çarpanı (varsayılan 0.55)
+ * Kamerayı animasyonla bir POZA taşı (pozisyon + hedef).
+ *
+ * Uçuşun TEK tween'i burasıdır: `flyCameraTo` hedef pozu hesaplar ve buraya
+ * devreder; "odaya dön" gibi geri dönüşler de aynı yumuşaklıktan geçer (ikinci
+ * bir animasyon eğrisi yazma).
+ *
+ * @param {THREE.Vector3} position - varılacak kamera konumu
+ * @param {THREE.Vector3} target - varılacak bakış hedefi
+ * @param {string|null} [title] - HUD başlığı (verilmezse yazılmaz)
+ * @param {Object} [opts] - `duration` (ms, varsayılan 650)
  */
-export function flyCameraTo(position, radius, title, opts) {
-  if (!state.camera || !state.controls || !position) return;
-  placeSelectionRing(position);
-  updateStageHud(true);
-
+export function flyCameraToPose(position, target, title = null, opts = {}) {
+  if (!state.camera || !state.controls || !position || !target) return;
   const startCam = state.camera.position.clone();
   const startTarget = state.controls.target.clone();
-  const endTarget = position.clone();
-  const distScale = opts?.distScale ?? 2.4;
-  const heightScale = opts?.heightScale ?? 0.55;
-  const dist = Math.max(radius || 4, 4) * distScale;
-  const endCam = endTarget.clone().add(new THREE.Vector3(dist * 0.75, dist * heightScale, dist * 0.8));
+  const endCam = position.clone();
+  const endTarget = target.clone();
   const t0 = performance.now();
   const dur = opts?.duration ?? 650;
 
@@ -189,6 +197,52 @@ export function flyCameraTo(position, radius, title, opts) {
   }
   requestAnimationFrame(tick);
   if (title) setStatus(`Odak: ${title}`);
+}
+
+/**
+ * Kamera POZU: hedefin uzağına yerleşme çarpanları (birim uzaklık başına).
+ *
+ * Dışa açıktır çünkü kadraj HESABI yapan modüller (ör. CANLI 3D çoklu seçim
+ * derinlik kuralı) aynı pozu okuyup dikey görüş açısını hesaplar — sayıyı
+ * ikinci bir yerde yazma.
+ */
+export const FLY_CAMERA_POSE = Object.freeze({ x: 0.75, z: 0.8 });
+
+/** Varsayılan uzaklık çarpanı (`flyCameraTo` bunu kullanır). */
+export const FLY_CAMERA_DIST_SCALE = 2.4;
+
+/**
+ * Kameranın hedefe uzaklığı — `flyCameraTo`nun kendi formülü (tek kaynak).
+ * @param {number} radius — hedef yarıçapı (m); 4 m altı 4 m sayılır
+ * @param {number} [distScale=2.4]
+ */
+export function flyCameraDistance(radius, distScale = FLY_CAMERA_DIST_SCALE) {
+  const r = Number(radius) > 0 ? Number(radius) : 4;
+  const scale = Number(distScale) > 0 ? Number(distScale) : FLY_CAMERA_DIST_SCALE;
+  return Math.max(r, 4) * scale;
+}
+
+/**
+ * Kamerayı animasyonla bir noktaya taşı (seçim halkası + künye ile).
+ * @param {THREE.Vector3} position - hedef nokta
+ * @param {number} radius - yapı yarıçapı / boyutu
+ * @param {string} title - HUD başlığı
+ * @param {Object} [opts] - opsiyonel ayarlar
+ * @param {number} [opts.duration] - animasyon süresi (ms, varsayılan 650)
+ * @param {number} [opts.distScale] - kamera uzaklık çarpanı (varsayılan 2.4)
+ * @param {number} [opts.heightScale] - kamera yükseklik çarpanı (varsayılan 0.55)
+ */
+export function flyCameraTo(position, radius, title, opts) {
+  if (!state.camera || !state.controls || !position) return;
+  placeSelectionRing(position);
+  updateStageHud(true);
+  const distScale = opts?.distScale ?? FLY_CAMERA_DIST_SCALE;
+  const heightScale = opts?.heightScale ?? 0.55;
+  const dist = flyCameraDistance(radius, distScale);
+  const endCam = position.clone().add(
+    new THREE.Vector3(dist * FLY_CAMERA_POSE.x, dist * heightScale, dist * FLY_CAMERA_POSE.z),
+  );
+  flyCameraToPose(endCam, position, title, opts);
 }
 
 export function focusStructure(id) {
@@ -218,13 +272,13 @@ export function focusStructure(id) {
   window.dispatchEvent(new CustomEvent("votex:selection-change", { detail: { id } }));
 }
 
-export function focusBestValuableMetal(surface) {
+export function focusBestStrongMetalAnomaly(surface) {
   const metals = surface?.structures?.metals || [];
   let bestI = -1;
   let bestS = -1;
   for (let i = 0; i < metals.length; i++) {
     const m = metals[i];
-    if (!isValuableMetal(m)) continue;
+    if (!isStrongMetalAnomaly(m)) continue;
     const s = Number(m.fieldStrength ?? m.field_strength ?? m.intensity ?? 0);
     if (s >= bestS) {
       bestS = s;

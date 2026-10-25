@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { createFrameProfiler } from "./frameProfile.js";
 import {
   HEAT_PX_PER_M,
   LEGACY_STANDARD_COLUMNS,
   buildLegacyJsonFromMessages,
+  collectLegacyRows,
   computeScanCoverage,
   createBtJsonAssembler,
   createLiveHeatAccumulator,
@@ -10,9 +12,12 @@ import {
   heatPointsToTrail,
   isPointMessage,
   legacyRowToHeatPoint,
+  legacyRowToMeterPoint,
   legacyRowsToHeatPoints,
+  legacyRowsToMeterPoints,
   resolveLegacyFieldColumns,
 } from "./btStream.js";
+import { applyFieldRoles } from "./fieldRoles.js";
 
 describe("computeScanCoverage", () => {
   const P = (xM, yM) => ({ x: xM * HEAT_PX_PER_M, y: yM * HEAT_PX_PER_M });
@@ -168,6 +173,77 @@ describe("createBtJsonAssembler", () => {
   });
 });
 
+describe("metin (CSV) satır çerçeveleri — JSON olmayan cihaz akışı", () => {
+  // Ölçülen gerçek çıktı: başlıksız 12 alanlı satırlar (BLE, 115200).
+  const SAMPLE =
+    [
+      "4,943,452,10,6,5,-40,-245,34,102,0,187",
+      "7,943,453,0,5,5,-40,-247,35,130,0,187",
+      "5,943,450,-2,11,3,-40,-247,35,155,0,187",
+    ].join("\n") + "\n";
+
+  it("sayısal satırları ölçüm mesajına çevirir (JSON birleştirici artık yutmuyor)", () => {
+    const a = createBtJsonAssembler();
+    a.pushText(SAMPLE);
+    expect(a.stats().messageCount).toBe(3);
+    expect(a.stats().pointCount).toBe(3);
+    expect(a.stats().droppedCount).toBe(0);
+    expect(a.values()[0]).toEqual([4, 943, 452, 10, 6, 5, -40, -245, 34, 102, 0, 187]);
+  });
+
+  it("base64 parçası satır ortasında bölünse de çerçeve tamamlanınca çıkar", () => {
+    const a = createBtJsonAssembler();
+    const cut = SAMPLE.indexOf("\n") + 8; // ilk satırın ortası
+    a.pushBase64(btoa(SAMPLE.slice(0, cut)));
+    expect(a.stats().pointCount).toBe(1);
+    a.pushBase64(btoa(SAMPLE.slice(cut)));
+    expect(a.stats().pointCount).toBe(3);
+    expect(a.stats().bufferedChars).toBe(0);
+  });
+
+  it("satır sonu gelmeyen son çerçeveyi flush okur (atılmaz)", () => {
+    const a = createBtJsonAssembler();
+    a.pushText("1,2,3,4,5,6");
+    expect(a.stats().pointCount).toBe(0); // yarım satır tamponda bekler
+    a.flush();
+    expect(a.stats().pointCount).toBe(1);
+    expect(a.stats().droppedCount).toBe(0);
+  });
+
+  it("okunamayan satır SAYILIR; tek sayı satırı ölçüm noktası olmaz", () => {
+    const a = createBtJsonAssembler();
+    a.pushText("cihaz hazır\n1,2,3\n7\n1,2,3,4,5,6\n");
+    expect(a.stats().droppedCount).toBe(2); // cümle + tek sayı
+    expect(a.stats().pointCount).toBe(2); // iki sayısal çok alanlı satır
+  });
+
+  it("başlık satırı sütun adı olarak taşınır (başlıklı CSV cihazı)", () => {
+    const a = createBtJsonAssembler();
+    a.pushText("bx,by,bz,x_coords,y_coords\n1,2,3,0.5,0.6\n4,5,6,0.7,0.8\n");
+    const built = buildLegacyJsonFromMessages(a.values());
+    expect(built.ok).toBe(true);
+    expect(built.columns).toEqual(["bx", "by", "bz", "x_coords", "y_coords"]);
+    expect(built.pointCount).toBe(2);
+  });
+
+  it("başlıksız satırların adı envanterle AYNI (#1…#12) — eşleme satırlara uyar", () => {
+    const a = createBtJsonAssembler();
+    a.pushText(SAMPLE);
+    const { columns, rows } = collectLegacyRows(a.values());
+    const prof = createFrameProfiler();
+    prof.pushText(SAMPLE);
+    // TEK ad kaynağı: envanterde görünen ad, ölçüm satırının sütun adıdır.
+    expect(columns).toEqual(prof.snapshot().fields.map((f) => f.name));
+    // Operatörün envanterdeki adlarla yaptığı eşleme artık uygulanır:
+    const applied = applyFieldRoles(columns, { x_pos: "#2", y_pos: "#3", bx: "#4", by: "#5", bz: "#6" });
+    expect(applied.ok).toBe(true);
+    const heat = legacyRowsToHeatPoints(applied.columns, rows);
+    expect(heat).toHaveLength(3);
+    expect(heat[0].x).toBeCloseTo(943 * HEAT_PX_PER_M);
+    expect(heat[0].y).toBeCloseTo(452 * HEAT_PX_PER_M);
+  });
+});
+
 describe("isPointMessage", () => {
   it("sayı dizilerini ve düz kayıtları satır sayar", () => {
     expect(isPointMessage([0, 1, 2, 369])).toBe(true);
@@ -303,7 +379,7 @@ describe("resolveLegacyFieldColumns", () => {
   it("konum veya manyetik sütun eksikse sessiz tahmin üretmez (null)", () => {
     expect(resolveLegacyFieldColumns(["x", "y", "z"])).toBeNull(); // konum yok
     expect(resolveLegacyFieldColumns(["x_coords", "y_coords"])).toBeNull(); // manyetik yok
-    expect(resolveLegacyFieldColumns(["col_0", "col_1"])).toBeNull(); // bilinmeyen adlar
+    expect(resolveLegacyFieldColumns(["#1", "#2"])).toBeNull(); // bilinmeyen adlar
   });
 });
 
@@ -325,6 +401,38 @@ describe("legacyRowToHeatPoint / legacyRowsToHeatPoints", () => {
   });
 });
 
+describe("legacyRowToMeterPoint / legacyRowsToMeterPoints (HİBRİT veri köprüsü)", () => {
+  it("konumu PİKSEL çarpanı olmadan metre verir; manyetik |B|", () => {
+    const cols = resolveLegacyFieldColumns(LEGACY_STANDARD_COLUMNS);
+    const p = legacyRowToMeterPoint([0, 3, 4, 0, 1.5, 2.5], cols);
+    // Isı noktası piksel ölçeğinde; HİBRİT noktası METRE — aynı satır, tek dönüşüm.
+    expect(p.x).toBeCloseTo(1.5);
+    expect(p.y).toBeCloseTo(2.5);
+    expect(p.magnetic).toBeCloseTo(5);
+    const heat = legacyRowToHeatPoint([0, 3, 4, 0, 1.5, 2.5], cols);
+    expect(heat.x).toBeCloseTo(p.x * HEAT_PX_PER_M);
+    expect(heat.magnetic).toBeCloseTo(p.magnetic);
+  });
+
+  it("konum kolonları yoksa boş dizi — ızgara uydurulmaz", () => {
+    expect(legacyRowsToMeterPoints(["x", "y", "z"], [[1, 2, 3]])).toEqual([]);
+    expect(legacyRowsToMeterPoints(LEGACY_STANDARD_COLUMNS, [[0, 1, 2, 3]])).toEqual([]);
+    expect(legacyRowsToMeterPoints(null, [])).toEqual([]);
+  });
+
+  it("geçerli satırları sırayla çevirir", () => {
+    const points = legacyRowsToMeterPoints(LEGACY_STANDARD_COLUMNS, [
+      [0, 3, 4, 0, 0, 0],
+      [0, 0, 0, 5, 2, 3],
+      [0, "bozuk", 0, 0, 1, 1],
+    ]);
+    expect(points).toEqual([
+      { x: 0, y: 0, magnetic: 5 },
+      { x: 2, y: 3, magnetic: 5 },
+    ]);
+  });
+});
+
 describe("createLiveHeatAccumulator", () => {
   it("mesajlar geldikçe nokta üretir, değişmeyen akışta önbelleği kullanır", () => {
     const acc = createLiveHeatAccumulator();
@@ -339,7 +447,7 @@ describe("createLiveHeatAccumulator", () => {
 
   it("geç gelen sütun başlığı geriye dönük uygulanır", () => {
     const acc = createLiveHeatAccumulator();
-    // 5 sütunlu dizi — başlıksız: col_* → çözümlenemez, nokta üretilmez
+    // 5 sütunlu dizi — başlıksız: `#1…` → çözümlenemez, nokta üretilmez
     expect(acc.update([[1, 2, 3, 4, 5]])).toEqual([]);
     // Başlık mesajı gelince aynı satır geriye dönük eşlenir
     const pts = acc.update([[1, 2, 3, 4, 5], ["x", "y", "z", "x_coords", "y_coords"]]);
@@ -353,5 +461,143 @@ describe("createLiveHeatAccumulator", () => {
     acc.update([[0, 3, 4, 0, 1, 2]]);
     acc.reset();
     expect(acc.update([])).toEqual([]);
+  });
+});
+
+describe("alan eşlemesi (operatör rolleri)", () => {
+  const ROLES = { x_pos: "px", y_pos: "py", bx: "x", by: "y", bz: "z" };
+  const rows = [
+    { px: 0, py: 0, x: 1, y: 2, z: 3 },
+    { px: 1, py: 0, x: 4, y: 5, z: 6 },
+  ];
+
+  it("belge sütunlarını kanonik adlara çevirir (Rust bu adları tanır)", () => {
+    const built = buildLegacyJsonFromMessages(rows, { fieldRoles: ROLES });
+    expect(built.ok).toBe(true);
+    const doc = JSON.parse(built.content);
+    expect(doc.scan.columns).toEqual(["x_coords", "y_coords", "bx", "by", "bz"]);
+    expect(built.fieldRoles.ok).toBe(true);
+    expect(built.fieldRoles.missing).toEqual([]);
+    // Satır sırası değişmez — yalnız adlar çevrilir.
+    expect(doc.scan.data[1]).toEqual([1, 0, 4, 5, 6]);
+  });
+
+  it("eksik eşleme YARIM uygulanmaz; varsayılan sütunlar korunur", () => {
+    const built = buildLegacyJsonFromMessages(rows, { fieldRoles: { bx: "x", by: "y" } });
+    expect(built.ok).toBe(true);
+    expect(built.columns).toEqual(["px", "py", "x", "y", "z"]);
+    expect(built.fieldRoles.ok).toBe(false);
+    expect(built.fieldRoles.missing.map((m) => m.role)).toContain("bz");
+  });
+
+  it("eşleme olmadan çözülemeyen akış, eşlemeyle canlı haritaya girer", () => {
+    expect(createLiveHeatAccumulator().update(rows)).toEqual([]);
+    const acc = createLiveHeatAccumulator({ fieldRoles: ROLES });
+    const pts = acc.update(rows);
+    expect(pts).toHaveLength(2);
+    expect(pts[0].magnetic).toBeCloseTo(Math.hypot(1, 2, 3));
+    expect(pts[0].x).toBeCloseTo(0);
+    expect(pts[1].x).toBeCloseTo(1 * HEAT_PX_PER_M);
+  });
+});
+
+describe("koordinat birimi (ölçek + dönüşüm raporu)", () => {
+  const ROWS = [
+    { time: 0, bx: 1, by: 2, bz: 3, x_coords: 100, y_coords: 250 },
+    { time: 1, bx: 4, by: 5, bz: 6, x_coords: 200, y_coords: 300 },
+  ];
+
+  it("belgeye metre uzayında yazılır ve birim metadata'da taşınır", () => {
+    const built = buildLegacyJsonFromMessages(ROWS, { unit: "cm" });
+    const doc = JSON.parse(built.content);
+    const cols = doc.scan.columns;
+    const ix = cols.indexOf("x_coords");
+    const iy = cols.indexOf("y_coords");
+    expect(doc.scan.data[0][ix]).toBeCloseTo(1, 12);
+    expect(doc.scan.data[0][iy]).toBeCloseTo(2.5, 12);
+    expect(doc.scan.data[1][ix]).toBeCloseTo(2, 12);
+    // Belgede YAZILI değerler metredir; cihazın birimi ayrıca taşınır.
+    expect(doc.metadata.coordinate_unit).toBe("m");
+    expect(doc.metadata.coordinate_input_unit).toBe("cm");
+    expect(doc.metadata.coordinate_scale).toBeCloseTo(0.01, 12);
+    expect(built.conversion).toMatchObject({ unit: "cm", rowsIn: 2, rowsOut: 2, dropped: 0 });
+  });
+
+  it("alan ölçüsü verilmezse metadata'ya YAZILMAZ (uydurma 4 × 5 yok) ve rapor null alanla döner", () => {
+    const built = buildLegacyJsonFromMessages(ROWS, { unit: "m" });
+    const doc = JSON.parse(built.content);
+    expect(doc.metadata.x_meters).toBeUndefined();
+    expect(doc.metadata.y_meters).toBeUndefined();
+    expect(built.conversion.field).toEqual({ widthM: null, lengthM: null });
+  });
+
+  it("alan ölçüsü verilirse metadata'ya ve rapora aynı sayı gider", () => {
+    const built = buildLegacyJsonFromMessages(ROWS, { unit: "m", xMeters: 4, yMeters: 5 });
+    const doc = JSON.parse(built.content);
+    expect(doc.metadata.x_meters).toBe(4);
+    expect(doc.metadata.y_meters).toBe(5);
+    expect(built.conversion.field).toEqual({ widthM: 4, lengthM: 5 });
+  });
+
+  it("kullanılamayan satır belgede kalır ama pointCount düşer (sıra kaymaz)", () => {
+    const rows = [
+      ROWS[0],
+      { time: 1, bx: 4, by: 5, bz: 6, x_coords: null, y_coords: 300 },
+      ROWS[1],
+    ];
+    const built = buildLegacyJsonFromMessages(rows, { unit: "m" });
+    const doc = JSON.parse(built.content);
+    expect(doc.scan.data).toHaveLength(3);
+    expect(built.pointCount).toBe(2);
+    expect(built.conversion.reasons).toEqual([
+      { code: "position", text: "konum okunamadı", count: 1, firstRow: 1 },
+    ]);
+  });
+
+  it("ısı haritası ve HİBRİT metre köprüsü de aynı birimi okur", () => {
+    const cmRows = [[0, 3, 4, 369, 100, 250]];
+    const mRows = [[0, 3, 4, 369, 1, 2.5]];
+    const heatCm = legacyRowsToHeatPoints(
+      LEGACY_STANDARD_COLUMNS,
+      cmRows,
+      { unit: "cm" },
+    );
+    const heatM = legacyRowsToHeatPoints(LEGACY_STANDARD_COLUMNS, mRows, { unit: "m" });
+    expect(heatCm[0].x).toBeCloseTo(heatM[0].x, 6);
+    expect(heatCm[0].y).toBeCloseTo(heatM[0].y, 6);
+
+    const meterCm = legacyRowsToMeterPoints(LEGACY_STANDARD_COLUMNS, cmRows, { unit: "cm" });
+    const meterM = legacyRowsToMeterPoints(LEGACY_STANDARD_COLUMNS, mRows, { unit: "m" });
+    expect(meterCm[0].x).toBeCloseTo(meterM[0].x, 12);
+    expect(meterCm[0].y).toBeCloseTo(meterM[0].y, 12);
+
+    const acc = createLiveHeatAccumulator({ unit: "mm" });
+    const mm = acc.update([[0, 3, 4, 369, 1000, 2500]]);
+    // 6 sütunlu standart dizilim: [time, x, y, z, x_coords, y_coords] — mm konumu metreye iner.
+    expect(mm[0].x).toBeCloseTo(1 * HEAT_PX_PER_M, 6);
+    expect(mm[0].y).toBeCloseTo(2.5 * HEAT_PX_PER_M, 6);
+  });
+
+  it("doğrulanmamış birim metadata'da işaretlenir", () => {
+    const built = buildLegacyJsonFromMessages(ROWS, { unit: "raw" });
+    const doc = JSON.parse(built.content);
+    // Değerler olduğu gibi kalır ve birim İDDİA EDİLMEZ.
+    expect(doc.metadata.coordinate_unit).toBe("");
+    expect(doc.metadata.coordinate_unit_verified).toBe(false);
+  });
+
+  it("kendi birimini söyleyen belge seçiciyle İKİNCİ kez ölçeklenmez", () => {
+    // Daha önce metreye çevrilmiş belge (coordinate_unit m) panelde cm seçiliyken
+    // olduğu gibi kalır — çift çarpım sahneyi 100× küçültürdü.
+    const doc = {
+      metadata: { coordinate_unit: "m", x_coords: 1 },
+      scan: { columns: ["x_coords", "y_coords", "bx", "by", "bz"], data: [[1, 2, 3, 4, 5]] },
+    };
+    const built = buildLegacyJsonFromMessages([doc], { unit: "cm" });
+    const out = JSON.parse(built.content);
+    expect(out.scan.data[0][0]).toBe(1);
+    expect(out.scan.data[0][1]).toBe(2);
+    expect(built.conversion.unit).toBe("m");
+    expect(out.metadata.coordinate_input_unit).toBeUndefined();
   });
 });

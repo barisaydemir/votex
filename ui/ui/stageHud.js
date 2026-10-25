@@ -1,7 +1,25 @@
 import * as THREE from "three";
 import { $, state } from "../app/state.js";
 import { depthRangeOf } from "../viewer/coords.js";
-import { formatDepthM } from "../viewer/colors.js";
+import { formatDepthUnit } from "../viewer/depthDisplay.js";
+import { clusterDepthTicks } from "../live/liveDepthScale.js";
+
+/** Çubuk yüksekliği okunamazsa (birim testi/başsız DOM) çizim yüksekliği. */
+const NOMINAL_RAIL_PX = 480;
+
+/**
+ * Tuval bu genişliğin altına inince ölçek yazıları KISALIR (operatör eşiği).
+ * Ölçüldü: tam etiket 42,6 px, bant yazısı 108 px; 230 px'in altında ikisi
+ * birlikte sığmıyor (kaydırılmış etiket 227,3 px'te bitiyordu).
+ */
+const NARROW_CANVAS_PX = 230;
+
+/**
+ * Kısa formun anlamı — TEK küçük blok, her kümeye ayrı açıklama YAZILMAZ (dar
+ * tuvalde yer yok). Harfler kalıptır: ×a·b = a derinlik · b gövde. İki satır:
+ * tek satır 200 px tuvalde 3 px pay bırakıyordu (ölçüldü), iki satır ~115 px.
+ */
+const COMPACT_LEGEND_TEXT = "×a·b =\na derinlik · b gövde";
 
 const CARDINALS = [
   { max: 22.5, label: "K" },
@@ -18,6 +36,13 @@ const CARDINALS = [
 const _dir = new THREE.Vector3();
 let _lastDeg = -1;
 let _builtScale = false;
+/**
+ * Odak uçuşunun derinlik ölçeği (`liveDepthScale` modeli; null = ölçek yok).
+ * Yalnız ÇİZİM burada: bant sınırları ve çentikler seçimden gelir, bu dosya
+ * yeniden hesaplamaz. `_focusKey` aynı modeli her karede yeniden basmayı önler.
+ */
+let _focus = null;
+let _focusKey = "";
 
 function cardinalFromDeg(deg) {
   const d = ((deg % 360) + 360) % 360;
@@ -36,17 +61,20 @@ export function viewHeadingDeg() {
   return deg;
 }
 
-function focusDepthM() {
+function focusDepth() {
   const id = state.selectedStructureId;
   if (id && state.structureTargets[id]) {
-    const t = state.structureTargets[id];
-    if (Number.isFinite(t.depthM)) return Math.max(0, t.depthM);
-    if (t.position) return Math.max(0, -t.position.y);
+    const target = state.structureTargets[id];
+    if (Number.isFinite(target.depthM)) return Math.max(0, target.depthM);
+    if (Number.isFinite(target.depthUnits)) return Math.max(0, target.depthUnits);
+    if (target.position) return Math.max(0, -target.position.y);
   }
-  if (state.controls?.target) {
-    return Math.max(0, -state.controls.target.y);
-  }
+  if (state.controls?.target) return Math.max(0, -state.controls.target.y);
   return 0;
+}
+
+function depthScaleCalibrated(surface) {
+  return !!(surface?.depthScaleCalibrated ?? surface?.depth_scale_calibrated);
 }
 
 function ensureHudDom() {
@@ -69,6 +97,12 @@ function ensureHudDom() {
     <div class="stage-depth-rail" id="stage-depth-rail">
       <div class="stage-depth-gradient"></div>
       <div class="stage-depth-ticks" id="stage-depth-ticks"></div>
+      <div class="stage-depth-focus" id="stage-depth-focus">
+        <div class="stage-depth-band" id="stage-depth-band"></div>
+        <div class="stage-depth-focus-ticks" id="stage-depth-focus-ticks"></div>
+        <span class="stage-focus-caption" id="stage-focus-caption"></span>
+      </div>
+      <span class="stage-focus-legend" id="stage-focus-legend" style="display:none"></span>
       <div class="stage-depth-marker" id="stage-depth-marker"></div>
     </div>
     <div class="stage-crosshair">
@@ -77,6 +111,8 @@ function ensureHudDom() {
     </div>
   `;
   host.appendChild(hud);
+  // HUD yeniden kurulduysa odak ölçeği de boş DOM'a yeniden basılmalı.
+  _focusKey = "";
   buildCompassTape();
 }
 
@@ -94,24 +130,23 @@ function buildCompassTape() {
     .join("");
 }
 
-function rebuildDepthScale(rangeM) {
+function rebuildDepthScale(rangeValue, calibrated) {
   const ticks = $("stage-depth-ticks");
   if (!ticks) return;
-  const range = Math.max(1, Number(rangeM) || 20);
+  const range = Math.max(1, Number(rangeValue) || 20);
   const steps = Math.min(12, Math.max(4, Math.round(range)));
   const parts = [];
   for (let i = 0; i <= steps; i++) {
-    const m = (range * i) / steps;
+    const value = (range * i) / steps;
     const pct = (i / steps) * 100;
-    const label =
-      m < 1 ? `${Math.round(m * 100)} cm` : `${m.toFixed(m >= 10 ? 0 : 1)} m`;
+    const label = formatDepthUnit(value, state.surfaceState, value >= 10 ? 0 : 1);
     parts.push(
       `<span class="depth-tick" style="top:${pct}%"><em></em><b>${label}</b></span>`
     );
   }
   ticks.innerHTML = parts.join("");
   _builtScale = true;
-  ticks.dataset.range = String(range);
+  ticks.dataset.range = `${range}:${calibrated}`;
 }
 
 export function setStageHudVisible(on) {
@@ -123,10 +158,34 @@ export function setStageHudVisible(on) {
   if (ph) ph.style.display = on ? "none" : "";
 }
 
+/**
+ * Odak seçiminin derinlik ölçeğini çiz (model `live/liveDepthScale`ten).
+ *
+ * Model `visible:false` ise ölçek çizilmez (tek derinlikte bant uydurulmaz) —
+ * çağıran ayrı bir koşul yazmaz. Ölçek, kameranın uçuşuyla birlikte görünür
+ * olmalıdır: görünürlük yine `setStageHudVisible`in kararıdır.
+ * @param {{visible:boolean, min:number, max:number, mid:number, spanM:number,
+ *   ticks:number[], tickLabels:number[]}|null} model
+ */
+export function setStageDepthFocus(model) {
+  ensureHudDom();
+  _focus = model && model.visible ? model : null;
+  _focusKey = "";
+  updateStageHud(true);
+}
+
+/** Odak ölçeğini kaldır (odak bırakıldığında/temizlemede). */
+export function clearStageDepthFocus() {
+  if (!_focus) return;
+  _focus = null;
+  _focusKey = "";
+  updateStageHud(true);
+}
+
 export function syncStageHudFromSurface(surface) {
   ensureHudDom();
   const range = depthRangeOf(surface);
-  rebuildDepthScale(range);
+  rebuildDepthScale(range, depthScaleCalibrated(surface));
   setStageHudVisible(!!surface);
   updateStageHud(true);
 }
@@ -156,22 +215,174 @@ export function updateStageHud(force = false) {
     if (pCard) pCard.textContent = card;
   }
 
-  const depth = focusDepthM();
+  const depth = _focus ? _focus.mid : focusDepth();
+  const calibrated = depthScaleCalibrated(state.surfaceState);
   const readout = $("stage-depth-readout");
   if (readout) {
-    readout.textContent = `Depth: ${formatDepthM(depth)}`;
+    readout.textContent = `Derinlik: ${formatDepthUnit(depth, state.surfaceState)}`;
   }
 
-  const range = depthRangeOf(state.surfaceState);
+  // Ölçek aralığı seçimi de KAPSAR: odak daha derinse çubuk uzar, bant kırpılmaz.
+  const range = Math.max(depthRangeOf(state.surfaceState), _focus?.max || 0);
+  renderDepthFocus(range);
   const ticks = $("stage-depth-ticks");
-  if (ticks && (!_builtScale || ticks.dataset.range !== String(range))) {
-    rebuildDepthScale(range);
+  const scaleKey = `${range}:${calibrated}`;
+  if (ticks && (!_builtScale || ticks.dataset.range !== scaleKey)) {
+    rebuildDepthScale(range, calibrated);
+    ticks.dataset.range = scaleKey;
   }
 
   const marker = $("stage-depth-marker");
   if (marker && range > 0) {
     const t = Math.min(1, Math.max(0, depth / range));
     marker.style.top = `${t * 100}%`;
+  }
+}
+
+/**
+ * Odak bant + gövde çentikleri (yalnız `_focus` varken).
+ *
+ * Yüzdeler çubuğun ETKİN aralığına göre hesaplanır (0 = yüzey, 100 = çubuk
+ * dibi); böylece bant seçim çubuk dışına taşmaz. Aynı model her karede yeniden
+ * basılmaz — anahtar aralık + sınırlar + çentiklerdir.
+ */
+function renderDepthFocus(range) {
+  const wrap = $("stage-depth-focus");
+  if (!wrap) return;
+  const legend = $("stage-focus-legend");
+  if (!_focus || !(range > 0)) {
+    wrap.style.display = "none";
+    if (legend) legend.style.display = "none";
+    _focusKey = "";
+    return;
+  }
+  wrap.style.display = "";
+  // Çizim yüksekliği: dar bantta 15 çentik üst üste biniyordu (ölçüldü 0,9 px) —
+  // çentikler ÖLÇÜLEN çizim ölçüsüne göre kümelere indirilir; gruplama kuralı
+  // `liveDepthScale.clusterDepthTicks`ta, burada yeniden yazılmaz.
+  const railPx = Number(wrap.parentElement?.clientHeight) || Number(wrap.clientHeight) || NOMINAL_RAIL_PX;
+  const clusters = clusterDepthTicks(_focus.ticks, {
+    rangeM: range,
+    railPx,
+    bodies: _focus.tickBodies,
+  });
+  // Dar tuvalde yazılar kısalır; tuval genişliği anahtarda → yeniden boyutlanınca
+  // etiketler tazelenir (kısa ↔ tam).
+  const viewerWidth = Number($("viewer")?.clientWidth) || 0;
+  const compact = viewerWidth > 0 && viewerWidth < NARROW_CANVAS_PX;
+  const key = `${range}:${Math.round(railPx)}:${compact ? "n" : "w"}:${_focus.min}:${_focus.max}:${_focus.ticks.join(",")}`;
+  if (key === _focusKey) return;
+  _focusKey = key;
+  const pct = (depthM) => Math.min(100, Math.max(0, (depthM / range) * 100));
+  const top = pct(_focus.min);
+  const bottom = pct(_focus.max);
+  const band = $("stage-depth-band");
+  if (band) {
+    band.style.top = `${top}%`;
+    // Çok ince aralık (birkaç cm) çizgi olarak görünsün: en az %0,5 (≈2 px).
+    band.style.height = `${Math.max(0.5, bottom - top)}%`;
+  }
+  const ticksEl = $("stage-depth-focus-ticks");
+  if (ticksEl) {
+    const labels = _focus.tickLabels || [];
+    ticksEl.innerHTML = clusters.map((cluster) => {
+      const depthText = labels.some((depth) => cluster.ticks.includes(depth))
+        ? formatDepthUnit(cluster.depth, state.surfaceState, 1)
+        : "";
+      // Küme etiketi iki ölçülen sayıyı yazar: kaç AYRI derinlik (×N) ve o
+      // derinliklerde kaç GÖVDE var. Uydurma derinlik/sayı yok. Dar tuvalde
+      // sözcük düşer (×7·7) — sayılar aynı kalır.
+      const text = clusterLabelText(cluster, depthText, compact);
+      const label = text ? `<b>${text}</b>` : "";
+      const cls = cluster.count > 1 ? "stage-focus-tick clustered" : "stage-focus-tick";
+      const title = cluster.count > 1 || cluster.bodies > 1
+        ? `${cluster.count} ayrı derinlik · ${cluster.bodies} gövde · ${formatDepthUnit(cluster.depth, state.surfaceState, 1)}`
+        : "";
+      return `<span class="${cls}" data-cluster="${cluster.count}" data-bodies="${cluster.bodies}"${title ? ` title="${title}"` : ""} style="top:${pct(cluster.depth)}%"><i></i>${label}</span>`;
+    }).join("");
+  }
+  const caption = $("stage-focus-caption");
+  if (caption) {
+    const span = `${formatDepthUnit(_focus.min, state.surfaceState, 1)}–${formatDepthUnit(_focus.max, state.surfaceState, 1)}`;
+    caption.textContent = `${_focus.ticks.length} gövde · ${span}`;
+    caption.style.top = `${top}%`;
+  }
+  fitLabelsInCanvas(ticksEl, caption);
+  // Kısa form yalnız dar tuvalde görünür; anlamı TEK satırda bir kez yazılır.
+  // Açıklama, kısa yazı GERÇEKTEN ekranda kaldıysa basılır (hepsi düştüyse anlamsız).
+  if (legend) {
+    const hasLabel = !ticksEl?.querySelector || !!ticksEl.querySelector("b");
+    const needed = compact && hasLabel && clusters.some((cluster) => cluster.count > 1);
+    legend.textContent = needed ? COMPACT_LEGEND_TEXT : "";
+    legend.style.display = needed ? "" : "none";
+    legend.dataset.hiddenReason = "";
+    if (needed) fitLegendInCanvas(legend);
+  }
+}
+
+/** Açıklama satırı tuvalin dışına çıkıyorsa gizlenir (kısa form zaten kendini anlatamazsa gürültü olmasın). */
+function fitLegendInCanvas(legend) {
+  const host = $("viewer")?.getBoundingClientRect?.();
+  if (!host || !(host.width > 0)) return;
+  const rect = legend.getBoundingClientRect?.();
+  if (!rect || !(rect.width > 0)) return;
+  if (rect.right <= host.right - 1) return;
+  legend.style.display = "none";
+  legend.dataset.hiddenReason = "narrow";
+}
+
+/**
+ * Küme yazısı metni — üç yoğunluk, aynı ÖLÇÜLEN sayılar:
+ *   tam:  "×7 7 gövde"   kısa: "×7·7"   (dar tuval)
+ * Gövde bilgisi tek başınaysa tam "7 gövde", kısa "7g".
+ */
+function clusterLabelText(cluster, depthText, compact) {
+  const parts = depthText ? [depthText] : [];
+  if (compact) {
+    if (cluster.count > 1) parts.push(cluster.bodies > 1 ? `×${cluster.count}\u00b7${cluster.bodies}` : `×${cluster.count}`);
+    else if (cluster.bodies > 1) parts.push(`${cluster.bodies}g`);
+  } else {
+    if (cluster.count > 1) parts.push(`×${cluster.count}`);
+    if (cluster.bodies > 1) parts.push(`${cluster.bodies} gövde`);
+  }
+  return parts.join(" ");
+}
+
+/**
+ * Yazıları tuvale SIĞDIR — ölçümle, tahminle değil.
+ *
+ * 1) Bant yazısı bandın ÜST ucunda; aynı x'teki küme yazısı onun altında kalıyor
+ *    (ölçüldü: 3 kayıtta 1 etiket çakışıyordu). ÇAKIŞAN etiket SİLİNMEZ (künyeyi
+ *    kaybederdi): bant yazısının SAĞINA kaydırılır — dikey konum, yani gövdenin
+ *    derinliği değişmez.
+ * 2) Kaydırma sonrası hâlâ tuvalin sağındaki etiket varsa yazısı DÜŞÜRÜLÜR
+ *    (çentik kalır; üst üste/kırpık yazı göstermekten iyidir).
+ * Yazı boyları px olarak ancak yerleşmişken bilinir → ölçüm çizimden SONRA.
+ */
+function fitLabelsInCanvas(ticksEl, caption) {
+  if (!ticksEl?.querySelectorAll) return;
+  const box = caption?.getBoundingClientRect?.();
+  const hasCaption = box && box.height > 0;
+  const host = $("viewer")?.getBoundingClientRect?.();
+  const hostRight = host && host.width > 0 ? host.right - 1 : 0;
+  const shiftPx = hasCaption ? box.width + 6 : 0;
+  for (const label of ticksEl.querySelectorAll("b")) {
+    const rect = label.getBoundingClientRect();
+    if (!(rect.width > 0) || !(rect.height > 0)) continue;
+    const overlaps = hasCaption && rect.left < box.right && rect.right > box.left
+      && rect.top < box.bottom && rect.bottom > box.top;
+    if (overlaps) {
+      label.style.left = `calc(100% + ${11 + shiftPx}px)`;
+      const tick = label.parentElement;
+      if (tick?.dataset) tick.dataset.labelShifted = "caption";
+    }
+    if (hostRight <= 0) continue;
+    const after = label.getBoundingClientRect();
+    if (after.right <= hostRight) continue;
+    // Tuvalde yeri yok: yazı düşer, çizgi kalır (kırpık/üst üste yazı yok).
+    const tick = label.parentElement;
+    if (tick?.dataset) tick.dataset.labelDropped = "narrow";
+    label.remove();
   }
 }
 

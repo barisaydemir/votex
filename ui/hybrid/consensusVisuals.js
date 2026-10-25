@@ -12,6 +12,8 @@
 import * as THREE from "three";
 import { state } from "../app/state.js";
 import { invalidate } from "../viewer/scene.js";
+import { HYBRID_HINTS_LAYER } from "./hybridHints.js";
+import { applyLayerVisibility } from "../modules/rail.js";
 
 // ── Sabitler ──
 
@@ -33,6 +35,9 @@ function ensureGroup() {
   if (consensusGroup) return consensusGroup;
   consensusGroup = new THREE.Group();
   consensusGroup.name = "consensusVisuals";
+  // Çapraz doğrulama işaretleri hibrit sahneye aittir ve İPUÇLARI tercihine
+  // uyar — katmansız bırakılırsa dünya seçimini yok sayıp her sekmede kalırdı.
+  consensusGroup.userData.votexLayer = HYBRID_HINTS_LAYER;
   return consensusGroup;
 }
 
@@ -135,6 +140,8 @@ export function showConsensus(crossValResult) {
   }
 
   console.log(`[ConsensusVisuals] ${matches.filter(m => m.isConsistent).length} onaylı, ${mismatches.length} uyumsuz`);
+  // Grup yeni eklendiğinde görünür gelir: dünya + İPUÇLARI tercihi tek kaynaktan.
+  applyLayerVisibility();
   invalidate();
 }
 

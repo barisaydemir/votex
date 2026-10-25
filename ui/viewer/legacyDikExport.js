@@ -3,6 +3,7 @@
  */
 import { state } from "../app/state.js";
 import { saveFileDialog } from "../api/tauri.js";
+import { PLAN_COORDINATE_DISCLAIMER, RESIDUAL_NOTE_DEFAULT } from "./scopeNotes.js";
 
 function numberOrNull(value) {
   const n = Number(value);
@@ -83,7 +84,7 @@ export function buildLegacyDetectionsGeoJson(detections, params = null, meta = {
     type: "FeatureCollection",
     properties: {
       source: "VOTEX Legacy3DMAG",
-      disclaimer: "Plan metre koordinat; CAD / gerçek cisim şekli değil.",
+      disclaimer: PLAN_COORDINATE_DISCLAIMER,
       fileName: meta.fileName || state.legacyDikFileName || null,
       ...depthParams,
     },
@@ -160,7 +161,7 @@ export function buildLegacyFieldSummaryHtml(options = {}) {
     fileName = state.legacyDikFileName || "legacy.json",
     briefHtml = "",
     briefText = "",
-    residualNote = "residual σ · kalibre nT değil",
+    residualNote = RESIDUAL_NOTE_DEFAULT,
     params = {},
     fingerprint = "",
     selectedTargetsHtml = "",

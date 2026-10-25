@@ -1,3 +1,4 @@
+import { currentUiMemoryDiagnosticText } from "./uiMemoryControl.js";
 import {
   getAppSettings,
   getDtaLinkStatus,
@@ -11,6 +12,8 @@ import {
 import { $ } from "../app/state.js";
 import { setStatus } from "../app/status.js";
 import { logLine } from "./telemetry.js";
+// Görünümün sebebi DTA'ya giden bağlamdır: döküm metni TEK üreticiden gelir
+// (SİSTEM → Arayüz yüzeyinin yazdığı metnin aynısı).
 
 export function applyDtaLinkStatus(st) {
   const host = $("dta-link");
@@ -91,7 +94,13 @@ export async function runInterpretVotex() {
     if (btn) btn.disabled = true;
     setStatus("VOTEX ekranı yorumlanıyor…");
     logLine("Ekran yorumu başladı", "info");
-    const r = await interpretVotexScreen();
+    // Arayüz belleği dökümü DTA'ya bağlam olarak gider: yorum, ekranın neden bu
+    // sekme/kapalı bölümler/3B dünya/çerçeveyle açıldığını da okuyabilir.
+    // Metin burada ÜRETİLMEZ — tek kaynak `uiMemoryControl` (kayıt yoksa
+    // "kayıt yok" der, uygulanmayacak kaydı söyler).
+    const viewContext = currentUiMemoryDiagnosticText();
+    logLine(`Ekran yorumu bağlamı: ${viewContext.split("\n").length} satır arayüz belleği`, "info");
+    const r = await interpretVotexScreen(viewContext);
     const msg = r?.message || "Yorum alındı";
     logLine(msg.slice(0, 500) + (msg.length > 500 ? "…" : ""), "ok");
     setStatus(r?.via === "python" ? "Ekran yorumu hazır (telemetri)" : "DTA kuyruğuna iletildi");

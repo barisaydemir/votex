@@ -141,7 +141,7 @@ export function drawProfile(grid, point, mode = 'horizontal', opts = {}) {
     _ctx.fillStyle = COLORS.gridLabel;
     _ctx.font = '9px monospace';
     _ctx.textAlign = 'center';
-    _ctx.fillText(d.toFixed(1) + 'm', x, H - margin.bottom + 14);
+    _ctx.fillText(d.toFixed(1) + ' m', x, H - margin.bottom + 14);
   }
 
   // ── Sıfır çizgisi ──

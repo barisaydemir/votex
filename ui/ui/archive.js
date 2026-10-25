@@ -1,6 +1,18 @@
-import { listArchive, loadArchive, loadLegacyArchive, deleteArchive, saveFileDialog, getAppSettings, pickLegacyDikJson } from "../api/tauri.js";
+import {
+  listArchive,
+  loadArchive,
+  loadLegacyArchive,
+  loadArchiveRecording,
+  revealArchiveRecording,
+  deleteArchive,
+  saveFileDialog,
+  getAppSettings,
+  pickLegacyDikJson,
+} from "../api/tauri.js";
 import { $, state } from "../app/state.js";
+import { normalizeScaleFlags } from "../viewer/coords.js";
 import { setStatus } from "../app/status.js";
+import { analysisSurface, clearAnalysisSurface } from "../app/analysisContract.js";
 import { logLine } from "./telemetry.js";
 import { formatTrainingSetJsonl, trainingFileName } from "../viewer/legacyTrainingSet.js";
 import { restoreSoilFromArchive } from "./soilProfile.js";
@@ -24,6 +36,13 @@ import {
   serializeLegacyCasePackage,
 } from "../viewer/legacyCasePackage.js";
 import { showLegacyFieldReport } from "./fieldReportView.js";
+import {
+  RECORD_PREVIEW_BYTES,
+  recordFileName,
+  recordingBadgeText,
+  recordingPanelLines,
+  recordingPreviewText,
+} from "../device/sessionRecord.js";
 
 /** @type {((surface: any, minConf?: number) => any) | null} */
 let applySurfaceFn = null;
@@ -141,7 +160,7 @@ export async function refreshArchiveList() {
         const metals = e.metals ?? 0;
         const accepted = e.accepted ?? 0;
         const sourceKind = e.sourceKind || e.source_kind || "image";
-        const sourceLabel = sourceKind === "legacy_dik_json" ? "JSON dik" : view;
+        const sourceLabel = sourceKind === "legacy_dik_json" ? "Dik çekim" : view;
         const packageStatus = legacyCasePackageArchiveStatus(e);
         const packageBadge = packageStatus
           ? `<button type="button" class="archive-package-badge is-${packageStatus.kind}" title="${escapeHtml(packageStatus.title)}" data-archive-package-status="${packageStatus.kind}" data-source-fingerprint="${escapeHtml(e.sourceFingerprint || e.source_fingerprint || "")}" data-analysis-fingerprint="${escapeHtml(e.analysisFingerprint || e.analysis_fingerprint || "")}" data-package-rel="${escapeHtml(e.casePackageRel || e.case_package_rel || "")}" data-source-sha256="${escapeHtml(e.sourceSha256 || e.source_sha256 || "")}" data-analysis-sha256="${escapeHtml(e.analysisSha256 || e.analysis_sha256 || "")}" data-package-sha256="${escapeHtml(e.casePackageSha256 || e.case_package_sha256 || "")}">${escapeHtml(packageStatus.label)}</button>`
@@ -150,12 +169,18 @@ export async function refreshArchiveList() {
         const reportButton = hasReport
           ? `<button type="button" class="mil compact archive-report" data-id="${id}" title="Saha raporunu yeniden görüntüle">📄 Rapor</button>`
           : "";
+        const recordRel = e.sessionRecordRel || e.session_record_rel || "";
+        const recordBytes = e.sessionRecordBytes ?? e.session_record_bytes ?? 0;
+        const recordBadge = recordRel
+          ? `<button type="button" class="archive-record-badge" data-id="${id}" title="Oturum kaydını aç — ${escapeHtml(recordingBadgeText({ rel: recordRel, bytes: recordBytes }))} · ham baytlar vaka klasöründe">${escapeHtml(recordingBadgeText({ rel: recordRel, bytes: recordBytes }))}</button>`
+          : "";
         return `<div class="archive-row" data-id="${id}" data-source-kind="${sourceKind}">
 
           <div class="archive-meta">
             <strong class="archive-name" title="${safeName}">${safeName}</strong>
             <span class="archive-sub">${when} · ${sourceLabel} · kabul ${accepted} · ${rooms} oda · ${tunnels} tünel · ${metals} metal</span>
             ${packageBadge}
+            ${recordBadge}
           </div>
           <div class="archive-actions">
             ${reportButton}
@@ -185,6 +210,54 @@ async function openArchiveFieldReport(id) {
     setStatus(`Saha raporu açılamadı: ${err}`);
     logLine(`Saha raporu açma: ${err}`, "err");
   }
+}
+
+/** Arşiv kaydındaki oturum kaydını açar: künye + sınırlı hex önizleme. */
+async function openArchiveRecording(id) {
+  try {
+    const preview = await loadArchiveRecording(id, RECORD_PREVIEW_BYTES);
+    closeArchiveRecording();
+    const panel = document.createElement("section");
+    panel.dataset.archiveRecording = "1";
+    panel.className = "archive-package-verification archive-recording";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", "Oturum kaydı");
+    const rows = recordingPanelLines(preview.info)
+      .map(
+        (row) =>
+          `<div class="archive-package-verification-row"><span>${escapeHtml(row.label)}</span><code>${escapeHtml(row.value)}</code></div>`
+      )
+      .join("");
+    panel.innerHTML = `<header><div><span class="archive-package-verification-kicker">OTURUM KAYDI</span><strong>${escapeHtml(preview.info?.sourceName || recordFileName(preview.path) || "kayıt")}</strong></div><button type="button" class="mil compact" data-archive-recording-close aria-label="Kayıt panelini kapat">✕</button></header>
+      <div class="archive-package-verification-body">
+        ${rows}
+        <div class="archive-package-verification-row"><span>Arşivde</span><code>${escapeHtml(preview.path)}</code></div>
+      </div>
+      <pre class="archive-recording-hex mono" aria-label="Kayıt hex önizlemesi">${escapeHtml(recordingPreviewText(preview))}</pre>
+      <div class="btn-row">
+        <button type="button" class="mil compact" data-archive-recording-reveal ${preview.canReveal ? "" : "disabled"} title="Kaydı dosya gezgininde seçili göster">📂 Klasörde göster</button>
+      </div>`;
+    document.body.appendChild(panel);
+    panel.querySelector("[data-archive-recording-close]")?.addEventListener("click", closeArchiveRecording);
+    panel.querySelector("[data-archive-recording-reveal]")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await revealArchiveRecording(id);
+      } catch (err) {
+        setStatus(`Klasör açılamadı: ${err}`);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  } catch (err) {
+    setStatus(`Oturum kaydı açılamadı: ${err}`);
+    logLine(`Oturum kaydı açma: ${err}`, "err");
+  }
+}
+
+function closeArchiveRecording() {
+  document.querySelector("[data-archive-recording]")?.remove();
 }
 
 async function openLegacyEntry(id) {
@@ -247,6 +320,13 @@ async function openEntry(id) {
       logLine("Arşiv açma: eksik veri", "err");
       return;
     }
+    // Arşiv de bir GİRDİ yoludur: yeni harita seçildiğinde ÖNCEKİ analiz
+    // ekranda kalmaz. `pendingFile` doğrudan yazıldığı için dosya seçicideki
+    // `votex:pending-file-set` olayı yayılmaz — sözleşme burada çağrılır
+    // (HİBRİT aynı görüntüyü okuduğu için o da geçersizdir). Arşivin kendi
+    // analizi hemen ardından `applySurface` ile kurulur.
+    clearAnalysisSurface("image");
+    if (analysisSurface("hybrid")) clearAnalysisSurface("hybrid");
     state.pendingFile = { name, base64 };
     $("file-name").textContent = `${name} (arşiv)`;
     $("btn-build-3d").disabled = false;
@@ -277,10 +357,13 @@ async function openEntry(id) {
         sensEl.dispatchEvent(new Event("votex:sensitivity-sync"));
       }
     }
+    // Operatör kararları BU kaydın `surface.json`ına yazılır (yüzey yanıtı
+    // arşiv kimliği taşımaz — kimlik açılan kayıttan gelir).
+    state.currentArchiveId = String(id);
     if (applySurfaceFn) {
       applySurfaceFn(surface, minConf, { resetKot: true });
     } else {
-      state.surfaceState = surface;
+      state.surfaceState = normalizeScaleFlags(surface);
     }
     logLine(`Arşiv açıldı · ${name}`, "ok");
     setStatus(`Arşiv yüklendi — ${name}`);
@@ -496,6 +579,12 @@ async function deleteEntry(id) {
 export function bindArchiveUi() {
   const host = $("archive-list");
   host?.addEventListener("click", (e) => {
+    // Kayıt işareti AYRI sınıftır: paket doğrulama dalına düşmemeli.
+    const recordBadge = e.target.closest(".archive-record-badge");
+    if (recordBadge) {
+      void openArchiveRecording(recordBadge.getAttribute("data-id"));
+      return;
+    }
     const packageBadge = e.target.closest(".archive-package-badge");
     if (packageBadge) {
       showArchivePackageVerification(packageBadge);

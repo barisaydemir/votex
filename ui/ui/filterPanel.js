@@ -170,8 +170,10 @@ function applyFilters() {
     const parts = [];
     if (filterState.magMin !== -Infinity || filterState.magMax !== Infinity)
       parts.push(`Mag: ${filterState.magMin === -Infinity ? "—" : filterState.magMin}..${filterState.magMax === Infinity ? "—" : filterState.magMax} nT`);
-    if (filterState.depthMin !== -Infinity || filterState.depthMax !== Infinity)
-      parts.push(`Derinlik: ${filterState.depthMin === -Infinity ? "—" : filterState.depthMin}..${filterState.depthMax === Infinity ? "—" : filterState.depthMax} m`);
+    if (filterState.depthMin !== -Infinity || filterState.depthMax !== Infinity) {
+      const calibrated = !!(state.surfaceState?.depthScaleCalibrated ?? state.surfaceState?.depth_scale_calibrated);
+      parts.push(`${calibrated ? "Derinlik" : "Düşey render unit"}: ${filterState.depthMin === -Infinity ? "—" : filterState.depthMin}..${filterState.depthMax === Infinity ? "—" : filterState.depthMax} ${calibrated ? "m" : "unit"}`);
+    }
     parts.push(`Tür: ${[...filterState.kinds].join(", ")}`);
     status.textContent = `✅ Aktif — ${parts.join(" · ")}`;
     status.style.color = "#22c55e";

@@ -7,12 +7,13 @@
  *   3. autoTune.computeSuggestions — kural seti (gürültülü/temiz/boşluklu)
  *   4. autoTune önerileri parametre sınırları içinde kalır
  *   5. Öğrenme döngüsü — kullanıcı override'ı sonraki öneriye yansır
+ *   6. Otonom CSV ayarı — kapsam (CSV_AUTO_PARAM_IDS), sessiz uygulama ve özet notu
  *
  * Not: DOM (document) bu ortamda yoktur — UI bağlama testleri
  * elle (Tauri dev) yapılır; burada saf hesap katmanı test edilir.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { profileCsv, hashProfile } from "../dataProfiler.js";
 import {
   computeSuggestions,
@@ -22,6 +23,11 @@ import {
   getLearned,
   resetLearning,
   getLearningStats,
+  applySuggestions,
+  autoTuneNoteText,
+  formatParamValue,
+  paramTitle,
+  CSV_AUTO_PARAM_IDS,
 } from "../autoTune.js";
 
 /* ── localStorage mock (test ortamı Node — DOM yok) ───── */
@@ -281,5 +287,130 @@ describe("kural envanteri", () => {
     expect(ids).toContain("main-sensitivity-slider");
     expect(ids).toContain("unified-csv-weight");
     expect(ids.length).toBeGreaterThanOrEqual(10);
+  });
+});
+
+/* ── Otonom CSV ayarı: kapsam, sessiz uygulama, not ────── */
+
+/** Minimal document stub — yalnız getElementById (silent yolda event yok) */
+function installDocumentStub(values) {
+  const nodes = new Map();
+  for (const [id, value] of Object.entries(values)) {
+    nodes.set(id, {
+      id,
+      value: String(value),
+      textContent: "",
+      events: [],
+      dispatchEvent(e) { this.events.push(e.type); return true; },
+    });
+  }
+  Object.defineProperty(globalThis, "document", {
+    value: { getElementById: (id) => nodes.get(id) || null },
+    configurable: true,
+    writable: true,
+  });
+  return nodes;
+}
+
+describe("CSV_AUTO_PARAM_IDS", () => {
+  it("dilim sayısı, tespit eşiği, min güç ve sigmayı kapsar", () => {
+    expect([...CSV_AUTO_PARAM_IDS].sort()).toEqual([
+      "csv-min-strength",
+      "csv-sigma",
+      "csv-slice-count",
+      "csv-threshold",
+    ]);
+  });
+
+  it("her otonom parametre için kural tanımlı", () => {
+    const ids = getRuleIds();
+    for (const id of CSV_AUTO_PARAM_IDS) expect(ids).toContain(id);
+  });
+
+  it("görsel tercihler (havuz/sığdırma/nokta/grid) otonom değil", () => {
+    for (const id of ["csv-pool-size", "csv-fit", "csv-point-size", "csv-grid-res"]) {
+      expect(CSV_AUTO_PARAM_IDS).not.toContain(id);
+    }
+  });
+
+  it("CSV profili dört parametrenin tamamını önerir", () => {
+    const profile = { image: null, csv: syntheticCsvProfile({ snr: 1.2 }), sources: ["csv"] };
+    const picked = computeSuggestions(profile, "none")
+      .filter((s) => CSV_AUTO_PARAM_IDS.includes(s.id))
+      .map((s) => s.id)
+      .sort();
+    expect(picked).toEqual(["csv-min-strength", "csv-sigma", "csv-slice-count", "csv-threshold"]);
+  });
+
+  it("gürültülü ve temiz veri farklı eşik önerir (veriden seçim)", () => {
+    const noisy = { image: null, csv: syntheticCsvProfile({ snr: 1.0 }), sources: ["csv"] };
+    const clean = { image: null, csv: syntheticCsvProfile({ snr: 3.2 }), sources: ["csv"] };
+    const thr = (p) => computeSuggestions(p, "none").find((s) => s.id === "csv-threshold").value;
+    expect(thr(noisy)).toBeGreaterThan(thr(clean));
+  });
+});
+
+describe("applySuggestions (silent)", () => {
+  afterEach(() => { delete globalThis.document; });
+
+  it("değeri ve bağlı etiketi yazar, event TETİKLEMEZ", () => {
+    const nodes = installDocumentStub({ "csv-threshold": 0.9, "csv-threshold-label": "" });
+    const { applied, skipped } = applySuggestions(
+      [{ id: "csv-threshold", value: 1.3 }],
+      null,
+      { silent: true }
+    );
+    expect(applied).toEqual([{ id: "csv-threshold", oldValue: 0.9, newValue: 1.3 }]);
+    expect(skipped).toEqual([]);
+    expect(nodes.get("csv-threshold").value).toBe("1.3");
+    expect(nodes.get("csv-threshold-label").textContent).toBe("1.30");
+    expect(nodes.get("csv-threshold").events).toEqual([]);
+  });
+
+  it("sessiz uygulama sınır dışı değeri clamp'ler", () => {
+    const nodes = installDocumentStub({ "csv-min-strength": 0.45 });
+    applySuggestions([{ id: "csv-min-strength", value: 9 }], null, { silent: true });
+    expect(nodes.get("csv-min-strength").value).toBe("1");
+  });
+
+  it("olmayan eleman skipped listesine girer", () => {
+    installDocumentStub({});
+    const { applied, skipped } = applySuggestions(
+      [{ id: "csv-sigma", value: 2.5 }],
+      null,
+      { silent: true }
+    );
+    expect(applied).toEqual([]);
+    expect(skipped).toEqual(["csv-sigma"]);
+  });
+});
+
+describe("autoTuneNoteText", () => {
+  it("dört otonom parametreyi tek satırda özetler", () => {
+    const text = autoTuneNoteText([
+      { id: "csv-slice-count", value: 12 },
+      { id: "csv-threshold", value: 1.3 },
+      { id: "csv-min-strength", value: 0.6 },
+      { id: "csv-sigma", value: 2.5 },
+    ]);
+    expect(text).toBe("⚡ Veriden seçildi: dilim 12 · tespit eşiği 1.30 · min güç 0.60 · σ 2.5");
+  });
+
+  it("öneri yoksa boş döner — uydurma metin yok", () => {
+    expect(autoTuneNoteText(null)).toBe("");
+    expect(autoTuneNoteText([])).toBe("");
+    expect(autoTuneNoteText([{ id: "csv-sigma", value: null }])).toBe("");
+  });
+
+  it("öğrenilmiş tercihi 🧠 ile işaretler", () => {
+    const text = autoTuneNoteText([{ id: "csv-sigma", value: 3, learned: true }]);
+    expect(text).toContain("🧠");
+  });
+
+  it("biçim ve başlık yardımcıları bilinmeyen id'yi olduğu gibi geçirir", () => {
+    expect(paramTitle("csv-threshold")).toBe("Tespit Eşiği");
+    expect(paramTitle("bilinmeyen")).toBe("bilinmeyen");
+    expect(formatParamValue("csv-sigma", 2)).toBe("2.0");
+    expect(formatParamValue("bilinmeyen", 7)).toBe("7");
   });
 });

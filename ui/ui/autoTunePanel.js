@@ -24,6 +24,9 @@ import {
   applySuggestions,
   recordUserOverride,
   getLearningStats,
+  paramTitle,
+  formatParamValue,
+  CSV_AUTO_PARAM_IDS,
 } from "../hybrid/autoTune.js";
 
 /* ── Durum ─────────────────────────────────────────────── */
@@ -37,31 +40,7 @@ const panelState = {
   learningCleanup: null,
 };
 
-/** Parametre başlıkları (kartta görünür) */
-function paramTitle(id) {
-  const map = {
-    "csv-pool-size": "Havuz Boyutu",
-    "csv-fit": "Sığdırma Payı",
-    "csv-point-size": "Nokta Boyutu",
-    "csv-slice-count": "Dilim Sayısı",
-    "csv-threshold": "Tespit Eşiği",
-    "csv-min-strength": "Min Güç",
-    "csv-grid-res": "Grid Çözünürlüğü",
-    "csv-sigma": "Sigma (σ)",
-    "unified-csv-weight": "CSV Desteği",
-    "main-sensitivity-slider": "Yapı Hassasiyeti",
-  };
-  return map[id] || id;
-}
-
-/** Değerin görünen formatı (id'ye göre) */
-function formatValue(id, v) {
-  if (id === "csv-pool-size") return `${v}m`;
-  if (id === "csv-fit" || id === "unified-csv-weight") return `%${v}`;
-  if (id === "csv-point-size") return Number(v).toFixed(2);
-  if (id === "main-sensitivity-slider") return `%${v}`;
-  return String(v);
-}
+// Parametre başlıkları ve görünen biçimler autoTune.js'te (kart + otonom not aynı kaynak).
 
 /* ── Profili Çıkar + Öner ───────────────────────────────── */
 
@@ -96,6 +75,9 @@ export async function runAutoTune({ imageBase64, csvData } = {}) {
     return profile;
   }
 
+  // Önceki öğrenme penceresi kapanır: bu turun programatik değerleri
+  // "kullanıcı tercihi" sanılmasın (event'ler pencere kapanmadan giderdi).
+  stopLearningWindow();
   const { applied } = applySuggestions(suggestions);
 
   // Öğrenme penceresini aç: AUTO sonrası elle değişiklikleri yakala
@@ -107,6 +89,41 @@ export async function runAutoTune({ imageBase64, csvData } = {}) {
   logLine(t("auto.logDone", { n: applied.length }), "ok");
   setStatus(t("auto.statusDone", { n: applied.length }));
   return profile;
+}
+
+/* ── Otonom CSV ayarı (yükleme sonrası) ─────────────────── */
+
+/**
+ * CSV yüklemesinde KENDİLİĞİNDEN çağrılır: dilim sayısı, tespit eşiği, min güç
+ * ve sigma veri istatistiğinden seçilir (kullanıcı tercihi öğrenildiyse o
+ * kazanır). Kart göstermez, durum satırına yazmaz; sessiz uygular ki ağır 3D
+ * yeniden kurulumunu çağıran taraf tek seferde yapsın.
+ *
+ * @param {Object} csvData - state.csvData ({ points, bounds })
+ * @returns {Promise<{profile, key, suggestions, applied}|null>}
+ */
+export async function applyCsvAutoTune(csvData) {
+  if (!csvData?.points?.length) return null;
+  const profile = await buildProfile({ csvData });
+  if (!profile?.csv) return null;
+
+  const key = hashProfile(profile);
+  panelState.lastProfile = profile;
+  panelState.lastKey = key;
+
+  const suggestions = computeSuggestions(profile, key)
+    .filter((s) => CSV_AUTO_PARAM_IDS.includes(s.id));
+  if (suggestions.length === 0) return null;
+
+  const { applied } = applySuggestions(suggestions, null, { silent: true });
+
+  // Kullanıcı sonrası elle değiştirirse öğrenilsin (AUTO butonu ile aynı pencere)
+  startLearningWindow(suggestions);
+
+  const parts = suggestions.map((s) => `${paramTitle(s.id)}=${formatParamValue(s.id, s.value)}`);
+  logLine(`Otonom ayar (${profile.csv.pointCount} nokta): ${parts.join(" · ")}`, "info");
+
+  return { profile, key, suggestions, applied };
 }
 
 /* ── Öğrenme Penceresi ─────────────────────────────────── */
@@ -130,7 +147,7 @@ function startLearningWindow(suggestions) {
       // Sadece gerçekten değiştiyse öğren
       if (Number.isFinite(nv) && Math.abs(nv - av) > 1e-9) {
         recordUserOverride(panelState.lastKey, id, nv);
-        logLine(t("auto.logLearned", { param: paramTitle(id), val: formatValue(id, nv) }), "info");
+        logLine(t("auto.logLearned", { param: paramTitle(id), val: formatParamValue(id, nv) }), "info");
       }
       el.removeEventListener("change", handler);
     };
@@ -175,7 +192,7 @@ function showCard(profile, suggestions, key, applied) {
         <div class="auto-row ${isApplied ? "" : "is-skipped"}">
           <span class="auto-param">${icon} ${paramTitle(s.id)}</span>
           <span class="auto-reason">${s.reason}</span>
-          <span class="auto-value">${tag} <b>${formatValue(s.id, s.value)}</b></span>
+          <span class="auto-value">${tag} <b>${formatParamValue(s.id, s.value)}</b></span>
         </div>`;
     })
     .join("");

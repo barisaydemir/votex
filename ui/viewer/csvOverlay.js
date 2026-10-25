@@ -13,13 +13,16 @@
 import * as THREE from "three";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import { state } from "../app/state.js";
+import { syntheticEnabled } from "./measuredScale.js";
 import { applyAlignment, transformPoint } from "./mapAlignment.js";
 import { invalidate } from "./scene.js";
 import { binCsvToGrid, renderHeatmapCanvas, computeGridStats, renderLegend, drawStructuresOnHeatmap } from "./csvHeatmap.js";
 import { makeBadgeSprite } from "./labels.js";
 import { computeBounds, filterUnderground, sliceDepths, sliceBandY } from "./csvFilter.js";
+import { WORLD_CSV, worldForModule } from "../app/worldLayers.js";
 
-import { build2DGrid, detectStructuresFromTerrain } from "./csvAnalysis.js";
+
+import { build2DGrid, detectStructuresFromTerrain, markStructuresNew } from "./csvAnalysis.js";
 
 // ──────────────────────────────────────────────────────────
 // Jet Colormap: cihaz ile birebir uyumlu
@@ -396,6 +399,11 @@ function buildBinnedCloud(points, poolSizeM, stats, gridN) {
 // Yapıları küp içine yerleştir
 // ──────────────────────────────────────────────────────────
 
+// "Yeni bulunan" işareti (hızlı eşik denemesi): rozet ★ + altın kenar çizgileri.
+const NEW_ACCENT = '#fbbf24';
+const NEW_EDGE = 0xfbbf24;
+const NEW_EMISSIVE = 0x8a5a06;
+
 function buildStructuresInCube(structures, poolSizeM, scales, filter) {
   if (!structures) return null;
   const group = new THREE.Group();
@@ -424,6 +432,7 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
   // ODA
   chambers.forEach(ch => {
     if (ch.kind === 'cavity') return;
+    const isNew = ch.isNew === true;
     const cx = (Number(ch.cx) || 0);
     const cy = (Number(ch.cy) || 0);
     const topM = Number(ch.topFromSurfaceM ?? ch.top_from_surface_m ?? 0.4);
@@ -450,7 +459,7 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
       baseMesh.position.copy(pos); baseMesh.position.y += 0.025;
       tagStruct(baseMesh, 'chamber', ch); group.add(baseMesh);
       // Duvarlar
-      const wallMat = new THREE.MeshStandardMaterial({ color: 0xc8a050, transparent: true, opacity: 0.5, roughness: 0.7, side: THREE.DoubleSide, depthWrite: false });
+      const wallMat = new THREE.MeshStandardMaterial({ color: isNew ? 0xf0c060 : 0xc8a050, emissive: isNew ? NEW_EMISSIVE : 0x000000, emissiveIntensity: isNew ? 0.6 : 0, transparent: true, opacity: 0.5, roughness: 0.7, side: THREE.DoubleSide, depthWrite: false });
       [[0, wallH/2, sz/2, sx, wallH, wallThick],
        [0, wallH/2, -sz/2, sx, wallH, wallThick],
        [sx/2, wallH/2, 0, wallThick, wallH, sz],
@@ -468,7 +477,7 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
       ]);
       const edgeGeo = new THREE.BufferGeometry();
       edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgeVerts, 3));
-      const edgeLine = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0xc8a050, transparent: true, opacity: 0.85 }));
+      const edgeLine = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: isNew ? NEW_EDGE : 0xc8a050, transparent: true, opacity: 0.85 }));
       tagStruct(edgeLine, 'chamber', ch); group.add(edgeLine);
     } else {
       // ── Kapalı oda ──
@@ -478,7 +487,7 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
         color: isTomb ? 0x6a5acd : 0x4488cc,
         transparent: true, opacity: 0.82, roughness: 0.5,
         metalness: 0.12, side: THREE.DoubleSide, depthWrite: false,
-        emissive: isTomb ? 0x2a1f5c : 0x16324f, emissiveIntensity: 0.25,
+        emissive: isNew ? NEW_EMISSIVE : (isTomb ? 0x2a1f5c : 0x16324f), emissiveIntensity: isNew ? 0.75 : 0.25,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.copy(pos);
@@ -486,14 +495,14 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
       group.add(mesh);
       const edges = new THREE.LineSegments(
         new THREE.EdgesGeometry(geo),
-        new THREE.LineBasicMaterial({ color: 0xa8d4ff, transparent: true, opacity: 1.0 })
+        new THREE.LineBasicMaterial({ color: isNew ? NEW_EDGE : 0xa8d4ff, transparent: true, opacity: 1.0 })
       );
       edges.position.copy(pos);
       tagStruct(edges, 'chamber', ch);
       group.add(edges);
     }
 
-    const sprite = makeBadgeSprite(num, '#7eb6ff');
+    const sprite = makeBadgeSprite(isNew ? `★${num}` : num, isNew ? NEW_ACCENT : '#7eb6ff');
     sprite.position.set(pos.x, pos.y + sy * 0.55 + 0.6, pos.z);
     tagStruct(sprite, 'chamber', ch);
     group.add(sprite);
@@ -513,13 +522,14 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
     const dir = new THREE.Vector3().subVectors(p1, p0);
     const len = dir.length();
     if (len < 0.05) return;
+    const isNew = t.isNew === true;
 
     const radius = Math.max(wM * 0.5, 0.15);
     const geo = new THREE.CylinderGeometry(radius, radius, Math.max(len, 0.1), 12, 1, true);
     const mat = new THREE.MeshStandardMaterial({
       color: 0x4ec0d4, transparent: true, opacity: 0.78, roughness: 0.55,
       side: THREE.DoubleSide, depthWrite: false,
-      emissive: 0x1a4a55, emissiveIntensity: 0.3,
+      emissive: isNew ? NEW_EMISSIVE : 0x1a4a55, emissiveIntensity: isNew ? 0.65 : 0.3,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(mid);
@@ -534,14 +544,14 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
 
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(geo),
-      new THREE.LineBasicMaterial({ color: 0x8ff0ff, transparent: true, opacity: 1.0 })
+      new THREE.LineBasicMaterial({ color: isNew ? NEW_EDGE : 0x8ff0ff, transparent: true, opacity: 1.0 })
     );
     edges.position.copy(mid);
     edges.quaternion.copy(mesh.quaternion);
     tagStruct(edges, 'tunnel', t);
     group.add(edges);
 
-    const sprite = makeBadgeSprite(num, '#4ec0d4');
+    const sprite = makeBadgeSprite(isNew ? `★${num}` : num, isNew ? NEW_ACCENT : '#4ec0d4');
     sprite.position.set(mid.x, mid.y + 0.8, mid.z);
     tagStruct(sprite, 'tunnel', t);
     group.add(sprite);
@@ -551,8 +561,9 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
   // METAL
   metals.forEach(m => {
     const cx = Number(m.cx) || 0, cy = Number(m.cy) || 0;
+    const isNew = m.isNew === true;
     const dM = Number(m.depthFromSurfaceM ?? m.depth_from_surface_m ?? 1);
-    const wM = Math.max(Number(m.widthM ?? m.width_m ?? 1.2), 0.4);
+    const wM = Math.max(Number(m.widthM ?? m.width_m ?? 1.2), 0.05);
 
     const pos = new THREE.Vector3(cx, -dM, cy);
     const s = Math.max(wM * 0.5, 0.2);
@@ -570,22 +581,25 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
     // Metal kenar çizgileri — yapı tek temsil olduğundan belirgin olsun
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(geo),
-      new THREE.LineBasicMaterial({ color: 0xffb08a, transparent: true, opacity: 1.0 })
+      new THREE.LineBasicMaterial({ color: isNew ? NEW_EDGE : 0xffb08a, transparent: true, opacity: 1.0 })
     );
     edges.position.copy(pos);
     tagStruct(edges, 'metal', m);
     group.add(edges);
 
-    const haloGeo = new THREE.SphereGeometry(s * 1.5, 12, 8);
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0xc04028, transparent: true, opacity: 0.18, wireframe: true, depthWrite: false,
-    });
-    const halo = new THREE.Mesh(haloGeo, haloMat);
-    halo.position.copy(pos);
-    tagStruct(halo, 'metal', m);
-    group.add(halo);
+    // Dış halo — dekoratif; ölçüye sadık görünümde varsayılan kapalı.
+    if (syntheticEnabled("csvMetalHalo", state.csvMetalHalo === true)) {
+      const haloGeo = new THREE.SphereGeometry(s * 1.5, 12, 8);
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: 0xc04028, transparent: true, opacity: 0.18, wireframe: true, depthWrite: false,
+      });
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.position.copy(pos);
+      tagStruct(halo, 'metal', m);
+      group.add(halo);
+    }
 
-    const sprite = makeBadgeSprite(num, '#d4a060');
+    const sprite = makeBadgeSprite(isNew ? `★${num}` : num, isNew ? NEW_ACCENT : '#d4a060');
     sprite.position.set(pos.x, pos.y + 0.8, pos.z);
     tagStruct(sprite, 'metal', m);
     group.add(sprite);
@@ -800,7 +814,7 @@ export function buildCsvOverlay(csvData, options = {}) {
   const { normalized, scale, center } = normalizeData(points, bounds, dims, fitFactor);
 
   console.log(`[CSV] Normalize: X[${bounds.xMin.toFixed(0)}..${bounds.xMax.toFixed(0)}], Y[${bounds.yMin.toFixed(0)}..${bounds.yMax.toFixed(0)}], Z[${bounds.zMin.toFixed(0)}..${bounds.zMax.toFixed(0)}]`);
-  console.log(`[CSV] Hacim: ${dims.w.toFixed(1)} × ${dims.h.toFixed(1)} × ${dims.d.toFixed(1)} m, fit=${(fitFactor * 100).toFixed(0)}%`);
+  console.log(`[CSV] Hacim görüntüleme boyutu: ${dims.w.toFixed(1)} × ${dims.h.toFixed(1)} × ${dims.d.toFixed(1)} m, fit=${(fitFactor * 100).toFixed(0)}%`);
 
   // Yüzeyin XZ sınırları da fit payına göre — kenar payı anomaliyi hacim çizgisinden ayırır
   const fitHalfW = (dims.w * fitFactor) / 2;
@@ -818,7 +832,6 @@ export function buildCsvOverlay(csvData, options = {}) {
 
   // Isosurface/nokta bulutu için kübik referans (izometrik yaklaşım)
   const cubeRef = Math.max(dims.w, dims.h, dims.d);
-
   // ── 5) Manyetik harita yüzeyi (3D terrain) ──
   let heatmapMesh = null;
   try {
@@ -833,13 +846,13 @@ export function buildCsvOverlay(csvData, options = {}) {
   const gridN = options.gridN || 32;
   const pointsMesh = buildPointCloud(normalized, cubeRef, stats, options.pointSize, useBinning, gridN);
   // Heatmap varsa noktaları gizle
-  if (heatmapMesh && pointsMesh.material) {
+  if (heatmapMesh && pointsMesh?.material) {
     pointsMesh.visible = false;
   }
-  group.add(pointsMesh);
+  if (pointsMesh) group.add(pointsMesh);
 
   // ── 6b) Isosurface (Marching Cubes) ──
-  if (useBinning && pointsMesh.userData?.grid3d) {
+  if (useBinning && pointsMesh?.userData?.grid3d) {
     try {
       const isoGroup = buildIsosurfaces({
         grid3d: pointsMesh.userData.grid3d,
@@ -952,6 +965,27 @@ export function buildCsvOverlay(csvData, options = {}) {
     (structures.chambers || []).forEach(clampStruct);
     (structures.tunnels  || []).forEach(clampStruct);
     (structures.metals   || []).forEach(clampStruct);
+
+    // Hızlı eşik denemesinde yeni bulunanlar 3B'de damgalanır. İşaretler ham CSV
+    // uzayından gelir; sahne ise normalize uzaydır → noktalarla AYNI zincir
+    // (hizalama → merkez/ölçek) uygulanır. Damga her kurulumda yeniden yazılır
+    // (bayat işaret kalmaz); marka yoksa temizlenir.
+    if (Array.isArray(options.newMarks)) {
+      const toScene = (m) => {
+        const a = transformPoint(m.x0, m.z0);
+        const b = transformPoint(m.x1, m.z1);
+        return {
+          kind: m.kind,
+          x0: (a.x - center.x) * scale.xz,
+          x1: (b.x - center.x) * scale.xz,
+          z0: (a.z - center.z) * scale.z,
+          z1: (b.z - center.z) * scale.z,
+        };
+      };
+      const marks = options.newMarks.map(toScene);
+      const { flagged, total } = markStructuresNew(structures, marks);
+      if (flagged > 0) console.log(`[CSV] 3B 'yeni' işareti: ${flagged}/${total} yapı eşleşti`);
+    }
 
     const structGroup = buildStructuresInCube(structures, cubeRef, scale, options.structureFilter);
     if (structGroup) group.add(structGroup);
@@ -1086,6 +1120,7 @@ export function addCsvOverlayToScene(csvData, options = {}) {
 
   state.csvOverlay = overlay;
   overlay.userData.votexLayer = "csv";
+  overlay.userData.surface = options.surface || null;
   state.scene.add(overlay);
   // Karşılaştırma modunu uygula
   applyCompareMode(overlay);
@@ -1095,13 +1130,15 @@ export function addCsvOverlayToScene(csvData, options = {}) {
   import("./groundMagneticOverlay.js").then(({ updateGroundMagneticOverlay }) => {
     updateGroundMagneticOverlay(overlay, options.surface || state.surface);
   }).catch(e => console.warn("[CSV] Manyetik zemin overlay hatası:", e));
-  // Modül rayı görünürlüğüne uy (CSV overlay yalnız CSV/HİBRİT ekranında)
+  // Dünya kuralına uy (tek kaynak: ui/app/worldLayers.js): CSV veri dünyası
+  // CSV/LEGACY3DMAG sekmelerinde ve HİBRİT'te yalnız CSV görünümü seçiliyken
+  // çizilir — hibrit metraj çerçevesiyle üst üste binmez.
   const activeMod = document.querySelector("#votex-ray .vr-btn.active")?.dataset?.mod || "image";
-  overlay.visible = activeMod === "csv" || activeMod === "hybrid";
+  overlay.visible = worldForModule(activeMod, state.hybridWorld) === WORLD_CSV;
 
   const s = overlay.userData.anomalyStats;
   if (s) {
-    console.log(`[CSV] Havuz: ${s.poolSizeM}m, Nokta: ${s.totalPoints}`);
+    console.log(`[CSV] Havuz: ${s.poolSizeM} m, Nokta: ${s.totalPoints}`);
     console.log(`[CSV] Manyetik: ort=${s.mean?.toFixed(0)}, σ=${s.stddev?.toFixed(0)}`);
   }
 
@@ -1145,7 +1182,7 @@ export function anomalyStatsString(group) {
   const s = group?.userData?.anomalyStats;
   if (!s) return '';
   return [
-    `Havuz: ${s.poolSizeM}m`,
+    `Hacim görüntüleme boyutu: ${s.poolSizeM} m`,
     `Nokta: ${s.totalPoints} toplam`,
     `Manyetik: ort=${s.mean?.toFixed(0)}, σ=${s.stddev?.toFixed(0)}`,
     `Aralık: ${s.min?.toFixed(0)} — ${s.max?.toFixed(0)}`,
@@ -1274,7 +1311,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
     const filterNote = (options.undergroundOnly !== false && points.length < totalRaw)
       ? `${totalRaw} ham → ${points.length} yeraltı → `
       : `${totalRaw} ham → `;
-    statsEl.textContent = `${sliceNote}${filterNote}${binnedGrid.gridW}×${binnedGrid.gridH} grid (${gridStats.filledCells} hücre) | X: ${xRangeM}m  Z: ${yRangeM}m | μ=${stats.mean.toFixed(0)} σ=${stats.stddev.toFixed(0)} | Anomali: ${filledValues.filter(v => v < low || v > high).length}/${gridStats.filledCells}`;
+    statsEl.textContent = `${sliceNote}${filterNote}${binnedGrid.gridW}×${binnedGrid.gridH} grid (${gridStats.filledCells} hücre) | X: ${xRangeM} m  Z: ${yRangeM} m | μ=${stats.mean.toFixed(0)} σ=${stats.stddev.toFixed(0)} | Anomali: ${filledValues.filter(v => v < low || v > high).length}/${gridStats.filledCells}`;
   }
 
   // Split-view heatmap wrap'ı göster
@@ -1317,7 +1354,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
     for (let i = 0; i <= 4; i++) {
       const x = (i / 4) * xaxisCanvas.width;
       const val = (xMin + (i / 4) * (xMax - xMin)) / 1e7;
-      xctx.fillText(val.toFixed(1) + 'm', x, 12);
+      xctx.fillText(val.toFixed(1) + ' m', x, 12);
     }
   }
 
@@ -1334,6 +1371,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
       xMin, xMax,
       zMin: b.zMin ?? b.yMin, zMax: b.zMax ?? b.yMax,
     }, canvas.width, canvas.height, {
+      depthContext: csvData,
       filter: options.structureFilter,
       highlight: options.highlight || null,
       normParams: options.normParams || null,
@@ -1359,7 +1397,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
       `<span style="color:#e85858;">Manyetik</span>`,
       `<span style="color:#555;">nT</span>`,
       `<span style="color:#555;">|</span>`,
-      `<span style="color:#888;font-size:0.58rem;">1m = 10⁷ piksel | X: ${xRangeM.toFixed(1)}m  Z: ${yRangeM.toFixed(1)}m</span>`,
+      `<span style="color:#888;font-size:0.58rem;">1 m = 10⁷ piksel | X: ${xRangeM.toFixed(1)} m  Z: ${yRangeM.toFixed(1)} m</span>`,
     ].join(' ');
   }
 

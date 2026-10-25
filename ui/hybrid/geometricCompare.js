@@ -120,7 +120,7 @@ export function compareGeometric(imageDet, csvDet) {
   const weaknesses = [];
 
   if (metrics.depth.score >= 0.7) strengths.push("derinlik tutarlı");
-  else if (metrics.depth.score < 0.4) weaknesses.push(`derinlik farkı ${metrics.depth.diff.toFixed(1)}m`);
+  else if (metrics.depth.score < 0.4) weaknesses.push(`derinlik farkı ${metrics.depth.diff.toFixed(1)} m`);
 
   if (metrics.size.score >= 0.7) strengths.push("boyut tutarlı");
   else if (metrics.size.score < 0.4) weaknesses.push(`boyut farkı %${(metrics.size.ratio * 100).toFixed(0)}`);
@@ -171,10 +171,10 @@ export function batchGeometricCompare(matches) {
       <div class="geo-item" style="border-left: 3px solid ${color}">
         <div class="geo-title">Tespit ${i + 1}: ${(c.score * 100).toFixed(0)}%</div>
         <div class="geo-detail">
-          Derinlik: Image ${(c.metrics.depth.image || '?')}m vs CSV ${(c.metrics.depth.csv || '?')}m (fark: ${(c.metrics.depth.diff || 0).toFixed(1)}m)
+          Derinlik: Image ${(c.metrics.depth.image || '?')} m vs CSV ${(c.metrics.depth.csv || '?')} m (fark: ${(c.metrics.depth.diff || 0).toFixed(1)} m)
         </div>
         <div class="geo-detail">
-          Boyut: Image ${(c.metrics.size.image || '?')}m vs CSV ${(c.metrics.size.csv || '?')}m
+          Boyut: Image ${(c.metrics.size.image || '?')} m vs CSV ${(c.metrics.size.csv || '?')} m
         </div>
         <div class="geo-detail">
           Manyetik: Image ${(c.metrics.magnetic.image || '?')}nT vs CSV ${(c.metrics.magnetic.csv || '?')}nT

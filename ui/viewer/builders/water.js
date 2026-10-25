@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { state } from "../../app/state.js";
+import { formatDepthUnit } from "../depthDisplay.js";
 import { formatDepthM } from "../colors.js";
 import { makeBadgeSprite, makeDetailSprite } from "../labels.js";
 import { recordPointToWorld } from "../coords.js";
 
 /** Olası su: yarı saydam açık mavi / turkuaz disk. */
-export function makeWater(wtr, mapW, mapD, vertExag, wireframe, id, num, sideView = false) {
+export function makeWater(wtr, mapW, mapD, vertExag, wireframe, id, num, sideView = false, metricScaleCalibrated = false, depthScaleCalibrated = false) {
   const { x, z } = recordPointToWorld(wtr, "cx", "cy", mapW, mapD, sideView);
   const dM = Number(wtr.depthFromSurfaceM ?? wtr.depth_from_surface_m ?? 0.5);
   const wM = Number(wtr.widthM ?? wtr.width_m ?? wtr.rx * 2 * mapW);
@@ -57,8 +58,8 @@ export function makeWater(wtr, mapW, mapD, vertExag, wireframe, id, num, sideVie
   const area = Number(wtr.areaM2 ?? wtr.area_m2 ?? sx * sz * 0.78);
   const label = wtr.geometry?.label || "olası su";
   const detail = makeDetailSprite(`${num}. Su · olası`, [
-    `${label} · ~${area.toFixed(1)} m²`,
-    `derinlik ${formatDepthM(detailDepth)}`,
+    `${label} · ~${area.toFixed(1)} ${metricScaleCalibrated ? "m²" : "render unit²"}`,
+    `derinlik ${formatDepthUnit(detailDepth, state.surfaceState)}`,
   ]);
   detail.position.set(0, thickness * 0.9 + 1.55, 0);
   group.add(detail);
@@ -69,7 +70,9 @@ export function makeWater(wtr, mapW, mapD, vertExag, wireframe, id, num, sideVie
     detailLabel: detail,
     radius: Math.max(sx, sz, thickness) * 0.55,
     title: `${num}. Su · olası`,
-    depthM: detailDepth,
+    depthM: depthScaleCalibrated ? detailDepth : null,
+    depthUnits: depthScaleCalibrated ? 0 : dM,
+    depthScaleCalibrated,
   };
 
   return group;
