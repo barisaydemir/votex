@@ -1,0 +1,676 @@
+//! Cihaz bağlantısı Tauri komutları — port listesi, COM bağlantısı, durum, tercih.
+//!
+//! BLE komutları (`bt_*`) yerinde kalır; bu dosya SERİ PORT (COM/SPP) taşımasını
+//! ve iki taşımanın ortak durumunu (`link_status`) verir. Tek bağlantı kuralı:
+//! `link_connect` girişte açık oturumu (BLE dâhil) kapatır.
+
+use super::AppState;
+use crate::serial_link;
+use tauri::{AppHandle, State};
+
+/// İki taşımanın ortak durumu — panelin okuduğu tek satır.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceLinkStatus {
+    pub connected: bool,
+    /// "ble" | "serial" (bağlı değilse `null`).
+    pub transport: Option<String>,
+    /// Seri port adı (BLE'de `null`).
+    pub port: Option<String>,
+    /// Seri hız (BLE'de `null`).
+    pub baud: Option<u32>,
+    /// BLE cihaz adı (seri taşımada `null` — uydurma ad yazılmaz).
+    pub device_name: Option<String>,
+    pub message_count: u64,
+    pub byte_count: u64,
+    pub last_error: Option<String>,
+    /// Adım dökümü (seri bağlantıda `port` adımı): panel tek satırda basar.
+    /// Yalnız bu çağrının yanıtında doludur — `link_status` anlık durumdur.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace: Option<crate::bt_link::BtTrace>,
+}
+
+/// Sistemde görünen seri portları listeler (Bluetooth SPP portları önce).
+#[tauri::command]
+pub fn link_ports() -> Result<Vec<serial_link::PortInfo>, String> {
+    serial_link::list_ports()
+}
+
+/// Portu kısa süre dinler ve KAPATIR (oturum kurmaz).
+///
+/// Sahada cihaz Bluetooth üzerinden SPP (COM) ile konuşur: doğru COM portu ve
+/// baud'u, cihazın kendi programını açmadan seçmek için "bu port veri veriyor mu?"
+/// sorusunun ölçülü yanıtı. Açık oturum varken port ikinci kez açılamaz.
+#[tauri::command]
+pub async fn link_probe(
+    state: State<'_, AppState>,
+    port_name: String,
+    baud: u32,
+    wait_ms: Option<u64>,
+) -> Result<serial_link::ProbeResult, String> {
+    let busy = state
+        .bt_link
+        .lock()
+        .map(|guard| guard.is_some())
+        .unwrap_or(false);
+    if busy {
+        return Err("Açık oturum var — portu denemeden önce 'Kes' ile bağlantıyı kapatın".to_string());
+    }
+    serial_link::probe(&port_name, baud, wait_ms.unwrap_or(2500))
+}
+
+/// TÜM seri portları yaygın hızlarla sırayla dener (tek çağrı, tek satır rapor).
+///
+/// Operatör "hangi COM / hangi baud?" sorusunu elle denemek zorunda kalmasın:
+/// her kombinasyon kısa süre dinlenir ve ÖLÇÜLEN sonuç (bayt ya da açma hatası)
+/// listelenir. Bloklayan iş `spawn_blocking`te koşar — tarama 20 sn'ye kadar
+/// sürebilir ve zaman uyumsuz çalışma zamanını kilitlememeli.
+#[tauri::command]
+pub async fn link_scan_ports(
+    state: State<'_, AppState>,
+    bauds: Option<Vec<u32>>,
+    wait_ms: Option<u64>,
+) -> Result<serial_link::PortScanResult, String> {
+    let busy = state
+        .bt_link
+        .lock()
+        .map(|guard| guard.is_some())
+        .unwrap_or(false);
+    if busy {
+        return Err("Açık oturum var — taramadan önce 'Kes' ile bağlantıyı kapatın".to_string());
+    }
+    let list = bauds.unwrap_or_else(|| serial_link::COMMON_BAUDS.to_vec());
+    let wait = wait_ms.unwrap_or(serial_link::SCAN_WAIT_MS);
+    tauri::async_runtime::spawn_blocking(move || {
+        serial_link::scan_ports(&list, wait, serial_link::SCAN_BUDGET_MS)
+    })
+    .await
+    .map_err(|e| format!("Tarama görevi düştü: {e}"))?
+}
+
+/// Seçilen seri porta bağlanır; gelen baytlar `bt-data` olayıyla akar.
+#[tauri::command]
+pub async fn link_connect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    port_name: String,
+    baud: u32,
+) -> Result<DeviceLinkStatus, String> {
+    // Tek bağlantı: açık oturum (BLE ya da başka port) önce kapatılır.
+    crate::bt_link::disconnect(&state).await?;
+    let started = std::time::Instant::now();
+    let session = serial_link::connect(app, &port_name, baud)?;
+    let open_ms = started.elapsed().as_millis() as u64;
+    let opened_port = session.port_name.clone();
+    let opened_baud = session.baud;
+    {
+        let mut guard = state
+            .bt_link
+            .lock()
+            .map_err(|_| "Cihaz bağlantı kilidi bozuldu".to_string())?;
+        *guard = Some(super::DeviceSession::Serial(session));
+    }
+    let mut status = link_status(state);
+    // Seri taşımada tek ölçülebilir adım port açılışıdır; yine de aynı tek
+    // satırda yazılır (BLE dökümüyle aynı biçim, panelde ikinci bir biçim yok).
+    status.trace = Some(crate::bt_link::BtTrace {
+        stages: vec![crate::bt_link::BtStage {
+            id: "port".to_string(),
+            ms: open_ms,
+            ok: true,
+            detail: Some(format!("{opened_port} · {opened_baud} baud")),
+        }],
+        total_ms: open_ms,
+        error: None,
+    });
+    Ok(status)
+}
+
+/// Aktif oturumu (taşıma ne olursa olsun) kapatır.
+#[tauri::command]
+pub async fn link_disconnect(state: State<'_, AppState>) -> Result<DeviceLinkStatus, String> {
+    crate::bt_link::disconnect(&state).await?;
+    Ok(link_status(state))
+}
+
+/// Aktif oturumun anlık durumu (yoksa `connected: false`).
+#[tauri::command]
+pub fn link_status(state: State<'_, AppState>) -> DeviceLinkStatus {
+    let guard = state.bt_link.lock().unwrap_or_else(|e| e.into_inner());
+    match guard.as_ref() {
+        Some(super::DeviceSession::Ble(s)) => DeviceLinkStatus {
+            connected: true,
+            transport: Some("ble".into()),
+            port: None,
+            baud: None,
+            device_name: s.device_name.clone(),
+            message_count: s.message_count.load(std::sync::atomic::Ordering::Relaxed),
+            byte_count: 0,
+            last_error: None,
+            trace: None,
+        },
+        Some(super::DeviceSession::Serial(s)) => DeviceLinkStatus {
+            connected: true,
+            transport: Some("serial".into()),
+            port: Some(s.port_name.clone()),
+            baud: Some(s.baud),
+            device_name: None,
+            message_count: s.message_count.load(std::sync::atomic::Ordering::Relaxed),
+            byte_count: s.byte_count.load(std::sync::atomic::Ordering::Relaxed),
+            last_error: s
+                .last_error
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
+            trace: None,
+        },
+        None => DeviceLinkStatus::default(),
+    }
+}
+
+/// Cihazın ALAN EŞLEMESİNİ kaydeder (rol → akıştaki alan adı).
+///
+/// Rol kimlikleri sabittir (`ui/device/fieldRoles.js` ile aynı liste); bilinmeyen
+/// rol sessizce yazılmaz. Boş eşleme kaydı SİLER ("eşlemeyi kaldır"). Alan adları
+/// cihazdan geldiği gibi saklanır — Rust protokol adı bilmez, yalnız taşır.
+/// Rol eşlemesini doğrular (saf — birim testli).
+///
+/// Bilinmeyen rol REDDEDİLİR (sessizce yutmak panele "kaydedildi" dedirtirdi),
+/// boş alan atılır, alan adı kırpılır.
+pub fn clean_field_roles(
+    roles: std::collections::HashMap<String, String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    // `b_mag`: tek kanallı |B| (üç eksen yerine tek büyüklük gönderen cihaz).
+    // Liste `ui/device/fieldRoles.js` ile AYNI olmak zorunda — biri eksik kalırsa
+    // panelde seçilen rol kaydedilirken "Bilinmeyen alan rolü" hatası verir.
+    const ALLOWED: [&str; 8] = ["x_pos", "y_pos", "bx", "by", "bz", "b_mag", "value", "z_pos"];
+    let mut clean = std::collections::HashMap::new();
+    for (role, field) in roles {
+        if !ALLOWED.contains(&role.as_str()) {
+            return Err(format!("Bilinmeyen alan rolü: {role}"));
+        }
+        let field = field.trim();
+        if field.is_empty() {
+            continue;
+        }
+        clean.insert(role, field.to_string());
+    }
+    Ok(clean)
+}
+
+#[tauri::command]
+pub fn set_device_field_roles(
+    device_key: String,
+    roles: std::collections::HashMap<String, String>,
+) -> Result<crate::app_settings::AppSettings, String> {
+    let key = device_key.trim();
+    if key.is_empty() {
+        return Err("Cihaz anahtarı boş — eşleme kaydedilmedi".to_string());
+    }
+    let clean = clean_field_roles(roles)?;
+    let mut s = crate::app_settings::load_settings();
+    if clean.is_empty() {
+        s.device_field_roles.remove(key);
+    } else {
+        s.device_field_roles.insert(key.to_string(), clean);
+    }
+    crate::app_settings::save_settings(&s)?;
+    Ok(s)
+}
+
+/// Cihaz PROFİLİNİ doğrular (ad · roller · birim · alan ölçüsü).
+///
+/// Kurallar: bilinmeyen rol REDDEDİLİR (`clean_field_roles`), birim yalnız
+/// `m|cm|mm|raw|boş` olabilir, geçersiz alan ölçüsü (0/negatif/sonsuz) `None`a
+/// düşer — uydurma ölçü yazılmaz. Etiket ve birim kırpılır.
+pub fn clean_device_profile(
+    profile: crate::app_settings::DeviceProfile,
+) -> Result<crate::app_settings::DeviceProfile, String> {
+    let unit = profile.unit.trim().to_ascii_lowercase();
+    if !["", "m", "cm", "mm", "raw"].contains(&unit.as_str()) {
+        return Err(format!("Bilinmeyen koordinat birimi: {unit}"));
+    }
+    Ok(crate::app_settings::DeviceProfile {
+        label: profile.label.trim().to_string(),
+        roles: clean_field_roles(profile.roles)?,
+        unit,
+        field_width_m: profile
+            .field_width_m
+            .filter(|v| v.is_finite() && *v > 0.0),
+        field_length_m: profile
+            .field_length_m
+            .filter(|v| v.is_finite() && *v > 0.0),
+        updated_at: profile.updated_at.trim().to_string(),
+    })
+}
+
+/// Profil BOŞ mu? (rol/birim/alan/ad hiçbiri yok → kayıt silinir.)
+pub fn device_profile_is_empty(profile: &crate::app_settings::DeviceProfile) -> bool {
+    profile.label.is_empty()
+        && profile.roles.is_empty()
+        && profile.unit.is_empty()
+        && profile.field_width_m.is_none()
+        && profile.field_length_m.is_none()
+}
+
+/// Cihaz PROFİLİNİ kaydeder — eşleme + birim + alan ölçüsü TEK depo.
+///
+/// Boş profil kaydı SİLER ("profili kaldır"). Bilinmeyen rol/birim reddedilir;
+/// geçersiz alan ölçüsü yazılmaz. Panel her eşleme/birim/alan değişiminde buraya
+/// yazar, bağlanınca aynı kayıt geri uygulanır (ikinci bir depo yok).
+#[tauri::command]
+pub fn set_device_profile(
+    device_key: String,
+    profile: crate::app_settings::DeviceProfile,
+) -> Result<crate::app_settings::AppSettings, String> {
+    let key = device_key.trim();
+    if key.is_empty() {
+        return Err("Cihaz anahtarı boş — profil kaydedilmedi".to_string());
+    }
+    let clean = clean_device_profile(profile)?;
+    let mut s = crate::app_settings::load_settings();
+    if device_profile_is_empty(&clean) {
+        s.device_profiles.remove(key);
+    } else {
+        s.device_profiles.insert(key.to_string(), clean);
+    }
+    crate::app_settings::save_settings(&s)?;
+    Ok(s)
+}
+
+/// OTURUM KAYDINI başlatır: gelen ham baytlar eksiksiz dosyaya yazılır.
+///
+/// Tek kayıt kuralı: açık kayıt önce kapatılır (iki dosyaya paralel yazmak
+/// baytları ikiye bölerdi). Dosya adı ve klasör Rust tarafında belirlenir
+/// (`recordings/cihaz-<taşıma>-<zaman>.bin`); panel yolu yazar.
+#[tauri::command]
+pub fn link_record_start(
+    state: State<'_, AppState>,
+    transport: String,
+    port: String,
+    baud: Option<u32>,
+) -> Result<crate::session_record::RecordStatus, String> {
+    let _ = crate::session_record::stop(&state);
+    let recorder = crate::session_record::SessionRecorder::start(&transport, &port, baud)?;
+    let status = recorder.snapshot();
+    {
+        let mut guard = state
+            .record
+            .lock()
+            .map_err(|_| "Kayıt kilidi bozuldu".to_string())?;
+        *guard = Some(recorder);
+    }
+    Ok(status)
+}
+
+/// OTURUM KAYDINI kapatır (meta dosyası `complete: true` ile yazılır).
+#[tauri::command]
+pub fn link_record_stop(state: State<'_, AppState>) -> crate::session_record::RecordStatus {
+    crate::session_record::stop(&state).unwrap_or_default()
+}
+
+/// Açık kaydın anlık durumu (kayıt yoksa `active: false`).
+#[tauri::command]
+pub fn link_record_status(state: State<'_, AppState>) -> crate::session_record::RecordStatus {
+    crate::session_record::status(&state)
+}
+
+/// Kayıt KLASÖRÜ + son kayıt dosyası (CANLI 3D ekranındaki yol satırı).
+///
+/// Klasör yolu TEK kaynaktan (`session_record::record_dir`) gelir; panel
+/// `%APPDATA%` tahmini kurmaz. Klasör henüz yoksa hata değil `exists: false`
+/// döner — ilk kayıt onu kendisi oluşturur.
+#[tauri::command]
+pub fn session_recording_library() -> Result<crate::session_record::RecordingLibrary, String> {
+    crate::session_record::library()
+}
+
+/// Kayıt klasörünü dosya gezgininde açar ve yolu döner (CANLI 3D düğmesi).
+///
+/// Yol TEK kaynaktan (`session_record::record_dir`) gelir; panel kendi yolunu
+/// kurmaz. Klasör henüz yoksa hata döner ve klasör OLUŞTURULMAZ.
+#[tauri::command]
+pub fn session_recording_open_folder() -> Result<String, String> {
+    crate::session_record::open_library()
+}
+
+/// Kimlik testi ADIM PENCERELERİNİ diyalogsuz sabit klasöre yazar.
+///
+/// Neden diyalogsuz: native kaydetme diyaloğu kapatılınca ölçüm kayboluyordu
+/// (1 m koşumunun dosyası diskte yoktu). Yol ve dosya adı TEK kaynaktan
+/// (`identity_export`) gelir; panel yalnız dönen TAM yolu basar. İçerik en az bir
+/// adım penceresi taşımıyorsa yazım reddedilir ve sebep döner.
+#[tauri::command]
+pub fn save_identity_windows(content: String) -> Result<String, String> {
+    crate::identity_export::save_windows(&content)
+}
+
+/// Oynatma için okunacak en büyük kayıt boyutu (32 MB).
+///
+/// Sınır bilinçli: kayıt base64 olarak köprüden geçer ve sahne kurulurken
+/// tamamı bellekte durur. Sınırdan büyük dosya KIRPILIR ve bu `truncated`
+/// alanıyla söylenir — sessiz kırpma "kayıt bu kadarmış" yanılgısı üretirdi.
+pub const RECORDING_READ_MAX_BYTES: usize = 32 * 1024 * 1024;
+
+/// Okunan kaydın künyesi + ham baytları (base64).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingBytes {
+    pub path: String,
+    pub file_name: String,
+    /// Köprüden geçen bayt sayısı (`truncated` ise sınırdır).
+    pub bytes: u64,
+    /// Dosyanın diskteki toplam boyutu — kırpma varsa buradan okunur.
+    pub total_bytes: u64,
+    pub base64: String,
+    pub truncated: bool,
+    /// Kaydı yapan taşıma (`ble` / `serial`) — YAN KÜNYEDEN; künye yoksa `None`.
+    ///
+    /// Neden okunur: kayıt ham bayttır, sütun adı taşımaz. Oynatma cihaz bağlı
+    /// değilken yapıldığı için alan eşlemesi `currentFieldRoles()`ten (canlı
+    /// cihaz) DEĞİL, kaydın kendi taşıma/port kimliğinden çözülür (0.4.392).
+    pub transport: Option<String>,
+    /// Seri port (BLE kaydında `None`) — cihaz anahtarının (`serial:COM5`) parçası.
+    pub port: Option<String>,
+}
+
+/// Yan künyedeki taşıma/port (okunamıyorsa `None`; uydurulmaz).
+fn meta_transport_port(path: &std::path::Path) -> (Option<String>, Option<String>) {
+    let Ok(text) = std::fs::read_to_string(crate::session_record::meta_path_for(path)) else {
+        return (None, None);
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return (None, None);
+    };
+    let read = |key: &str| {
+        value
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    (read("transport"), read("port"))
+}
+
+/// Kayıt dosyasının ilk `max_bytes` baytını okur (oynatma girdisi).
+///
+/// TEK okuma yolu: hem "son kayıt" hem diskten seçilen dosya buradan geçer;
+/// JS tarafı ham baytları canlı akışla AYNI çözümleyiciye verir.
+pub fn read_recording_capped(
+    path: &std::path::Path,
+    max_bytes: usize,
+) -> Result<RecordingBytes, String> {
+    use base64::{engine::general_purpose::STANDARD as B64, Engine};
+    use std::io::Read;
+
+    let meta = std::fs::metadata(path).map_err(|e| format!("Kayıt dosyası okunamadı: {e}"))?;
+    if !meta.is_file() {
+        return Err("Kayıt yolu bir dosya değil".to_string());
+    }
+    let limit = max_bytes.clamp(1, RECORDING_READ_MAX_BYTES);
+    let file = std::fs::File::open(path).map_err(|e| format!("Kayıt dosyası açılamadı: {e}"))?;
+    let mut data = Vec::new();
+    file.take(limit as u64)
+        .read_to_end(&mut data)
+        .map_err(|e| format!("Kayıt okunamadı: {e}"))?;
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (transport, port) = meta_transport_port(path);
+    Ok(RecordingBytes {
+        path: path.display().to_string(),
+        file_name,
+        bytes: data.len() as u64,
+        total_bytes: meta.len(),
+        base64: B64.encode(&data),
+        truncated: (data.len() as u64) < meta.len(),
+        transport,
+        port,
+    })
+}
+
+/// Diskten bir oturum kaydı (`.bin`) seçtirir ve yolunu döner.
+///
+/// Dosyayı OKUMAZ: okuma `load_session_recording`ten geçer (tek yol), böylece
+/// seçim ile okuma arasında ikinci bir boyut/kırpma kuralı doğmaz.
+#[tauri::command]
+pub fn pick_session_recording() -> Result<Option<String>, String> {
+    let path = rfd::FileDialog::new()
+        .set_title("Votex — Oturum kaydı seç")
+        .set_file_name("")
+        .add_filter("Oturum kaydı (BIN)", &["bin"])
+        .add_filter("Tüm dosyalar", &["*"])
+        .pick_file();
+    Ok(path.map(|p| p.display().to_string()))
+}
+
+/// Kayıt dosyasını okur (CANLI 3D oynatma girdisi).
+#[tauri::command]
+pub fn load_session_recording(
+    path: String,
+    max_bytes: Option<usize>,
+) -> Result<RecordingBytes, String> {
+    let text = path.trim();
+    if text.is_empty() {
+        return Err("Kayıt yolu boş".to_string());
+    }
+    read_recording_capped(
+        std::path::Path::new(text),
+        max_bytes.unwrap_or(RECORDING_READ_MAX_BYTES),
+    )
+}
+
+/// CANLI 3D'de bir bulgunun SAHA etiketini yazar (doğrulandı / reddedildi).
+///
+/// Depo ve doğrulama tek yerde (`field_labels`): aynı yer yeniden işaretlenirse
+/// satır güncellenir, kopya üretilmez. Motor bu dosyayı OKUMAZ — etiket bir
+/// saha notudur, tespit kuralı değil.
+#[tauri::command]
+pub fn save_field_label(
+    label: crate::field_labels::FieldLabel,
+) -> Result<crate::field_labels::FieldLabelSaved, String> {
+    crate::field_labels::save_label(label)
+}
+
+/// Kaydedilmiş saha etiketleri (arayüz işaretleri buradan geri okur).
+#[tauri::command]
+pub fn field_labels() -> Vec<crate::field_labels::FieldLabel> {
+    crate::field_labels::read_labels()
+}
+
+/// Saha etiketi ÖZETİ: dosya yolu + doğrulanan/reddedilen sayısı.
+///
+/// Sayım deponun sahibinde (`field_labels`) yapılır — arayüz listeyi kendisi
+/// süzmez ("kaç doğrulandı" sorusunun tek cevabı olsun).
+#[tauri::command]
+pub fn field_label_summary() -> crate::field_labels::FieldLabelSummary {
+    crate::field_labels::summary()
+}
+
+/// Cihaz bağlantısı tercihini kaydeder (taşıma · port · baud).
+///
+/// Yazıcı TEK yol: panel. Tanınmayan taşıma adı sessizce yazılmaz (kayıt
+/// bozulursa panel varsayılana düşer).
+#[tauri::command]
+pub fn set_device_link_prefs(
+    transport: String,
+    port: String,
+    baud: u32,
+) -> Result<crate::app_settings::AppSettings, String> {
+    let t = transport.trim().to_ascii_lowercase();
+    let transport = match t.as_str() {
+        "" | "ble" | "serial" => t,
+        other => return Err(format!("Bilinmeyen taşıma: {other}")),
+    };
+    let baud = if baud == 0 {
+        0
+    } else {
+        serial_link::parse_baud(&baud.to_string())?
+    };
+    let mut s = crate::app_settings::load_settings();
+    s.link_transport = transport;
+    s.link_port = port.trim().to_string();
+    s.link_baud = baud;
+    crate::app_settings::save_settings(&s)?;
+    Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn map(items: &[(&str, &str)]) -> HashMap<String, String> {
+        items
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn rol_eslemesi_dogrulanir() {
+        let clean = clean_field_roles(map(&[("bx", " x "), ("by", ""), ("value", "data")]))
+            .expect("geçerli roller kabul edilmeli");
+        assert_eq!(clean.get("bx").map(String::as_str), Some("x"));
+        assert_eq!(clean.get("value").map(String::as_str), Some("data"));
+        // `b_mag` (tek kanallı |B|) JS rol listesiyle aynı: kabul edilmeli.
+        let single = clean_field_roles(map(&[("b_mag", "A1")]))
+            .expect("tek kanallı sinyal rolü kabul edilmeli");
+        assert_eq!(single.get("b_mag").map(String::as_str), Some("A1"));
+        assert!(!clean.contains_key("by"), "boş alan yazılmaz");
+    }
+
+    #[test]
+    fn bilinmeyen_rol_reddedilir() {
+        let err = clean_field_roles(map(&[("tuhaf", "x")])).unwrap_err();
+        assert!(err.contains("Bilinmeyen alan rolü"), "{err}");
+    }
+
+    #[test]
+    fn bos_esleme_gecerlidir_kaydi_siler() {
+        assert!(clean_field_roles(HashMap::new()).unwrap().is_empty());
+        assert!(clean_field_roles(map(&[("bx", "  ")])).unwrap().is_empty());
+    }
+
+    fn profile(fields: &[(&str, &str)], unit: &str, w: Option<f32>, l: Option<f32>) -> crate::app_settings::DeviceProfile {
+        crate::app_settings::DeviceProfile {
+            label: "  Votex 12 kanallı  ".to_string(),
+            roles: map(fields),
+            unit: unit.to_string(),
+            field_width_m: w,
+            field_length_m: l,
+            updated_at: "2026-10-21T00:00:00Z".to_string(),
+        }
+    }
+
+    #[test]
+    fn profil_dogrulanir_ve_kirpilir() {
+        let clean = clean_device_profile(profile(
+            &[("x_pos", " #2 "), ("y_pos", "#3"), ("bx", "#4"), ("by", "#5"), ("bz", "#6")],
+            " CM ",
+            Some(4.0),
+            Some(3.0),
+        ))
+        .expect("geçerli profil kabul edilmeli");
+        assert_eq!(clean.label, "Votex 12 kanallı");
+        assert_eq!(clean.unit, "cm");
+        assert_eq!(clean.roles.get("x_pos").map(String::as_str), Some("#2"));
+        assert_eq!(clean.field_width_m, Some(4.0));
+        assert_eq!(clean.field_length_m, Some(3.0));
+    }
+
+    #[test]
+    fn bilinmeyen_birim_reddedilir() {
+        let err = clean_device_profile(profile(&[("bx", "#4")], "furlong", None, None))
+            .unwrap_err();
+        assert!(err.contains("Bilinmeyen koordinat birimi"), "{err}");
+    }
+
+    #[test]
+    fn gecersiz_alan_olcusu_yazilmaz() {
+        let clean = clean_device_profile(profile(
+            &[("bx", "#4")],
+            "m",
+            Some(0.0),
+            Some(-2.0),
+        ))
+        .expect("profil kabul edilmeli");
+        assert_eq!(clean.field_width_m, None, "0 m ölçü değildir");
+        assert_eq!(clean.field_length_m, None, "negatif ölçü değildir");
+    }
+
+    #[test]
+    fn bos_profil_kaydi_siler() {
+        let empty = crate::app_settings::DeviceProfile::default();
+        assert!(device_profile_is_empty(&empty));
+        assert!(!device_profile_is_empty(&profile(&[("bx", "#4")], "", None, None)));
+    }
+
+    #[test]
+    fn kayit_kirpilmadan_okunur() {
+        use base64::{engine::general_purpose::STANDARD as B64, Engine};
+        let dir = std::env::temp_dir().join(format!("votex-live-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("kayit.bin");
+        let content = b"{\"x\":1}\n";
+        std::fs::write(&path, content).unwrap();
+        let read = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
+        assert_eq!(read.bytes, content.len() as u64);
+        assert_eq!(read.total_bytes, content.len() as u64);
+        assert!(!read.truncated);
+        assert_eq!(B64.decode(&read.base64).unwrap(), content);
+        assert_eq!(read.file_name, "kayit.bin");
+        assert_eq!(read.transport, None, "künye yok → taşıma uydurulmaz");
+        assert_eq!(read.port, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kayit_yan_kunyesindeki_tasima_ve_port_okunur() {
+        let dir = std::env::temp_dir().join(format!("votex-live-meta-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cihaz-serial-1.bin");
+        std::fs::write(&path, b"1,2,3\r\n").unwrap();
+        let meta = crate::session_record::meta_path_for(&path);
+        std::fs::write(
+            &meta,
+            r#"{"transport":"serial","port":"COM5","complete":true}"#,
+        )
+        .unwrap();
+        let read = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
+        assert_eq!(read.transport.as_deref(), Some("serial"));
+        assert_eq!(read.port.as_deref(), Some("COM5"));
+
+        // BLE künyesi: port null → None (boş dize kimlik sayılmaz).
+        std::fs::write(&meta, r#"{"transport":"ble","port":null}"#).unwrap();
+        let ble = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
+        assert_eq!(ble.transport.as_deref(), Some("ble"));
+        assert_eq!(ble.port, None);
+
+        // Bozuk künye: okuma ÇALIŞIR, taşıma iddia edilmez.
+        std::fs::write(&meta, "{bozuk").unwrap();
+        let bozuk = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
+        assert_eq!(bozuk.transport, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kayit_sinirda_kirpilir_ve_soylenir() {
+        let dir = std::env::temp_dir().join(format!("votex-live-cap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("buyuk.bin");
+        std::fs::write(&path, vec![7u8; 100]).unwrap();
+        let read = read_recording_capped(&path, 10).expect("kayıt okunmalı");
+        assert_eq!(read.bytes, 10);
+        assert_eq!(read.total_bytes, 100);
+        assert!(read.truncated, "kırpma söylenir");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn olmayan_kayit_dosyasi_hata_doner() {
+        let missing = std::env::temp_dir().join("votex-yok-bu-dosya.bin");
+        assert!(read_recording_capped(&missing, 4096).is_err());
+    }
+}

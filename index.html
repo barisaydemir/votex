@@ -647,6 +647,17 @@
                 <button type="button" id="btn-ui-memory-diagnostic" class="mil compact" title="Kayıtlı arayüz belleğini destek ekibine iletilecek tek metin olarak kopyalar">📋 Tanı metnini kopyala</button>
               </div>
               <p class="hint compact" id="ui-memory-note"></p>
+              <!-- ÜRÜN ANALİTİĞİ (PostHog) rıza yüzeyi — varsayılan KAPALI.
+                   Onay yoksa SDK yüklenmez, hiçbir olay gitmez; karar ve olay
+                   sözlüğü TEK kaynakta: ui/app/analytics.js. -->
+              <p class="hint compact" id="analytics-hint">
+                PostHog ürün analitiği (isteğe bağlı): anonim bir kurulum kimliğiyle hangi adımların kullanıldığı (sekme, görüntü seçimi, analiz) gönderilir. Harita, dosya adı, konum, not ve kişisel veri gönderilmez.
+              </p>
+              <div class="btn-row">
+                <button type="button" id="btn-analytics-on" class="mil compact">✓ Analitiği aç</button>
+                <button type="button" id="btn-analytics-off" class="mil compact">✕ Analitiği kapat</button>
+              </div>
+              <p class="hint compact" id="analytics-note"></p>
             </div>
           </details>
 
@@ -914,6 +925,7 @@
                       <div id="bt-roles-suggest" class="hint compact bt-role-suggest" hidden></div>
                       <div id="bt-roles-suggest-note" class="hint compact" hidden></div>
                       <div id="bt-roles-rows"></div>
+                      <div id="bt-roles-fields" class="bt-sig-list" hidden></div>
                       <div class="btn-row">
                         <button type="button" id="btn-bt-roles-suggest" class="mil compact" disabled title="Ölçülen alan envanterinden çıkan eşleme önerisi">✨ Öneri yok</button>
                         <button type="button" id="btn-bt-roles-clear" class="mil compact">⌫ Eşlemeyi sil</button>
@@ -1190,15 +1202,15 @@
                   </label>
                   <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.6rem;color:var(--muted);cursor:pointer;">
                     <input type="checkbox" id="mag-ground-contours" checked style="accent-color:#e85858;" />
-                    <span>Iso-nT kontur çizgilerini göster</span>
+                    <span>Iso kontur çizgilerini göster (birim)</span>
                   </label>
                   <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.6rem;color:var(--muted);cursor:pointer;">
                     <input type="checkbox" id="mag-ground-auto-scale" checked style="accent-color:#e85858;" />
                     <span>Otomatik renk ölçeği</span>
                   </label>
                   <div style="display:flex;gap:0.35rem;align-items:center;">
-                    <input type="number" id="mag-ground-scale-low" placeholder="Min nT" step="any" style="width:78px;font-size:0.6rem;" disabled />
-                    <input type="number" id="mag-ground-scale-high" placeholder="Max nT" step="any" style="width:78px;font-size:0.6rem;" disabled />
+                    <input type="number" id="mag-ground-scale-low" placeholder="Min birim" step="any" style="width:78px;font-size:0.6rem;" disabled />
+                    <input type="number" id="mag-ground-scale-high" placeholder="Max birim" step="any" style="width:78px;font-size:0.6rem;" disabled />
                   </div>
                   <div id="mag-ground-opacity-row" style="display:flex;align-items:center;gap:0.4rem;">
                     <span style="font-size:0.6rem;color:var(--muted);min-width:40px;">Opaklık</span>
@@ -1307,7 +1319,7 @@
                   <span style="color:#6aee88;">Metre</span>
                   <span style="color:#555;">|</span>
                   <span style="color:#e85858;">Manyetik</span>
-                  <span style="color:#555;">nT</span>
+                  <span style="color:#555;">birim</span>
                 </div>
                 <div style="display:flex;gap:0.4rem;">
                   <div style="display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-end;padding-bottom:18px;gap:0;min-width:32px;">
@@ -1340,6 +1352,7 @@
                 </select>
               </label>
               <div id="csv-unit-note" style="margin-top:0.2rem;font-size:0.62rem;line-height:1.35;color:var(--muted);white-space:pre-line;">Birim dosyadan okunur — kanıt yoksa metre iddia edilmez.</div>
+              <div id="csv-direction-note" class="csv-direction-note" style="display:none;margin-top:0.25rem;font-size:0.62rem;line-height:1.35;color:var(--muted);white-space:pre-line;"></div>
               <label style="display:flex;align-items:center;gap:0.4rem;margin-top:0.35rem;padding:0.3rem 0.45rem;border:1px solid var(--line);border-radius:var(--r-sharp);">
                 <input type="checkbox" id="csv-auto-box" style="accent-color:#3edc8c;" />
                 <span style="font-size:0.72rem;letter-spacing:0.05em;">Otomatik Sığdır — kutu veri dağılımına göre</span>
@@ -1369,6 +1382,27 @@
                 <input type="range" id="csv-slice-count" min="4" max="16" step="1" value="8" />
                 <span id="csv-slice-count-label">8</span>
               </label>
+              <div class="void-slice-card" id="void-slice-card">
+                <div class="void-slice-head">
+                  <span class="panel-tag">⌗</span>
+                  <span>Boşluk Dilimi — yatay (x–z) plan</span>
+                  <span class="void-slice-title" id="void-slice-title">—</span>
+                </div>
+                <div class="void-slice-wrap" id="void-slice-wrap" style="display:none;">
+                  <canvas id="void-slice-canvas" width="320" height="320" aria-label="Yatay dilim ısı haritası — fırçayla boşluk işaretle"></canvas>
+                </div>
+                <div class="void-slice-actions">
+                  <label class="void-slice-brush">
+                    <span>Fırça</span>
+                    <input type="range" id="void-brush-radius" min="1" max="6" step="1" value="2" />
+                    <span id="void-brush-radius-label">2</span>
+                  </label>
+                  <button type="button" id="void-clear" class="mil compact" title="Bu dilimin boşluk işaretlerini sil (geri alınabilir)">Temizle</button>
+                </div>
+                <p class="hint compact void-slice-note" id="void-slice-note">x →  ·  z ↑</p>
+                <p class="void-slice-stat" id="void-slice-stat"></p>
+                <p class="hint compact void-slice-undo">Her fırça darbesi tek adımdır — global Geri Al (↩ / Ctrl+Z) ile alınır.</p>
+              </div>
               <label>
                 <span>Tespit Eşiği — anomali harita eşiği (<em style="font-style:normal;color:var(--muted);">düşük = daha çok bulur</em>)</span>
                 <input type="range" id="csv-threshold" min="0.3" max="2.0" step="0.05" value="0.9" disabled />
@@ -1562,7 +1596,7 @@
                   <label style="display:flex;align-items:center;gap:0.4rem;">
                     <span style="font-size:0.68rem;color:var(--muted);min-width:80px;">Manyetik</span>
                     <input type="range" id="cv-magnetic-diff" min="50" max="500" step="25" value="150" style="flex:1;" />
-                    <span id="cv-magnetic-diff-label" style="font-size:0.68rem;color:#f97316;min-width:40px;text-align:right;">150nT</span>
+                    <span id="cv-magnetic-diff-label" style="font-size:0.68rem;color:#f97316;min-width:40px;text-align:right;">150 birim</span>
                   </label>
                   <div style="font-size:0.6rem;color:var(--muted);padding-top:0.2rem;border-top:1px solid var(--line);">
                     <span id="cv-threshold-info" style="color:#8ea8b8;">——</span>
@@ -1641,7 +1675,25 @@
             <div class="dta-settings" id="live-panel">
               <div id="live-link-status" style="font-size:0.62rem;color:var(--muted);">Bağlı değil — CİHAZ BAĞLANTISI (ARAÇLAR) sekmesinden bağlanın</div>
               <div id="live-stream-status" style="font-size:0.66rem;color:var(--text);margin-top:0.2rem;font-weight:600;">canlı nokta yok</div>
+              <div id="live-mag-signal" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
               <div id="live-mode-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;">mod: canlı — cihaz akışı sahneye yazılır; analiz aynı HİBRİT motorunu çağırır</div>
+
+              <!-- KANAL SEÇİMİ: 14 baytlık ikili çerçeve fiziksel büyüklük ADI
+                   taşımiyor (`adim, zaman, K1, K2, A1, A2`); operatör hangi kanalın
+                   eksen/sinyal olduğunu buradan seçer. Rol listesi
+                   `ui/device/fieldRoles.js`ten, kayıt tek yoldan
+                   (`deviceLink.saveDeviceFieldRoles`) gider. -->
+              <details class="dta-settings-fold" id="live-channel-fold" style="margin-top:0.4rem;">
+                <summary>
+                  <span class="panel-tag" style="background:#38bdf8;">KANAL</span>
+                  <span>Kanalları seç · hangi değer ne olsun</span>
+                </summary>
+                <div class="dta-settings">
+                  <div id="live-channel-rows"></div>
+                  <div id="live-channel-note" class="hint compact"></div>
+                  <div id="live-channel-status" class="hint compact"></div>
+                </div>
+              </details>
 
               <!-- Kayıt: ham baytlar Rust tarafında (session_record) diske yazılır;
                    durum metni tek kaynaktan (sessionRecord.recordStatusText). -->
@@ -1681,26 +1733,71 @@
                   <button type="button" id="btn-live-replay-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Noktaları sahneye kare kare akıt">▶ Oynat</button>
                   <button type="button" id="btn-live-replay-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Oynatmayı durdur">⏸ Dur</button>
                 </div>
-                <!-- Hız: kare aralığı çarpana bölünür (`liveStream.playbackIntervalMs`);
-                     hız yüklü kaydın `playback.speed`inde taşınır. Seçenek listesi
-                     `PLAYBACK_SPEEDS` ile aynıdır (test kilitler). -->
+                <!-- HİBRİT KÖPRÜSÜ: çizilmiş ölçüm `.dat` (x,y,değer) + 2B harita PNG
+                     olarak yazılır; HİBRİT sekmesinde "veri" ve "görüntü" yuvalarına
+                     yüklenip aynı çerçevede analiz edilir (dönüşüm:
+                     `live/acquisitionExport`). -->
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-export-hybrid" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ölçümü HİBRİT için .dat (x,y,değer) ve 2B harita PNG olarak yaz">💾 .dat + 2B görüntü</button>
+                </div>
+                <div id="live-export-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- Hız ÇUBUĞU: 0,1× (yavaş çekim) … 4×. Kare aralığı = 120 ms ÷ hız
+                     (`liveStream.playbackIntervalMs`); hız yüklü kaydın
+                     `playback.speed`inde taşınır. Uçlar ve adım JS sabitleriyle
+                     aynıdır (`PLAYBACK_SPEED_MIN/MAX/STEP` — test kilitler). -->
                 <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
                   <label for="live-replay-speed" style="font-size:0.58rem;color:var(--muted);">Hız</label>
-                  <select id="live-replay-speed" class="legacy-select" style="flex:none;font-size:0.58rem;" title="Oynatma hızı — kare aralığı = 120 ms ÷ hız">
-                    <option value="0.5">0,5×</option>
-                    <option value="1" selected>1×</option>
-                    <option value="2">2×</option>
-                    <option value="4">4×</option>
-                  </select>
+                  <input type="range" id="live-replay-speed" min="0.1" max="4" step="0.1" value="1"
+                         style="flex:1;min-width:0;"
+                         title="Oynatma hızı — kare aralığı = 120 ms ÷ hız (0,1× yavaş çekim)" />
+                  <span id="live-replay-speed-value" style="font-size:0.58rem;color:var(--text);min-width:2.2rem;text-align:right;">1×</span>
+                </div>
+                <!-- Kare kare ilerleme: süren oynatmayı durdurur, planın bir
+                     karesini ileri/geri alır (`livePanel.stepReplay`). -->
+                <div style="display:flex;gap:0.3rem;margin-top:0.25rem;">
+                  <button type="button" id="btn-live-replay-prev" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare geri (oynatmayı durdurur)" disabled>◀ Kare</button>
+                  <button type="button" id="btn-live-replay-next" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare ileri (oynatmayı durdurur)" disabled>Kare ▶</button>
                 </div>
                 <div id="live-replay-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">oynatılacak kayıt yüklü değil</div>
                 <div id="live-replay-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
               </div>
 
+              <!-- KİMLİK TESTİ (5 ADIM): cihazın ham sütunlarını UYARAN altında
+                   ölçer — duruş (gürültü tabanı) · 90° çevirme (yönle dönen) ·
+                   mıknatıs (manyetik) · 1 m kaydırma (konum) · ısıtma (termal).
+                   Ölçüm kuralı ui/device/identityProbe.js, koşu durumu
+                   ui/live/identityRun.js; panel YALNIZ bağlar ve basar. Satırlar
+                   akış musluğundan gelir (frameProfile → deviceLink), ikinci bir
+                   ayrıştırma yolu yoktur. -->
+              <div style="margin-top:0.4rem;padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
+                <div style="font-size:0.68rem;font-weight:600;color:var(--text);">🧪 Kimlik testi (8 adım)</div>
+                <div id="live-identity-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kimlik testi hazır — başlatın</div>
+                <div id="live-identity-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-identity-steps" style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;" role="group" aria-label="Koşulacak adımlar"></div>
+                <div style="font-size:0.56rem;color:var(--muted);margin-top:0.2rem;">Duruş her koşuda vardır (gürültü tabanı); eksen kararı en az 2 mıknatıs ekseni ister — tek Z koşusu eksen yazmaz.</div>
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-identity-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Beş adımı sırayla koşar; her adımın penceresi AYRI tutulur">▶ Testi başlat</button>
+                  <button type="button" id="btn-live-identity-skip" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bu adımı bitir ve sıradakine geç" disabled>⏭ Adımı bitir</button>
+                  <button type="button" id="btn-live-identity-finish" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Testi bitir ve ölçümü koş" disabled>⏹ Bitir ve ölç</button>
+                  <button type="button" id="btn-live-identity-cancel" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Testi iptal et (pencereler atılır)" disabled>✕ İptal</button>
+                  <button type="button" id="btn-live-identity-export" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Adım pencerelerini sabit klasöre JSON yazar (diyalog yok) — eksen konum eşlemesi bu dosyadan kalibre edilir (scripts/axisCalibration.mjs · scripts/positionCalibration.mjs)" disabled>💾 Adım kayıtları</button>
+                </div>
+                <div id="live-identity-export-path" style="font-size:0.56rem;color:#9fd3e8;margin-top:0.25rem;white-space:pre-wrap;word-break:break-all;user-select:all;" hidden></div>
+                <div id="live-identity-summary" style="font-size:0.62rem;color:#7ec8e8;margin-top:0.25rem;"></div>
+                <div id="live-identity-result" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;white-space:pre-line;" hidden></div>
+                <div id="live-identity-limit" style="font-size:0.56rem;color:var(--muted);margin-top:0.2rem;"></div>
+              </div>
               <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.4rem;">
                 <button type="button" id="btn-live-clear" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Canlı ölçüm yüzeyini sahneden kaldır">🧹 Sahneyi temizle</button>
                 <button type="button" id="btn-live-refit" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kamerayı çizilen içeriğe göre yeniden kur">🎯 Kadrajı kur</button>
               </div>
+              <!-- GÖRÜNÜM MODU: 3B Sanal Prob & Zemin Radar Diski (kavisli şerit yerine)
+                   ↔ Klasik şerit/ızgara görünümü. Karar `probeRadarView.js`. -->
+              <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.35rem;" role="group" aria-label="Görünüm modu">
+                <button type="button" id="btn-live-mode-radar" class="mil accent" style="font-size:0.58rem;padding:0.2rem 0.45rem;" aria-pressed="true" title="Merkezde elinizdeki açıyla dönen 3B Prob + zeminde düz açılan Radar Diski (kavisli yay yerine)">📡 3B Prob & Radar</button>
+                <button type="button" id="btn-live-mode-grid" class="mil" style="font-size:0.58rem;padding:0.2rem 0.45rem;" aria-pressed="false" title="Klasik kavisli şerit/ızgara görünümü">🗺️ Klasik Şerit</button>
+              </div>
+
               <!-- Kamera açısı: yükseliş ön ayardan gelir, AZİMUT kameranın kendi
                    yatay yönünden (`liveViewAngle`) — harita kendiliğinden dönmez.
                    Açı bir bayrakta tutulmaz: kamera durumun kendisidir. -->
@@ -1709,7 +1806,45 @@
                 <button type="button" id="btn-live-angle-oblique" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Eğik 45° — kabartı okunur, harita ekrana oturur">Eğik 45°</button>
                 <button type="button" id="btn-live-angle-side" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Yana yakın bakış — kesit görünümü">Yan</button>
               </div>
+              <!-- 📊 12 KANAL CANLI TEŞHİS MONİTÖRÜ: gelen 12 alanın anlık değerleri,
+                   min/max aralığı, sıfırlama (tare) delta farkı ve 3 vektör bileşkesi
+                   (eğim · manyetik · pusula). Karar ui/live/channelMonitor.js'te. -->
+              <div class="live-monitor-card" id="live-channel-monitor-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.35rem;">
+                  <div style="font-size:0.68rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:0.3rem;">
+                    <span>📊 12 Kanal Monitör</span>
+                    <span id="live-channel-monitor-count" style="font-size:0.56rem;color:var(--muted);font-weight:normal;">0 paket</span>
+                  </div>
+                  <div style="display:flex;gap:0.25rem;">
+                    <button type="button" id="btn-channel-tare" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Mevcut değerleri sıfır kabul et — değişimleri Δ farkı olarak göster">⟲ Sıfırla (Tare)</button>
+                    <button type="button" id="btn-channel-pause" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Ekranı dondur / devam et">⏸ Dondur</button>
+                    <button type="button" id="btn-channel-reset" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Min / Max kayıtlarını sıfırla">⌫ Min/Max</button>
+                  </div>
+                </div>
+                <!-- Vektör Bileşkeleri (Türetilen Normlar) -->
+                <div id="live-channel-vectors" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.25rem;margin-bottom:0.35rem;">
+                  <div id="vec-tilt" class="channel-vec-box" title="Eğim normu ~1000 ise 1g yerçekimi ivmesidir, konum DEĞİLDİR">
+                    <span class="vec-label">📐 Eğim (#2,#3)</span>
+                    <span class="vec-val" id="val-vec-tilt">—</span>
+                  </div>
+                  <div id="vec-mag" class="channel-vec-box" title="Manyetik anomali şiddeti (#4,#5,#6) — metaller ve mıknatıs sıçratır">
+                    <span class="vec-label">🧲 Manyetik (#4-6)</span>
+                    <span class="vec-val" id="val-vec-mag">—</span>
+                  </div>
+                  <div id="vec-orient" class="channel-vec-box" title="Sabit büyüklüklü yön/pusula normu (#7,#8,#9)">
+                    <span class="vec-label">🧭 Yön (#7-9)</span>
+                    <span class="vec-val" id="val-vec-orient">—</span>
+                  </div>
+                </div>
+                <!-- 12 Kanal Izgarası -->
+                <div id="live-channel-grid" class="live-channel-grid"></div>
+              </div>
+
               <div id="live-frame-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;"></div>
+              <!-- HAM BAYT TEŞHİSİ: gelen bildirimin KENDİ metni (virgülleriyle) ve
+                   ayrıştırıcının çıkardığı alan sayısı yan yana. Karar `device/rawFrame.js`te:
+                   uyuşmazsa "DÜŞÜREN BİZİZ", uyuşursa "çerçeve CİHAZDAN" yazar. -->
+              <div id="live-frame-raw" style="font-size:0.56rem;color:var(--muted);margin-top:0.15rem;white-space:pre-wrap;word-break:break-all;"></div>
 
               <!-- 🔎 Analiz: EKRANDAKİ hücreler HİBRİT'in kendi motoruna verilir
                    (ikinci bir tespit kuralı yok); sonuç yapı listesi + 3B gövdedir. -->
@@ -1720,7 +1855,57 @@
                   <label class="live-auto-check" title="Veri büyüdükçe analizi kendiliğinden tazeler (bir satır seçiliyken bekler)"><input type="checkbox" id="live-auto-analyze" checked /> 🔁 eş zamanlı</label>
                 </div>
                 <div id="live-analysis-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;"></div>
+                <div id="live-leveling-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- DURGUNLUK TESTİ: cihaz aynı noktada beklerken okumaların
+                     yayılımı. Cümle `noiseFloor.noiseFloorText`ten gelir; burada
+                     sayı YOK — ölçüm yoksa sebebi yazılır ("0 nT" iddiası yok). -->
+                <div id="live-noise-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <ol id="live-structure-list" role="listbox" aria-multiselectable="true" aria-label="Analiz edilen objeler (ok tuşları gezinir, Enter seçer, Shift aralık, Ctrl ekler/çıkarır)"></ol>
+                <!-- BOŞLUK ÇİZME (CANLI 3D): operatörün ELİYLE işaretlediği boşluk
+                     cep(ler)i. Tespit DEĞİLDİR — analiz listesine ve sayaçlara
+                     girmez; derinlik operatör girdisidir (cihaz derinlik ölçmez). -->
+                <div class="live-void-draw" id="live-void-draw">
+                  <div class="live-void-head">
+                    <span class="panel-tag">✎</span>
+                    <span>Boşluk çiz — elle işaret (3B)</span>
+                  </div>
+                  <label class="live-void-row">
+                    <span>Derinlik</span>
+                    <input type="range" id="live-void-depth" min="0.3" max="12" step="0.1" value="1.5" />
+                    <span id="live-void-depth-value">1,5 m</span>
+                  </label>
+                  <label class="live-void-row">
+                    <span>Fırça</span>
+                    <input type="range" id="live-void-radius" min="0.15" max="2.5" step="0.05" value="0.5" />
+                    <span id="live-void-radius-value">0,5 m</span>
+                  </label>
+                  <div class="live-void-actions">
+                    <button type="button" id="btn-live-void-mode" class="mil" aria-pressed="false" title="3B sahnede tıklayıp sürükleyerek boşluk işaretle (yörünge bu sırada kilitlenir)">✎ Çizim modu</button>
+                    <button type="button" id="btn-live-void-undo" class="mil compact" disabled title="Son vuruşu geri al">↶ Son</button>
+                    <button type="button" id="btn-live-void-clear" class="mil compact" disabled title="Tüm boşluk işaretlerini sil">Temizle</button>
+                  </div>
+                  <div id="live-void-stat">boşluk işareti yok</div>
+                  <!-- CİHAZ VERİSİ KARŞILAŞTIRMASI: her işaretin içine düşen
+                       ölçülmüş hücreler (medyan · tarama medyanı · eşik) ve
+                       hüküm. Satırlar `live/liveVoidEvidence`ten gelir; panel
+                       cümle/sayı kurmaz. Ölçüm yoksa satır sebebi yazar. -->
+                  <div id="live-void-evidence" hidden></div>
+                  <div id="live-void-note">Operatör işareti — tespit değil; cihaz verisiyle karşılaştırılır.</div>
+                </div>
+                <!-- SAHA DOĞRULAMASI: seçili BOŞLUK satırını sahada kontrol edildi
+                     olarak işaretler. Depo Rust'tır (`field_labels.json`); satır
+                     başındaki ✓/✗ ve sayı satırı depodan okunur. Konumu ölçülmemiş
+                     satır etiketlenemez (düğmeler pasif), çoklu seçimde de
+                     pasiftir: tek etiket hangi bulguya ait olduğu belirsiz kalırdı. -->
+                <div style="margin-top:0.35rem;padding:0.35rem 0.45rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
+                  <div style="font-size:0.62rem;font-weight:600;color:var(--text);">📍 Saha doğrulaması</div>
+                  <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.25rem;">
+                    <button type="button" id="btn-live-verdict-confirmed" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" disabled title="Seçili boşluğu sahada doğrulandı olarak kaydet (konumuyla birlikte field_labels.json)">✓ Doğrulandı</button>
+                    <button type="button" id="btn-live-verdict-rejected" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" disabled title="Seçili boşluğu sahada reddedildi olarak kaydet">✗ Reddedildi</button>
+                  </div>
+                  <div id="live-void-verdict-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;"></div>
+                  <div id="live-label-summary" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                </div>
               </div>
             </div>
           </details>
@@ -2161,10 +2346,12 @@
             <div style="display:flex;gap:4px;align-items:flex-start;">
               <canvas id="split-heatmap-yaxis" width="28" height="180" style="width:28px;min-height:180px;image-rendering:auto;"></canvas>
               <div style="flex:1;display:flex;flex-direction:column;gap:2px;">
-                <canvas id="split-heatmap-canvas" style="width:100%;min-height:180px;border:1px solid var(--line);border-radius:var(--r-sharp);background:#080c10;image-rendering:auto;cursor:crosshair;"></canvas>
+                <canvas id="split-heatmap-canvas" style="width:100%;height:180px;border:1px solid var(--line);border-radius:var(--r-sharp);background:#080c10;image-rendering:auto;cursor:crosshair;"></canvas>
                 <canvas id="split-heatmap-xaxis" style="width:100%;height:16px;image-rendering:auto;"></canvas>
               </div>
               <canvas id="split-heatmap-legend" style="border:1px solid var(--line);border-radius:var(--r-sharp);"></canvas>
+              <!-- Tespit numaraları listesi: harita üstünde üst üste binen etiketler burada tek tek okunur -->
+              <div id="split-heatmap-list" style="display:none;flex:0 0 auto;width:152px;max-height:clamp(170px,30vh,360px);overflow-y:auto;font-family:var(--font-mono);font-size:0.6rem;line-height:1.35;letter-spacing:0.02em;"></div>
             </div>
             <div id="split-heatmap-stats" style="font-family:var(--font-mono);font-size:0.65rem;color:var(--muted);margin-top:3px;letter-spacing:0.04em;"></div>
           </div>
@@ -2540,6 +2727,72 @@
               yapı tespiti HİBRİT motorunda koşar; CANLI 3D aynı motoru çağırır
               (🔎 elle ya da 🔁 eş zamanlı).
             </p>
+            <!-- 2B HARİTA + HAREKET İMLECİ: 3B sahneyi döndürmeden "neredeyim"
+                 sorusunu yanıtlar. Hücreler EKRANDAKİ yüzeyin kendisidir
+                 (`panel.scene.cells`); imleç son ölçüm, iz son 3 m. Künye
+                 `livePlanMap.planMapText`ten gelir — panel cümle kurmaz. -->
+            <div class="live-plan-card">
+              <div class="live-plan-head">
+                <span class="live-plan-title">🗺 2B harita</span>
+                <span id="live-plan-sub" class="live-plan-sub">üstten · imleç son ölçüm</span>
+                <!-- Okuma kipi: METRE = #2/#3 yer koordinatı; KUTUP = aynı iki
+                     sayı YÖN olarak (açı KONUM YÖNÜ — prob yönü DEĞİL, yarıçap
+                     ölçülen |B|). Hazır profil `votex-ble-12`: x_pos=#2,
+                     y_pos=#3 → açı çerçeve orijinine göre konumun yönüdür. -->
+                <div class="live-mini-modes">
+                  <button type="button" id="btn-live-plan-metric" class="mil accent" aria-pressed="true" title="#2/#3 metre koordinat olarak çizilir (kartezyen)">Metre</button>
+                  <button type="button" id="btn-live-plan-polar" class="mil" aria-pressed="false" title="#2/#3 yön olarak çizilir: açı = atan2(#3,#2), yarıçap = ölçülen |B|">Kutup</button>
+                </div>
+              </div>
+              <!-- CETVEL: tuval karenin ÇEVRESİNİ de taşır — pusula taksimatı
+                   (K üstte · D sağda · G altta · B solda, 15°'de bir tik, 45°'de
+                   bir derece) ve ÖLÇÜLEN çerçeveden türeyen ölçek çubuğu
+                   (`live/planCompass`). "K" haritasının üstünü gösterir; cihaz
+                   manyetik kuzey ölçmediği için künye "pusula kuzeyi değil" yazar. -->
+              <!-- ÖLÇÜM ÇUBUĞU (sol kenar): cihazın ekranındaki renk skalasının
+                   karşılığı — dikey renk şeridi + sayılar + sıfır çizgisi.
+                   Ölçek ve renk `hybrid/signedScale`ten (TEK kaynak, sıfır yeşil);
+                   çubuk ile haritanın pikselleri aynı fonksiyonu okur. Ölçüm
+                   yoksa çubuk çizilmez, sebep yazılır. JS yuvası:
+                   `#live-plan-scale` (dolduran: `ui/scaleBar.renderScaleBar`). -->
+              <div class="live-plan-body">
+                <div id="live-plan-scale" class="live-plan-scale" role="img" aria-label="ölçüm yok — ölçek çizilmedi"></div>
+                <canvas id="live-plan-canvas" width="376" height="400" aria-label="Canlı taramanın üstten görünümü; imleç son ölçüm noktası; solunda ölçüm çubuğu, çevresinde pusula cetveli (K üstte) ve ölçek çubuğu" title="Pusula cetveli: K üstte · 0° = D (haritanın sağı) · ölçek çubuğu ölçülen çerçeveden · pusula kuzeyi değil"></canvas>
+              </div>
+              <div id="live-plan-note" class="live-plan-note">canlı ölçüm yok — imleç yok</div>
+              <div id="live-plan-ruler-note" class="live-plan-note live-plan-ruler-note"></div>
+              <!-- 🎯 TEK ÇEKİM: tek nokta ölçüsünün özeti (harita değil).
+                   Yüklü kayıtta çözümün özeti, canlıda biriken ölçümler; metin
+                   `live/shotCard`tan gelir (karar cümlesi yok — eşik uydurulmaz).
+                   JS yuvası: `#live-shot-note` (dolduran: `livePanel.renderShot`). -->
+              <div class="live-plan-head" style="margin-top:0.35rem;">
+                <span class="live-plan-title">🎯 Tek çekim</span>
+              </div>
+              <div id="live-shot-note" class="live-plan-note"></div>
+            <!-- 🧊 3B ÖNİZLEME: AYNI sahne, AYRI kamera (ikinci WebGL tuvall —
+                 `live/liveMiniView.js`). Yan görünüm sabit 22° yan kesiti
+                 gösterir; dönen kamera yavaş tur (30 sn) atar ve sürükleyince
+                 duraklar. Ana sahne etkilenmez; 2B harita üstte kalır. -->
+            <div class="live-mini-card">
+              <div class="live-plan-head">
+                <span class="live-plan-title">🧊 3B görünüm</span>
+                <div class="live-mini-modes">
+                  <button type="button" id="btn-live-mini-side" class="mil" aria-pressed="false" title="Sabit yan görünüm (22°) — kesiti okur">Yan görünüm</button>
+                  <button type="button" id="btn-live-mini-orbit" class="mil accent" aria-pressed="true" title="Kamera yavaşça döner; sürükleyince durur">Dönen kamera</button>
+                </div>
+              </div>
+              <canvas id="live-mini-canvas" width="320" height="200" aria-label="Canlı 3B önizleme: yan görünüm ya da dönen kamera"></canvas>
+              <!-- Tur hızı: sağ = hızlı (8 sn/tur), sol = yavaş (120 sn/tur).
+                   Konum → tur süresi çevrimi `live/liveMiniView.js`te tek yerde;
+                   seçim `liveMiniTurnSeconds` olarak hatırlanır. -->
+              <label class="live-mini-speed" for="live-mini-speed">
+                <span>Tur</span>
+                <input type="range" id="live-mini-speed" min="0" max="100" step="1" value="51" aria-label="3B önizleme tur hızı" title="Sol: yavaş tur · sağ: hızlı tur" />
+                <span id="live-mini-speed-value" class="live-mini-speed-value">30 sn/tur</span>
+              </label>
+              <div id="live-mini-note" class="live-plan-note">canlı sahne yok — 3B görünüm boş</div>
+            </div>
+            </div>
           </div><!-- /#intel-live -->
         </section>
       </main>

@@ -44,8 +44,9 @@
  *                   OYNATMA: `frameScale.fitFrameToBounds` (kayıt büyükse
  *                   büyür; canlı tercih YAZILMAZ)
  *   kayıt durumu  → Rust `session_record` + `ui/device/sessionRecord.js` metinleri
- *   oynatma hızı  → `ui/live/liveStream.js` (`PLAYBACK_SPEEDS` · `playbackIntervalMs`;
- *                   hız kaydın `playback.speed`inde taşınır)
+ *   oynatma hızı  → `ui/live/liveStream.js` (`normalisePlaybackSpeed` ·
+ *                   `playbackIntervalMs`; hız kaydın `playback.speed`inde taşınır;
+ *                   kare adımı süren oynatmayı durdurur — `stepReplay`)
  *   kamera açısı  → `ui/live/liveViewAngle.js` (yükseliş ön ayardan, AZİMUT
  *                   kameranın yatay yönünden; ekrandaki açı ÖLÇÜLÜR)
  *   eş zamanlı    → `ui/live/liveAnalysis.js` (`shouldAutoAnalyze`: hücre · seçim ·
@@ -61,14 +62,42 @@
 
 import { $, state } from "../app/state.js";
 import { ensureViewer, invalidate } from "../viewer/scene.js";
-import { readUiMemory, rememberLivePlanAzimuth } from "../app/uiMemory.js";
+import {
+  LIVE_VOID_MAX_MARKS,
+  LIVE_VOID_NOTE,
+  bindLiveVoidDraw,
+  clearLiveVoidMarks,
+  isLiveVoidMode,
+  frameMeters,
+  liveVoidDepth,
+  liveVoidMarkCount,
+  liveVoidMarks,
+  liveVoidRadius,
+  liveVoidStrokes,
+  liveVoidSummary,
+  setLiveVoidDepth,
+  setLiveVoidMode,
+  setLiveVoidRadius,
+  syncLiveVoidLayer,
+  undoLiveVoidStroke,
+} from "./liveVoidDraw.js";
+import {
+  readUiMemory,
+  rememberLiveMiniTurnSeconds,
+  rememberLivePlanAzimuth,
+} from "../app/uiMemory.js";
 import { normaliseFrame } from "../hybrid/frameScale.js";
 import {
   createRecording,
+  recordingAxesSlice,
+  recordingHasPlayable,
   recordingMode,
   recordingPlayed,
+  recordingSeriesSlice,
   recordingSlice,
 } from "./liveRecording.js";
+import { shotCardText, shotSummary } from "./shotCard.js";
+import { hybridExportPlan } from "./acquisitionExport.js";
 import { emptyFeed, resetFeed, runLiveTurn } from "./liveFeed.js";
 import {
   cancelFramingGlide,
@@ -85,55 +114,154 @@ import {
   recordNoteText,
   recordRecentEntries,
   recordRecentNote,
+  recordReplayTarget,
   recordStatusText,
 } from "../device/sessionRecord.js";
 import {
+  fieldLabelSummary,
+  fieldLabels,
   isTauriRuntime,
   loadSessionRecording,
   openSessionRecordingFolder,
   pickSessionRecording,
+  saveFieldLabel,
+  saveFileDialog,
+  saveIdentityWindows,
   sessionRecordingLibrary,
 } from "../api/tauri.js";
-import { SESSION_EVENTS, deviceSession } from "../device/deviceSession.js";
 import {
+  FIELD_VERDICT_CONFIRMED,
+  FIELD_VERDICT_REJECTED,
+  fieldLabelMark,
+  fieldLabelNoteText,
+  fieldLabelRecord,
+  fieldLabelSummaryText,
+} from "./fieldLabels.js";
+import { liveLevelingText } from "./levelOffsets.js";
+import { noiseFloorText } from "./noiseFloor.js";
+import { SESSION_EVENTS, deviceSession } from "../device/deviceSession.js";
+// Canlı sinyal hattı (Rust): ölçüm ve cümle `device/magSignal`ten gelir —
+// panel kendi eşiğini/sayısını kurmaz.
+import { magSignalFeed, magSignalText } from "../device/magSignal.js";
+import {
+  deviceChannelMap,
   deviceMeterPoints,
+  devicePositionNote,
+  saveDeviceFieldRoles,
+  devicePositionShortNote,
   savedDeviceProfiles,
   savedFieldRoleMaps,
   startSessionRecording,
   stopSessionRecording,
+  subscribeStreamRows,
 } from "../ui/deviceLink.js";
+// KANAL SEÇİMİ: 14 baytlık ikili çerçeve büyüklük ADI taşımıyor; operatör
+// kanal→rol eşlemesini CANLI 3D'den yapar. Rol listesi `device/fieldRoles`,
+// basım `live/liveChannelSelect` — panel kural yazmaz, yalnız bağlar.
+import {
+  LIVE_CHANNEL_ATTR,
+  channelRowsKey,
+  nextRoles,
+  renderLiveChannelSelect,
+} from "./liveChannelSelect.js";
+// Kimlik testi: ÖLÇÜM kuralı `device/identityProbe`, KOŞU durumu `live/identityRun`.
+// Panel yalnız bağlar/basar — eşik ya da adım mantığı burada yazılmaz.
+import { PROBE_LIMIT_NOTE } from "../device/identityProbe.js";
+// Konum eşlemesi ÖLÇÜMÜ: kimlik koşumunun `shift_x`/`shift_y` pencereleri 1 m
+// kaydırma talimatıyla koşuyor; karar `device/positionCalibration`te (panel
+// eşleme seçmez, yalnız ölçülen satırı basar).
+import { POSITION_SLIDE_DISTANCE_M, calibratePosition } from "../device/positionCalibration.js";
+// HAM BAYT TEŞHİSİ: cihazdan gelen bildirimin KENDİSİ (bayt/metin/virgül) ile
+// ayrıştırıcının ürettiği alan yan yana yazılır. Karar `device/rawFrame.js`te;
+// panel ikinci bir "kim gönderdi" kuralı yazmaz.
+import {
+  latestRawFrame,
+  rawFrameLine,
+  resetRawFrame,
+  subscribeRawFrame,
+} from "../device/rawFrame.js";
+import {
+  acceptIdentityRows,
+  cancelIdentityRun,
+  createIdentityRun,
+  finishIdentityRun,
+  identityRunStatus,
+  identityWindowsPayload,
+  skipIdentityStep,
+  startIdentityRun,
+} from "./identityRun.js";
+import {
+  createChannelMonitorState,
+  renderChannelMonitorDOM,
+  resetChannelMonitorStats,
+  tareChannelMonitor,
+  togglePauseChannelMonitor,
+  updateChannelMonitor,
+} from "./channelMonitor.js";
 import { recordingDeviceMapping } from "../device/deviceProfile.js";
 import {
   LIVE_MODE_LIVE,
   LIVE_MODE_REPLAY,
-  PLAYBACK_SPEEDS,
   lastMeasurementPoint,
   liveFrameNoteText,
   liveLinkText,
   liveStatsText,
+  normalisePlaybackSpeed,
   playbackIntervalMs,
   playbackProgressText,
+  playbackSpeedText,
   pointsFromRecordingBase64,
   replayFileText,
   replayModeNoteText,
   replayRolesNote,
 } from "./liveStream.js";
 import {
+  PROBE_VIEW_MODES,
+  clearLivePool,
   clearLiveScene,
   clearLiveStructureFocus,
   clearLiveStructures,
   focusLiveStructures,
+  liveFacingState,
   liveSceneGroup,
   liveStructuresGroup,
+  showLivePool,
   showLiveStructures,
 } from "./liveScene.js";
+import {
+  poolFrameFromDeviceAxes,
+  poolHeldNoteText,
+  poolNoteText,
+  subPoolFrames,
+} from "./livePool.js";
 import { analyzeLiveCells, liveAnalysisNoteText, shouldAutoAnalyze } from "./liveAnalysis.js";
+// İşaret → SORGU: içine düşen ölçülmüş hücreler cihazın düşük-alan eşiğiyle
+// karşılaştırılır. Kural/hesap modüldedir; panel yalnız basar.
+import {
+  VOID_DEPTH_BASIS_NOTE,
+  VOID_EVIDENCE_HEAD,
+  voidEvidenceLines,
+  voidMarksEvidence,
+} from "./liveVoidEvidence.js";
 import { LIVE_VIEW_ANGLES, activeViewAngle } from "./liveViewAngle.js";
+import {
+  MINI_DEFAULT_MODE,
+  MINI_DEFAULT_TURN_SEC,
+  MINI_MODES,
+  clampTurnSeconds,
+  createLiveMiniView,
+  miniMode,
+  miniTurnText,
+  miniViewNoteText,
+  sliderFromTurnSeconds,
+  turnSecondsFromSlider,
+} from "./liveMiniView.js";
 import { clampListCursor, listActivationKey, listNavigateKey, listTabIndex } from "./liveListNav.js";
 import {
   formatDepthRange,
   formatObjectCounts,
   formatObjectRow,
+  formatObjectScanPosition,
   formatObjectSize,
   objectCardTitle,
 } from "../hybrid/objectSummary.js";
@@ -150,6 +278,25 @@ import {
   setStageHudVisible,
 } from "../ui/stageHud.js";
 import { setStatus } from "../app/status.js";
+import { renderLivePlan, renderLivePolar } from "../ui/livePlanView.js";
+import { renderLiveSeries } from "../ui/liveSeriesView.js";
+import { LIVE_SERIES_SUB } from "./liveSeries.js";
+import { POLAR_SCENE_OFF_NOTE } from "./livePolar.js";
+
+/**
+ * 2B haritanın okuma kipi — TEK kaynak (düğme/markup bu adları okur).
+ *
+ * `metric`: `#2/#3` metre koordinat (bugünkü kartezyen harita).
+ * `polar`: aynı iki sayı YÖN — açı `atan2(#3,#2)`, yarıçap ölçülen |B|
+ * (`ui/live/livePolar.js`).
+ */
+export const PLAN_MODES = Object.freeze({ METRIC: "metric", POLAR: "polar" });
+
+/** Kip başına harita kartı alt başlığı (panel cümleyi buradan yazar). */
+const PLAN_MODE_SUB = Object.freeze({
+  [PLAN_MODES.METRIC]: "üstten · imleç son ölçüm",
+  [PLAN_MODES.POLAR]: "yön · yarıçap |B|",
+});
 
 /** Akış yoklaması: cihaz verisi ~300 ms'de bir gelir; daha sık bakmak boşa iş. */
 const LIVE_TICK_MS = 250;
@@ -170,6 +317,13 @@ let _unsubs = [];
  * sahiplerinden gelir — panel elle kopya kurmaz.
  */
 const panel = {
+  /** 12 Kanal Gerçek Zamanlı Teşhis Monitörü durumu (`channelMonitor.js`). */
+  channelMonitor: createChannelMonitorState(),
+  /**
+   * TEŞHİS: ayrıştırıcının ürettiği SON satır (ham baytla karşılaştırılır).
+   * Karşılaştırma `rawFrame.rawFrameLine`ta; burada yalnız son satır tutulur.
+   */
+  lastRawParsed: null,
   /** CANLI yol: cihazdan son okunan noktalar (`liveFeed`). */
   live: emptyFeed(),
   /** OYNATMA yolu: yüklenmiş kayıt (null = yüklü kayıt yok; `liveRecording`). */
@@ -187,8 +341,47 @@ const panel = {
    * Operatörün kamera açısı TERCİHİ (`liveViewAngle` kimliği; null = otomatik).
    * Kadraj kurulurken okunur; EKRANDAKİ açı bundan değil KAMERADAN ölçülür
    * (`renderViewAngle`) — sahneyi elle döndüren operatöre "seçili" denmez.
+   *
+   * Başlangıç OTOMATİKTİR: ilk kadrajı `viewFit.planDirectionFor` kurar ve
+   * hedef dikey doluluğu tutan EN YATIK açıyı seçer — yani sahne kendiliğinden
+   * yan/kesit görünümde ekrana oturur. Sabit bir varsayılan açı yazmak planı
+   * atlatır (sabitlenmiş harita yönü ve doluluk ölçümü devre dışı kalır).
    */
   viewAngle: null,
+  /** Sağ panel 3B önizlemesi: kip + görünüm (TEMBEL kurulur, sekme açılınca). */
+  miniMode: MINI_DEFAULT_MODE,
+  // Tur süresi (sn): kullanıcı tercihi, `bindLivePanel`de bellekten geri yüklenir.
+  miniTurnSec: MINI_DEFAULT_TURN_SEC,
+  miniView: null,
+  miniError: null,
+  /**
+   * 3B önizleme kutup kipi yüzünden DURDURULDU mu? Açıkken dönüşte aynı
+   * görünüm yeniden başlatılır (yeni GL bağlamı açılmaz).
+   */
+  miniPaused: false,
+  /** 2B harita kipi: metre (kartezyen) ya da kutup (yön) — `PLAN_MODES`. */
+  planMode: PLAN_MODES.METRIC,
+  /**
+   * SAHA ETİKETLERİ: `key → verdict` (✓ doğrulandı / ✗ reddedildi).
+   *
+   * Tek sahibi Rust'tır (`field_labels.json`); bu kutu onun bellekteki
+   * görünümüdür — panel yalnız yazdıktan sonra tazeler. Anahtar kayıt adı +
+   * 0,1 m konumdur (`fieldLabels.fieldLabelKey`), yani aynı yer tek satır.
+   */
+  labels: new Map(),
+  /** Saha etiketi satırının son cümlesi (kaydedildi/hata); boş = varsayılan. */
+  labelNote: "",
+  /**
+   * Depodaki etiketlerin ÖZETİ (`field_labels::summary`: yol + sayılar).
+   * Rust yazar, panel yalnız biçimler; `{error}` = okunamadı.
+   */
+  labelSummary: null,
+  /**
+   * 2B haritanın son çizim anahtarı (`renderPlanMap`). Aynı hücre/nokta/
+   * çerçeveyle 300 ms'lik turda yeniden çizmek boşa iş olurdu; anahtar
+   * değişince çizilir. Sahne temizlenince `""`e döner.
+   */
+  planKey: "",
   /** SEÇİLİ satırların tespit indeksleri ([] = seçim yok; sıra = seçim sırası). */
   selectedIndices: [],
   /** Aralık seçiminin ÇAPASI: listedeki DOM sırası (`null` = çapa yok). */
@@ -201,6 +394,10 @@ const panel = {
   // GERÇEK panel yolunu koşabilmek için kendi okuyucularını verir (ikinci bir
   // akış/okuma yolu yazılmaz).
   readPoints: deviceMeterPoints,
+  // Kanal seçicisinin okuma/yazma kapıları (tek depo: `deviceLink`). Başsız
+  // test kendi depolarını verir; panel ikinci bir eşleme deposu açmaz.
+  readChannelMap: deviceChannelMap,
+  saveChannelRoles: saveDeviceFieldRoles,
   readRecording: loadSessionRecording,
   // Kayıtlı alan eşlemeleri (cihaz anahtarı → roller): oynatma cihaz bağlı
   // değilken de kaydı doğru çözebilsin diye okunur. Başsız test kendi deposunu
@@ -211,10 +408,60 @@ const panel = {
   // Tarayıcı derlemesinde klasör okunamaz → `bridge:false` yazılır; başsız test
   // kendi okuyucusunu verir (ikinci bir okuma yolu yok).
   readLibrary: null,
+  // Saha etiketi deposu: yazma/okuma Rust komutları (tek depo); başsız test
+  // kendi deposunu verir — dosyaya yazılmaz.
+  saveLabel: saveFieldLabel,
+  readLabels: fieldLabels,
+  readLabelSummary: fieldLabelSummary,
   // Klasör açıcı: varsayılan Rust komutu (yol tek kaynaktan gelir); başsız test
   // kendi açıcısını verir — gerçek dosya gezgini açılmaz.
   openFolder: null,
   library: null,
+  /**
+   * Kimlik koşumundan ÖLÇÜLEN konum eşlemesi (1 m kaydırma pencereleri).
+   * Koşu başlarken/iptalde temizlenir; karar modülden gelir.
+   */
+  positionCalibration: null,
+  /**
+   * Pencerelerin YAZILDIĞI tam yol (`identity_export`); yazım diyalogsuz olduğu
+   * için operatör kaybolmaz. Yeni koşu/iptal temizler — eski koşunun yolu
+   * yeni ölçümmüş gibi okunmasın.
+   */
+  identityWindowsPath: "",
+  // Sağ panel 3B görünüm kurucusu (varsayılan `liveMiniView.createLiveMiniView`).
+  createMiniView: null,
+  /**
+   * Elle boşluk çiziminin son cümlesi (ret/hata); boş = varsayılan not.
+   * İşaretlerin KENDİSİ `liveVoidDraw`te tutulur — burada ikinci bir depo yok.
+   */
+  voidNote: "",
+  /**
+   * İşaretlerin CİHAZ VERİSİ kanıtı (`liveVoidEvidence.voidMarksEvidence`):
+   * işaret başına hücre/medyan/eşik ve hüküm. null = henüz hesaplanmadı;
+   * depo `liveVoidDraw`te kalır, burada yalnız sonuç tutulur.
+   */
+  voidEvidence: null,
+  /** Kanıtın son hesap anahtarı (işaret/hücre/eşik değişmediyse yeniden hesap yok). */
+  voidEvidenceKey: "",
+  /**
+   * KİMLİK TESTİ koşusu (`live/identityRun`): beş adımın pencereleri AYRI tutulur,
+   * sonuç ölçümden gelir (`identityProbe`). Satırlar musluktan yazılır; panel
+   * karar vermez.
+   */
+  identity: createIdentityRun(),
+  /** Tam adım listesi: ilk bağlamadaki kutudan alınır (seçimlik koşu tabloyu daraltmasın). */
+  identityFullSteps: null,
+  /** Seçili adım kimlikleri (null = hepsi seçili). */
+  identitySelection: null,
+  /** Son basılan durum satırı (boşuna yeniden basım yok). */
+  identityText: "",
+  /**
+   * 3B CANLI SAHNE GÖRÜNÜM KIPI: `PROBE_VIEW_MODES.PROBE_RADAR` (varsayılan,
+   * kavisli şerit yerine 3B sanal prob + zemin radar diski) ya da
+   * `PROBE_VIEW_MODES.GRID` (klasik ızgara/şerit görünüm).
+   * Değiştiren tek yer: `btn-live-mode-radar` / `btn-live-mode-grid` butonları.
+   */
+  sceneMode: PROBE_VIEW_MODES.PROBE_RADAR,
 };
 
 /** Sekme gerçekten açık mı? (rail `body[data-module]` yazar — ikinci durum yok.) */
@@ -280,6 +527,32 @@ function drawnFrame() {
   return live;
 }
 
+/**
+ * CANLI kanal seçicisi — alan listesi/eşleme değişmedikçe yeniden basılmaz
+ * (`channelRowsKey`): her turda DOM kurmak açık listeyi kapatıyordu.
+ * Veriyi `panel.readChannelMap`ten okur (varsayılan `deviceLink.deviceChannelMap`).
+ */
+let _channelKey = "";
+function renderChannelSelect() {
+  const reader = panel.readChannelMap;
+  if (typeof reader !== "function") return;
+  let map;
+  try {
+    map = reader() || {};
+  } catch (e) {
+    return;
+  }
+  const state = {
+    fields: Array.isArray(map.fields) ? map.fields : [],
+    roles: map.roles && typeof map.roles === "object" ? map.roles : {},
+    deviceKey: String(map.deviceKey || ""),
+  };
+  const key = channelRowsKey(state);
+  if (key === _channelKey) return;
+  _channelKey = key;
+  renderLiveChannelSelect(document, state);
+}
+
 function renderStatus() {
   const {
     frame,
@@ -291,22 +564,35 @@ function renderStatus() {
   const linkEl = $("live-link-status");
   // Sağlık AYNI ölçerden (CİHAZ BAĞLANTISI) okunur: paket hızı + sessizlik.
   if (linkEl) linkEl.textContent = liveLinkText(deviceSession.link(), deviceSession.health());
+  const replaying = recordingMode(panel.recording) === LIVE_MODE_REPLAY;
   const streamEl = $("live-stream-status");
   if (streamEl) {
-    const replaying = recordingMode(panel.recording) === LIVE_MODE_REPLAY;
     streamEl.textContent = replaying
       ? playbackProgressText({
         played: recordingPlayed(panel.recording),
-        total: panel.recording.points.length,
+        // Nokta yoksa sayaç seriden gelir (|B| ölçümleri akar, harita değil).
+        total: panel.recording.points.length > 0
+          ? panel.recording.points.length
+          : (panel.recording.series?.ok ? panel.recording.series.count : 0),
+        unit: panel.recording.points.length > 0 ? "nokta" : "ölçüm",
       })
       : liveStatsText({
         mode: recordingMode(panel.recording),
         points: panel.live.points.length,
+        // Konum kaynağı reddedildiyse satır SEBEBİ yazar (boş harita sessiz kalmasın).
+        positionNote: devicePositionNote(),
         cells: panel.scene.cells.length,
         gridRes: panel.scene.gridRes,
         fillRatio: panel.scene.stats?.fillRatio,
         last: lastMeasurementPoint(panel.live.points),
       });
+  }
+  // CANLI SİNYAL (Rust hattı, tek satır): skor · |B| · eğim · taban/ölçek.
+  // Oynatmada ölçüm YOKTUR: kayıt canlı akıştan geçmediği için satır bunu
+  // söyler — eski sayıyı yeni sahne için göstermek yanlış olurdu.
+  const signalEl = $("live-mag-signal");
+  if (signalEl) {
+    signalEl.textContent = magSignalText(magSignalFeed().state(), { replaying });
   }
   const modeEl = $("live-mode-note");
   if (modeEl) modeEl.textContent = replayModeNoteText(recordingMode(panel.recording));
@@ -326,8 +612,306 @@ function renderStatus() {
       // Hedef doluluk hiçbir adayda tutmadıysa (dar tuval) bant kalır: sebebi
       // ve ölçülen en dolu aynı satırda yazılır.
       fillShort: panel.scene.fillShort || null,
+      // ÖLÇÜLEN doluluk: sabit yükselişte (açılış yan görünüm) hedef bir ölçüt
+      // değil, satır sayıyı yazar (" · dikey %42").
+      viewFill: panel.scene.fill || null,
+      // Konum kaynağı reddedildiyse ÇERÇEVE iddiası yazılmaz: haritaya hiç nokta
+      // girmediği hâlde "Çerçeve 4 × 3 m" demek çizilmiş harita varmış gibi
+      // okunurdu. KISA biçim: bu satır kart içindedir (uzun cümle 3B görünümü
+      // sıkıştırır); sayılar aynı ölçümden gelir.
+      positionNote: devicePositionShortNote(),
     });
   }
+  // DURGUNLUK TESTİ (tek satır): cihaz aynı noktada beklerken okumaların
+  // yayılımı. Cümleyi panel KURMAZ — ölçüm ve metin `noiseFloor`ten gelir.
+  const noiseEl = $("live-noise-note");
+  if (noiseEl) noiseEl.textContent = noiseFloorText(panel.scene.noiseFloor);
+  // Seviyeleme satırı her turda tazelenir: bloklar kapandıkça sayı değişir.
+  renderLeveling();
+  // 2B harita: hücre/nokta/çerçeve değişmediyse yeniden çizilmez (`planKey`).
+  renderPlanMap();
+  // Tek çekim kartı: kartın cümlesi `shotCard`tan, panel sayı taşımaz.
+  renderShot();
+}
+
+/**
+ * SEVİYELEME SATIRI — EKRANDAKİ yüzeyin künyesi.
+ *
+ * Ekranda KAYIT varsa (`panel.scene.source === "recording"`: oynatma ya da
+ * cihaz sessizken tutulan kayıt yüzeyi) künye KAYDIN kendi seviyelemesidir
+ * (`createRecording` → `leveling.reason`); canlı yüzeyde ise canlı
+ * seviyeleyicinin O ANKİ kararı yazılır (`liveLevelingText`: kaç blok kapandı,
+ * kaçı düzeltildi, en büyük kayma). Sayı/karar uydurulmaz: ölçüm yoksa satır
+ * boş kalır ve "0 düzeltme" denmez — `Number(null)=0` tuzağı metinde kilitli.
+ */
+function renderLeveling() {
+  const el = $("live-leveling-note");
+  if (!el) return;
+  const onScreenRecording = String(panel.scene?.source || "") === "recording";
+  el.textContent = onScreenRecording
+    ? String(panel.recording?.leveling?.reason || "")
+    : liveLevelingText(panel.live?.leveler?.summary?.());
+}
+
+/**
+ * TEK ÇEKİM KARTI — tek nokta ölçüsünün özeti (harita değil).
+ *
+ * Yüklü kayıtta çözümün taşıdığı özet (`recording.shot`), canlıda biriken
+ * ölçümler yazılır. Tutuş satırı YALNIZ konum reddedildiyse görünür: kapı
+ * açıkken açılar konum yönüdür, tutuş değil (`positionSource` tek kaynak).
+ * Karar cümlesi YOKTUR (eşik uydurulmaz) — kart ölçümü yazar, hükmü vermez.
+ */
+function renderShot() {
+  const el = $("live-shot-note");
+  if (!el) return;
+  const recording = panel.recording;
+  if (recording?.series?.ok && recording?.shot) {
+    el.textContent = shotCardText(recording.shot, { origin: "kayıt" });
+    return;
+  }
+  const live = Array.isArray(panel.live?.points) ? panel.live.points : [];
+  if (!live.length) {
+    el.textContent = "";
+    return;
+  }
+  const rejected = String(devicePositionNote() || "").trim() !== "";
+  const values = [];
+  const anglesDeg = [];
+  for (const p of live) {
+    const magnetic = Number(p?.magnetic);
+    if (Number.isFinite(magnetic)) values.push(magnetic);
+    if (rejected) {
+      const x = Number(p?.x);
+      const y = Number(p?.y);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        anglesDeg.push((Math.atan2(y, x) * 180) / Math.PI);
+      }
+    }
+  }
+  el.textContent = shotCardText(shotSummary({ values, anglesDeg }), { origin: "canlı" });
+}
+
+/**
+ * 2B haritanın NOKTALARI — EKRANDAKİ yüzeyle aynı kaynaktan.
+ *
+ * Canlı akışta son ölçümler (`panel.live.points`), oynatmada çizilmiş dilim
+ * (`recordingSlice` — kare kare büyür), oynatma bittikten sonra ekranda duran
+ * kayıt yüzeyinde kaydın tamamı. Böylece imleç her zaman haritanın anlattığı
+ * ölçümün son noktasıdır; başka bir listeye konmaz.
+ */
+function planPoints() {
+  const recording = panel.recording;
+  if (recordingMode(recording) === LIVE_MODE_REPLAY) return recordingSlice(recording);
+  if (panel.live.points.length > 0) return panel.live.points;
+  if (recording && String(panel.scene?.source || "") === "recording") return recording.points;
+  return [];
+}
+
+/**
+ * SAĞ PANEL 2B HARİTA — çizilen yüzeyin üstten görünümü + hareket imleci.
+ *
+ * Hücreler `panel.scene.cells` (3B'de görünen yüzeyin kendisi), noktalar
+ * `planPoints()`, işaretler `liveVoidMarks()`. Model/çizim `live/livePlanMap` +
+ * `ui/livePlanView`te; panel yerleştirme/imleç/renk kararı YAPMAZ.
+ *
+ * Mavi işaret kararı TEK yerden okunur: `voidEvidence().supported` (kanıt
+ * modülünün hükmü). İşaretler/sayılar anahtara girer — yeni işaret ya da
+ * kanıt değişince harita yeniden çizilir; hücre/nokta değişmezse boşa iş
+ * yapılmaz (`planKey`, 250 ms'lik tur).
+ */
+/**
+ * Harita kipinin GÖRÜNÜŞÜ: düğme durumu, alt başlık ve tuvalin erişilebilir adı.
+ *
+ * Metin TEK kaynaktan (`PLAN_MODE_SUB`); panel iki yerde ayrı cümle kurmaz.
+ */
+function renderPlanMode() {
+  const polar = panel.planMode === PLAN_MODES.POLAR;
+  const metricBtn = $("btn-live-plan-metric");
+  const polarBtn = $("btn-live-plan-polar");
+  if (metricBtn) {
+    metricBtn.setAttribute("aria-pressed", polar ? "false" : "true");
+    metricBtn.classList.toggle("accent", !polar);
+  }
+  if (polarBtn) {
+    polarBtn.setAttribute("aria-pressed", polar ? "true" : "false");
+    polarBtn.classList.toggle("accent", polar);
+  }
+  const sub = $("live-plan-sub");
+  if (sub) sub.textContent = PLAN_MODE_SUB[panel.planMode] || PLAN_MODE_SUB[PLAN_MODES.METRIC];
+  const canvas = $("live-plan-canvas");
+  if (canvas) {
+    canvas.setAttribute(
+      "aria-label",
+      polar
+        ? "Canlı ölçümün yön (kutup) görünümü: açı konum yönü, yarıçap ölçülen |B|"
+        : "Canlı taramanın üstten görünümü; imleç son ölçüm noktası",
+    );
+  }
+}
+
+/**
+ * Harita kipini değiştirir ve yeniden çizer.
+ *
+ * Kip değişimi `planKey`i SIFIRLAR: aynı nokta sayısıyla gelen tur haritayı
+ * boşuna tazelemesin kuralı burada yeni kipe uygulanmaz (aksi hâlde düğme
+ * basıldıktan sonra tuval eski kipte kalırdı).
+ */
+function setPlanMode(mode) {
+  const next = mode === PLAN_MODES.POLAR ? PLAN_MODES.POLAR : PLAN_MODES.METRIC;
+  if (next === panel.planMode) return panel.planMode;
+  panel.planMode = next;
+  panel.planKey = "";
+  renderPlanMode();
+  renderPlanMap();
+  // 3B kart kipten ETKİLENİR: kutup kipinde çizim durur (sebep notta), metre
+  // kipinde aynı görünüm kaldığı yerden sürer — tur beklemeden uygulanır.
+  renderMini();
+  return panel.planMode;
+}
+
+function renderPlanMap() {
+  const canvas = $("live-plan-canvas");
+  const note = $("live-plan-note");
+  // CETVEL künyesi ayrı satırdır: metni `planCompassText` yazar (K üstte ·
+  // 0° = D · ölçek N m · pusula kuzeyi değil). Panel cümle KURMAZ.
+  const ruler = $("live-plan-ruler-note");
+  // ÖLÇÜM ÇUBUĞU yuvası: sol kenarda dikey renk skalası + sayılar. İçeriği
+  // `scaleBar.renderScaleBar` basar; ölçek `signedScale`ten — panel eşik kurmaz.
+  const scaleEl = $("live-plan-scale");
+  if (!canvas && !note) return;
+  // Noktalar ÇİZİLEN yüzeyin listesidir (yüzey kutusu son turda neyi çizdiyse
+  // o). `planPoints()` yalnız yüzey henüz çizilmemişken okunur: oynatma yarıda
+  // durdurulduğunda buradan kaydın TAMAMI geliyordu, künye kaydın son noktasını
+  // yazarken ok bırakılan karede kalıyordu (0.4.417'de ölçüldü). İğne, imleç,
+  // iz ve künye böylece TEK listeden doğar.
+  const drawnPoints = Array.isArray(panel.scene?.points) ? panel.scene.points : null;
+  const points = drawnPoints && drawnPoints.length > 0 ? drawnPoints : planPoints();
+  const last = points[points.length - 1] || null;
+  renderPlanMode();
+  // KONUMSUZ ÖLÇÜM (tek hat): konum kapısı reddettiyse harita çizilemez ama
+  // ölçülen |B| çizilir — yatay eksen ölçüm SIRASI, konum değil. Karar
+  // `liveSeries` modelinde; panel eşik kurmaz. Kutup kipi kendi okumasını
+  // yaptığı için buradan önce döner (aşağıda).
+  if (panel.planMode !== PLAN_MODES.POLAR && points.length === 0) {
+    const series = panel.recording?.series || null;
+    if (series?.ok) {
+      // Oynatma sürerken hat kare kare UZAR (dilim o karenin ölçümleridir);
+      // yüklemede ve oynatma bitince kaydın tamamı görünür. Eksenler dilimde
+      // SABİT tutulur (`recordingSeriesSlice`) — her karede yeniden ölçek
+      // hatı oynatırdı. Anahtar kare sayısını taşır (aynı kare boşa çizilmez).
+      const replaying = recordingMode(panel.recording) === LIVE_MODE_REPLAY;
+      const played = replaying ? recordingPlayed(panel.recording) : series.count;
+      const view = recordingSeriesSlice(panel.recording, played) || series;
+      const seriesKey = ["series", replaying ? played : "full", series.count, series.min, series.max].join("|");
+      if (seriesKey !== panel.planKey) {
+        panel.planKey = seriesKey;
+        renderLiveSeries({
+          canvas,
+          note,
+          scaleEl,
+          series: view,
+          positionNote: devicePositionShortNote(),
+        });
+        if (ruler) ruler.textContent = "";
+        // Alt başlık da bu görünümü anlatır: "üstten · imleç son ölçüm" burada
+        // yanlış olurdu (ne üstten harita ne imleç var). Metin tek kaynaktan.
+        const sub2 = $("live-plan-sub");
+        if (sub2) sub2.textContent = LIVE_SERIES_SUB;
+        // Ekran okuyucu da "harita/imleç" duymasın (aynı sebep).
+        canvas?.setAttribute?.(
+          "aria-label",
+          "Ölçülen |B| serisi: yatay eksen ölçüm sırası, konum bilgisi yok",
+        );
+        // ADAY HAVUZ: konum yok ama cihaz eksenleri (#10/#12) ölçüldü — ana
+        // havuz bu aralıktan kurulur, küçük havuzlar ölçüm sırası pencereleri.
+        // Z yoksa taban düzdür; metal varsa analiz gövdesi çizer (burası üretmez).
+        const axes = recordingAxesSlice(panel.recording, played) || panel.recording?.axes || null;
+        const poolFrame = poolFrameFromDeviceAxes({ lidar: axes?.lidar, scan: axes?.scan });
+        if (poolFrame.ok && state.scene) {
+          showLivePool(
+            state.scene,
+            poolFrame,
+            subPoolFrames({ lidar: axes.lidar, scan: axes.scan }),
+          );
+          if (note) note.textContent += ` · ${poolNoteText(poolFrame)}`;
+        } else {
+          clearLivePool(state.scene);
+          if (!poolFrame.ok && note) note.textContent += ` · ${poolNoteText(poolFrame)}`;
+        }
+      }
+      return;
+    }
+  }
+  // KUTUP kipi: aynı noktalar YÖN olarak okunur — açı `atan2(#3,#2)`,
+  // yarıçap ölçülen |B|. Çerçeve/hücre bu kipte KULLANILMAZ (metre yok).
+  if (panel.planMode === PLAN_MODES.POLAR) {
+    const polarKey = ["polar", points.length, last?.x, last?.y, last?.magnetic].join("|");
+    if (polarKey === panel.planKey) return;
+    panel.planKey = polarKey;
+    renderLivePolar({ canvas, note, scaleEl, points, positionNote: devicePositionShortNote() });
+    // Kutup kipinde cetvel yoktur: kendi açı halkasını çizer, harita karesi ve
+    // ölçek çubuğu kullanılmaz (bayat cetvel künyesi ekranda kalmaz).
+    if (ruler) ruler.textContent = "";
+    return;
+  }
+  // Harita çiziliyorsa aday havuz kalkar (iki çerçeve üst üste binmez).
+  // Yüklü konumsuz kaydın havuzu bu yüzden GİZLİ kalır — sebep nota yazılır
+  // (sessiz kaybolma yok); havuz `▶ Oynat` ile replay sahnesinde kurulur.
+  clearLivePool(state.scene);
+  const heldRecording = panel.recording?.series?.ok === true
+    && (panel.recording.points?.length || 0) === 0
+    ? panel.recording
+    : null;
+  const heldPool = heldRecording
+    ? poolFrameFromDeviceAxes({ lidar: heldRecording.axes?.lidar, scan: heldRecording.axes?.scan })
+    : null;
+  const frame = panel.scene.frame;
+  const origin = panel.scene.stats?.origin || null;
+  // İşaretler haritanın İÇERİĞİDİR; hangisinin mavi olduğunu veri söyler.
+  const marks = liveVoidMarks();
+  const evidence = marks.length > 0 ? voidEvidence() : null;
+  const supported = evidence?.supported || [];
+  // İğne de anahtardadır: aynı nokta sayısıyla gelse bile ölçülen YÖN
+  // değişirse (yeni satır) ok tazelenir — `last.x/y` zaten yönün kaynağıdır,
+  // etiket de "aynı ölçüm mü" kararını verir (ikinci bir kural yazılmaz).
+  const facing = panel.scene.facing || null;
+  const key = [
+    panel.scene.cells.length,
+    panel.scene.gridRes || 0,
+    frame?.widthM, frame?.lengthM,
+    origin?.x, origin?.y,
+    points.length,
+    last?.x, last?.y,
+    marks.length,
+    marks[marks.length - 1]?.id || "",
+    // Özet kanıtın SAYILARINI taşır: hüküm değişirse anahtar da değişir.
+    evidence?.summary || "",
+    facing?.label || "",
+    facing?.ok === true ? "ok" : "yok",
+    // Konum kaynağı reddi künyeyi değiştirir; anahtarda olmazsa satır bayat kalır.
+    devicePositionShortNote(),
+  ].join("|");
+  if (key === panel.planKey) return;
+  panel.planKey = key;
+  renderLivePlan({
+    canvas,
+    note,
+    ruler,
+    scaleEl,
+    cells: panel.scene.cells,
+    gridRes: panel.scene.gridRes,
+    frame,
+    origin,
+    points,
+    marks,
+    supported,
+    // Ölçülen istikamet AYNI ölçümden gelir (`liveSurface` iğnesi): 2B harita
+    // açıyı hesaplamaz, haritanın kendi izdüşümüyle çizer.
+    facing,
+    // Konum çifti eğim çıktıysa künye sebebi yazar (boş harita sessiz kalmasın).
+    positionNote: devicePositionShortNote(),
+  });
+  if (heldPool?.ok && note) note.textContent += ` · ${poolHeldNoteText()}`;
 }
 
 function renderRecord() {
@@ -342,12 +926,24 @@ function renderRecord() {
   if (stopBtn) stopBtn.disabled = !record?.active;
   const lastBtn = $("btn-live-replay-last");
   if (lastBtn) {
-    const path = String(record?.path || "").trim();
-    lastBtn.disabled = !path || !!record?.active;
-    lastBtn.title = path
-      ? `Son kaydı yükle: ${path}`
-      : "Bu oturumda yazılmış kayıt yok — 📂 ile diskten seçin";
+    // Hedef KURALI tek yerde (`recordReplayTarget`): bu oturumun kaydı boşsa
+    // (0 bayt) listedeki en yeni DOLU kayda düşer.
+    const target = replayTarget();
+    lastBtn.disabled = !target.path || !!record?.active;
+    lastBtn.title = target.path
+      ? (target.source === "recent"
+        ? `Önceki kaydı yükle (bu oturumun kaydı boş): ${target.path}`
+        : `Son kaydı yükle: ${target.path}`)
+      : target.reason;
   }
+}
+
+/** Oynatma hedefi — "bu oturumun kaydı yoksa önceki": kural `sessionRecord`te. */
+function replayTarget() {
+  return recordReplayTarget({
+    currentPath: deviceSession.record()?.path || "",
+    rows: recordRecentEntries(panel.library),
+  });
 }
 
 /**
@@ -370,13 +966,16 @@ function renderRecent() {
     for (const row of rows) {
       const option = document.createElement("option");
       option.value = row.path;
-      option.textContent = row.label;
+      // Boş (0 bayt) kayıt GİZLENMEZ — neden oynatılamadığı satırda yazar.
+      option.textContent = Number(row.bytes) > 0 ? row.label : `${row.label} · boş`;
       option.title = row.path;
       listEl.appendChild(option);
     }
+    // Seçim: korunan seçim, yoksa EN YENİ DOLU kayıt (boş dosya seçili gelmesin).
+    const firstUsable = rows.find((row) => Number(row.bytes) > 0) || rows[0];
     listEl.value = rows.some((row) => row.path === previous)
       ? previous
-      : rows[0]?.path || "";
+      : firstUsable?.path || "";
     listEl.disabled = rows.length === 0;
   }
   if (loadBtn) {
@@ -457,6 +1056,48 @@ async function refreshLibrary() {
   renderLibrary();
 }
 
+/**
+ * Kayıtlı saha etiketlerini yükle — işaretler yeniden açılışta da görünür.
+ *
+ * Tek depo Rust'tır (dosyayı burada OKUMA/YAZMA yok); hata olursa işaret
+ * gösterilmez ve sebep satıra yazılır (uydurma ✓ yok).
+ */
+async function loadFieldLabels() {
+  try {
+    const list = await panel.readLabels?.();
+    const labels = new Map();
+    for (const entry of Array.isArray(list) ? list : []) {
+      const key = String(entry?.key ?? "").trim();
+      const verdict = String(entry?.verdict ?? "").trim();
+      if (key && (verdict === FIELD_VERDICT_CONFIRMED || verdict === FIELD_VERDICT_REJECTED)) {
+        labels.set(key, verdict);
+      }
+    }
+    panel.labels = labels;
+  } catch (e) {
+    panel.labelNote = fieldLabelNoteText({ error: e instanceof Error ? e.message : String(e) });
+  }
+  // Özet aynı anda okunur: işaretlerle sayı satırı iki farklı anda dolmasın.
+  await refreshLabelSummary();
+  renderAnalysis();
+}
+
+/**
+ * Depo özetini tazele (sayılar + dosya yolu) ve satıra bas.
+ *
+ * Sayım Rust'tındır (`field_labels::summary`); panel listeyi süzüp sayı
+ * ÜRETMEZ. Okunamazsa sıfır DENMEZ: sebep satıra yazılır.
+ */
+async function refreshLabelSummary() {
+  if (typeof panel.readLabelSummary !== "function") return;
+  try {
+    panel.labelSummary = await panel.readLabelSummary();
+  } catch (e) {
+    panel.labelSummary = { error: e instanceof Error ? e.message : String(e) };
+  }
+  renderLabelSummary();
+}
+
 function renderReplay() {
   const recording = panel.recording;
   const statusEl = $("live-replay-status");
@@ -468,6 +1109,9 @@ function renderReplay() {
         totalBytes: recording.totalBytes,
         truncated: recording.truncated,
         pointCount: recording.points.length,
+        // Konum kapısı reddettiyse durum satırı "okunamadı" demez, sebebi yazar
+        // (kısa biçim; uzun cümle alttaki künyede durur).
+        positionNote: recording.roles?.positionShort || "",
       })
       : "oynatılacak kayıt yüklü değil";
   }
@@ -480,6 +1124,8 @@ function renderReplay() {
           resolution: recording.roles,
           rolesApplied: !!recording.roles?.applied,
           columnCount: recording.roles?.columnCount,
+          // Konum çifti eğim çıktıysa künye "nokta yok" demez, SEBEBİ yazar.
+          positionNote: recording.roles?.positionNote || "",
         }),
         recording.plan.frameNote || "",
       ].filter(Boolean).join(" · ")
@@ -490,23 +1136,134 @@ function renderReplay() {
     if (text) noteEl.title = text;
     else noteEl.removeAttribute("title");
   }
+  // Seviyeleme satırı: EKRANDAKI yüzeyin künyesi (`renderLeveling` — kayıtta
+  // kaydın sebebi, canlıda o anki blok/düzeltme sayısı).
+  renderLeveling();
+  // Oynatılabilir içerik = harita noktası YA DA konumsuz seri: konum kapısı
+  // kaydı reddedince nokta listesi boş kalır ama seri akar (`▶ Oynat` açılır).
+  const playable = !!recording && recordingHasPlayable(recording);
   const startBtn = $("btn-live-replay-start");
   if (startBtn) {
-    startBtn.disabled = !!recording?.playback?.timer
-      || !recording
-      || recording.points.length === 0;
+    startBtn.disabled = !!recording?.playback?.timer || !playable;
   }
   const stopBtn = $("btn-live-replay-stop");
   if (stopBtn) stopBtn.disabled = !recording?.playback?.timer;
-  // Hız seçicisi kaydın kendi hızını gösterir. OYNATILACAK KAYIT YOKKEN
-  // devre dışıdır: etkin görünüp seçimi sessizce geri alan bir kontrol
-  // operatörü yanıltırdı.
+  // Kare kare ilerleme düğmeleri yalnız oynatılacak kayıt varken etkindir.
+  const canStep = playable;
+  const prevBtn = $("btn-live-replay-prev");
+  if (prevBtn) prevBtn.disabled = !canStep;
+  const nextBtn = $("btn-live-replay-next");
+  if (nextBtn) nextBtn.disabled = !canStep;
+  // Hız ÇUBUĞU kaydın kendi hızını gösterir; okunan değer aynı satırda yazılır
+  // (`playbackSpeedText` — panel kendi biçimini yazmaz).
   const speedEl = $("live-replay-speed");
   if (speedEl) {
-    const speed = Number(recording?.playback?.speed) > 0 ? Number(recording.playback.speed) : 1;
+    const speed = normalisePlaybackSpeed(recording?.playback?.speed, 1);
     speedEl.value = String(speed);
     speedEl.disabled = !recording;
+    const speedValue = $("live-replay-speed-value");
+    if (speedValue) speedValue.textContent = playbackSpeedText(speed);
   }
+}
+
+/**
+ * Etiketin ait olduğu kayıt adı (yüklenmiş kayıt; canlı yolda boş dize).
+ * Anahtar bu adla kurulur — aynı konum başka kayıtta ayrı satırdır.
+ */
+function recordingName() {
+  return String(panel.recording?.fileName || "").trim();
+}
+
+/**
+ * Etiketlenecek satır: SEÇİLİ TEK boşluk satırı (konumu ölçülmüş).
+ *
+ * Kısıt bilinçli: çoklu seçimde tek etiket yazmak hangi bulgunun
+ * işaretlendiğini belirsiz bırakır; konumsuz satır sahada bulunamaz
+ * (`fieldLabels.fieldLabelRecord` de aynı kapıyı uygular).
+ */
+function selectedVoidRow() {
+  if (panel.selectedIndices.length !== 1) return null;
+  const row = (panel.analysis?.rows || []).find((item) => item.index === panel.selectedIndices[0]);
+  if (!row || row.type !== "void") return null;
+  // Konum ölçülmemişse anahtar kurulmaz → satır etiketlenemez (tek kapı).
+  return fieldLabelRecordKey(row) ? row : null;
+}
+
+/** Saha etiketi satırı: düğme durumu + tek cümle (son kayıt/hata ya da ipucu). */
+function renderVerdict() {
+  const row = selectedVoidRow();
+  for (const [id, verdict] of [
+    ["btn-live-verdict-confirmed", FIELD_VERDICT_CONFIRMED],
+    ["btn-live-verdict-rejected", FIELD_VERDICT_REJECTED],
+  ]) {
+    const button = $(id);
+    if (!button) continue;
+    button.disabled = !row;
+    // Kayıtlı hüküm düğmede işaretli görünür: operatör hangi kararı verdiğini
+    // listedeki ✓/✗ işaretinden değil, seçili satırın düğmesinden de okur.
+    const verdictNow = panel.labels.get(fieldLabelRecordKey(row));
+    button.classList?.toggle?.("active", !!verdictNow && verdictNow === verdict);
+    button.setAttribute?.("aria-pressed", verdictNow === verdict ? "true" : "false");
+  }
+  const noteEl = $("live-void-verdict-note");
+  if (noteEl) noteEl.textContent = panel.labelNote || fieldLabelNoteText();
+  renderLabelSummary();
+}
+
+/** Kayıtlı etiket özeti satırı (tek satır; metin `fieldLabelSummaryText`ten). */
+function renderLabelSummary() {
+  const el = $("live-label-summary");
+  if (el) el.textContent = fieldLabelSummaryText(panel.labelSummary);
+}
+
+/** Seçili satırın etiket anahtarı (satır yoksa boş dize) — tek hesap yeri. */
+function fieldLabelRecordKey(row) {
+  if (!row) return "";
+  const record = fieldLabelRecord({
+    row,
+    recording: recordingName(),
+    verdict: FIELD_VERDICT_CONFIRMED,
+    at: "",
+  });
+  return record ? record.key : "";
+}
+
+/**
+ * Seçili boşluğu sahada doğrulandı/reddedildi olarak işaretle ve KAYDET.
+ *
+ * Depo/yol Rust'ındır (`field_labels::save_label`); panel dönen yolu ve
+ * dosyadaki toplamı yazar — uydurma "kaydedildi" yok. Yalnız yazma BAŞARILI
+ * olursa işaret listeye eklenir: yazılamayan bir hüküm ✓ gibi görünmez.
+ */
+async function markSelectedVoid(verdict) {
+  const row = selectedVoidRow();
+  if (!row) return;
+  const record = fieldLabelRecord({
+    row,
+    recording: recordingName(),
+    verdict,
+    at: new Date().toISOString(),
+  });
+  if (!record) {
+    panel.labelNote = fieldLabelNoteText({ error: "konum ölçülmemiş — etiket yazılmaz" });
+    renderVerdict();
+    return;
+  }
+  if (!panel.saveLabel) {
+    panel.labelNote = fieldLabelNoteText({ error: "masaüstü uygulaması gerekir" });
+    renderVerdict();
+    return;
+  }
+  try {
+    const saved = await panel.saveLabel(record);
+    panel.labels.set(record.key, saved?.verdict || record.verdict);
+    panel.labelNote = fieldLabelNoteText({ saved: { ...saved, verdict: saved?.verdict || record.verdict } });
+    // Sayı satırı yazmadan SONRA tazelenir (dosyadaki gerçek durum).
+    await refreshLabelSummary();
+  } catch (e) {
+    panel.labelNote = fieldLabelNoteText({ error: e instanceof Error ? e.message : String(e) });
+  }
+  renderAnalysis();
 }
 
 /**
@@ -537,7 +1294,8 @@ function renderAnalysis() {
     const items = [];
     for (const [index, row] of rows.entries()) {
       const item = document.createElement("li");
-      item.textContent = formatObjectRow(row, index + 1);
+      // Kayıtlı saha hükmü satırın BAŞINDA: ✓ doğrulandı · ✗ reddedildi.
+      item.textContent = fieldLabelMark(panel.labels, row, recordingName()) + formatObjectRow(row, index + 1);
       // Boşluk satırı MAVİ (3B gövdesiyle aynı aile; renk `styles.css`te).
       if (row.type === "void") item.classList?.add("obj-row-void");
       // Seçili satırlar işaretlidir; tıklama 3B'de gövdeleri vurgular.
@@ -564,6 +1322,7 @@ function renderAnalysis() {
       selectionActive: panel.selectedIndices.length > 0,
     });
   }
+  renderVerdict();
 }
 
 /**
@@ -715,8 +1474,11 @@ function applySelection(indices, { anchor = null } = {}) {
   const point = hit.position.clone();
   if (depthKnown) point.y = focusLevelY(focus.mid, hit.position.y);
   const lastRow = selectedRows[selectedRows.length - 1] || rows[0];
+  // Sahadaki konum künyeye yazılır (ölçüldüyse): operatör seçtiği gövdeyi
+  // sahada bulabilsin. Konum yoksa künye eski hâlinde kalır (uydurma yok).
+  const scanPos = formatObjectScanPosition(lastRow);
   const title = unique.length === 1
-    ? `${objectCardTitle(lastRow, rows.indexOf(lastRow) + 1)} · ${formatObjectSize(lastRow)}`
+    ? `${objectCardTitle(lastRow, rows.indexOf(lastRow) + 1)} · ${formatObjectSize(lastRow)}${scanPos ? ` · konum ${scanPos}` : ""}`
     : `${unique.length} obje · ${formatObjectCounts(selectedRows)} · ${formatDepthRange(focus)}${focus.fits ? "" : " \u00b7 aral\u0131k s\u0131\u011fmad\u0131"}`;
   flyCameraTo(point, hit.radiusM, title, depthKnown ? { heightScale: focus.heightScale } : undefined);
   // Kamera aralığı sığdırır ama gövde başına hiza kuramaz: ölçek hangi gövdenin
@@ -806,6 +1568,9 @@ function runLiveAnalysis({ refit = true } = {}) {
     cells: panel.scene.cells,
     frame: panel.scene.frame,
     gridRes: panel.scene.gridRes,
+    // Sahadaki konum: çerçevenin cihaz uzayındaki origin'i (ızgara yerleştirmesi
+    // `buildDataGrid`te; ikinci bir dönüşüm yok).
+    origin: panel.scene.stats?.origin ?? null,
   });
   // Yeni sonuç = yeni nesneler: eski seçim/geri dönüş pozu ve KLAVYE imleci
   // taşınmaz (Tab yeniden ilk satırdan başlar).
@@ -821,6 +1586,9 @@ function runLiveAnalysis({ refit = true } = {}) {
   }
   renderAnalysis();
   renderStatus();
+  // Yeni analiz YENİ derinlik demek: işaret satırları ölçülen derinliği burada
+  // okur (`voidEvidence` anahtarı `depthGrid` sayısını taşır).
+  renderVoidDraw();
   invalidate();
 }
 
@@ -903,22 +1671,283 @@ function applyViewAngle(id) {
  */
 function applyReplaySpeed(value) {
   const recording = panel.recording;
-  // Kayıt yokken hız yazılacak bir oynatma durumu da yok (seçici pasif).
+  // Kayıt yokken hız yazılacak bir oynatma durumu da yok (çubuk pasif).
   if (!recording?.playback) return;
-  const raw = Number(value);
-  const speed = PLAYBACK_SPEEDS.includes(raw) ? raw : 1;
+  // Çubuk değeri TEK normalizasyondan geçer: aralık dışı/okunamaz değer
+  // sessizce geri alınmaz, okunabilir bir hıza indirgenir (0,1 … 4).
+  const speed = normalisePlaybackSpeed(value, recording.playback.speed);
   recording.playback.speed = speed;
   if (recording.playback.timer) startReplayTimer();
   renderReplay();
 }
 
+/**
+ * SAĞ PANEL 3B ÖNİZLEMESİ — yan görünüm ↔ dönen kamera.
+ *
+ * Görünüm TEMBEL kurulur (ilk kez CANLI 3D sekmesi açıkken): ikinci WebGL
+ * bağlamı açılışta değil, gerçekten bakılacağında açılır. Kurulamazsa sebep
+ * notta yazılır — boş kart "canlı sahne yok" der gibi sessiz kalmaz.
+ *
+ * Karar/ölçü `live/liveMiniView.js`tedir; panel yalnız bağlar (ikinci kamera
+ * kuralı yazma).
+ */
+function ensureMiniView() {
+  if (panel.miniView) return panel.miniView;
+  // Kurulum bir kez denenir: her turda yeniden denemek GL hatasını 4 Hz'de
+  // tekrarlar (sebep zaten notta duruyor).
+  if (panel.miniError) return null;
+  const canvas = $("live-mini-canvas");
+  if (!canvas || !state.scene) return null;
+  const factory = typeof panel.createMiniView === "function" ? panel.createMiniView : createLiveMiniView;
+  try {
+    panel.miniView = factory({
+      canvas,
+      getScene: () => state.scene,
+      mode: panel.miniMode,
+      turnSeconds: panel.miniTurnSec,
+    });
+    panel.miniView?.start?.();
+    panel.miniError = null;
+  } catch (e) {
+    panel.miniView = null;
+    panel.miniError = e instanceof Error ? e.message : String(e);
+  }
+  return panel.miniView;
+}
+
+/**
+ * Kutup kipi 3B önizlemeyi KAPATIR — sebebi kartta yazılır (karar `livePolar`).
+ *
+ * 3B yüzey METRE çerçevesinde kurulur (x/y düzlemi + manyetik yükseklik);
+ * kutup kipinin eksenleri derece ve nT'dir. İkisini aynı sahnede göstermek
+ * nT → metre uydurma bir gösterim ölçeği isterdi. Bu yüzden çizim DURUR (GPU
+ * boşa çalışmaz), tuval gizlenir, 3B kontrolleri pasifleşir; Metre kipine
+ * dönünce aynı görünüm kaldığı yerden sürer (ikinci GL bağlamı açılmaz).
+ */
+function applyMiniAvailability(polar) {
+  const canvas = $("live-mini-canvas");
+  if (canvas) canvas.hidden = polar;
+  for (const id of ["live-mini-speed", "btn-live-mini-side", "btn-live-mini-orbit"]) {
+    const el = $(id);
+    if (el) el.disabled = polar;
+  }
+  if (polar) {
+    panel.miniView?.stop?.();
+    panel.miniPaused = true;
+  } else if (panel.miniPaused) {
+    panel.miniView?.start?.();
+    panel.miniPaused = false;
+  }
+}
+
+/** 3B kartı bas: düğme durumu + ÖLÇÜLEN açı (metin `liveMiniView`ten gelir). */
+function renderMini() {
+  const polar = panel.planMode === PLAN_MODES.POLAR;
+  const side = panel.miniMode === MINI_MODES.SIDE;
+  const sideBtn = $("btn-live-mini-side");
+  if (sideBtn) {
+    sideBtn.classList.toggle("accent", side);
+    sideBtn.setAttribute("aria-pressed", String(side));
+  }
+  const orbitBtn = $("btn-live-mini-orbit");
+  if (orbitBtn) {
+    orbitBtn.classList.toggle("accent", !side);
+    orbitBtn.setAttribute("aria-pressed", String(!side));
+  }
+  // Hız çubuğu: konum KAYITLI tur süresinden türer (ters çevrim tek yerde).
+  const speed = $("live-mini-speed");
+  if (speed && globalThis.document?.activeElement !== speed) {
+    const position = String(sliderFromTurnSeconds(panel.miniTurnSec));
+    if (String(speed.value) !== position) speed.value = position;
+  }
+  const speedValue = $("live-mini-speed-value");
+  if (speedValue) speedValue.textContent = miniTurnText(panel.miniTurnSec);
+  applyMiniAvailability(polar);
+  const note = $("live-mini-note");
+  if (!note) return;
+  // Kutup kipinde 3B görünüm KURULMAZ (GL bağlamı da açılmaz): sebep yazılır.
+  if (polar) {
+    note.textContent = POLAR_SCENE_OFF_NOTE;
+    return;
+  }
+  const view = ensureMiniView();
+  const hasContent = !!state.scene && !!liveSceneGroup(state.scene);
+  const text = miniViewNoteText({
+    mode: panel.miniMode,
+    hasContent,
+    azimuthDeg: view?.azimuthDeg?.() ?? null,
+    turnSeconds: panel.miniTurnSec,
+    error: panel.miniError,
+  });
+  // İstikamet iğnesi ÇİZİLEMEDİYSE sebebi yazılır (karar `directionIndicator` +
+  // `liveScene`); iğne çizildiyse açı zaten okun üstündedir. Yalnız 3B kart
+  // GERÇEKTEN çiziyorken eklenir (sahne var + mini görünüm kuruldu): kart ölüyse
+  // not zaten SEBEBİ söyler, oraya ikinci bir cümle eklemek hatayı bulanıklaştırırdı.
+  const facing = liveFacingState(state.scene);
+  const miniReady = hasContent && !panel.miniError;
+  const facingText = miniReady && !facing.shown && facing.note ? ` · istikamet: ${facing.note}` : "";
+  note.textContent = `${text}${facingText}`;
+}
+
+/** Kip değiştir: görünüm + düğmeler + not AYNI karardan tazelenir. */
+function setMiniMode(value) {
+  panel.miniMode = miniMode(value);
+  panel.miniView?.setMode?.(panel.miniMode);
+  renderMini();
+}
+
+/**
+ * Tur hızını ayarla (sn): görünüm + çubuk etiketi + not AYNI değerden
+ * tazelenir ve tercih arayüz belleğine yazılır (`liveMiniTurnSeconds`) —
+ * sonraki açılışta çubuk aynı yerde durur.
+ *
+ * Kırpma `liveMiniView.clampTurnSeconds`te; panel ikinci bir sınır yazmaz.
+ */
+function setMiniTurnSeconds(value, { persist = true } = {}) {
+  panel.miniTurnSec = clampTurnSeconds(value);
+  panel.miniView?.setTurnSeconds?.(panel.miniTurnSec);
+  renderMini();
+  if (persist) rememberLiveMiniTurnSeconds(panel.miniTurnSec);
+}
+
 function renderAll() {
+  renderChannelSelect();
   renderStatus();
   renderRecord();
   renderLibrary();
   renderReplay();
   renderAnalysis();
   renderViewAngle();
+  renderMini();
+  renderVoidDraw();
+  renderIdentity();
+  renderRawFrame();
+  renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
+}
+
+/**
+ * HAM BAYT TEŞHİS SATIRI — çerçeve cihazdan mı, bizden mi?
+ *
+ * Aynı cümlenin iki kanıtı: bildirimin HAM metni (virgülleriyle) ve
+ * ayrıştırıcının çıkardığı alanlar. Uyuşmazsa "DÜŞÜREN BİZİZ" yazar — ham
+ * baytı göstermeden "çerçeve cihazdan" demek kanıtsız iddia olurdu.
+ */
+function renderRawFrame() {
+  const el = $("live-frame-raw");
+  if (!el) return;
+  const latest = latestRawFrame();
+  el.textContent = rawFrameLine({
+    raw: latest?.raw || "",
+    parsed: panel.lastRawParsed,
+    byteLength: latest?.byteLength ?? null,
+  });
+}
+
+/**
+ * İşaretlerin cihaz verisi kanıtı — TEK hesap yeri (`liveVoidEvidence`).
+ *
+ * Anahtar işaret/hücre/eşik/çerçeve değişimini taşır: 250 ms'lik turda
+ * işaretlerin içini yeniden taramak boşa iş olurdu (400 işaret × binlerce
+ * hücre). Veri büyüdükçe `cells.length` değişir → kanıt tazelenir.
+ */
+function voidEvidence() {
+  const marks = liveVoidMarks();
+  const frame = frameMeters(panel.scene?.frame || null);
+  const cells = panel.scene?.cells || [];
+  const low = panel.scene?.lowField || null;
+  // Derinlik TAHMİNİ (`panel.analysis.depth`) de anahtara girer: analiz koşunca
+  // kanıt tazelenir, aksi hâlde kartta "tahmini derinlik yok" kalırdı.
+  const depth = panel.analysis?.depth || null;
+  const depthCells = Array.isArray(depth?.depthGrid) ? depth.depthGrid.length : 0;
+  const key = [
+    marks.length,
+    marks[marks.length - 1]?.id || "",
+    cells.length,
+    low?.threshold ?? "-",
+    frame?.widthM, frame?.lengthM,
+    depthCells,
+  ].join("|");
+  if (key === panel.voidEvidenceKey && panel.voidEvidence) return panel.voidEvidence;
+  panel.voidEvidenceKey = key;
+  panel.voidEvidence = marks.length === 0 || !frame
+    ? { rows: [], summary: "", supported: [] }
+    : voidMarksEvidence(marks, {
+      cells,
+      frame,
+      gridRes: panel.scene?.gridRes || 0,
+      low,
+      origin: panel.scene?.stats?.origin || null,
+      depth,
+    });
+  return panel.voidEvidence;
+}
+
+/**
+ * Elle boşluk çizimi kartı: düğme/satır durumları + sahne katmanı.
+ * Çizim kararı `liveVoidDraw`te; panel yalnız basar ve bağlar.
+ */
+function renderVoidDraw() {
+  const evidence = voidEvidence();
+  const mode = isLiveVoidMode();
+  const count = liveVoidMarkCount();
+  const hasFrame = !!panel.scene?.frame;
+  // Veri gittiyse çizim modu açık kalamaz (boş sahaya işaret konmaz).
+  if (mode && !hasFrame) setLiveVoidMode(false);
+
+  const modeBtn = $("btn-live-void-mode");
+  if (modeBtn) {
+    const on = isLiveVoidMode();
+    modeBtn.classList?.toggle?.("active", on);
+    modeBtn.setAttribute?.("aria-pressed", on ? "true" : "false");
+    modeBtn.textContent = on ? "✎ Çizim açık" : "✎ Çizim modu";
+    modeBtn.disabled = !hasFrame;
+  }
+  const undoBtn = $("btn-live-void-undo");
+  if (undoBtn) undoBtn.disabled = liveVoidStrokes().length === 0;
+  const clearBtn = $("btn-live-void-clear");
+  if (clearBtn) clearBtn.disabled = count === 0;
+
+  const depthEl = $("live-void-depth");
+  if (depthEl) depthEl.value = String(liveVoidDepth());
+  const depthLabel = $("live-void-depth-value");
+  if (depthLabel) depthLabel.textContent = `${String(liveVoidDepth()).replace(".", ",")} m`;
+  const radiusEl = $("live-void-radius");
+  if (radiusEl) radiusEl.value = String(liveVoidRadius());
+  const radiusLabel = $("live-void-radius-value");
+  if (radiusLabel) radiusLabel.textContent = `${String(liveVoidRadius()).replace(".", ",")} m`;
+
+  const statEl = $("live-void-stat");
+  if (statEl) {
+    // Özet iki parçadır: kaç işaret (operatör) · kaçında VERİ düşüş gösteriyor.
+    statEl.textContent = [liveVoidSummary(), evidence.summary].filter(Boolean).join(" · ");
+  }
+  // İşaret satırları: her satır o işaretin içindeki ÖLÇÜLMÜŞ hücreleri ve
+  // hükmü yazar. Ölçüm yoksa satır sebebi söyler (sayı uydurulmaz).
+  const evidenceEl = $("live-void-evidence");
+  if (evidenceEl) {
+    const lines = voidEvidenceLines(evidence.rows);
+    evidenceEl.textContent = lines.join("\n");
+    evidenceEl.hidden = lines.length === 0;
+    if (lines.length > 0) evidenceEl.title = `${VOID_EVIDENCE_HEAD}: işaretin içine düşen ölçülmüş hücreler.`;
+    else evidenceEl.removeAttribute?.("title");
+  }
+  const noteEl = $("live-void-note");
+  if (noteEl) {
+    // Derinliğin NEREDEN geldiği tek cümleyle yazılır (`VOID_DEPTH_BASIS_NOTE`):
+    // cihaz z göndermiyor, sayı modelin tahmini — "ölçüldü" denmez.
+    noteEl.textContent = panel.voidNote
+      || (hasFrame
+        ? `${LIVE_VOID_NOTE} · ${VOID_DEPTH_BASIS_NOTE}`
+        : "Önce canlı yüzey çizilmeli (veri/kayıt) — boş sahaya işaret konmaz.");
+  }
+
+  // Sahne katmanını eşitle: çerçeve büyüyünce işaret hücre uzayında yerinde
+  // kalır; VERİYLE DESTEKLENEN işaretler mavi çizilir (renk kanıttan gelir).
+  syncLiveVoidLayer(state.scene, panel.scene?.frame || null, { supported: evidence.supported });
+  // Sağ panel 2B haritası da işaretleri aynı kanıtla çizer (3B ↔ harita aynı
+  // karar). Çizim modunda tur `renderStatus`i koşmadığı için çağrı BURADADIR;
+  // `planKey` sayesinde değişmeyen içerik yeniden çizilmez.
+  renderPlanMap();
 }
 
 // ── çizim portu: karar `liveSurface`te, panel yalnız bağlar ──
@@ -938,6 +1967,20 @@ function stage() {
  */
 function draw(points, spec = null) {
   const pinned = pinnedPlanAzimuth();
+  // Prob & Radar modunda anlık prob yönelimini monitörden türet.
+  // #2/#3 → eğim açısı (pitchDeg), #7/#8 → heading tahmini, #4-#6 norm → manyetik
+  const mon = panel.channelMonitor;
+  const probeOrientation = panel.sceneMode === PROBE_VIEW_MODES.PROBE_RADAR ? {
+    pitchDeg: mon.vectors.tilt?.angleDeg ?? 0,
+    rollDeg: 0,
+    headingDeg: (() => {
+      const ox = mon.channels[6]?.value;
+      const oy = mon.channels[7]?.value;
+      if (ox != null && oy != null) return Math.round((Math.atan2(oy, ox) * 180) / Math.PI);
+      return 0;
+    })(),
+    magneticNorm: mon.vectors.magnetic?.norm ?? 0,
+  } : null;
   const out = drawSurface({
     surface: panel.scene,
     stage: stage(),
@@ -945,12 +1988,19 @@ function draw(points, spec = null) {
     frame: spec?.frame ?? null,
     gridRes: spec?.gridRes ?? 0,
     source: spec?.source || "operator",
+    // Gürültü tabanı HAM ölçümden gelir (canlı tur geçer): seviyeleme haritanın
+    // tabanını kaydırır, cihazın yayılımını değil.
+    noise: spec?.noise ?? null,
     liveFrame: () => liveFrame().frame,
     pinnedAzimuth: pinned,
     // Operatörün açı tercihi İLK kadraja uygulanır (yeni yükleme/oynatma
     // başlangıcı sahneyi sıfırdan kurar; seçim kaybolmasın).
     viewAngle: panel.viewAngle,
     invalidate,
+    // Sahne modu ve prob yönelimi: PROBE_RADAR modunda kavisli şerit gizlenir,
+    // sanal prob + zemin radar diski gösterilir; GRID modunda klasik şerit.
+    viewMode: panel.sceneMode,
+    probeOrientation,
   });
   // İlk seçilen yönü HATIRLA: sonraki yüklemelerde aynı yönde kalır (kilit
   // `viewFit.planDirectionFor.pinnedAzimuth`; panel ikinci bir kural yazmaz).
@@ -958,6 +2008,12 @@ function draw(points, spec = null) {
   // Yeni veri = yeni hücre kümesi: analiz satırı "yeniden analiz edin" der
   // (eski tespitler sessizce yeni veriye yapışmaz).
   renderAnalysis();
+  // Çizim kartı HER turda tazelenir: `renderAll` yalnız bağlanışta koştuğu için
+  // kart orada "çerçeve yok" hâlinde donuyordu (düğme pasif kalıyor, işaret
+  // katmanı sahneyle eşitlenmiyordu — operatör "3B'de görmüyorum" diyordu).
+  // Katman eşitlemesi de burada: çerçeve büyüdüğünde işaretler hücre uzayında
+  // yeniden yerleşir (`syncLiveVoidLayer`).
+  renderVoidDraw();
   // Eş zamanlı analiz: koşup koşmayacağına `shouldAutoAnalyze` karar verir.
   maybeAutoAnalyze();
 }
@@ -992,6 +2048,73 @@ async function stopRecording() {
   renderStatus();
   // Duran kaydın künyesi `complete` yazdı: satır yeniden okunur.
   void refreshLibrary();
+}
+
+// ── dışa aktarım: HİBRİT'e veri + 2B görüntü ──
+/**
+ * Canlı ölçümü HİBRİT'in istediği İKİ dosyaya yazar: `.dat` (x,y,değer veya Z varsa x,y,z,değer) ve 2B
+ * haritanın PNG'si.
+ *
+ * Noktalar HARİTANIN ÇİZDİĞİ listeyle aynıdır (`panel.scene.points`, henüz
+ * çizilmediyse `planPoints()`) — ikinci bir okuma/eşleme yolu yok. Dönüşüm ve
+ * kapı `live/acquisitionExport`ta (3 satır altı / aynı konum → yazmaz).
+ *
+ * İki ayrı kaydetme diyalogu bilinçli: `.dat` ve `.png` aynı klasöre, operatörün
+ * seçtiği adla gider ve HİBRİT'te ayrı yuvalara yüklenir.
+ */
+async function exportAcquisitionForHybrid() {
+  const noteEl = $("live-export-note");
+  const note = (text) => {
+    if (noteEl) noteEl.textContent = text;
+    setStatus(text);
+  };
+  // YÜKLÜ KAYIT VARSA TAMAMI yazılır: `.dat` bir VERİ SETİDİR, oynatmanın bir
+  // karesi değil. `planPoints()` oynatma modunda dilimi döndürür — yarım kareyi
+  // "ölçüm" diye yazmak yanlış olurdu. Canlı ölçüm varsa liste ondan gelir.
+  const recording = panel.recording;
+  const loadedPoints = recording && Array.isArray(recording.points) ? recording.points : null;
+  const points = loadedPoints && loadedPoints.length ? loadedPoints : planPoints();
+  const plan = hybridExportPlan({ points });
+  if (!plan.ok) {
+    // SEBEP tek kaynaktan: kayıt konum taşımıyorsa kapı "nokta yok" der ama
+    // operatör NEDENİNİ (konum çifti eğim çıktı) künyeden okur — ikinci ölçüm
+    // yok, `recording.roles.positionNote` aynı çözümün cümlesidir.
+    const why = String(panel.recording?.roles?.positionNote || "").trim();
+    note(`HİBRİT dışa aktarımı yapılmadı — ${plan.reason}${why ? ` · ${why}` : ""}`);
+    return;
+  }
+  if (!isTauriRuntime()) {
+    note("HİBRİT dışa aktarımı yalnız masaüstü uygulamasında yazılır");
+    return;
+  }
+  try {
+    const datPath = await saveFileDialog(
+      plan.text,
+      plan.datName,
+      "Ölçüm verisi (DAT)",
+      ["dat"],
+    );
+    if (!datPath) {
+      note("HİBRİT dışa aktarımı iptal edildi (veri dosyası yazılmadı)");
+      return;
+    }
+    // GÖRÜNTÜ: 2B harita tuvalinin KENDİSİ (aynı çerçeve, aynı renk skalası).
+    const canvas = $("live-plan-canvas");
+    const png = typeof canvas?.toDataURL === "function" ? canvas.toDataURL("image/png") : "";
+    let imagePath = "";
+    if (png.startsWith("data:image")) {
+      imagePath = await saveFileDialog(png, plan.imageName, "2B harita (PNG)", ["png"]);
+    }
+    const dropped = plan.dropped ? ` · ${plan.dropped} geçersiz satır atlandı` : "";
+    const where = recording?.fileName ? ` (${recording.fileName})` : "";
+    note(
+      `HİBRİT için yazıldı: ${plan.rows} nokta${where}${dropped}`
+      + (imagePath ? " · 2B görüntü dahil" : " · görüntü yazılmadı (iptal)")
+      + " — HİBRİT sekmesinde veri (.dat) + görüntü (.png) olarak yükleyin",
+    );
+  } catch (err) {
+    note(`HİBRİT dışa aktarımı yazılamadı: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 // ── oynatma ──
@@ -1029,10 +2152,20 @@ export async function loadLiveRecording(path) {
       file,
       path: target,
       points: decoded.points,
+      // Konum reddedildiyse |B| serisi taşınır (2B kart harita değil tek hat).
+      series: decoded.series || null,
+      // Tek çekim özeti (|B| istatistiği + tutuş) — kart buradan yazar.
+      shot: decoded.shot || null,
+      // Aday havuz eksenleri (ham #10/#12 dizileri) — kayıtla taşınır.
+      axes: decoded.deviceAxes || null,
       roles: {
         ...mapping,
         applied: !!decoded.rolesApplied,
         columnCount: decoded.columns.length,
+        // Konum reddinin sebebi kaydın künyesinde TAŞINIR (ikinci ölçüm yok):
+        // uzun cümle künyeye, kısa biçim durum satırına.
+        positionNote: decoded.positionNote || "",
+        positionShort: decoded.positionShort || "",
       },
       // Yalnız GERÇEK tercih plana girer; arayüz belleği boşsa `null` →
       // çerçeve kaydın ölçülen sınırından kurulur.
@@ -1040,6 +2173,15 @@ export async function loadLiveRecording(path) {
     });
     renderReplay();
     renderStatus();
+    // YENİ KAYIT = YENİ TARAMA: önceki taramanın operatör işaretleri bu haritaya
+    // taşınmaz. İşaretler hücre uzayında saklandığı için yeni çerçevede "aynı
+    // yerde" görünüyor ve başka bir taramanın kanıtı gibi okunuyorlardı.
+    const droppedMarks = liveVoidMarkCount();
+    if (droppedMarks > 0) {
+      clearLiveVoidMarks();
+      panel.voidNote = `Yeni kayıt yüklendi — önceki taramanın ${droppedMarks} işareti kaldırıldı.`;
+    }
+    renderVoidDraw();
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);
     panel.recording = null;
@@ -1065,7 +2207,9 @@ function replayTick() {
   const recording = panel.recording;
   if (!recording) return;
   recording.playback.index += 1;
-  draw(recordingSlice(recording), recording.plan);
+  // Konumsuz seride çizilecek 3B yüzey YOK: 2B kart `renderStatus` ile o
+  // karenin dilimini çizer (boş yüzeyi her karede kurmak boşa işti).
+  if (recording.points.length > 0) draw(recordingSlice(recording), recording.plan);
   renderStatus();
   if (recording.playback.index >= recording.plan.steps.length - 1) {
     const timer = recording.playback.timer;
@@ -1094,24 +2238,69 @@ function startReplayTimer() {
   recording.playback.timer = setInterval(replayTick, playbackIntervalMs(recording.playback.speed));
 }
 
-function startReplay() {
-  const recording = panel.recording;
-  if (!recording || recording.points.length === 0 || recording.playback.timer) return;
-  recording.playback.mode = LIVE_MODE_REPLAY;
-  recording.playback.index = 0;
-  // Yeni oynatma = yeni anlık görüntü serisi: eski analiz zaman damgası
-  // taşınmaz (eş zamanlı tazeleme ilk karede hemen koşabilsin).
+/**
+ * Oynatma sahnesini hazırla: canlı yüzey kaldırılır, ızgara kaydın TAMAMIYLA
+ * çözülür (kareler arasında hücre boyu değişmez) ve verilen kare çizilir.
+ *
+ * `▶ Oynat` ile kare adımı AYNI kurulumu kullanır — panelde ikinci bir
+ * "oynatma sahnesi" kuralı yok.
+ */
+function prepareReplayScene(recording) {
+  // Yeni anlık görüntü serisi: eski analiz zaman damgası taşınmaz (eş zamanlı
+  // tazeleme ilk karede hemen koşabilsin).
   panel.autoAnalyzedMs = null;
   // Sahne baştan kurulur: oynatma bir "yeniden çizim"dir, canlı yüzeyin üstüne
   // eklenmez (karışık iki yüzey hangi ölçümün nerede olduğunu okutamazdı).
   if (state.scene) clearLiveScene(state.scene);
   resetFeed(panel.live);
-  // Kaydın TAMAMIYLA çözülen ızgara: kareler arasında hücre boyu değişmez.
   reflowSurface(panel.scene);
-  draw(recordingSlice(recording), recording.plan);
+  // Konumsuz seride yüzey kurulmaz (nokta yok); 2B kart dilimi çizer.
+  if (recording.points.length > 0) draw(recordingSlice(recording), recording.plan);
+}
+
+function startReplay() {
+  const recording = panel.recording;
+  if (!recording || recording.playback.timer || !recordingHasPlayable(recording)) return;
+  recording.playback.mode = LIVE_MODE_REPLAY;
+  recording.playback.index = 0;
+  prepareReplayScene(recording);
   // ÖNCE zamanlayıcı yazılır, sonra düğmeler basılır: ters sırada `▶ Oynat`
   // oynatma boyunca etkin, `⏹ Durdur` pasif kalıyordu (operatör durduramıyordu).
   startReplayTimer();
+  renderStatus();
+  renderReplay();
+}
+
+/**
+ * KARE KARE İLERLE (geri: negatif · ileri: pozitif).
+ *
+ * Süren oynatma DURUR: kare adımı zamanlayıcıyla yarışmaz (adım = kararlı
+ * kare). İndeks planın kare sınırlarında kırpılır — uydurma kare yok. Ekranda
+ * henüz kayıt yoksa ilk adım 1. kareyi GÖSTERİR: "ileri" doğrudan 2. kareye
+ * atlarsa 1. kare hiç görünmezdi.
+ */
+function stepReplay(direction) {
+  const recording = panel.recording;
+  if (!recording || !recordingHasPlayable(recording)) return;
+  const steps = Array.isArray(recording.plan?.steps) ? recording.plan.steps : [];
+  if (steps.length === 0) return;
+  // Adım önce oynatmayı durdurur (zamanlayıcı kareyi hemen öteye taşımasın).
+  const timer = recording.playback.timer;
+  if (timer) clearInterval(timer);
+  recording.playback.timer = null;
+  // Ekranda kaydın kendi karesi var mı? Yoksa adım GÖRECELİ değildir.
+  const showing = panel.scene?.source === "recording";
+  const delta = Number(direction) < 0 ? -1 : 1;
+  const last = steps.length - 1;
+  const current = Math.max(0, Math.floor(Number(recording.playback.index) || 0));
+  const next = showing ? Math.min(last, Math.max(0, current + delta)) : 0;
+  recording.playback.index = next;
+  recording.playback.mode = LIVE_MODE_REPLAY;
+  // Kayıt ilk kez çiziliyorsa tam kurulum: canlı yüzey kalkar, ızgara kaydın
+  // tamamıyla çözülür. Sonraki adımlar yalnız dilimi büyütür/küçültür.
+  // Konumsuz seride 3B yüzey YOK: kart `renderStatus` ile dilimi çizer.
+  if (!showing) prepareReplayScene(recording);
+  else if (recording.points.length > 0) draw(recordingSlice(recording), recording.plan);
   renderStatus();
   renderReplay();
 }
@@ -1163,7 +2352,14 @@ function clearScene() {
   panel.selectionAnchor = null;
   panel.listFocusIndex = null;
   panel.autoAnalyzedMs = null;
-  // Açı tercihi temizlikle birlikte gider: sahne boşken "seçili açı" izi kalmasın.
+  // Sahne temizlenince etiket satırının son cümlesi de gider (satır yok).
+  panel.labelNote = "";
+  // 2B harita anahtarı sıfırlanır: boş yüzey `renderStatus`ta yeniden çizilir
+  // (eski taramanın imleci yeni duruma yapışmaz).
+  panel.planKey = "";
+  // Açı tercihi VARSAYILANA (OTOMATİK) döner: sahne boşken "seçili açı" izi
+  // kalmaz ve yeni taramanın ilk kadrajını plan kurar (en yatık, ekrana oturan
+  // kesit görünümü).
   panel.viewAngle = null;
   // Odaktan kalan seçim halkası/künyesi de gider (sekmede "seçili" iz kalmaz).
   if (hadFocus) {
@@ -1183,6 +2379,234 @@ function refitScene() {
   // Kadraj artık operatörün yönünde: satır varsa eski "sabit tutulamadı"
   // sebebini göstermesin (tazeleme `refitSurface`te temizlenen alandan okur).
   renderStatus();
+}
+
+// ── KİMLİK TESTİ (adım adım: duruş · çevir · mıknatıs X/Y/Z · kaydır X/Y · ısıt) ──
+// Ölçüm `device/identityProbe`te, koşu (`live/identityRun`) ayrı; burada yalnız
+// düğmeler bağlanır, durum/sonuç basılır ve zaman ilerletilir.
+
+/** Tam adım listesi: ilk bağlamadaki kutudan (ölçü tablosu modülde kalır). */
+function identityFullList() {
+  if (Array.isArray(panel.identityFullSteps) && panel.identityFullSteps.length) {
+    return panel.identityFullSteps;
+  }
+  const steps = Array.isArray(panel.identity?.steps) ? panel.identity.steps : [];
+  if (steps.length) panel.identityFullSteps = steps.slice();
+  return panel.identityFullSteps?.length ? panel.identityFullSteps : steps;
+}
+
+/** Seçili adım kimlikleri: duruş (ilk adım) her koşuda vardır. */
+function identitySelectedIds() {
+  const full = identityFullList();
+  const all = full.map((s) => s?.id).filter(Boolean);
+  if (!Array.isArray(panel.identitySelection) || !panel.identitySelection.length) return all;
+  const first = full[0]?.id;
+  const set = new Set(panel.identitySelection);
+  if (first) set.add(first);
+  return all.filter((id) => set.has(id));
+}
+
+/** Adım seçim kutularını diz/tazele: etiketler kutunun kendi listesinden gelir. */
+function renderIdentityStepPicker(active) {
+  const box = $("live-identity-steps");
+  if (!box) return;
+  const full = identityFullList();
+  if (!full.length) return;
+  const selected = new Set(identitySelectedIds());
+  const kids = [...(box.children || [])];
+  if (kids.length !== full.length) {
+    box.innerHTML = "";
+    for (const step of full) {
+      const label = document.createElement("label");
+      label.className = "live-identity-step";
+      label.title = step.instruction || step.label || step.id;
+      label.style.cssText = "display:inline-flex;align-items:center;gap:0.2rem;font-size:0.58rem;color:var(--muted);";
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.dataset.step = step.id;
+      input.checked = step.id === full[0]?.id ? true : selected.has(step.id);
+      input.disabled = !!active || step.id === full[0]?.id;
+      if (step.id === full[0]?.id) input.title = "Gürültü tabanı her koşuda ölçülür";
+      input.addEventListener("change", (ev) => {
+        const id = ev?.target?.dataset?.step;
+        if (!id || id === identityFullList()[0]?.id) return;
+        const next = new Set(identitySelectedIds());
+        if (ev.target.checked) next.add(id);
+        else next.delete(id);
+        panel.identitySelection = [...next];
+      });
+      label.appendChild(input);
+      const text = document.createElement("span");
+      text.textContent = `${step.label || step.id} · ${step.seconds || 0}s`;
+      label.appendChild(text);
+      box.appendChild(label);
+    }
+    return;
+  }
+  for (const label of kids) {
+    const input = label?.children?.[0];
+    if (!input?.dataset?.step) continue;
+    const first = input.dataset.step === full[0]?.id;
+    input.checked = first ? true : selected.has(input.dataset.step);
+    input.disabled = !!active || first;
+  }
+}
+
+/** Kimlik testi kartını bas: durum + düğmeler + ölçülen sonuç. */
+function renderIdentity() {
+  const status = identityRunStatus(panel.identity, Date.now());
+  panel.identityText = status.text;
+  renderIdentityStepPicker(status.active);
+  const statusEl = $("live-identity-status");
+  if (statusEl) statusEl.textContent = status.text;
+  const noteEl = $("live-identity-note");
+  if (noteEl) noteEl.textContent = status.note || PROBE_LIMIT_NOTE;
+  const startBtn = $("btn-live-identity-start");
+  if (startBtn) {
+    startBtn.disabled = status.active;
+    startBtn.textContent = status.active ? "▶ Test sürüyor" : "▶ Testi başlat";
+  }
+  const skipBtn = $("btn-live-identity-skip");
+  if (skipBtn) skipBtn.disabled = !status.active;
+  const finishBtn = $("btn-live-identity-finish");
+  if (finishBtn) finishBtn.disabled = !status.active;
+  const cancelBtn = $("btn-live-identity-cancel");
+  if (cancelBtn) cancelBtn.disabled = !status.active;
+
+  // Sonuç: ölçülmediyse SEBEP, ölçüldüyse satırlar + eşleme adayı + not.
+  const result = panel.identity?.result || null;
+  const summaryEl = $("live-identity-summary");
+  if (summaryEl) {
+    summaryEl.textContent = result?.measured ? result.summaryText : "";
+  }
+  const resultEl = $("live-identity-result");
+  if (resultEl) {
+    const lines = !result
+      ? []
+      : result.measured
+        ? [result.axisGateText, result.axisCalibrationText, ...result.tableLines, result.roleHintText, result.noteText]
+        : [result.reason];
+    // KONUM EŞLEMESİ: 1 m kaydırma pencerelerinden ölçülür (aynı koşum, ikinci
+    // koşum istemez). Eşleme yazılmaz — yalnız ölçülen sütunlar ve ölçek söylenir.
+    const positionLine = positionCalibrationText();
+    if (positionLine) lines.push(positionLine);
+    const text = lines.filter(Boolean).join("\n");
+    resultEl.textContent = text;
+    resultEl.hidden = text.length === 0;
+  }
+  // Kalibrasyon yazımı yalnız PENCERE varken anlamlı (boş dosya ölçüm sayılmaz).
+  const exportBtn = $("btn-live-identity-export");
+  if (exportBtn) exportBtn.disabled = !identityWindowsCount();
+  // YAZILAN TAM YOL: diyalog yok, dosya sabit klasöre düştü — operatör yolu
+  // buradan okur (kalibrasyon aracına aynen verilir).
+  const pathEl = $("live-identity-export-path");
+  if (pathEl) {
+    const saved = panel.identityWindowsPath || "";
+    pathEl.textContent = saved ? `yazıldı: ${saved}` : "";
+    pathEl.hidden = !saved;
+  }
+}
+
+/**
+ * Konum eşlemesi satırı — koşu bittiğinde BİR kez ölçülür, sonuç satırına girer.
+ *
+ * Mesafe adım talimatındandır (`POSITION_SLIDE_DISTANCE_M` = 1 m); "1 m"
+ * yazılı talimata uyulduğu varsayılır — ölçek bu yüzden operatörün uyduğu
+ * mesafeye bağlıdır (`scripts/positionCalibration.mjs --distance` ile düzeltilir).
+ */
+function positionCalibrationText() {
+  const run = panel.identity;
+  if (!run?.done) return "";
+  if (!panel.positionCalibration) {
+    panel.positionCalibration = calibratePosition(
+      { names: run.names, windows: run.windows },
+      { distanceM: POSITION_SLIDE_DISTANCE_M },
+    );
+  }
+  return panel.positionCalibration.reason || "";
+}
+
+/** Testi başlat: SEÇİLİ adımlarla yeni koşu kurulur, pencereler boş başlar. */
+function startIdentityTest() {
+  panel.positionCalibration = null;
+  // Yeni koşu: önceki koşunun yazılmış yolu gösterilmez.
+  panel.identityWindowsPath = "";
+  const full = identityFullList();
+  const ids = identitySelectedIds();
+  const chosen = full.filter((s) => ids.includes(s?.id));
+  if (chosen.length < 2) {
+    setStatus("Kimlik testi: duruş dışında en az bir uyaran adımı seçin — tek başına taban ölçülmez");
+    return;
+  }
+  panel.identity = createIdentityRun({ steps: chosen });
+  panel.identityFullSteps = full.slice();
+  panel.identitySelection = chosen.map((s) => s.id);
+  const step = startIdentityRun(panel.identity, Date.now());
+  renderIdentity();
+  // Adım sayısı/adı KOŞU modülünden gelir — panel adım tablosunu okumaz.
+  setStatus(`Kimlik testi başladı — ${panel.identityText || step?.label || "adım 1"}`);
+}
+
+/** Açık adımı elle bitir (süre beklenmez); son adımdaysa ölçüm koşar. */
+function skipIdentityTestStep() {
+  const out = skipIdentityStep(panel.identity, Date.now());
+  renderIdentity();
+  if (out.finished) setStatus("Kimlik testi bitti — ölçüm aşağıda");
+}
+
+/** Testi elle bitir ve ölç. */
+function finishIdentityTest() {
+  panel.positionCalibration = null;
+  const out = finishIdentityRun(panel.identity, Date.now());
+  renderIdentity();
+  if (out.finished) setStatus("Kimlik testi bitirildi — ölçüm aşağıda");
+}
+
+/** Testi iptal et: pencereler ATILIR (yarım pencere ölçülmez). */
+function cancelIdentityTest() {
+  panel.positionCalibration = null;
+  panel.identityWindowsPath = "";
+  cancelIdentityRun(panel.identity);
+  renderIdentity();
+  setStatus("Kimlik testi iptal edildi — pencere tutulmadı");
+}
+
+/** Koşuda dolu adım penceresi sayısı (yazım düğmesinin kapısı). */
+function identityWindowsCount() {
+  const steps = identityWindowsPayload(panel.identity)?.steps || {};
+  return Object.keys(steps).length;
+}
+
+/**
+ * Adım pencerelerini dosyaya yaz — eksen eşiği KALİBRASYONUNUN girdisi.
+ *
+ * Biçim tek yerde (`identityRun.identityWindowsPayload`) ve okuma tarafı
+ * `scripts/axisCalibration.mjs`. Panel burada yalnız yazar.
+ */
+async function exportIdentityWindows() {
+  const payload = identityWindowsPayload(panel.identity);
+  const count = identityWindowsCount();
+  if (!count) {
+    setStatus("Kimlik testi: yazılacak adım penceresi yok — önce testi koş");
+    return;
+  }
+  if (!isTauriRuntime()) {
+    setStatus("Kimlik testi: pencere dosyası yalnız masaüstü uygulamasında yazılır");
+    return;
+  }
+  try {
+    // DİYALOG YOK: Rust sabit klasöre yazar, TAM yolu döner (panel basar).
+    const path = await saveIdentityWindows(JSON.stringify(payload));
+    panel.identityWindowsPath = path || "";
+    renderIdentity();
+    setStatus(path
+      ? `Kimlik pencereleri yazıldı (${count} adım) — ${path}`
+      : "Kimlik pencereleri yazılmadı — yol dönmedi");
+  } catch (err) {
+    panel.identityWindowsPath = "";
+    renderIdentity();
+    setStatus(`Kimlik pencereleri yazılamadı: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 // ── bağlama ──
@@ -1219,6 +2643,9 @@ export function tickLivePanel() {
     render: renderStatus,
   });
   if (turn.error) console.warn("[live] cihaz noktaları okunamadı:", turn.error);
+  // Akış alanları ilk kez göründüğünde seçiciler de kurulur (aynı anahtar
+  // sayesinde değişmeyen içerik yeniden basılmaz).
+  renderChannelSelect();
   // Sahne dışarıdan kaldırılmışsa (sekmeden çıkış) yüzey yeniden kuruldu:
   // analiz elde duruyorsa gövdeleri de geri konur — liste ile sahne ayrışmaz.
   if (turn.drawn && panel.analysis && state.scene && !liveStructuresGroup(state.scene)) {
@@ -1236,6 +2663,17 @@ export function tickLivePanel() {
       (panel.analysis?.rows || []).filter((row) => panel.selectedIndices.includes(row.index)),
     );
   }
+  // Sağ panel 3B kartı: ilk turda kurulur, sonra kip/ölçülen açı satırı tazelenir.
+  renderMini();
+  // KİMLİK TESTİ — ELLE ADIM (operatör kararı, 2026-10-30): süre dolunca adım
+  // KENDİLİĞİNDEN ilerlemez; test yalnız "⏭ Adımı bitir" / "⏹ Bitir ve ölç"
+  // ile ilerler. Adım saniyeleri YÖNERGEDİR (durum satırı geçen/hedef süreyi ve
+  // biriken satırı basar), kapı değildir — fiziksel uyaran bitmeden test
+  // kapanmasın diye otomatik geçiş YOK. Satırlar musluktan geliyor; burada
+  // yalnız durum basılır.
+  if (panel.identity.active) {
+    renderIdentity();
+  }
 }
 
 /**
@@ -1252,6 +2690,11 @@ export function bindLivePanel({
   openFolder,
   readSavedRoles,
   readSavedProfiles,
+  saveLabel,
+  readLabels,
+  readLabelSummary,
+  createMiniView,
+  subscribeRows,
 } = {}) {
   if (_bound) return;
   const panelEl = $("live-panel");
@@ -1263,15 +2706,58 @@ export function bindLivePanel({
   if (typeof openFolder === "function") panel.openFolder = openFolder;
   if (typeof readSavedRoles === "function") panel.readSavedRoles = readSavedRoles;
   if (typeof readSavedProfiles === "function") panel.readSavedProfiles = readSavedProfiles;
+  if (typeof saveLabel === "function") panel.saveLabel = saveLabel;
+  if (typeof readLabels === "function") panel.readLabels = readLabels;
+  if (typeof readLabelSummary === "function") panel.readLabelSummary = readLabelSummary;
+  // Sağ panel 3B görünümü: başsız test kendi kurucusunu verir (GL bağlamı yok).
+  if (typeof createMiniView === "function") panel.createMiniView = createMiniView;
+  // Tur hızı tercihi OTURUMLAR ARASI taşınır: kayıt yoksa/bozuksa varsayılan
+  // tur (kırpma `clampTurnSeconds`te — burada ikinci eşik yok).
+  panel.miniTurnSec = clampTurnSeconds(readUiMemory().liveMiniTurnSeconds ?? MINI_DEFAULT_TURN_SEC);
+  if (!panel.identityFullSteps?.length && Array.isArray(panel.identity?.steps)) {
+    panel.identityFullSteps = panel.identity.steps.slice();
+  }
   document.body.dataset.liveBound = "1";
 
+  // KANAL SEÇİMİ: seçiciler her profilde yeniden basıldığı için DELEGASYON;
+  // yazma tek yoldan (`panel.saveChannelRoles` → `deviceLink`).
+  $("live-channel-rows")?.addEventListener("change", (event) => {
+    const select = event?.target;
+    const role = select?.dataset?.liveRole || select?.getAttribute?.(LIVE_CHANNEL_ATTR);
+    if (!role) return;
+    const saver = panel.saveChannelRoles;
+    if (typeof saver !== "function") return;
+    let current = {};
+    try {
+      current = panel.readChannelMap?.()?.roles || {};
+    } catch (e) {
+      current = {};
+    }
+    const next = nextRoles(current, role, select.value);
+    _channelKey = ""; // yazımdan sonra seçiciler tazelenir
+    void Promise.resolve(saver(next)).then(() => {
+      renderChannelSelect();
+      renderStatus();
+    });
+  });
   $("btn-live-record-start")?.addEventListener("click", () => void startRecording());
   $("btn-live-record-stop")?.addEventListener("click", () => void stopRecording());
   $("btn-live-record-folder")?.addEventListener("click", () => void openRecordFolder());
   $("btn-live-replay-last")?.addEventListener("click", () => {
-    const path = String(deviceSession.record()?.path || "").trim();
-    if (path) void loadLiveRecording(path);
+    const target = replayTarget();
+    if (!target.path) {
+      const noteEl = $("live-replay-note");
+      if (noteEl) noteEl.textContent = target.reason;
+      return;
+    }
+    // Boş kayıt atlandıysa SESSİZ geçilmez: hangi kaydın yüklendiği yazılır.
+    if (target.reason) {
+      const noteEl = $("live-replay-note");
+      if (noteEl) noteEl.textContent = target.reason;
+    }
+    void loadLiveRecording(target.path);
   });
+  $("btn-live-export-hybrid")?.addEventListener("click", () => void exportAcquisitionForHybrid());
   $("btn-live-replay-recent")?.addEventListener("click", () => {
     const path = String($("live-record-recent")?.value || "").trim();
     if (path) void loadLiveRecording(path);
@@ -1295,16 +2781,102 @@ export function bindLivePanel({
   $("btn-live-clear")?.addEventListener("click", () => clearScene());
   $("btn-live-refit")?.addEventListener("click", () => refitScene());
   $("btn-live-analyze")?.addEventListener("click", () => runLiveAnalysis());
+  // Saha etiketi: seçili boşluğun doğrulanması (yazma Rust'ta).
+  $("btn-live-verdict-confirmed")?.addEventListener("click", () => void markSelectedVoid(FIELD_VERDICT_CONFIRMED));
+  $("btn-live-verdict-rejected")?.addEventListener("click", () => void markSelectedVoid(FIELD_VERDICT_REJECTED));
+
+  // ── Elle boşluk çizimi (CANLI 3D) ──
+  // Geometri/işaret deposu/ret kararı `liveVoidDraw`te; panel yalnız bağlar ve
+  // basar. Kamera yörüngesi çizim sırasında kilitlenir (modül yapar).
+  bindLiveVoidDraw({
+    viewer: $("viewer"),
+    stage,
+    getFrame: () => panel.scene?.frame || null,
+    invalidate,
+    onChange: (info) => {
+      if (info?.refused === "frame") {
+        panel.voidNote = "Çizim için önce canlı yüzey çizilmeli (veri/kayıt) — boş sahaya işaret konmaz.";
+      } else if (info?.refused === "outside") {
+        panel.voidNote = "Tıklanan yer ölçüm çerçevesinin dışında — işaret konmadı.";
+      } else if (info?.refused === "cap") {
+        panel.voidNote = `İşaret sınırı (${LIVE_VOID_MAX_MARKS}) doldu — yeni vuruş eklenmedi.`;
+      } else {
+        panel.voidNote = "";
+      }
+      renderVoidDraw();
+    },
+  });
+  $("btn-live-void-mode")?.addEventListener("click", () => {
+    if (!isLiveVoidMode() && !panel.scene?.frame) {
+      panel.voidNote = "Çizim için önce canlı yüzey çizilmeli (veri/kayıt).";
+      renderVoidDraw();
+      return;
+    }
+    panel.voidNote = "";
+    setLiveVoidMode(!isLiveVoidMode());
+    renderVoidDraw();
+  });
+  $("live-void-depth")?.addEventListener("input", (e) => {
+    setLiveVoidDepth(e?.target?.value);
+    panel.voidNote = "";
+    renderVoidDraw();
+  });
+  $("live-void-radius")?.addEventListener("input", (e) => {
+    setLiveVoidRadius(e?.target?.value);
+    panel.voidNote = "";
+    renderVoidDraw();
+  });
+  $("btn-live-void-undo")?.addEventListener("click", () => {
+    undoLiveVoidStroke();
+    renderVoidDraw();
+    invalidate();
+  });
+  $("btn-live-void-clear")?.addEventListener("click", () => {
+    clearLiveVoidMarks();
+    renderVoidDraw();
+    invalidate();
+  });
+  // Sekmeden çıkarken sahne kaldırılır (`liveScene.clearLiveScene`): çizim modu
+  // ve yörünge kilidi asılı kalmamalı.
+  document.addEventListener("votex:live-scene-cleared", () => {
+    setLiveVoidMode(false);
+    panel.voidNote = "";
+    renderVoidDraw();
+  });
+  // Esc çizim modunu kapatır (yörünge yeniden açılır).
+  document.addEventListener("keydown", (ev) => {
+    if (ev?.key !== "Escape" || !isLiveVoidMode()) return;
+    setLiveVoidMode(false);
+    renderVoidDraw();
+  });
+  renderVoidDraw();
   // Kamera açısı ön ayarları: yükseliş ön ayardan, AZİMUT kameranın kendi
   // yatay yönünden (harita kendiliğinden dönmez).
   for (const angle of LIVE_VIEW_ANGLES) {
     $(`btn-live-angle-${angle.id}`)?.addEventListener("click", () => applyViewAngle(angle.id));
   }
-  // Oynatma hızı: seçim kaydın `playback.speed`ine yazılır; oynatma sürüyorsa
-  // zamanlayıcı yeni aralıkla yeniden kurulur (anında etki).
-  $("live-replay-speed")?.addEventListener("change", (event) => {
-    applyReplaySpeed(event?.target?.value ?? $("live-replay-speed")?.value);
+  // Sağ panel 3B kartı: yan görünüm ↔ dönen kamera (karar `liveMiniView`te).
+  $("btn-live-mini-side")?.addEventListener("click", () => setMiniMode(MINI_MODES.SIDE));
+  $("btn-live-mini-orbit")?.addEventListener("click", () => setMiniMode(MINI_MODES.ORBIT));
+  // 2B harita kipi: metre (kartezyen) ↔ kutup (yön). Karar tek yerde
+  // (`setPlanMode`) — düğmeler yalnız o çağrıyı yapar.
+  $("btn-live-plan-metric")?.addEventListener("click", () => setPlanMode(PLAN_MODES.METRIC));
+  $("btn-live-plan-polar")?.addEventListener("click", () => setPlanMode(PLAN_MODES.POLAR));
+  // Hız çubuğu: çubuk konumu → tur süresi → görünüm/not/kayıt (tek yol).
+  $("live-mini-speed")?.addEventListener("input", (event) => {
+    const raw = event?.target?.value ?? $("live-mini-speed")?.value;
+    setMiniTurnSeconds(turnSecondsFromSlider(raw));
   });
+  // Oynatma hız ÇUBUĞU: sürüklerken ANINDA etki (`input`); değer kaydın
+  // `playback.speed`ine yazılır, oynatma sürüyorsa zamanlayıcı yeni aralıkla
+  // yeniden kurulur. `change` de bağlı: çubuk bırakıldığında son değer garanti.
+  const speedInput = $("live-replay-speed");
+  const onSpeed = (event) => applyReplaySpeed(event?.target?.value ?? speedInput?.value);
+  speedInput?.addEventListener("input", onSpeed);
+  speedInput?.addEventListener("change", onSpeed);
+  // Kare kare ilerleme: süren oynatmayı durdurur, tek kare ilerletir/geri alır.
+  $("btn-live-replay-prev")?.addEventListener("click", () => stepReplay(-1));
+  $("btn-live-replay-next")?.addEventListener("click", () => stepReplay(1));
   // Eş zamanlı analiz: açılınca bekleyen tazeleme hemen koşar.
   $("live-auto-analyze")?.addEventListener("change", () => {
     renderAnalysis();
@@ -1355,11 +2927,102 @@ export function bindLivePanel({
       void refreshLibrary();
     }),
   ];
+  // KİMLİK TESTİ: satırlar AKIŞ MUSLUĞUNDAN gelir (`frameProfile` → deviceLink);
+  // panel ikinci bir ayrıştırma yolu kurmaz. Başsız test kendi musluğunu verir.
+  const subscribe = typeof subscribeRows === "function" ? subscribeRows : subscribeStreamRows;
+  const offRows = subscribe((names, values) => {
+    acceptIdentityRows(panel.identity, { row: values, names });
+    // Teşhis satırı AYNI satırı okur: ham baytla karşılaştırılan şey budur.
+    panel.lastRawParsed = Array.isArray(values) ? values.slice() : null;
+    updateChannelMonitor(panel.channelMonitor, values, Date.now());
+    renderRawFrame();
+    renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
+    // PROB & RADAR MODU: Her yeni satırda sanal probu ve radar diskini anlık
+    // güncelle (60 FPS hissi; draw() turunu beklemeden sahneyi tazeliyoruz).
+    if (panel.sceneMode === PROBE_VIEW_MODES.PROBE_RADAR && state.scene) {
+      const mon = panel.channelMonitor;
+      const ox = mon.channels[6]?.value;
+      const oy = mon.channels[7]?.value;
+      const orientation = {
+        pitchDeg: mon.vectors.tilt?.angleDeg ?? 0,
+        rollDeg: 0,
+        headingDeg: (ox != null && oy != null)
+          ? Math.round((Math.atan2(oy, ox) * 180) / Math.PI)
+          : 0,
+        magneticNorm: mon.vectors.magnetic?.norm ?? 0,
+      };
+      import("./liveScene.js").then(({ VIRTUAL_PROBE_NAME, RADAR_DISK_NAME }) => {
+        import("./probeRadarView.js").then(({ updateVirtualProbe, updateRadarSweep }) => {
+          if (!state.scene) return;
+          const group = state.scene.getObjectByName("liveScene");
+          if (!group) return;
+          const probe = group.getObjectByName(VIRTUAL_PROBE_NAME);
+          if (probe) updateVirtualProbe(probe, orientation);
+          const radar = group.getObjectByName(RADAR_DISK_NAME);
+          if (radar) updateRadarSweep(radar, orientation);
+          invalidate();
+        });
+      });
+    }
+  });
+  if (typeof offRows === "function") _unsubs.push(offRows);
+  // Bildirim geldiği ANDA tazelenir (250 ms tiki beklenmez): operatör baytı
+  // gördüğü saniyede alan sayısıyla karşılaştırır.
+  const offRaw = subscribeRawFrame(() => renderRawFrame());
+  if (typeof offRaw === "function") _unsubs.push(offRaw);
+  $("btn-live-identity-start")?.addEventListener("click", () => startIdentityTest());
+  $("btn-live-identity-skip")?.addEventListener("click", () => skipIdentityTestStep());
+  $("btn-live-identity-finish")?.addEventListener("click", () => finishIdentityTest());
+  $("btn-live-identity-cancel")?.addEventListener("click", () => cancelIdentityTest());
+  $("btn-live-identity-export")?.addEventListener("click", () => exportIdentityWindows());
+  // 12 Kanal Monitör Kontrolleri: Sıfırla (Tare) · Dondur · Min/Max
+  $("btn-channel-tare")?.addEventListener("click", () => {
+    tareChannelMonitor(panel.channelMonitor);
+    renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
+  });
+  $("btn-channel-pause")?.addEventListener("click", () => {
+    togglePauseChannelMonitor(panel.channelMonitor);
+    renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
+  });
+  $("btn-channel-reset")?.addEventListener("click", () => {
+    resetChannelMonitorStats(panel.channelMonitor);
+    renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
+  });
+  // SAHNE MODU DÜĞMELERİ: Prob & Radar ↔ Klasik Şerit geçişi.
+  // aria-pressed güncellemesi operatöre hangi modun aktif olduğunu söyler.
+  function setSceneMode(mode) {
+    panel.sceneMode = mode;
+    const radarBtn = $("btn-live-mode-radar");
+    const gridBtn = $("btn-live-mode-grid");
+    if (radarBtn) radarBtn.setAttribute("aria-pressed", String(mode === PROBE_VIEW_MODES.PROBE_RADAR));
+    if (radarBtn) radarBtn.classList.toggle("accent", mode === PROBE_VIEW_MODES.PROBE_RADAR);
+    if (radarBtn) radarBtn.classList.toggle("mil", true);
+    if (gridBtn) gridBtn.setAttribute("aria-pressed", String(mode === PROBE_VIEW_MODES.GRID));
+    if (gridBtn) gridBtn.classList.toggle("accent", mode === PROBE_VIEW_MODES.GRID);
+    if (gridBtn) gridBtn.classList.toggle("mil", true);
+    // Mevcut noktalarla sahneyi yeniden çiz (mod anında değişsin).
+    renderStatus();
+  }
+  $("btn-live-mode-radar")?.addEventListener("click", () => setSceneMode(PROBE_VIEW_MODES.PROBE_RADAR));
+  $("btn-live-mode-grid")?.addEventListener("click", () => setSceneMode(PROBE_VIEW_MODES.GRID));
+  // Başlangıçta varsayılan moda (PROBE_RADAR) göre buton durumlarını ayarla.
+  setSceneMode(panel.sceneMode);
+  // Testin SINIRI kartın altında yazılır; cümle modülden gelir (kopya yok).
+  const limitEl = $("live-identity-limit");
+  if (limitEl) limitEl.textContent = PROBE_LIMIT_NOTE;
   // Sahne durumu: bind anında canlı yüzey yoksa yalnız çerçeve notu yazılır;
   // sayaçlar ilk turda dolar (uydurma sayı basılmaz).
   renderAll();
   // İlk okuma: panel açılır açılmaz klasör ve son kayıt yazılır.
   void refreshLibrary();
+  // Kayıtlı saha etiketleri geri yüklenir (işaretler yeni oturumda da görünür).
+  // Köprü yoksa okuma denenmez: tarayıcı derlemesinde tasarruf satırı hata
+  // gibi görünmesin, yüzey kendini söylesin (uydurma sayı yok).
+  if (typeof readLabels === "function" || isTauriRuntime()) {
+    void loadFieldLabels();
+  } else {
+    panel.labelSummary = { bridge: false };
+  }
   if (state.scene && !liveSceneGroup(state.scene)) renderStatus();
   if (_timer === null) _timer = setInterval(tickLivePanel, LIVE_TICK_MS);
 }
@@ -1378,19 +3041,49 @@ export function stopLivePanel() {
   _unsubs = [];
   stopReplay();
   resetFeed(panel.live);
+  // Teşhis satırı panel kapalıyken eski baytı taşımaz (yeni oturum temiz başlar).
+  resetRawFrame();
+  panel.lastRawParsed = null;
+  const rawEl = $("live-frame-raw");
+  if (rawEl) rawEl.textContent = rawFrameLine({ raw: "" });
   panel.recording = null;
   panel.scene = emptySurface();
   panel.analysis = null;
+  // Kimlik testi kapanırken pencereler ATILIR: yarım test sonraki oturuma sızmaz.
+  // Kutu baştan kurulur (``iptal'' demek yanlış olurdu — test hiç başlamamıştı).
+  panel.identity = createIdentityRun();
+  panel.identityFullSteps = Array.isArray(panel.identity?.steps) ? panel.identity.steps.slice() : null;
+  panel.identitySelection = null;
+  panel.identityText = "";
   panel.selectedIndices = [];
   panel.selectionAnchor = null;
   panel.listFocusIndex = null;
   panel.focusReturn = null;
   panel.autoAnalyzedMs = null;
+  // Tercih varsayılana (OTOMATİK) döner: panel yeniden bağlandığında ilk kadrajı
+  // yine `viewFit.planDirectionFor` kurar — sabit bir açı yazılmaz.
   panel.viewAngle = null;
+  // 3B önizleme bırakılır: GL bağlamı testler arasında taşınmaz.
+  panel.miniView?.dispose?.();
+  panel.miniView = null;
+  panel.miniError = null;
+  panel.miniMode = MINI_DEFAULT_MODE;
+  panel.miniTurnSec = MINI_DEFAULT_TURN_SEC;
+  panel.labels = new Map();
+  panel.labelNote = "";
+  panel.labelSummary = null;
+  // Panel kapanırken tuvale DOKUNULMAZ (başka bir sekmenin görünümü olabilir);
+  // yalnız bir sonraki açılışta haritanın yeniden çizileceği işaretlenir.
+  panel.planKey = "";
   clearStageDepthFocus();
   if (_onKeyDown) {
     globalThis.window?.removeEventListener?.("keydown", _onKeyDown);
     _onKeyDown = null;
   }
   _bound = false;
+}
+
+/** 12 Kanal teşhis monitörü durumunu dışarı açar (test/denetim için). */
+export function liveChannelMonitorState() {
+  return panel.channelMonitor;
 }

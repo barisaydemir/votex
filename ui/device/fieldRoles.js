@@ -26,8 +26,18 @@ export const FIELD_ROLES = Object.freeze([
   { id: 'bx', label: 'Manyetik Bx', canonical: 'bx', required: true },
   { id: 'by', label: 'Manyetik By', canonical: 'by', required: true },
   { id: 'bz', label: 'Manyetik Bz', canonical: 'bz', required: true },
+  // TEK KANALLI SİNYAL: cihaz üç eksen yerine tek bir büyüklük gönderiyorsa
+  // (ör. 14 baytlık GLOBAL 3D çerçevesinde `A1` gibi) B üçlüsü ZORUNLU OLMAKTAN
+  // ÇIKAR: |B| = o kanalın değeri. Üç eksen eşlenirse bu rol kullanılmaz; iki
+  // yol aynı anda zorunlu tutulmaz (üç eksen varken tek kanalı da istemek
+  // operatörü olmayan bir sütun uydurmaya zorlardı).
+  { id: 'b_mag', label: 'Manyetik |B| (tek kanal)', canonical: 'b_mag', required: false },
   // Ölçüm değeri belgede taşınır; büyüklük hattı B bileşenlerinden hesaplar.
   { id: 'value', label: 'Ölçüm değeri', canonical: 'value', required: false },
+  // Konum Z OPSİYONELDİR: kanıtlanmadıkça uydurulmaz. Eşlenirse metreye
+  // çevrilip noktada taşınır ve DAT dışa aktarımına 4. sütun olarak girer
+  // (CSV ayrıştırıcı x,y,z,değer okur); eşlenmezse hat eski 3 sütunda kalır.
+  { id: 'z_pos', label: 'Konum Z', canonical: 'z_coords', required: false },
 ]);
 
 /** Rol kimlikleri (Rust `set_device_field_roles` da bu listeyi doğrular). */
@@ -87,10 +97,18 @@ export function normaliseFieldRoles(input) {
   return { roles, problems };
 }
 
-/** Eşlenmemiş zorunlu roller (yoksa boş dizi). */
+/**
+ * Eşlenmemiş zorunlu roller (yoksa boş dizi).
+ *
+ * `b_mag` eşlendiyse B üçlüsü (bx/by/bz) zorunlu DEĞİLDİR — cihaz tek kanal
+ * gönderiyor demektir. Üçlü eşlenmemiş ve tek kanal da yoksa üçü de eksik kalır
+ * (davranış eskisiyle aynı: kısmi B eşlemesi yine yarım sayılır).
+ */
 export function missingRoleIds(roles) {
   const map = roles && typeof roles === 'object' ? roles : {};
-  return REQUIRED_ROLE_IDS.filter((id) => !norm(map[id]));
+  const missing = REQUIRED_ROLE_IDS.filter((id) => !norm(map[id]));
+  if (!norm(map.b_mag)) return missing;
+  return missing.filter((id) => id !== 'bx' && id !== 'by' && id !== 'bz');
 }
 
 /** Eşleme tam mı (tüm zorunlu roller dolu). */
@@ -143,7 +161,12 @@ export function applyFieldRoles(columns, roles) {
     renamed.push({ role: role.id, from: field, to: role.canonical });
   }
 
-  const requiredMissing = missing.filter((m) => roleById(m.role)?.required);
+  // Tek kanallı sinyal (`b_mag` SÜTUNDA VARSA) B üçlüsünü gereksiz kılar.
+  const bMagField = norm(clean.b_mag);
+  const bMagResolved = bMagField ? resolveFieldColumn(original, bMagField) >= 0 : false;
+  const requiredMissing = missing.filter(
+    (m) => roleById(m.role)?.required && !(bMagResolved && ['bx', 'by', 'bz'].includes(m.role)),
+  );
   if (requiredMissing.length || renamed.length === 0) {
     return { ok: false, columns: original, renamed: [], missing };
   }

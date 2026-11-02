@@ -19,6 +19,7 @@
 
 import { applyFieldRoles } from "./fieldRoles.js";
 import { cellNumber, coordUnit, convertRowsForAnalysis } from "./deviceUnits.js";
+import { positionPairEvidence, positionSourceShortText, positionSourceText } from "./positionSource.js";
 import { classifyStreamLine, shiftCompleteLine } from "./lineFrames.js";
 
 /** Legacy cihaz çıktılarının standart sütun dizilimi (6 sütunlu satırlar için). */
@@ -31,8 +32,18 @@ export const HEAT_PX_PER_M = 1e7;
 const B_X_ALIASES = ["bx", "mag_x", "magnetic_x", "field_x"];
 const B_Y_ALIASES = ["by", "mag_y", "magnetic_y", "field_y"];
 const B_Z_ALIASES = ["bz", "mag_z", "magnetic_z", "field_z"];
+// TEK KANALLI SİNYAL: üç eksen yerine tek büyüklük gönderen cihaz (ör. 14 baytlık
+// GLOBAL 3D çerçevesi). Kanonik ad `fieldRoles.applyFieldRoles`ten gelir; diğer
+// adlar yalnız kendi başlığını taşıyan akışlar içindir (uydurma eşleme yok).
+const B_MAG_ALIASES = ["b_mag", "bmag", "b_abs", "b_magnitude"];
 const POS_X_ALIASES = ["x_coords", "x_coord", "pos_x", "position_x", "east", "easting"];
 const POS_Y_ALIASES = ["y_coords", "y_coord", "pos_y", "position_y", "north", "northing"];
+const POS_Z_ALIASES = ["z_coords", "z_coord", "pos_z", "position_z"];
+// İvmeölçer (yerçekimi referansı) — YALNIZ adı açıkça söyleyen akışlarda çözülür;
+// `#1…#12` gibi adsız kanallarda hangi üçlünün ivme olduğu TAHMİN EDİLMEZ.
+const ACC_X_ALIASES = ["acc_x", "ax", "accelerometer_x", "grav_x"];
+const ACC_Y_ALIASES = ["acc_y", "ay", "accelerometer_y", "grav_y"];
+const ACC_Z_ALIASES = ["acc_z", "az", "accelerometer_z", "grav_z"];
 
 /** Bir JSON değeri tam belge mi (metadata/scan/table içeren)? */
 export function isDocMessage(value) {
@@ -365,15 +376,41 @@ export function collectLegacyRows(values) {
 }
 
 /**
- * Manyetik (Bx/By/Bz) ve konum (x_m/y_m) sütun indekslerini çözer.
+ * Manyetik (Bx/By/Bz) ve konum (x_m/y_m, opsiyonel z_m) sütun indekslerini çözer.
  * Rust `parse_outer_and_table` ile birebir aynı kurallar: B bileşen takma adları
  * yoksa x/y/z manyetik sayılır; konum sütunu yoksa sessiz tahmin üretilmez.
- * @returns {{ bx: number, by: number, bz: number, xm: number, ym: number } | null}
+ * Z konumu OPSİYONELDİR (`zm` yoksa -1): kapı ve zorunlu çözüm X/Y'de kalır,
+ * Z yalnız eşlenmişse taşınır — kanıtlanmamış Z uydurulmaz.
+ * @returns {{ bx: number, by: number, bz: number, xm: number, ym: number, zm: number } | null}
  */
 export function resolveLegacyFieldColumns(columns) {
   const lower = (Array.isArray(columns) ? columns : []).map((c) => String(c).toLowerCase());
   const find = (names) => lower.findIndex((c) => names.includes(c));
+  // TEK KANAL YOLU: `b_mag` sütunu varsa |B| o sütunun DEĞERİDİR (hypot yok —
+  // aynı sütunu üç kez okumak sinyali √3 ile şişirirdi). Konum yine ölçülür:
+  // X/Y yoksa nokta üretilmez.
+  const bMag = find(B_MAG_ALIASES);
+  if (bMag >= 0) {
+    let xm = find(POS_X_ALIASES);
+    let ym = find(POS_Y_ALIASES);
+    if (xm < 0) xm = lower.indexOf("x");
+    if (ym < 0) ym = lower.indexOf("y");
+    if (xm < 0 || ym < 0) return null;
+    if (xm === bMag || ym === bMag) return null;
+    const zm = find(POS_Z_ALIASES);
+    if (zm >= 0 && (zm === xm || zm === ym || zm === bMag)) return null;
+    // `bx/by/bz` tek kanala işaret eder (aşağıdaki tüketiciler `bMag` bayrağını
+    // okuyup hypot YERİNE tek değeri kullanır). İvme üçlüsü bu yolda yok.
+    return { bx: bMag, by: bMag, bz: bMag, bMag, xm, ym, zm, acc: null };
+  }
   const hasB = find(B_X_ALIASES) >= 0;
+  // İVMEÖLÇER İSTEĞE BAĞLIDIR: baş (yönelim) için yerçekimi referansı gerekir.
+  // Akış ivme sütunu taşımıyorsa indeks `-1` kalır — nokta yine üretilir, baş
+  // ölçülemez (`ui/live/heading` kapısı bunu söyler). Uydurma eşleme YOK.
+  const ax = find(ACC_X_ALIASES);
+  const ay = find(ACC_Y_ALIASES);
+  const az = find(ACC_Z_ALIASES);
+  const acc = ax >= 0 && ay >= 0 && az >= 0 ? { ax, ay, az } : null;
   let bx;
   let by;
   let bz;
@@ -393,7 +430,9 @@ export function resolveLegacyFieldColumns(columns) {
   if (bx < 0 || by < 0 || bz < 0 || xm < 0 || ym < 0) return null;
   // Aynı kolon hem manyetik hem konum olamaz — sessiz tahmin yok (Rust ile aynı).
   if (bx === xm || by === ym || bz === xm || bz === ym) return null;
-  return { bx, by, bz, xm, ym };
+  const zm = find(POS_Z_ALIASES);
+  if (zm >= 0 && (zm === bx || zm === by || zm === bz || zm === xm || zm === ym)) return null;
+  return { bx, by, bz, xm, ym, zm, acc };
 }
 
 /**
@@ -405,40 +444,180 @@ export function resolveLegacyFieldColumns(columns) {
  *
  * @returns {{x:number,y:number,magnetic:number}|null} konum yoksa null
  */
-export function legacyRowToMeterPoint(row, cols) {
+export function legacyRowMagnitude(row, cols) {
   if (!cols || !Array.isArray(row)) return null;
-  // `Number(null) === 0` tuzağı: okunamayan hücre sıfır noktası olarak çizilmez.
+  // `Number(null) === 0` tuzağı: okunamayan hücre sıfır sayılmaz.
+  // TEK KANAL: |B| = sütunun kendi değeri (hypot DEĞİL — aynı sütun üç kez
+  // okunursa değer √3 ile şişer).
+  if (Number(cols.bMag) >= 0) {
+    return cellNumber(row[cols.bMag]);
+  }
   const bx = cellNumber(row[cols.bx]);
   const by = cellNumber(row[cols.by]);
   const bz = cellNumber(row[cols.bz]);
+  if (bx == null || by == null || bz == null) return null;
+  return Math.hypot(bx, by, bz);
+}
+
+/**
+ * Legacy satırını METRE uzayında ölçüm noktasına çevirir.
+ *
+ * Tek dönüşüm yeri: ısı haritası (piksel) ve HİBRİT veri ızgarası (metre) aynı
+ * satırı buradan okur — ikinci bir sütun çözümü/manyetik hesabı yazılmaz.
+ * Manyetik değer analizdeki `magnitude()` ile aynı: |B| = hypot(bx, by, bz).
+ * Z OPSİYONELDİR: `cols.zm` yoksa (-1) nokta `z: null` taşır — uydurma 0
+ * yazılmaz; DAT dışa aktarımı bu durumda eski 3 sütunda kalır.
+ *
+ * @returns {{x:number,y:number,z:number|null,magnetic:number}|null} konum yoksa null
+ */
+export function legacyRowToMeterPoint(row, cols) {
+  if (!cols || !Array.isArray(row)) return null;
   const xM = cellNumber(row[cols.xm]);
   const yM = cellNumber(row[cols.ym]);
-  if (bx == null || by == null || bz == null || xM == null || yM == null) return null;
-  return { x: xM, y: yM, magnetic: Math.hypot(bx, by, bz) };
+  const zM = cols.zm != null && cols.zm >= 0 ? cellNumber(row[cols.zm]) : null;
+  const magnetic = legacyRowMagnitude(row, cols);
+  if (magnetic == null || xM == null || yM == null) return null;
+  // Manyetik üçlü KORUNUR: baş (yönelim) kararı `ui/live/heading` için girdidir;
+  // |B| tek başına yön vermez. İvme üçlüsü varsa o da taşınır (yoksa alan yok).
+  const ax = cols.acc ? cellNumber(row[cols.acc.ax]) : null;
+  const ay = cols.acc ? cellNumber(row[cols.acc.ay]) : null;
+  const az = cols.acc ? cellNumber(row[cols.acc.az]) : null;
+  const acc = ax != null && ay != null && az != null ? [ax, ay, az] : null;
+  return {
+    x: xM,
+    y: yM,
+    z: zM,
+    magnetic,
+    // Manyetik üçlü KORUNUR (baş/yönelim girdisi); |B| yukarıda tek formülden.
+    // Tek kanallı akışta üçlü YOKTUR: yalnız ölçülen tek değer taşınır (kalan
+    // iki eksen `null` — sıfır yazmak "ölçüldü" gibi okunurdu).
+    mag: Number(cols.bMag) >= 0
+      ? [cellNumber(row[cols.bMag]), null, null]
+      : [
+        cellNumber(row[cols.bx]),
+        cellNumber(row[cols.by]),
+        cellNumber(row[cols.bz]),
+      ],
+    acc,
+  };
+}
+
+/**
+ * KONUMSUZ ÖLÇÜM SERİSİ: yalnız ÖLÇÜLEN |B|, ölçüm sırasıyla.
+ *
+ * Konum kapısı bir kaydı reddettiğinde (çift eğim) harita çizilmez ama veri
+ * yok sayılmaz: |B| ölçülmüştür ve seri olarak gösterilebilir. Noktanın x/y'si
+ * UYDURULMAZ — burada dönen şey nokta değil, SIRA + büyüklüktür.
+ *
+ * @returns {{values:number[], cols:object|null}} `values`: ölçülen |B| dizisi
+ */
+export function legacyRowsToMagSeries(columns, rows, options = {}) {
+  const cols = resolveLegacyFieldColumns(columns);
+  if (!cols) return { values: [], cols: null };
+  const converted = convertRowsForAnalysis(rows, cols, { unit: options.unit });
+  const values = [];
+  for (const row of converted.rows || []) {
+    const value = legacyRowMagnitude(row, cols);
+    if (value != null) values.push(value);
+  }
+  return { values, cols };
+}
+
+/**
+ * CİHAZ EKSENLERİ: lidar/ham (#10) + sayaç/tarama (#12) — ÖLÇÜLEN ham dizi.
+ *
+ * Konum kapısı reddettiğinde (#2/#3 = eğim) harita çizilmez ama bu iki kanal
+ * hâlâ ölçüdür: aday havuzun eksenleri buradan kurulur. Sütun adı `#N`
+ * konumundan gelir (`collectLegacyRows`); adlı sütunda bu kanallar YOKTUR
+ * (uydurma eşleme yok — boş dizi döner). Birim çevrimi YOKTUR: havuz aday
+ * çerçevedir, metre iddiası taşımaz (`livePool` notu bunu söyler).
+ *
+ * @returns {{lidar:number[], scan:number[]}}
+ */
+export const DEVICE_LIDAR_COLUMN = "#10";
+export const DEVICE_SCAN_COLUMN = "#12";
+export function legacyRowsToDeviceAxes(columns, rows) {
+  const names = Array.isArray(columns) ? columns.map((c) => String(c)) : [];
+  const li = names.indexOf(DEVICE_LIDAR_COLUMN);
+  const si = names.indexOf(DEVICE_SCAN_COLUMN);
+  const lidar = [];
+  const scan = [];
+  if (li < 0 && si < 0) return { lidar, scan };
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!Array.isArray(row)) continue;
+    if (li >= 0) {
+      const v = cellNumber(row[li]);
+      if (v != null) lidar.push(v);
+    }
+    if (si >= 0) {
+      const v = cellNumber(row[si]);
+      if (v != null) scan.push(v);
+    }
+  }
+  return { lidar, scan };
 }
 
 /**
  * Legacy satırını canlı heatmap noktasına çevirir (piksel ölçeği).
- * z bilinçli olarak y ile eşlenir — heatmap dikey eksen etiketleri z aralığından okunur.
+ * Gerçek Z eşlenmişse o kullanılır; yoksa eski davranış korunur (z = y) —
+ * heatmap dikey eksen etiketleri z aralığından okunur.
  */
 export function legacyRowToHeatPoint(row, cols) {
   const point = legacyRowToMeterPoint(row, cols);
   if (!point) return null;
+  const zM = Number.isFinite(point.z) ? point.z : point.y;
   return {
     x: point.x * HEAT_PX_PER_M,
     y: point.y * HEAT_PX_PER_M,
-    z: point.y * HEAT_PX_PER_M,
+    z: zM * HEAT_PX_PER_M,
     magnetic: point.magnetic,
   };
 }
 
-/** Satır tabanını heatmap noktalarına çevirir (çözümlenemeyen satırlar atlanır). */
-export function legacyRowsToHeatPoints(columns, rows, options = {}) {
+/**
+ * KONUM KAYNAĞI KAPISI + birim dönüşümü (TEK yer).
+ *
+ * Harita/ızgara çizmeden ÖNCE eşlenen x/y çiftinin gerçekten konum olup
+ * olmadığı ölçülür (`positionSource`): sabit büyüklüklü bir çift dönen
+ * vektördür (bu cihazda `#2/#3` = yerçekimi bileşenleri) ve konum diye
+ * çizilirse salınımdan "yapı" üretilir. Kapı `ok:false` ise çağıran nokta
+ * ÜRETMEZ; yarım çizim yok.
+ *
+ * @returns {{cols:object|null, converted:object|null, evidence:object|null}}
+ */
+export function legacyPositionEvidence(columns, rows, options = {}) {
   const cols = resolveLegacyFieldColumns(columns);
-  if (!cols) return [];
+  if (!cols) return { cols: null, converted: null, evidence: null };
   // Birim dönüşümü TEK yerde (`deviceUnits`): ısı haritası piksel ölçeği de
   // metre uzayına göre kurulduğu için cm/mm satırları önce metreye çevrilir.
   const converted = convertRowsForAnalysis(rows, cols, { unit: options.unit });
+  const list = converted.rows || [];
+  const evidence = positionPairEvidence({
+    xs: list.map((row) => cellNumber(row[cols.xm])),
+    ys: list.map((row) => cellNumber(row[cols.ym])),
+  });
+  return { cols, converted, evidence };
+}
+
+/**
+ * HANGİ ÇİZİM YOLU KAPIYI AÇAR — TEK karar ("harita modu", operatör 2026-10-29).
+ *
+ * Kapı (`positionSource`) çiftin konum olduğunu ÖLÇER; reddettiğinde ne
+ * yapılacağı çağırana aittir:
+ *   - HİBRİT/DİK yolu kapıyı DİNLER (yanlış konumdan yapı üretmek daha pahalı),
+ *   - CANLI ekran noktaları çizer (`allowUnmeasuredPosition: true`) çünkü nokta
+ *     üretmemek ölçümü tamamen görünmez yapıyordu — ama metre iddiası taşımaz
+ *     (`positionDrawPolicy.scaleClaim = false`).
+ *
+ * Bayrağı varsayılan AÇIK yapma: sessizce "her veri konumdur" demek olurdu.
+ */
+export const LIVE_MAP_MODE = Object.freeze({ allowUnmeasuredPosition: true });
+
+/** Satır tabanını heatmap noktalarına çevirir (çözümlenemeyen satırlar atlanır). */
+export function legacyRowsToHeatPoints(columns, rows, options = {}) {
+  const { cols, converted, evidence } = legacyPositionEvidence(columns, rows, options);
+  if (!cols || !converted) return [];
+  if (evidence?.ok === false && options.allowUnmeasuredPosition !== true) return [];
   const points = [];
   for (const row of converted.rows || []) {
     const p = legacyRowToHeatPoint(row, cols);
@@ -450,12 +629,14 @@ export function legacyRowsToHeatPoints(columns, rows, options = {}) {
 /**
  * Satır tabanını METRE uzayındaki ölçüm noktalarına çevirir.
  * HİBRİT veri-yerlisi ızgarasının girdisi (`ui/hybrid/dataGrid.js`).
- * Konum/manyetik kolonları okunamıyorsa boş dizi — ızgara uydurulmaz.
+ * Konum/manyetik kolonları okunamıyorsa ya da konum kaynağı çift KONUM DEĞİLSE
+ * boş dizi — ızgara uydurulmaz.
  */
 export function legacyRowsToMeterPoints(columns, rows, options = {}) {
-  const cols = resolveLegacyFieldColumns(columns);
-  if (!cols) return [];
-  const converted = convertRowsForAnalysis(rows, cols, { unit: options.unit });
+  const { cols, converted, evidence } = legacyPositionEvidence(columns, rows, options);
+  if (!cols || !converted) return [];
+  // `allowUnmeasuredPosition` yalnız CANLI harita yolunda açılır (`LIVE_MAP_MODE`).
+  if (evidence?.ok === false && options.allowUnmeasuredPosition !== true) return [];
   const points = [];
   for (const row of converted.rows || []) {
     const p = legacyRowToMeterPoint(row, cols);
@@ -482,6 +663,9 @@ export function createLiveHeatAccumulator(options = {}) {
       const mapped = fieldRoles ? applyFieldRoles(columns, fieldRoles) : null;
       cachedPoints = legacyRowsToHeatPoints(mapped?.ok ? mapped.columns : columns, rows, {
         unit: options.unit,
+        // Canlı ısı haritası da "harita modu"nda çizer (aynı bayrak, ikinci
+        // kural yok) — konum reddi künyede yazılır, çizim sessizce silinmez.
+        allowUnmeasuredPosition: options.allowUnmeasuredPosition === true,
       });
       cachedCount = list.length;
       return cachedPoints;
@@ -496,7 +680,15 @@ export function createLiveHeatAccumulator(options = {}) {
 /**
  * Toplanan JSON mesajlarını tek bir Legacy3DMag belgesine derler.
  * Çıktı, Rust `parse_scan_table` şemasına uygun snake_case metadata içerir.
- * @returns {{ ok: boolean, content?: string, columns?: string[], pointCount: number, message?: string }}
+ *
+ * KONUM KAYNAĞI KAPISI BURADADIR (0.4.425): DİK haritası da aynı kuraldan geçer —
+ * eşlenen `x/y` çifti sabit büyüklüklü bir vektörse (bu cihazda `#2/#3` =
+ * yerçekimi bileşenleri) belge ÜRETİLMEZ, motor çağrılmaz ve 2B/3B harita
+ * çizilmez. Sebep ÖLÇÜLENDEN gelir (`positionSource`); karar kapıyı çağıran
+ * iki yolda AYNI (canlı harita + DİK) — panele ikinci bir eşik yazma.
+ *
+ * @returns {{ ok: boolean, content?: string, columns?: string[], pointCount: number,
+ *   message?: string, reason?: "position", positionNote?: string }}
  */
 export function buildLegacyJsonFromMessages(values, options = {}) {
   const list = Array.isArray(values) ? values.filter((v) => v != null) : [];
@@ -548,6 +740,28 @@ export function buildLegacyJsonFromMessages(values, options = {}) {
   if (unit.factor !== 1) meta.coordinate_scale = unit.factor;
   if (!unit.verified) meta.coordinate_unit_verified = false;
   else delete meta.coordinate_unit_verified;
+  // KONUM KAYNAĞI: belge kurulmadan ÖNCE ölçülür (birim dönüşümü çoktan koştu,
+  // yani çift metredir — eşikler bu birimde). Reddedilen çiftle belge üretmek
+  // motoru "eğimden yapı" üretmeye zorlardı.
+  const resolvedCols = resolveLegacyFieldColumns(outColumns);
+  const positionEvidence = resolvedCols
+    ? positionPairEvidence({
+      xs: (converted.rows || []).map((row) => cellNumber(row[resolvedCols.xm])),
+      ys: (converted.rows || []).map((row) => cellNumber(row[resolvedCols.ym])),
+    })
+    : null;
+  if (positionEvidence?.ok === false) {
+    return {
+      ok: false,
+      reason: "position",
+      // Durum satırı/log bu TAM cümleyi yazar; "... haritası çizilmedi" eki
+      // kullanıcının bir sonraki adımını (gerçek konum kanalı) söyler.
+      message: `${positionSourceText(positionEvidence)} · DİK haritası çizilmedi`,
+      positionNote: positionSourceShortText(positionEvidence),
+      pointCount: converted.report.rowsOut,
+      columns: outColumns,
+    };
+  }
   const doc = { metadata: meta, scan: { columns: outColumns, data: converted.rows } };
   // segment_ranges yalnızca tek belge akışında anlamlıdır (ek satır geldiyse düşer).
   if (singleDoc && Array.isArray(segmentRanges)) {

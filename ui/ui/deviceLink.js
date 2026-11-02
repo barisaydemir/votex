@@ -22,6 +22,7 @@ import {
   linkRecordStatus,
   linkRecordStop,
   linkStatus,
+  fieldLabels,
   saveFileDialog,
   setDeviceLinkPrefs,
   setDeviceProfile,
@@ -30,12 +31,19 @@ import {
   buildLegacyJsonFromMessages,
   collectLegacyRows,
   computeScanCoverage,
-  createBtJsonAssembler,
   createLiveHeatAccumulator,
   heatPointsToTrail,
+  LIVE_MAP_MODE,
+  legacyPositionEvidence,
   legacyRowsToMeterPoints,
   resolveLegacyFieldColumns,
 } from "../device/btStream.js";
+import { createDeviceRowAssembler } from "../device/deviceRowAssembler.js";
+import { positionDrawPolicy } from "../device/positionSource.js";
+// Canlı sinyal hattı (Rust ölçümü) — süzme/eşik/metin o modülde; panel okur.
+import { magSignalFeed } from "../device/magSignal.js";
+// Bağlantı sonucu yorumu (iki taşıma biçimi) — TEK kural orada; panel okur.
+import { readLinkOutcome } from "../device/linkOutcome.js";
 import {
   builtinProfileFor,
   deviceProfileIsEmpty,
@@ -72,10 +80,13 @@ import {
   rawDumpView,
 } from "../device/rawDump.js";
 import { createFrameProfiler } from "../device/frameProfile.js";
+// HAM BİLDİRİM teşhisi: aynı baytlar CANLI 3D paneline "çerçeve cihazdan mı
+// bizden mi" satırı olarak verilir (`rawFrame.js` kararı verir, panel basar).
+import { noteRawFrame } from "../device/rawFrame.js";
 import { isLinkHealthy } from "../device/linkHealth.js";
 import { conversionLines, conversionStatusText, unitChangeText } from "../device/deviceUnits.js";
 import { SESSION_EVENTS, deviceSession } from "../device/deviceSession.js";
-import { RECONNECT_MAX_ATTEMPTS, reconnectDelayMs } from "../device/reconnectPolicy.js";
+import { reconnectDelayMs } from "../device/reconnectPolicy.js";
 import { suggestFieldRoles } from "../device/fieldRoleSuggest.js";
 import { renderProfileView } from "./deviceProfileView.js";
 import {
@@ -85,7 +96,8 @@ import {
   normaliseFieldRoles,
   rolesAssignmentText,
 } from "../device/fieldRoles.js";
-import { ROLE_SELECT_ATTR, renderRolesView } from "./deviceRolesView.js";
+import { ROLE_SELECT_ATTR, renderFieldSignatures, renderRolesView } from "./deviceRolesView.js";
+import { measureStreamSignatures } from "../device/fieldSignatures.js";
 import {
   mergeRecordStatus,
   recordAttachDecision,
@@ -105,6 +117,7 @@ import { showLegacyFieldReport } from "./fieldReportView.js";
 import { captureSceneImage } from "./reportExport.js";
 import { frameTargetsForCapture } from "../viewer/viewEnhancements.js";
 import { logLine } from "./telemetry.js";
+import { analysisNote, clearAnalysisSurface } from "../app/analysisContract.js";
 
 let _bound = false;
 let _assembler = null;
@@ -181,7 +194,7 @@ function setStatus(msg) {
 }
 
 function assembler() {
-  if (!_assembler) _assembler = createBtJsonAssembler();
+  if (!_assembler) _assembler = createDeviceRowAssembler();
   return _assembler;
 }
 
@@ -250,7 +263,10 @@ function updateStreamStatus() {
     const coverage = currentCoverage();
     const missedText =
       coverage && coverage.unvisitedCount > 0 ? ` · ⚠ ${coverage.unvisitedCount} kare atlandı` : "";
-    el.textContent = `${stats.messageCount} mesaj · ${stats.pointCount} nokta${targetText}${droppedText}${missedText} · ${kb} KB`;
+    // İkili akış (GLOBAL 3D) çözüldüyse çerçeve künyesi satıra eklenir: mesaj
+    // sayısı tek başına "veri geliyor" demek için yetersizdi.
+    const binaryText = stats.binary ? ` · ${stats.formatLabel} · ${stats.binarySummary}` : "";
+    el.textContent = `${stats.messageCount} mesaj · ${stats.pointCount} nokta${targetText}${droppedText}${missedText} · ${kb} KB${binaryText}`;
   }
   const analyzeBtn = $("btn-bt-analyze");
   if (analyzeBtn) analyzeBtn.disabled = stats.pointCount === 0;
@@ -322,6 +338,9 @@ function renderProfile() {
   _profileLastRender = Date.now();
   const snap = profile().snapshot();
   renderProfileView(document, snap);
+  // İmza listesi SEÇİCİLERE dokunmadan tazelenir: açık `<select>`in odağı
+  // kaçmaz (tam `renderRoles` yalnız envanter değişince koşar).
+  renderFieldSignatures(document, streamSignatures());
   // Akışta YENİ bir alan göründüyse rol seçicileri tazelenir; aksi hâlde
   // seçiciler her 300 ms'de yeniden basılmaz (açık seçicinin odağı kaçmasın).
   const key = snap.fields.map((f) => f.name).join("\u0000");
@@ -418,6 +437,40 @@ function inventoryNames() {
   return profile().snapshot().fields.map((f) => f.name);
 }
 
+/**
+ * AKIŞ SATIRI MUSLUĞU — CANLI kimlik testi gibi satır satır ölçen tüketiciler
+ * için. Satırlar aynı profilden gelir (`frameProfile` musluğu); panel ikinci bir
+ * ayrıştırma yolu kurmaz. Dönen fonksiyon aboneliği bırakır.
+ *
+ * @param {(names:string[], values:number[]) => void} fn
+ * @returns {() => void}
+ */
+export function subscribeStreamRows(fn) {
+  return profile().onRow(fn);
+}
+
+// ── Alan imzaları (ölçülen) ──
+// Ölçüm eşleşmiş satırlardan (aynı anda gelen X/Y + manyetik) yapılır; sonuç
+// 1 sn'de bir tazelenir — 300 ms'lik her envanter tikinde yeniden ölçmek
+// sıralama/quantile işini boşuna tekrarlardı.
+let _signatureCache = null;
+let _signatureKey = "";
+let _signatureAt = 0;
+
+/** Son sayısal satırlardan alan imzaları (kural `fieldSignatures`ta). */
+function streamSignatures() {
+  const snapshot = profile().snapshot();
+  const rows = Array.isArray(snapshot.rows) ? snapshot.rows : [];
+  const names = Array.isArray(snapshot.rowsNames) ? snapshot.rowsNames : [];
+  const key = `${names.join("\u0000")}|${rows.length}`;
+  const now = Date.now();
+  if (_signatureCache && key === _signatureKey && now - _signatureAt < 1000) return _signatureCache;
+  _signatureCache = measureStreamSignatures({ names, rows });
+  _signatureKey = key;
+  _signatureAt = now;
+  return _signatureCache;
+}
+
 /** Seçicileri + durum satırını + ölçülen öneriyi bas (tek yer: `deviceRolesView`). */
 function renderRoles() {
   const snapshot = profile().snapshot();
@@ -428,6 +481,8 @@ function renderRoles() {
     profile: profileForDevice(key),
     roles,
     inventoryNames: snapshot.fields.map((f) => f.name),
+    // Alan imzaları ÖLÇÜLENDEN gelir; ölçüm yetersizse modül "ölçüm yok" yazar.
+    signatures: streamSignatures(),
     // Öneri yalnız ÖLÇÜLEN envanterden türetilir; panel kural yazmaz.
     suggestion: suggestFieldRoles({ fields: snapshot.fields, roles, header: snapshot.header }),
   });
@@ -903,7 +958,11 @@ function heatAccumulator() {
   // Eşleme biriktiricinin KURULUMUNDA verilir; eşleme değişince `_heatAcc`
   // sıfırlanır (aşağıdaki `persistFieldRoles`) — ikinci bir eşleme yolu yok.
   if (!_heatAcc) {
-    _heatAcc = createLiveHeatAccumulator({ fieldRoles: currentFieldRoles(), unit: coordUnitValue() });
+    _heatAcc = createLiveHeatAccumulator({
+      fieldRoles: currentFieldRoles(),
+      unit: coordUnitValue(),
+      ...LIVE_MAP_MODE,
+    });
   }
   return _heatAcc;
 }
@@ -911,7 +970,7 @@ function heatAccumulator() {
 // ── HİBRİT veri köprüsü ──
 // Ham akış HİBRİT'in veri-yerlisi ızgarasına METRE uzayında verilir
 // (`legacyRowsToMeterPoints`): ısı haritasının piksel ölçeği oraya taşınmaz.
-let _meterPoints = { count: -1, points: [] };
+let _meterPoints = { count: -1, points: [], positionNote: "", positionShortNote: "" };
 
 /**
  * BU cihaz için doğrulanmış alan eşlemesi (yoksa boş nesne).
@@ -927,13 +986,58 @@ export function deviceFieldRoles() {
 }
 
 /**
+ * CANLI 3D kanal seçicisinin TEK okuma arayüzü.
+ *
+ * Neden tek nesne: seçici üç şeye bakıyor (akıştaki alan adları · bu cihazın
+ * kayıtlı eşlemesi · kaydın yazılacağı cihaz anahtarı). Üç ayrı okuma kapısı
+ * açmak panelde ikinci bir "hangi cihaz" hesabı doğururdu.
+ *
+ * @returns {{fields:string[], roles:Object, deviceKey:string}}
+ */
+export function deviceChannelMap() {
+  let fields = [];
+  try {
+    fields = profile().snapshot().fields.map((f) => String(f.name));
+  } catch (_) {
+    fields = [];
+  }
+  return { fields, roles: currentFieldRoles(), deviceKey: deviceKey() };
+}
+
+/**
+ * Kanal eşlemesini YAZAR — tek yol `persistFieldRoles` (ikinci depo yok).
+ *
+ * Cihaz kimliği yoksa yazmaz (`persistDeviceProfile` cihazsız yazmıyordu):
+ * kimliksiz eşleme başka cihaza uygulanabilir. Sonuç metni döner ki panel
+ * kendi cümlesini kurmasın.
+ *
+ * @param {Record<string,string>} roles
+ * @returns {Promise<{ok:boolean, text:string}>}
+ */
+export async function saveDeviceFieldRoles(roles) {
+  const clean = normaliseFieldRoles(roles).roles;
+  const key = deviceKey();
+  if (!key) return { ok: false, text: "cihaz kimliği yok — eşleme kaydedilmedi" };
+  await persistFieldRoles(clean);
+  renderRoles();
+  return { ok: true, text: rolesAssignmentText(clean) || "eşleme silindi" };
+}
+
+/**
  * Bu oturumun ham akışından METRE uzayında ölçüm noktaları.
  *
  * Dönüşüm TEK yerde (`btStream.legacyRowsToMeterPoints`), alan eşlemesi ısı
  * haritasıyla AYNI kaynaktan (`currentFieldRoles`) uygulanır. Mesaj sayısı
  * değişmedikçe yeniden çözülmez (canlı akışta her tıklamada tam tarama yok).
  *
- * @returns {Array<{x:number,y:number,magnetic:number}>}
+ * KONUM KAPISI (0.4.42x): çift eğim/yönelim çıksa bile noktalar ÜRETİLİR —
+ * oynatma yolu (`liveStream.pointsFromRecordingBase64`) hep böyle çalışıyordu
+ * ve operatör "harita modu"nu istedi: hücreler/boşluklar 3B'de görünsün.
+ * Yanlış iddia metinde kapatılır: sebep `positionNote`ta yazılır ve 2B cetvel
+ * `planCompassText(..., { scaleClaim:false })` ile "ölçek yok" der — metre
+ * iddiası YOK. Nokta üretmemek ölçümü tamamen görünmez yapıyordu.
+ *
+ * @returns {Array<{x:number,y:number,z:number|null,magnetic:number}>}
  */
 export function deviceMeterPoints() {
   const values = assembler().values();
@@ -942,11 +1046,42 @@ export function deviceMeterPoints() {
   const { columns, rows } = collectLegacyRows(values);
   const roles = currentFieldRoles();
   const mapped = Object.keys(roles).length > 0 ? applyFieldRoles(columns, roles) : null;
-  const points = legacyRowsToMeterPoints(mapped?.ok ? mapped.columns : columns, rows, {
-    unit: coordUnitValue(),
-  });
-  _meterPoints = { count, points };
+  const shown = mapped?.ok ? mapped.columns : columns;
+  // KONUM KAYNAĞI kapısı: çift konum değilse nokta ÜRETİLMEZ ve sebep saklanır
+  // (`devicePositionNote`) — haritayı boşuna çizmek "yapı" uydururdu.
+  const { evidence } = legacyPositionEvidence(shown, rows, { unit: coordUnitValue() });
+  // Çizim kararı TEK yerde (`positionDrawPolicy`): kapı reddetse de nokta üretilir.
+  const policy = positionDrawPolicy(evidence);
+  // `LIVE_MAP_MODE`: dönüşüm katmanı kapıyı TEKRAR uygulamasın — eskiden
+  // `policy.drawPoints` doğruydu ama alt katman boş dizi döndürdüğü için canlı
+  // harita/3B yine boş kalıyordu (kapı iki yerde, tek karar değil).
+  const points = policy.drawPoints
+    ? legacyRowsToMeterPoints(shown, rows, { unit: coordUnitValue(), ...LIVE_MAP_MODE })
+    : [];
+  _meterPoints = {
+    count,
+    points,
+    // Tam cümle durum satırı/log için, kısa künye kart içindeki dar satırlar için.
+    positionNote: policy.note,
+    positionShortNote: policy.shortNote,
+  };
   return points;
+}
+
+/**
+ * Canlı haritanın neden çizilmediği (konum kaynağı reddedildiyse).
+ * TEK metin kaynağı `positionSource`tur — panel kendi cümlesini kurmaz.
+ */
+export function devicePositionNote() {
+  return _meterPoints.positionNote || "";
+}
+
+/**
+ * Konum reddinin KISA hâli — kart içindeki dar satırlar (`#live-frame-note`,
+ * `#live-plan-note`) bunu okur; sayılar aynı ölçümden, ikinci hesap yok.
+ */
+export function devicePositionShortNote() {
+  return _meterPoints.positionShortNote || "";
 }
 
 function renderLiveHeat() {
@@ -1084,11 +1219,17 @@ async function startListeners() {
     _unlistenData = await listen("bt-data", (event) => {
       const payload = event?.payload || {};
       if (payload.b64) {
-        assembler().pushBase64(payload.b64);
+        // Çerçeveler hem analiz hattına hem CANLI SİNYAL hattına gider: süzme
+        // (12 sütun) ve gönderim eşiği `device/magSignal`ta — burada ikinci bir
+        // kural yazılmaz, aynı baytlar iki tüketiciye dağıtılır.
+        magSignalFeed().accept(assembler().pushBase64(payload.b64));
         // Aynı baytlar HAM döküme ve ALAN ENVANTERİNE de gider: protokolü
         // çözülemeyen cihazda tek okuma yolu budur (JSON birleştirici
         // başarısız olsa da veri ve alanlar durur).
         pushRawBytes(payload.b64);
+        // Aynı bildirim teşhis satırına da gider: ham metin + ayrıştırılan alan
+        // yan yana yazılır (bayt sayısı Rust'ın ölçtüğü `len`).
+        noteRawFrame({ b64: payload.b64, len: payload.len });
         profile().pushBase64(payload.b64);
         scheduleProfile();
         // Sayaç + son veri + hız TEK yerde (oturum): panel ikinci kez saymaz.
@@ -1206,10 +1347,21 @@ function applyTransportUi() {
   if (scanBtn) scanBtn.disabled = connected || !serial || _probeBusy || _portScanBusy;
 }
 
+/**
+ * Tarama penceresi (ms).
+ *
+ * Rust tarafı 500–15 000 aralığına kırpar (`bt_link::scan`); 10 sn, seyrek
+ * yayınlayan cihazın (ölçüldü: GLOBAL 3D) iki yayın arasını kapsar. Kısa
+ * pencere cihazı "yok" gösteriyordu.
+ */
+const BLUETOOTH_SCAN_MS = 10000;
+
 async function handleScan() {
   try {
-    setStatus("Bluetooth cihazları aranıyor (~4 sn)…");
-    const result = await btScan(4000);
+    // 10 sn: 4 sn'lik pencere seyrek yayınlayan cihazı ıskalıyordu (GLOBAL 3D
+    // yayınını 5-6 sn'de bir tekrarlıyor; kısa pencerede liste boş kalıyordu).
+    setStatus(`Bluetooth cihazları aranıyor (~${BLUETOOTH_SCAN_MS / 1000} sn)…`);
+    const result = await btScan(BLUETOOTH_SCAN_MS);
     // Döküm hata olsa da gelir: operatör "adaptör mü, tarama mı?" sorusunu okur.
     renderLinkTrace(result?.trace);
     if (result?.error) throw new Error(result.error);
@@ -1229,7 +1381,10 @@ async function handleScan() {
         const opt = document.createElement("option");
         opt.value = dev.id;
         const rssi = dev.rssi != null ? ` · ${dev.rssi} dBm` : "";
-        opt.textContent = `${dev.name || "(isimsiz cihaz)"}${rssi}`;
+        // Adsız cihaz ATILMAZ: adı okunamamış cihazın kimliği adres kuyruğundan
+        // görünür kılınır (operatör "hangisi benim cihazım" sorusunu listeden yanıtlar).
+        const addr = dev.name ? "" : ` · adres …${String(dev.id).slice(-12)}`;
+        opt.textContent = `${dev.name || "(isimsiz cihaz)"}${rssi}${addr}`;
         listEl.appendChild(opt);
       }
       listEl.disabled = list.length === 0;
@@ -1259,6 +1414,8 @@ function resetSessionCounters() {
   assembler().reset();
   heatAccumulator().reset();
   profile().reset();
+  // Canlı sinyal hattı da yeni oturuma temiz başlar (Rust tabanı dâhil).
+  magSignalFeed().reset();
   clearLiveHeat();
   _lastSavedMessageCount = 0;
   SESSION.resetStream();
@@ -1276,10 +1433,12 @@ function cancelReconnect() {
 }
 
 /**
- * Kopmadan sonra denemeyi planlar. Karar `reconnectPolicy`te (sınır/backoff);
+ * Kopmadan sonra denemeyi planlar. Karar `reconnectPolicy`te (backoff);
  * burada yalnız TEK zamanlayıcı kurulur — çift deneme yok.
  *
- * Hedef yoksa (operatör elle kesti ya da hiç bağlanılmadı) deneme yapılmaz.
+ * Deneme SAYI SINIRI YOKTUR (operatör kararı, 2026-10-30): hedef durdukça
+ * (elle kesilmedikçe) deneme planlanır. Hedef yoksa (operatör elle kesti
+ * ya da hiç bağlanılmadı) deneme yapılmaz.
  */
 function scheduleReconnect(reason) {
   if (_reconnectBusy || _reconnectTimer || _linkState.connected) return;
@@ -1289,11 +1448,6 @@ function scheduleReconnect(reason) {
     return;
   }
   const state = SESSION.reconnect();
-  if (state.attempt >= RECONNECT_MAX_ATTEMPTS) {
-    SESSION.setReconnect({ active: true, nextAt: null, lastError: state.lastError || reason || null });
-    renderHealth();
-    return;
-  }
   const delay = reconnectDelayMs(state.attempt + 1);
   SESSION.setReconnect({
     active: true,
@@ -1317,10 +1471,6 @@ async function runReconnect() {
   }
   const state = SESSION.reconnect();
   const attempt = state.attempt + 1;
-  if (attempt > RECONNECT_MAX_ATTEMPTS) {
-    scheduleReconnect(state.lastError);
-    return;
-  }
   _reconnectBusy = true;
   SESSION.setReconnect({ active: true, attempt, nextAt: null });
   renderHealth();
@@ -1331,8 +1481,11 @@ async function runReconnect() {
         : await btConnect(saved.deviceId || "");
     if (out?.trace) renderLinkTrace(out.trace);
     if (saved.transport !== "serial") renderLinkServices(out?.services);
-    if (out?.error) throw new Error(out.error);
-    const st = out?.status ?? out;
+    // Başarı KANIT ister (bkz. `device/linkOutcome`): kanıt yoksa yeniden
+    // bağlanma DENEMESİ başarısız sayılır ve sebebi yazılır.
+    const outcome = readLinkOutcome(out);
+    if (!outcome.connected) throw new Error(outcome.reason);
+    const st = outcome.status;
     await startListeners();
     setLinkUi(st);
     cancelReconnect();
@@ -1371,8 +1524,12 @@ async function handleConnect() {
     // Döküm HER taşımada basılır (seri: `port` adımı) — bağlantı hatası da bir sonuçtur.
     if (out?.trace) renderLinkTrace(out.trace);
     if (t !== "serial") renderLinkServices(out?.services);
-    if (out?.error) throw new Error(out.error);
-    const st = out?.status ?? out;
+    // Bağlantı sonucu TEK kuraldan okunur (`device/linkOutcome`): başarı yalnız
+    // `connected === true` kanıtıyla yazılır, aksi hâlde sebep (trace.error)
+    // "Cihaz bağlantısı: …" satırına gider — "Bağlandı" iddiası doğmaz.
+    const outcome = readLinkOutcome(out);
+    if (!outcome.connected) throw new Error(outcome.reason);
+    const st = outcome.status;
     await startListeners();
     setLinkUi(st);
     // Yeniden bağlanma hedefi yalnız BAŞARILI bağlantıdan yazılır: kopmada
@@ -1713,7 +1870,7 @@ async function handleFinish() {
   assembler().flush();
   updateStreamStatus();
   await maybeAutoArchive("Tarama bitti");
-  showFieldReport();
+  await showFieldReport();
   // "Bitir ve Kaydet" akışının son adımı: kayıt BU TURUN vaka kaydına otomatik
   // iliştirilir. Analiz atlandıysa (veri zaten arşivlenmişse) kimlik yine bu
   // turun kimliğinden gelir — açık arşivde başka bir vaka olsa bile ona yazılmaz.
@@ -1722,11 +1879,21 @@ async function handleFinish() {
 
 /**
  * Bitir ve Kaydet sonrası tek sayfalık saha raporu — kapsama yüzdesi,
- * atlanan kareler ve hedef listesi operatör kararlarıyla birlikte.
+ * atlanan kareler, hedef listesi ve CANLI 3D'de işaretlenen boşluk etiketleri.
+ *
+ * Etiket deposu Rust'tadır (`field_labels`): rapor OKUMAZ, çağıran okur ve
+ * listeyi geçirir. Okunamazsa rapor "etiket yok" DEMEZ — sebebi yazar.
  */
-function showFieldReport() {
+async function showFieldReport() {
   const fieldModel = state.legacyFieldModel;
   if (!fieldModel) return;
+  let labels = [];
+  let labelError = "";
+  try {
+    labels = await fieldLabels();
+  } catch (e) {
+    labelError = e instanceof Error ? e.message : String(e);
+  }
   const coverage = currentCoverage();
   const rows = Number($("legacy-dik-matrix-rows")?.value) || 0;
   const cols = Number($("legacy-dik-matrix-cols")?.value) || 0;
@@ -1778,6 +1945,8 @@ function showFieldReport() {
       },
       coverage,
       targets,
+      labels,
+      labelError,
       sceneImage,
       sceneCaption,
       trail,
@@ -1808,6 +1977,21 @@ async function handleAnalyze() {
     fieldRoles: roles,
   });
   if (!built.ok) {
+    // KONUM KAYNAĞI reddi: belge üretilmedi, motor çağrılmayacak. Ekranda ÖNCEKİ
+    // DİK haritası kalırsa "yeni ölçüm çizildi" gibi okunur — sözleşme kapısı
+    // (`clearAnalysisSurface`) temizler ve sebebi panele yazar (cümleyi
+    // `positionSource` verir, panel kendi gerekçesini kurmaz).
+    if (built.reason === "position") {
+      try {
+        clearAnalysisSurface("legacy");
+        // Temizleyici sonuç yuvalarını boşaltır; SEBEP ayrıca yazılır (aynı
+        // sözleşme cümlesi: "Yeni ölçüm — önceki analiz kaldırıldı. <sebep>").
+        const noteEl = $("legacy-dik-status");
+        if (noteEl) noteEl.textContent = analysisNote("legacy", { input: "ölçüm", hint: built.message });
+      } catch (err) {
+        console.warn("[link] DİK yüzeyi temizlenemedi:", err);
+      }
+    }
     setStatus(`Analiz: ${built.message}`);
     return;
   }
@@ -1865,6 +2049,8 @@ export function bindDeviceLink() {
   $("btn-bt-finish")?.addEventListener("click", () => void handleFinish());
   $("btn-bt-reset")?.addEventListener("click", () => {
     assembler().reset();
+    // Taban sıfırlama: yeni pas/oturum başı — eski seviyeyle ölçüm sürmez.
+    magSignalFeed().reset();
     heatAccumulator().reset();
     clearLiveHeat();
     _lastSavedMessageCount = 0;

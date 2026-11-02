@@ -50,7 +50,9 @@ describe('eşleme doğrulama', () => {
       'Manyetik Bx',
       'Manyetik By',
       'Manyetik Bz',
+      'Manyetik |B| (tek kanal)',
       'Ölçüm değeri',
+      'Konum Z',
     ]);
     expect(roleLabel('bz')).toBe('Manyetik Bz');
     expect(roleLabel('yok')).toBe('yok');
@@ -118,7 +120,7 @@ describe('akışla uyum ve metinler', () => {
 
   it('durum metni eksik ve kayan alanı adıyla yazar', () => {
     const partial = rolesStatusText({ roles: { bx: 'x', by: 'y' }, inventoryNames: ['x', 'y'] });
-    expect(partial).toContain('2/6 rol eşlendi');
+    expect(partial).toContain('2/8 rol eşlendi');
     expect(partial).toContain('eksik: Konum X, Konum Y, Manyetik Bz');
     expect(partial).not.toContain('akışta yok');
 
