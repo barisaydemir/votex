@@ -1312,6 +1312,13 @@
               </details>
               <div id="csv-preview"></div>
               <div id="csv-heatmap-wrap" style="display:none;margin-top:0.5rem;">
+                <div id="csv-heatmap-zoom" style="display:flex;align-items:center;gap:0.35rem;margin-bottom:4px;font-family:var(--font-mono);font-size:0.62rem;color:var(--muted);">
+                  <button type="button" id="csv-zoom-out" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.5rem;" title="Uzaklaştır — görünen alanı genişletir">−</button>
+                  <span id="csv-zoom-label" style="min-width:2.6rem;text-align:center;color:#8ab8e8;">1×</span>
+                  <button type="button" id="csv-zoom-in" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.5rem;" title="Yakınlaştır — görünen alanı daraltır">+</button>
+                  <button type="button" id="csv-zoom-reset" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.45rem;" title="Yakınlaştırmayı sıfırla (tüm veri)">⟲</button>
+                  <span style="font-size:0.58rem;color:var(--muted);">tekerlek: imlece doğru yakınlaş</span>
+                </div>
                 <div id="csv-heatmap-units" style="display:flex;align-items:center;gap:0.5rem;padding:3px 8px;margin-bottom:4px;background:rgba(14,20,28,0.85);border:1px solid var(--line);border-radius:var(--r-sharp);font-family:var(--font-mono);font-size:0.62rem;color:var(--muted);letter-spacing:0.04em;">
                   <span style="color:#5888e8;">Piksel</span>
                   <span style="color:#555;">(ilk 2 hane metre)</span>

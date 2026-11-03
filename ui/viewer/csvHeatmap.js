@@ -7,6 +7,8 @@
  */
 
 import { formatDepthUnit } from "./depthDisplay.js";
+import { structureBadgeText } from "./structureLabel.js";
+import { MAG_UNIT_LABEL } from "../device/magUnit.js";
 
 const DEFAULT_GRID_SIZE = 128;
 
@@ -64,22 +66,49 @@ export function binCsvToGrid(points, bounds, gridW, gridH) {
  * @param {number} gridH
  * @param {Object} opts - { magneticMin, magneticMax, low, high, scaleUp }
  */
-export function renderHeatmapCanvas(canvas, grid, counts, gridW, gridH, opts = {}) {
-  if (!canvas || !grid) return;
+/**
+ * Piksel → ızgara hücresi eşlemesi (TEK kaynak: çizim ve ipucu aynı kuralı okur).
+ *
+ * `viewFrac` yakınlaştırma penceresidir (`{x0,x1,y0,y1}` 0..1 oranı,
+ * `heatmapZoom.heatmapViewFractions`); verilmezse tüm ızgara okunur. Tuvalin
+ * kendisi büyümez — yakınlaştırma gördüğümüz hücre aralığını daraltır.
+ *
+ * @param {number} x çizim x'i (CSS px, 0..displayW)
+ * @param {number} y çizim y'i (CSS px, 0..displayH)
+ * @param {number} displayW
+ * @param {number} displayH
+ * @param {{x0:number,x1:number,y0:number,y1:number}|null} viewFrac
+ * @param {number} gridW
+ * @param {number} gridH
+ * @returns {{gx:number, gy:number, fx:number, fy:number}} hücre + veri oranı
+ */
+export function heatmapPixelToGrid(x, y, displayW, displayH, viewFrac, gridW, gridH) {
+  const vf = viewFrac || { x0: 0, x1: 1, y0: 0, y1: 1 };
+  const fx = vf.x0 + (x / Math.max(1, displayW)) * (vf.x1 - vf.x0);
+  const fy = vf.y0 + (y / Math.max(1, displayH)) * (vf.y1 - vf.y0);
+  return {
+    gx: Math.min(gridW - 1, Math.max(0, Math.floor(fx * gridW))),
+    gy: Math.min(gridH - 1, Math.max(0, Math.floor(fy * gridH))),
+    fx,
+    fy,
+  };
+}
 
-  // Canvas iç çözünürlüğünü grid'den büyük tut — pikselli stretch olmasın
-  // Panel genişliği ~300px, en az 200px yükseklik istiyoruz
-  const displayW = opts.displayWidth || Math.max(gridW, 300);
-  const displayH = opts.displayHeight || Math.max(gridH, Math.round(displayW * 0.65));
-  canvas.width = displayW;
-  canvas.height = displayH;
-  // CSS: canvas tam genişlikte, otomatik yükseklik
-  canvas.style.width = '100%';
-  canvas.style.height = 'auto';
+export function renderHeatmapCanvas(canvas, grid, counts, gridW, gridH, opts = {}) {
+  if (!canvas || !grid) return null;
+
+  // Çizim uzayı = canvas'ın EKRANDAKİ CSS kutusu.
+  // Önce 300×195 çizip CSS ile %100'e germek etiketleri de büyütüyordu
+  // (14 px yazı ~23 px görünüyor, kutular üst üste biniyordu).
+  // Bitmap dpr ile ölçeklenir, yazı/çizgi kalınlıkları CSS px kalır.
+  const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+  const displayW = Math.max(1, Math.round(opts.displayWidth || canvas.clientWidth || Math.max(gridW, 300)));
+  const displayH = Math.max(1, Math.round(opts.displayHeight || Math.round(displayW * 0.65)));
+  canvas.width = Math.round(displayW * dpr);
+  canvas.height = Math.round(displayH * dpr);
+  canvas.style.width = `${displayW}px`;
+  canvas.style.height = `${displayH}px`;
   canvas.style.imageRendering = 'auto';
-  // Aspect-ratio: canvas iç çözünürlüğü displayW×displayH olarak korunur
-  canvas.style.aspectRatio = `${displayW} / ${displayH}`;
-  canvas.style.minHeight = '180px';
 
   const ctx = canvas.getContext('2d');
   const imageData = ctx.createImageData(displayW, displayH);
@@ -100,10 +129,22 @@ export function renderHeatmapCanvas(canvas, grid, counts, gridW, gridH, opts = {
   }
 
 
+  // Yakınlaştırma penceresi (0..1 oranı). Sütun/satır eşlemesi döngüden ÖNCE
+  // bir kez hesaplanır — piksel başına yeniden hesap yok.
+  const viewFrac = opts.view || null;
+  const cols = new Int32Array(displayW);
+  for (let x = 0; x < displayW; x++) {
+    cols[x] = heatmapPixelToGrid(x, 0, displayW, displayH, viewFrac, gridW, gridH).gx;
+  }
+  const rows = new Int32Array(displayH);
   for (let y = 0; y < displayH; y++) {
-    const gy = Math.min(gridH - 1, Math.floor(y * gridH / displayH));
+    rows[y] = heatmapPixelToGrid(0, y, displayW, displayH, viewFrac, gridW, gridH).gy;
+  }
+
+  for (let y = 0; y < displayH; y++) {
+    const gy = rows[y];
     for (let x = 0; x < displayW; x++) {
-      const gx = Math.min(gridW - 1, Math.floor(x * gridW / displayW));
+      const gx = cols[x];
       const idx = gy * gridW + gx;
       const pixIdx = (y * displayW + x) * 4;
 
@@ -125,12 +166,31 @@ export function renderHeatmapCanvas(canvas, grid, counts, gridW, gridH, opts = {
     }
   }
 
-  ctx.putImageData(imageData, 0, 0);
+  // Bitmap'i ayrı tuvalde kur, dpr ile ölçekleyerek bas — sonrasında tüm
+  // üst katmanlar (kontur, yapılar, etiketler) CSS px uzayında çizilir.
+  const bitmap = makeBitmapCanvas(displayW, displayH);
+  bitmap.getContext('2d').putImageData(imageData, 0, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, displayW, displayH);
+  ctx.drawImage(bitmap, 0, 0, displayW, displayH);
+  ctx.imageSmoothingEnabled = true;
 
   // Eşik konturu — yalnızca istenirse (cihaz eşik görünümü)
   if (opts.thresholdContour && opts.high !== undefined) {
     drawThresholdOverlay(ctx, grid, counts, gridW, gridH, displayW, displayH, opts.high);
   }
+
+  return { displayW, displayH, dpr, viewFrac };
+}
+
+/** Bitmap için çevrimdışı tuval (OffscreenCanvas varsa onu kullan). */
+function makeBitmapCanvas(w, h) {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
 }
 
 /**
@@ -298,6 +358,9 @@ export function bindHeatmapPick(canvas, points, bounds, tooltip, opts = {}) {
   const xRange = (xMax - xMin) || 1;
   const yRange = (yMax - yMin) || 1;
   const structures = opts.structures || null;
+  // Yakınlaştırma penceresi: ipucu da EKRANDAKİ hücreyi okur, ızgaranın
+  // kaydırılmamış köşesini değil (yakınlaşınca yanlış nokta gösterilmez).
+  const vf = opts.view || { x0: 0, x1: 1, y0: 0, y1: 1 };
   const structureFilter = opts.structureFilter || null;
   const onStructureClick = opts.onStructureClick || null;
   const normParams = opts.normParams || null; // { scale: {xz, y, z}, center: {x, y, z} }
@@ -311,9 +374,9 @@ export function bindHeatmapPick(canvas, points, bounds, tooltip, opts = {}) {
     const px = (e.clientX - rect.left) / rect.width;   // 0..1
     const py = (e.clientY - rect.top) / rect.height;    // 0..1
 
-    // Canvas pikselinden grid hücresine
-    const gx = Math.floor(px * gridW);
-    const gy = Math.floor(py * gridH);
+    // Canvas pikselinden veri oranına, oradan ızgara hücresine
+    const gx = Math.floor((vf.x0 + px * (vf.x1 - vf.x0)) * gridW);
+    const gy = Math.floor((vf.y0 + py * (vf.y1 - vf.y0)) * gridH);
     if (gx < 0 || gy < 0 || gx >= gridW || gy >= gridH) {
       tooltip.style.display = 'none';
       return;
@@ -365,14 +428,14 @@ export function bindHeatmapPick(canvas, points, bounds, tooltip, opts = {}) {
     for (let j = 1; j < k && idxs[j] >= 0; j++) {
       const q = points[idxs[j]];
       const d = Math.sqrt(dists[j]);
-      neighborInfo += `  #${j + 1}  ${d.toFixed(1)} m uzaq · ${q.magnetic?.toFixed(1)} nT\n`;
+      neighborInfo += `  #${j + 1}  ${d.toFixed(1)} m uzaq · ${q.magnetic?.toFixed(1)} ${MAG_UNIT_LABEL}\n`;
     }
 
     tooltip.innerHTML = [
       `<strong style="color:#6aee88">◉ #${nearest + 1}</strong>`,
       `<span style="color:#aaa">X: ${rawX.toFixed(0)}  Y: ${rawY.toFixed(0)}  Z: ${rawZ.toFixed(0)}</span> <span style="color:#6aee88;font-size:0.65rem">(piksel)</span>`,
       meterInfo,
-      `Manyetik: <span style="color:${p.magnetic > 0 ? '#e85858' : '#5888e8'}">${mag} nT</span>`,
+      `Manyetik: <span style="color:${p.magnetic > 0 ? '#e85858' : '#5888e8'}">${mag} ${MAG_UNIT_LABEL}</span>`,
       neighborInfo ? `<span style="color:#888">${neighborInfo.trim()}</span>` : '',
     ].filter(Boolean).join('\n');
 
@@ -401,8 +464,8 @@ export function bindHeatmapPick(canvas, points, bounds, tooltip, opts = {}) {
     const rect = canvas.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
-    const clickX = xMin + px * xRange;
-    const clickZ = yMin + py * yRange;
+    const clickX = xMin + (vf.x0 + px * (vf.x1 - vf.x0)) * xRange;
+    const clickZ = yMin + (vf.y0 + py * (vf.y1 - vf.y0)) * yRange;
 
     let best = null, bestDist = Infinity;
 
@@ -437,8 +500,10 @@ export function bindHeatmapPick(canvas, points, bounds, tooltip, opts = {}) {
       }
     }
 
-    // Eşik: canvas genişliğinin %15'inden yakınsa kabul et
-    const thresholdM = Math.max(xRange, yRange) * 0.15;
+    // Eşik: görünen alanın %15'inden yakınsa kabul et
+    const vxRange = xRange * (vf.x1 - vf.x0) || xRange;
+    const vyRange = yRange * (vf.y1 - vf.y0) || yRange;
+    const thresholdM = Math.max(vxRange, vyRange) * 0.15;
     if (best && bestDist < thresholdM) {
       onStructureClick(best);
     } else {
@@ -490,16 +555,9 @@ export function renderLegend(canvas, mMin, mMax, width, height, palette = 'votex
  * @param {Object} opts - { filter: { chamber, tunnel, metal } }
  */
 export function drawStructuresOnHeatmap(ctx, structures, bounds, displayW, displayH, opts = {}) {
-  if (!ctx || !structures || !bounds) {
-    console.log('[CSV Heatmap] drawStructuresAtlanıyor:', { ctx: !!ctx, structures: !!structures, bounds: !!bounds });
-    return;
-  }
+  if (!ctx || !structures || !bounds) return [];
   const filter = opts.filter;
   const hl = opts.highlight || null;
-  const chCount = (structures.chambers || []).length;
-  const tuCount = (structures.tunnels || []).length;
-  const meCount = (structures.metals || []).length;
-  console.log(`[CSV Heatmap] Yapılar çiziliyor: ${chCount} oda, ${tuCount} tünel, ${meCount} metal, canvas: ${displayW}×${displayH}`);
 
   // Yapılar normalize uzayda (gBounds), heatmap CSV uzayında.
   // Ters dönüşüm: csvX = normX / scale.xz + center.x
@@ -523,6 +581,10 @@ export function drawStructuresOnHeatmap(ctx, structures, bounds, displayW, displ
   const toMeters = (v) => np?.scale?.xz ? v / np.scale.xz : v;
 
   let num = 1;
+  // Etiketler gövde çizildikten SONRA yerleştirilir (çakışma çözümü + lider çizgi).
+  const labels = [];
+  // Haritanın yanındaki numara listesi — harita üstünde sığmayan tespitler burada okunur.
+  const entries = [];
 
   // ── ODA (mavi kare) ──
   if (!filter || filter.chamber !== false) {
@@ -554,10 +616,12 @@ export function drawStructuresOnHeatmap(ctx, structures, bounds, displayW, displ
         drawHighlightRing(ctx, px, py, Math.max(sw, sh) * 0.8, '#7eb6ff');
       }
 
-      // Etiket
-      const label = `O${num}`;
+      // Etiket — kutunun ÜSTÜ (tek satır numara çipi; derinlik listede)
+      const label = structureBadgeText('chamber', num);
       const depthLabel = `${formatDepthUnit(topM, ch.depthDisplaySource === "scene" ? {} : opts.depthContext)}–${formatDepthUnit(botM, ch.depthDisplaySource === "scene" ? {} : opts.depthContext)}`;
-      drawLabel(ctx, px, py - sh / 2 - 20, label, '#7eb6ff', depthLabel);
+      const entry = { type: 'chamber', label, text: depthLabel, color: '#7eb6ff', onMap: false };
+      labels.push({ anchorX: px, anchorY: py - sh / 2, title: label, color: '#7eb6ff', entry });
+      entries.push(entry);
       num++;
     }
   }
@@ -595,13 +659,15 @@ export function drawStructuresOnHeatmap(ctx, structures, bounds, displayW, displ
         drawHighlightRing(ctx, mx, my, 16, '#4ec0d4');
       }
 
-      // Etiket orta noktada
+      // Etiket — çizginin ÜSTÜ (orta nokta)
       const mx = (p0.px + p1.px) / 2;
       const my = (p0.py + p1.py) / 2;
       const len = Math.hypot(x1 - x0, z1 - z0);
-      const label = `T${num}`;
+      const label = structureBadgeText('tunnel', num);
       const depthLabel = `${formatDepthUnit(depth, t.depthDisplaySource === "scene" ? {} : opts.depthContext)} · ${len.toFixed(1)} m`;
-      drawLabel(ctx, mx, my - 16, label, '#4ec0d4', depthLabel);
+      const entry = { type: 'tunnel', label, text: depthLabel, color: '#4ec0d4', onMap: false };
+      labels.push({ anchorX: mx, anchorY: my, title: label, color: '#4ec0d4', entry });
+      entries.push(entry);
       num++;
     }
   }
@@ -632,13 +698,20 @@ export function drawStructuresOnHeatmap(ctx, structures, bounds, displayW, displ
         drawHighlightRing(ctx, px, py, sz * 0.9, '#ff6a4a');
       }
 
-      // Etiket
-      const label = `M${num}`;
+      // Etiket — elmasın ÜSTÜ
+      const label = structureBadgeText('metal', num);
       const depthLabel = formatDepthUnit(depth, m.depthDisplaySource === "scene" ? {} : opts.depthContext);
-      drawLabel(ctx, px + sz * 0.9, py - sz * 0.5 - 8, label, '#ff6a4a', depthLabel);
+      const entry = { type: 'metal', label, text: depthLabel, color: '#ff6a4a', onMap: false };
+      labels.push({ anchorX: px, anchorY: py - sz / 2, title: label, color: '#ff6a4a', entry });
+      entries.push(entry);
       num++;
     }
   }
+
+  for (const box of drawHeatmapLabels(ctx, labels, displayW, displayH)) {
+    if (box.entry) box.entry.onMap = true;
+  }
+  return entries;
 }
 
 /**
@@ -664,38 +737,139 @@ function drawHighlightRing(ctx, x, y, radius, color) {
   ctx.restore();
 }
 
+// Etiket artık TEK SATIR numara çipi (`M14`, 10 px). Derinlik/uzunluk satırı
+// haritaya değil, yanındaki listeye yazılır: iki satırlı geniş pill'ler tespit
+// sıklaşınca üst üste biniyor ve harita okunmuyordu.
+const LABEL_CHIP_SIZE = 10;
+
 /**
- * Yapı etiketi çiz: başlık + alt bilgi (derinlik/boyut).
+ * Etiket kutularını çakışmadan yerleştirir (saf, canvas'sız — test edilebilir).
+ *
+ * Kural: etiket HER ZAMAN gövdenin üstünde başlar; orada yer yoksa yakın
+ * komşulukta (`maxShift`) yukarı/aşağı kayar ve tuvalin içine kırpılır.
+ * Temiz yer bulunamazsa `clean: false` döner — çağıran o etiketi ÇİZMEZ
+ * (üst üste yazı okunmaz; tespit yandaki listede durur). Uydurma konum yok.
+ *
+ * @param {Array<{x:number,y:number,w:number,h:number}>} anchors
+ * @param {number} displayW
+ * @param {number} displayH
+ * @returns {Array<{x,y,w,h,anchorX,anchorY,side}>}
  */
-function drawLabel(ctx, x, y, title, color, sub) {
-  ctx.save();
-  const titleSize = 14;
-  const subSize = 11;
-  ctx.font = `bold ${titleSize}px monospace`;
-  ctx.textAlign = 'center';
-  const tw = ctx.measureText(title).width;
-  const sw = sub ? ctx.measureText(sub).width : 0;
-  const bgW = Math.max(tw, sw) + 8;
-  const bgH = sub ? titleSize + subSize + 6 : titleSize + 4;
-  // Arka plan pill
-  ctx.fillStyle = 'rgba(18, 18, 26, 0.82)';
-  const rx = x - bgW / 2, ry = y - titleSize - 2;
-  ctx.beginPath();
-  ctx.roundRect(rx, ry, bgW, bgH, 4);
-  ctx.fill();
-  // Kenar
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1;
-  ctx.globalAlpha = 0.5;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  // Başlık
-  ctx.fillStyle = color;
-  ctx.fillText(title, x, y);
-  if (sub) {
-    ctx.font = `${subSize}px monospace`;
-    ctx.fillStyle = 'rgba(220, 230, 220, 0.9)';
-    ctx.fillText(sub, x, y + subSize + 1);
+export function layoutLabelBoxes(anchors, displayW, displayH, opts = {}) {
+  const pad = opts.padding ?? 3;
+  const gap = opts.gap ?? 8;
+  const placed = [];
+  const out = [];
+
+  for (const a of anchors) {
+    const w = Math.min(a.w, Math.max(1, displayW - pad * 2));
+    const h = a.h;
+    const maxX = Math.max(pad, displayW - w - pad);
+    const maxY = Math.max(pad, displayH - h - pad);
+    const clX = (x) => Math.min(Math.max(x, pad), maxX);
+    const clY = (y) => Math.min(Math.max(y, pad), maxY);
+    // Adım = yükseklik + 4: komşu adaylar arası boşluk 2 px'lik örtüşme payından
+    // büyük olmalı, yoksa yığın hâlindeki adaylar "temiz" sayılırdı.
+    const step = h + 4;
+
+    // Aday konumlar YAKIN kalır: etiket kendi gövdesinden uzaklaşıp haritayı
+    // lider çizgi spagettisine çevirmesin. `maxShift` ufku içinde temiz yer
+    // yoksa etiket ÇİZİLMEZ — numara yandaki listede derinliğiyle durur.
+    const maxShift = opts.maxShift ?? 24;
+    const candidates = [];
+    for (let k = 0; k * step <= maxShift; k++) {
+      candidates.push({ x: clX(a.x - w / 2), y: clY(a.y - gap - h - k * step), side: 'above' });
+    }
+    for (let k = 0; k * step <= maxShift; k++) {
+      candidates.push({ x: clX(a.x - w / 2), y: clY(a.y + gap + k * step), side: 'below' });
+    }
+
+    // Bir etiket KENDİ gövdesini kapatmamalı: tuval kenarına kırpılan üst aday
+    // gövdenin üstüne oturabiliyordu (etiket tespiti gizliyordu).
+    const coversAnchor = (box) => a.x >= box.x - 2 && a.x <= box.x + box.w + 2
+      && a.y >= box.y - 2 && a.y <= box.y + box.h + 2;
+
+    let best = null;
+    let bestScore = Infinity;
+    let bestClean = false;
+    for (const c of candidates) {
+      const box = { x: c.x, y: c.y, w, h };
+      const overlap = placed.reduce((sum, p) => sum + overlapArea(p, box), 0);
+      const score = overlap + (coversAnchor(box) ? 1e9 : 0);
+      if (score === 0) { best = { ...box, side: c.side }; bestClean = true; break; }
+      if (score < bestScore) { bestScore = score; best = { ...box, side: c.side }; }
+    }
+
+    placed.push(best);
+    // `clean`: hiçbir komşuya ve kendi çapasına değmiyor — çizilebilir tek durum.
+    out.push({ ...best, anchorX: a.x, anchorY: a.y, clean: bestClean });
   }
-  ctx.restore();
+
+  return out;
+}
+
+/** İki kutunun örtüşme alanı (2 px pay ile). */
+function overlapArea(a, b) {
+  const dx = Math.min(a.x + a.w + 2, b.x + b.w + 2) - Math.max(a.x - 2, b.x - 2);
+  const dy = Math.min(a.y + a.h + 2, b.y + b.h + 2) - Math.max(a.y - 2, b.y - 2);
+  return dx > 0 && dy > 0 ? dx * dy : 0;
+}
+
+/**
+ * Yapı etiketlerini çiz: gövdenin üstünde pill + alt bilgi, gerekirse lider çizgi.
+ */
+function drawHeatmapLabels(ctx, labels, displayW, displayH) {
+  if (!labels.length) return [];
+
+  const measured = labels.map((l) => {
+    ctx.font = `bold ${LABEL_CHIP_SIZE}px monospace`;
+    const tw = ctx.measureText(l.title).width;
+    return { ...l, x: l.anchorX, y: l.anchorY, w: tw + 7, h: LABEL_CHIP_SIZE + 6 };
+  });
+
+  const boxes = layoutLabelBoxes(measured, displayW, displayH, { gap: 4, padding: 2 });
+  const drawn = [];
+
+  boxes.forEach((box, i) => {
+    const l = measured[i];
+    // Üst üste binecek numara haritada ÇİZİLMEZ (üst üste yazı okunmaz);
+    // tespit kaybolmaz — yanındaki listede derinliğiyle durur.
+    if (!box.clean) return;
+
+    // Lider çizgi — etiket gövdeden ayrı düştüyse bağı göster
+    const edgeX = Math.min(Math.max(l.anchorX, box.x), box.x + box.w);
+    const edgeY = l.anchorY < box.y ? box.y : box.y + box.h;
+    if (Math.hypot(edgeX - l.anchorX, edgeY - l.anchorY) > 5) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(l.anchorX, l.anchorY);
+      ctx.lineTo(edgeX, edgeY);
+      ctx.strokeStyle = l.color;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(12, 16, 22, 0.9)';
+    ctx.roundRect(box.x, box.y, box.w, box.h, 3);
+    ctx.fill();
+    ctx.strokeStyle = l.color;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = 'center';
+    ctx.font = `bold ${LABEL_CHIP_SIZE}px monospace`;
+    ctx.fillStyle = l.color;
+    ctx.fillText(l.title, box.x + box.w / 2, box.y + LABEL_CHIP_SIZE + 1);
+    ctx.restore();
+
+    drawn.push({ ...box, entry: l.entry });
+  });
+
+  return drawn;
 }

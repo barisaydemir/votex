@@ -12,17 +12,22 @@
  */
 import * as THREE from "three";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
+import { MAG_UNIT_LABEL } from "../device/magUnit.js";
 import { state } from "../app/state.js";
 import { syntheticEnabled } from "./measuredScale.js";
 import { applyAlignment, transformPoint } from "./mapAlignment.js";
 import { invalidate } from "./scene.js";
 import { binCsvToGrid, renderHeatmapCanvas, computeGridStats, renderLegend, drawStructuresOnHeatmap } from "./csvHeatmap.js";
+import { getHeatmapZoom, resolveHeatmapView, heatmapViewFractions, formatHeatmapZoom } from "./heatmapZoom.js";
 import { makeBadgeSprite } from "./labels.js";
+import { structureBadgeText } from "./structureLabel.js";
 import { computeBounds, filterUnderground, sliceDepths, sliceBandY } from "./csvFilter.js";
 import { WORLD_CSV, worldForModule } from "../app/worldLayers.js";
 
 
 import { build2DGrid, detectStructuresFromTerrain, markStructuresNew } from "./csvAnalysis.js";
+import { buildDirectionArrows, disposeDirectionArrows, DIRECTION_ARROW_GROUP } from "./directionArrow.js";
+import { sphereDirectionIndicators } from "../hybrid/directionIndicator.js";
 
 // ──────────────────────────────────────────────────────────
 // Jet Colormap: cihaz ile birebir uyumlu
@@ -502,7 +507,7 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
       group.add(edges);
     }
 
-    const sprite = makeBadgeSprite(isNew ? `★${num}` : num, isNew ? NEW_ACCENT : '#7eb6ff');
+    const sprite = makeBadgeSprite(structureBadgeText('chamber', num, isNew), isNew ? NEW_ACCENT : '#7eb6ff');
     sprite.position.set(pos.x, pos.y + sy * 0.55 + 0.6, pos.z);
     tagStruct(sprite, 'chamber', ch);
     group.add(sprite);
@@ -551,7 +556,7 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
     tagStruct(edges, 'tunnel', t);
     group.add(edges);
 
-    const sprite = makeBadgeSprite(isNew ? `★${num}` : num, isNew ? NEW_ACCENT : '#4ec0d4');
+    const sprite = makeBadgeSprite(structureBadgeText('tunnel', num, isNew), isNew ? NEW_ACCENT : '#4ec0d4');
     sprite.position.set(mid.x, mid.y + 0.8, mid.z);
     tagStruct(sprite, 'tunnel', t);
     group.add(sprite);
@@ -599,7 +604,7 @@ function buildStructuresInCube(structures, poolSizeM, scales, filter) {
       group.add(halo);
     }
 
-    const sprite = makeBadgeSprite(isNew ? `★${num}` : num, isNew ? NEW_ACCENT : '#d4a060');
+    const sprite = makeBadgeSprite(structureBadgeText('metal', num, isNew), isNew ? NEW_ACCENT : '#d4a060');
     sprite.position.set(pos.x, pos.y + 0.8, pos.z);
     tagStruct(sprite, 'metal', m);
     group.add(sprite);
@@ -1027,6 +1032,13 @@ export function buildCsvOverlay(csvData, options = {}) {
     enabled: !!bandBox,
   };
 
+  // ── 12) Ölçülen istikamet okları (küre yön taraması) ──
+  // Ölçek ve yarıçap ÇİZİLEN bulutun kendisinden gelir; yön vektörü çizim
+  // uzayına aynı eksen ölçeğiyle taşınır (ikinci bir dönüşüm yazılmaz).
+  group.userData.directionScale = { x: scale.xz, y: scale.y, z: scale.z };
+  group.userData.directionRadiusM = cubeRef / 2;
+  drawDirectionIndicators(group);
+
   console.log(`[CSV] Overlay hazır: ${n} nokta, hacim=${dims.w.toFixed(1)}×${dims.h.toFixed(1)}×${dims.d.toFixed(1)}m (${elapsed}ms)`);
   return group;
 }
@@ -1148,7 +1160,62 @@ export function addCsvOverlayToScene(csvData, options = {}) {
   return overlay;
 }
 
+// ──────────────────────────────────────────────────────────
+// İstikamet okları — ölçülen yön (küre taraması)
+// ──────────────────────────────────────────────────────────
+
+/**
+ * Son ölçülen istikamet sonucu (`directionFinding.findTargetDirection`).
+ *
+ * Karar TEK yerde (`hybrid/directionIndicator.js`) ve TEK hesap: satırı basan
+ * yol (`csvPanel.refreshCsvDirection`) buraya da yazar, böylece harita ile satır
+ * AYNI sonucu okur — ikinci bir fit/OK hesabı yok. Yeni veri yüklenince
+ * `removeCsvOverlay` temizler: eski istikamet yeni sahneye yapışmaz.
+ */
+let _directionResult = null;
+
+/**
+ * Ölçülen istikameti haritaya uygula (okları yeniden kur).
+ *
+ * @param {object|null} result — `findTargetDirection` çıktısı (kanıtsızsa da geçer)
+ * @returns {{arrows:number, note:string}} — kanıt yoksa `arrows: 0` + sebep
+ */
+export function setCsvOverlayDirection(result) {
+  _directionResult = result && typeof result === "object" ? result : null;
+  return drawDirectionIndicators(state.csvOverlay);
+}
+
+/**
+ * Okları overlay grubunun İÇİNDE kur: kaldırma da overlay'le birlikte olur
+ * (temizlik için ikinci bir yol yok). Kanıt yoksa ok ÇİZİLMEZ, sebep `note`ta.
+ *
+ * @param {THREE.Group|null} [overlay]
+ * @returns {{arrows:number, note:string}}
+ */
+export function drawDirectionIndicators(overlay = state.csvOverlay) {
+  if (!overlay?.getObjectByName) return { arrows: 0, note: "" };
+  const old = overlay.getObjectByName(DIRECTION_ARROW_GROUP);
+  if (old) {
+    disposeDirectionArrows(old);
+    overlay.remove(old);
+  }
+  const spec = sphereDirectionIndicators(_directionResult, {
+    scale: overlay.userData?.directionScale || null,
+    referenceM: overlay.userData?.directionRadiusM ?? null,
+  });
+  overlay.userData.directionNote = spec.note;
+  if (!spec.ok) return { arrows: 0, note: spec.note };
+  const arrows = buildDirectionArrows(spec.indicators);
+  if (!arrows) return { arrows: 0, note: spec.note };
+  arrows.userData.note = spec.note;
+  overlay.add(arrows);
+  console.log(`[CSV] İstikamet okları: ${arrows.children.length} ok — ${spec.note}`);
+  return { arrows: arrows.children.length, note: spec.note };
+}
+
 export function removeCsvOverlay() {
+  // Eski istikamet sonucu YENİ veriye taşınmaz (oklar da overlay'le birlikte gider).
+  _directionResult = null;
   if (state.csvOverlay) {
     state.csvOverlay.traverse(obj => {
       if (obj.geometry) obj.geometry.dispose();
@@ -1250,6 +1317,21 @@ function drawAxes(xMin, xMax, zMin, zMax) {
   }
 }
 
+/**
+ * Heatmap tuvalinin EKRANDAKİ kutusu (CSS px).
+ * Alt bölünmüş görünüm ekrana sığsın diye yükseklik pencere yüksekliğine bağlı;
+ * sol paneldeki harita eski oranını korur.
+ */
+function heatmapFitBox(canvas) {
+  const parentW = Math.round(canvas.parentElement?.clientWidth || 0);
+  const w = Math.max(240, parentW || 320);
+  if (canvas.id === 'split-heatmap-canvas') {
+    const vh = (typeof window !== 'undefined' && window.innerHeight) || 900;
+    return { w, h: Math.max(170, Math.min(360, Math.round(vh * 0.30))) };
+  }
+  return { w, h: Math.max(170, Math.round(w * 0.65)) };
+}
+
 export function renderCsvHeatmap(csvData, options = {}) {
   // Split-view canvas'ı varsa onu kullan, yoksa panel canvas'ına fall back
   const canvas = document.getElementById('split-heatmap-canvas') || document.getElementById('csv-heatmap-canvas');
@@ -1270,6 +1352,13 @@ export function renderCsvHeatmap(csvData, options = {}) {
   // ancak alan sınırlarıyla birlikte çizilirse görünür.
   const b = options.bounds ?? computeBounds(points);
   const xMin = b.xMin, xMax = b.xMax, yMin = b.yMin, yMax = b.yMax;
+  // Yakınlaştırma: GÖRÜNÜM PENCERESİ veri çerçevesinden türetilir
+  // (`heatmapZoom` tek kaynak). Çizim, eksen sayıları, yapı işaretleri ve ipucu
+  // AYNI pencereyi okur — tuvali büyütmek etiketleri bulanıklaştırıyordu.
+  const baseBounds = { xMin, xMax, yMin, yMax };
+  const view = resolveHeatmapView(baseBounds, options.zoomState ?? getHeatmapZoom());
+  const viewFrac = heatmapViewFractions(view, baseBounds);
+  const zoomNote = view.zoom > 1 ? ` | yakınlaştırma ${formatHeatmapZoom(view.zoom)}` : '';
   const mMin = Math.min(...points.map(p => p.magnetic));
   const mMax = Math.max(...points.map(p => p.magnetic));
 
@@ -1286,14 +1375,27 @@ export function renderCsvHeatmap(csvData, options = {}) {
   const low = options.manualLow ?? (stats.mean - sigma * stats.stddev);
   const high = options.manualHigh ?? (stats.mean + sigma * stats.stddev);
 
-  renderHeatmapCanvas(canvas, binnedGrid.grid, binnedGrid.counts, binnedGrid.gridW, binnedGrid.gridH, {
+  // Blok ÖNCE görünür olmalı: display:none iken clientWidth/clientHeight = 0
+  // olur ve tuval yanlış ölçüyle (germe/taşma) çizilirdi.
+  const splitWrap = document.getElementById('split-heatmap');
+  if (splitWrap) splitWrap.style.display = '';
+  const canvasParent = canvas.parentElement;
+  if (canvasParent) canvasParent.style.display = '';
+
+  const fit = heatmapFitBox(canvas);
+  const drawn = renderHeatmapCanvas(canvas, binnedGrid.grid, binnedGrid.counts, binnedGrid.gridW, binnedGrid.gridH, {
     magneticMin: mMin,
     magneticMax: mMax,
     low,
     high,
     palette: options.palette,
     thresholdContour: !!options.thresholdContour,
+    displayWidth: fit.w,
+    displayHeight: fit.h,
+    view: viewFrac,
   });
+  const displayW = drawn?.displayW || canvas.width;
+  const displayH = drawn?.displayH || canvas.height;
 
   // Legend — split-view ve panel canvas'ını güncelle
   const legend = document.getElementById('split-heatmap-legend') || document.getElementById('csv-heatmap-legend');
@@ -1311,12 +1413,8 @@ export function renderCsvHeatmap(csvData, options = {}) {
     const filterNote = (options.undergroundOnly !== false && points.length < totalRaw)
       ? `${totalRaw} ham → ${points.length} yeraltı → `
       : `${totalRaw} ham → `;
-    statsEl.textContent = `${sliceNote}${filterNote}${binnedGrid.gridW}×${binnedGrid.gridH} grid (${gridStats.filledCells} hücre) | X: ${xRangeM} m  Z: ${yRangeM} m | μ=${stats.mean.toFixed(0)} σ=${stats.stddev.toFixed(0)} | Anomali: ${filledValues.filter(v => v < low || v > high).length}/${gridStats.filledCells}`;
+    statsEl.textContent = `${sliceNote}${filterNote}${binnedGrid.gridW}×${binnedGrid.gridH} grid (${gridStats.filledCells} hücre) | X: ${xRangeM} m  Z: ${yRangeM} m | μ=${stats.mean.toFixed(0)} σ=${stats.stddev.toFixed(0)} | Anomali: ${filledValues.filter(v => v < low || v > high).length}/${gridStats.filledCells}${zoomNote}`;
   }
-
-  // Split-view heatmap wrap'ı göster
-  const splitWrap = document.getElementById('split-heatmap');
-  if (splitWrap) splitWrap.style.display = '';
 
   // Y ekseni etiketleri
   const yaxisCanvas = document.getElementById('split-heatmap-yaxis');
@@ -1343,7 +1441,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
   // X ekseni etiketleri
   const xaxisCanvas = document.getElementById('split-heatmap-xaxis');
   if (xaxisCanvas) {
-    xaxisCanvas.width = canvas.width;
+    xaxisCanvas.width = displayW;
     const xctx = xaxisCanvas.getContext('2d');
     xctx.clearRect(0, 0, xaxisCanvas.width, xaxisCanvas.height);
     xctx.fillStyle = '#0a1018';
@@ -1353,7 +1451,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
     xctx.textAlign = 'center';
     for (let i = 0; i <= 4; i++) {
       const x = (i / 4) * xaxisCanvas.width;
-      const val = (xMin + (i / 4) * (xMax - xMin)) / 1e7;
+      const val = (view.xMin + (i / 4) * (view.xMax - view.xMin)) / 1e7;
       xctx.fillText(val.toFixed(1) + ' m', x, 12);
     }
   }
@@ -1365,17 +1463,39 @@ export function renderCsvHeatmap(csvData, options = {}) {
   // Yapı tespitlerini harita üzerine sembol + etiket olarak çiz
   const structures = options.structures;
   console.log(`[CSV Heatmap] renderCsvHeatmap structures:`, !!structures, structures ? `${(structures.chambers||[]).length}ch ${(structures.tunnels||[]).length}tu ${(structures.metals||[]).length}me` : 'yok');
+  let detections = [];
   if (structures) {
     const ctx2d = canvas.getContext('2d');
-    drawStructuresOnHeatmap(ctx2d, structures, {
-      xMin, xMax,
-      zMin: b.zMin ?? b.yMin, zMax: b.zMax ?? b.yMax,
-    }, canvas.width, canvas.height, {
+    detections = drawStructuresOnHeatmap(ctx2d, structures, {
+      xMin: view.xMin, xMax: view.xMax,
+      zMin: view.yMin, zMax: view.yMax,
+    }, displayW, displayH, {
       depthContext: csvData,
       filter: options.structureFilter,
       highlight: options.highlight || null,
       normParams: options.normParams || null,
-    });
+    }) || [];
+  }
+
+  // Haritanın yanındaki numara listesi — her tespit numarası okunabilir olur
+  const listEl = document.getElementById('split-heatmap-list');
+  if (listEl) {
+    if (detections.length) {
+      listEl.innerHTML = [
+        `<div class="hl-list-head">TESPİTLER · ${detections.length}</div>`,
+        ...detections.map((d) => `<div class="hl-list-row${d.onMap ? '' : ' hl-off'}" data-type="${d.type}" style="color:${d.color}" title="${d.onMap ? 'Haritada işaretli' : 'Haritada yer yok — numara burada'}">`
+          + `<span class="hl-num">${d.label}</span><span class="hl-txt">${d.text}</span></div>`),
+      ].join('');
+      listEl.style.display = '';
+    } else {
+      listEl.innerHTML = '';
+      listEl.style.display = 'none';
+    }
+  }
+
+  if (infoEl) {
+    const onMap = detections.filter((d) => d.onMap).length;
+    infoEl.textContent = `${binnedGrid.gridW}×${binnedGrid.gridH} | μ=${stats.mean.toFixed(0)} σ=${stats.stddev.toFixed(0)} | çizilen etiket ${onMap}/${detections.length}`;
   }
 
   canvas.parentElement.style.display = '';
@@ -1395,7 +1515,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
       `<span style="color:#6aee88;">Metre</span>`,
       `<span style="color:#555;">|</span>`,
       `<span style="color:#e85858;">Manyetik</span>`,
-      `<span style="color:#555;">nT</span>`,
+      `<span style="color:#555;">${MAG_UNIT_LABEL}</span>`,
       `<span style="color:#555;">|</span>`,
       `<span style="color:#888;font-size:0.58rem;">1 m = 10⁷ piksel | X: ${xRangeM.toFixed(1)} m  Z: ${yRangeM.toFixed(1)} m</span>`,
     ].join(' ');
@@ -1403,7 +1523,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
 
   // Eksen etiketlerini çiz (metre)
   try {
-    drawAxes(xMin, xMax, b.zMin ?? b.yMin, b.zMax ?? b.yMax);
+    drawAxes(view.xMin, view.xMax, view.yMin, view.yMax);
   } catch (e) {
     console.warn('[CSV] Eksen çizimi hatası:', e);
   }

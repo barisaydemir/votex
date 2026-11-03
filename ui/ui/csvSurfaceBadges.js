@@ -123,6 +123,11 @@ export const CSV_SURFACE_SKIP = Object.freeze({
   "csv-anomaly-stats": "anomali istatistik yuvası",
   "csv-direction-note": "yön notu (metin yuvası)",
   "csv-unit-note": "birim notu (metin yuvası)",
+  "csv-heatmap-zoom": "ısı haritası yakınlaştırma şeridi (analiz yenilemez)",
+  "csv-zoom-in": "2B görünüm ölçeği (analiz yenilemez)",
+  "csv-zoom-out": "2B görünüm ölçeği (analiz yenilemez)",
+  "csv-zoom-reset": "2B görünüm ölçeği (analiz yenilemez)",
+  "csv-zoom-label": "ölçek etiketi (kontrol değil)",
 });
 
 /**

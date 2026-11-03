@@ -11,6 +11,7 @@ import { detectStructuresFromTerrain } from "../viewer/csvAnalysis.js";
 import { filterUnderground, sliceDepths, autoBoxFor, computeBounds } from "../viewer/csvFilter.js";
 import { analyzeDepthSlices, build2DGrid, STRUCT_FIELD } from "../viewer/csvAnalysis.js";
 import { bindHeatmapPick } from "../viewer/csvHeatmap.js";
+import { getHeatmapZoom, zoomHeatmapStep, zoomHeatmapAt, resetHeatmapZoom, resolveHeatmapView, heatmapViewFractions, formatHeatmapZoom, HEATMAP_ZOOM_MIN, HEATMAP_ZOOM_MAX } from "../viewer/heatmapZoom.js";
 import { flyCameraTo, focusStructure } from "../viewer/labels.js";
 import * as THREE from "three";
 import { dimensionsOf, volumeM3Of, formatVolumeM3 } from "../viewer/volume.js";
@@ -27,7 +28,11 @@ import { targetRange } from "../hybrid/targetRange.js";
 import { bindVoidSliceCard, getVoidStrokes, refreshVoidSlice, resetVoidSlice } from "../viewer/voidSliceView.js";
 
 // Havuz boyutunu otomatik geçir — yapılar havuz-relative koordinatlarda
+/** Son ısı haritası çağrısı — yakınlaştırma AYNI girdiyle yeniden çizer. */
+let _lastHeatmap = null;
+
 function _heatmap(csvData, opts = {}) {
+  _lastHeatmap = { csvData, opts };
   const poolSizeM = Number($("csv-pool-size")?.value) || 30;
   // Normalize dönüşüm parametreleri (yapıları normalize→CSV'ye çevirir)
   const np = state.csvOverlay ? {
@@ -468,6 +473,10 @@ export function clearCsvAnalysis({ note = analysisNote("csv") } = {}) {
   // Boşluk işaretleri ÖNCEKİ dosyanın verisine aittir: yeni veriyle taşınmaz
   // (çizim analiz değildir ama yanlış haritaya iliştirilmiş görünürdü).
   resetVoidSlice();
+  // Yakınlaştırma da önceki dosyanın görünümüdür: yeni veri 1× ile açılır.
+  resetHeatmapZoom();
+  _lastHeatmap = null;
+  updateHeatmapZoomLabel();
   const heatStats = $("csv-heatmap-stats");
   if (heatStats) heatStats.textContent = "";
   const playBtn = $("csv-depth-play");
@@ -2013,11 +2022,78 @@ function _bindHeatmapPick(csvData) {
     : null;
   _cleanupPick = bindHeatmapPick(canvas, csvData.points, bounds, tooltip, {
     gridW, gridH: gridW,
+    // Yakınlaştırma penceresi: ipucu ekrandaki hücreyi okur, ızgaranın
+    // köşesini değil (tek kaynak: heatmapZoom).
+    view: heatmapViewFractions(resolveHeatmapView(bounds, getHeatmapZoom()), bounds),
     structures: state.csvStructures || null,
     structureFilter: state.csvScanFilter || null,
     onStructureClick: renderCsvStructInfo,
     normParams,
   });
+}
+
+// ── Isı haritası yakınlaştırması (büyütme/küçültme) ──
+
+/** Ekrandaki ölçek etiketi + düğme sınırları (tek yerden yazılır). */
+function updateHeatmapZoomLabel() {
+  const { zoom } = getHeatmapZoom();
+  const label = $("csv-zoom-label");
+  if (label) label.textContent = formatHeatmapZoom(zoom);
+  const out = $("csv-zoom-out");
+  if (out) out.disabled = zoom <= HEATMAP_ZOOM_MIN;
+  const into = $("csv-zoom-in");
+  if (into) into.disabled = zoom >= HEATMAP_ZOOM_MAX;
+}
+
+/**
+ * Yakınlaştırma değişti: haritayı SON girdiyle yeniden çiz ve ipucunu yeni
+ * pencereye bağla. Ölçek yalnız GÖRÜNÜMÜ değiştirir — analiz, eşik, dilim ve
+ * yapı listesi yeniden hesaplanmaz.
+ */
+function applyHeatmapZoom() {
+  updateHeatmapZoomLabel();
+  const last = _lastHeatmap;
+  if (!last?.csvData) return;
+  try {
+    _heatmap(last.csvData, last.opts);
+    _bindHeatmapPick(last.csvData);
+  } catch (err) {
+    console.warn("[CSV] Yakınlaştırma çizilemedi:", err?.message || err);
+  }
+}
+
+/** Isı haritası yakınlaştırma olaylarını bağla (düğmeler + tekerlek). */
+function bindCsvZoom() {
+  const panel = $("csv-panel");
+  if (!panel || panel.dataset.zoomBound === "1") return;
+  panel.dataset.zoomBound = "1";
+
+  $("csv-zoom-in")?.addEventListener("click", () => { zoomHeatmapStep(1); applyHeatmapZoom(); });
+  $("csv-zoom-out")?.addEventListener("click", () => { zoomHeatmapStep(-1); applyHeatmapZoom(); });
+  $("csv-zoom-reset")?.addEventListener("click", () => { resetHeatmapZoom(); applyHeatmapZoom(); });
+
+  // Tekerlek: imlecin ALTINDAKİ nokta imlecin altında kalır (merkeze ışınlama yok).
+  for (const id of ["csv-heatmap-canvas", "split-heatmap-canvas"]) {
+    const canvas = document.getElementById(id);
+    if (!canvas) continue;
+    canvas.addEventListener("wheel", (e) => {
+      const data = _lastHeatmap?.csvData;
+      if (!data) return;
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const fx = rect.width ? (e.clientX - rect.left) / rect.width : 0.5;
+      const fy = rect.height ? (e.clientY - rect.top) / rect.height : 0.5;
+      const bounds = { xMin: data.xMin, xMax: data.xMax, yMin: data.yMin, yMax: data.yMax };
+      const vf = heatmapViewFractions(resolveHeatmapView(bounds, getHeatmapZoom()), bounds);
+      zoomHeatmapAt(
+        { x: vf.x0 + fx * (vf.x1 - vf.x0), y: vf.y0 + fy * (vf.y1 - vf.y0) },
+        e.deltaY < 0 ? 1 : -1
+      );
+      applyHeatmapZoom();
+    }, { passive: false });
+  }
+
+  updateHeatmapZoomLabel();
 }
 
 // ── CSV filtre tercihlerini kaydet / yükle ──
@@ -2168,6 +2244,9 @@ export function bindCsvPanel() {
   // metraj çerçevesi aynı görsel dilde çizildiği için karışıyordu
   // (reports/csv-kalibrasyon.md §4.1). Eşleme/metin tek kaynak: csvSurfaceBadges.
   applyCsvSurfaceBadges();
+
+  // Isı haritası yakınlaştırması: büyütme/küçültme düğmeleri + tekerlek.
+  bindCsvZoom();
 
   // ── Toplu Yükle butonu (CSV/DAT/TSV/Excel) — akış `loadDataFiles`tir ──
   const multiPickBtn = $("btn-csv-pick-multi");
