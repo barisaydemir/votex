@@ -80,6 +80,14 @@ export const CSV_SURFACE_BADGES = Object.freeze({
     surface: CSV_SURFACE_CSV,
     title: "Derinlik dilimi — CSV katmanında tek bant",
   },
+  "csv-slice-mode-all": {
+    surface: CSV_SURFACE_CSV,
+    title: "Dilim gösterimi (tüm dilimler) — CSV katmanı ve ısı haritası bütün bantlar",
+  },
+  "csv-slice-mode-one": {
+    surface: CSV_SURFACE_CSV,
+    title: "Dilim gösterimi (tek dilim) — CSV katmanında tek bant",
+  },
   "csv-depth-play": {
     surface: CSV_SURFACE_CSV,
     title: "Derinlik animasyonu — CSV katmanındaki bandı gezer",

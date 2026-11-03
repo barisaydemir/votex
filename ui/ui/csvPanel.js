@@ -26,6 +26,7 @@ import { suggestCsvUnit, appliedCsvUnit, csvUnitSuffix } from "../hybrid/csvUnit
 import { findTargetDirection, formatDirectionNote } from "../hybrid/directionFinding.js";
 import { targetRange } from "../hybrid/targetRange.js";
 import { bindVoidSliceCard, getVoidStrokes, refreshVoidSlice, resetVoidSlice } from "../viewer/voidSliceView.js";
+import { depthRulerModel } from "../viewer/depthRuler.js";
 
 // Havuz boyutunu otomatik geçir — yapılar havuz-relative koordinatlarda
 /** Son ısı haritası çağrısı — yakınlaştırma AYNI girdiyle yeniden çizer. */
@@ -481,6 +482,9 @@ export function clearCsvAnalysis({ note = analysisNote("csv") } = {}) {
   if (heatStats) heatStats.textContent = "";
   const playBtn = $("csv-depth-play");
   if (playBtn) playBtn.disabled = true;
+  // Derinlik cetveli önceki dosyanın aralığıdır — yeni veriyle taşınmaz.
+  const rulerEl = $("viewer-depth-ruler");
+  if (rulerEl) { rulerEl.hidden = true; rulerEl.innerHTML = ""; }
 
   // Sonuç satırı NEDENİNİ söyler (sessiz temizlik de bilgi kaybıdır).
   const summaryEl = $("csv-result-summary");
@@ -777,6 +781,56 @@ function fmtCoord(v) {
 }
 
 /**
+ * 3B haritanın yanındaki DERİNLİK CETVELİ — yüzey (0) → en derin nokta.
+ * Tik geometrisi tek kaynaktan (`depthRuler`); panel yalnız basar. Birim
+ * bilinmiyorsa etiket "birim" yazar (metre UYDURULMAZ).
+ */
+function renderDepthRuler() {
+  const el = $("viewer-depth-ruler");
+  if (!el) return;
+  const d = state.csvData;
+  const model = d ? depthRulerModel({ yMin: d.yMin, yMax: d.yMax, unitSuffix: csvUnitSuffix(d) }) : null;
+  if (!model) {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
+  }
+  el.innerHTML = `<span class="vdr-title">DERİNLİK</span>`
+    + model.ticks.map((t) => `<span class="vdr-tick" style="top:${(t.frac * 100).toFixed(2)}%">${esc(t.label)}</span>`).join("");
+  el.title = `Derinlik cetveli — yüzey 0${model.unit} · ${model.source} · adım ${model.step}${model.unit}`;
+  el.hidden = false;
+}
+
+/** Seçili dilim gösterimi: "all" (tüm dilimler) ya da "one" (tek dilim). */
+function getSliceMode() {
+  return $("csv-slice-mode-one")?.checked ? "one" : "all";
+}
+
+/**
+ * Radyo seçimini uygula: "Tüm dilimler" → kaydırıcı 0 (tümü), "Tek dilim" →
+ * kaydırıcı seçili/1. dilim (yüzey). 3B ve ısı haritası ÇAĞIRAN tarafta
+ * yenilenir (burada ikinci bir yeniden kurma yolu yok).
+ */
+function applySliceMode(mode) {
+  const m = mode === "one" ? "one" : "all";
+  const allR = $("csv-slice-mode-all");
+  const oneR = $("csv-slice-mode-one");
+  if (allR) allR.checked = m === "all";
+  if (oneR) oneR.checked = m === "one";
+  const slider = $("csv-depth-slice");
+  if (!slider) return m;
+  if (m === "all") {
+    slider.value = "0";
+    slider.disabled = true;
+  } else {
+    slider.max = String(getSliceCount());
+    if (!(Number(slider.value) > 0)) slider.value = "1";
+    slider.disabled = !state.csvData;
+  }
+  return m;
+}
+
+/**
  * Dilim bazlı yapı raporunu #csv-slice-report içine render et.
  */
 function renderSliceReport() {
@@ -866,7 +920,10 @@ function renderSliceReport() {
   const rows = [];
   const totals = { chamber: 0, tunnel: 0, metal: 0 };
   const allTotals = { chamber: 0, tunnel: 0, metal: 0 };
-  for (const s of rep.slices) {
+  // Dilimler YÜZEYDEN AŞAĞIYA sıralanır (operatör isteği): en sığ bant (en
+  // büyük yMax) ilk satırdır. Sıra veriden gelir; ayrı numaralandırma yok.
+  const ordered = [...rep.slices].sort((a, b) => Number(b.yMax) - Number(a.yMax));
+  for (const s of ordered) {
     const ch = visible("chamber") ? n(s.chambers) : 0;
     const tu = visible("tunnel") ? n(s.tunnels) : 0;
     const me = visible("metal") ? n(s.metals) : 0;
@@ -929,7 +986,7 @@ function renderSliceReport() {
     : "";
   const allOff = !visible("chamber") && !visible("tunnel") && !visible("metal");
   el.innerHTML = `
-    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(çip = 3D'de odakla · <b>×N</b> = aynı nesne N dilimde)</em>${geomHint}${srcHint}</div>
+    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(yüzeyden aşağıya · çip = 3D'de odakla · <b>×N</b> = aynı nesne N dilimde)</em>${geomHint}${srcHint}</div>
     ${filterBar}
     ${allOff ? `<div class="slice-none-row">Tüm türler gizli — bir filtreyi açın</div>` : `<div class="slice-rows">${rows.join("")}</div>`}
     ${allOff ? "" : `<div class="slice-total">Birleşik: ${mergedCounts.chamber} oda · ${mergedCounts.tunnel} tünel · ${mergedCounts.metal} metal <em class="det-hint">(${rep.slices.length} dilimde ${totals.chamber + totals.tunnel + totals.metal} tekrar → tek nesne)</em></div>`}
@@ -1254,7 +1311,8 @@ export function renderCsvPanel() {
   const sliceCount = getSliceCount();
   if (sliceSlider && sliceLabel) {
     const has = hasData && ug.keptCount > 0;
-    sliceSlider.disabled = !has;
+    // "Tüm dilimler" radyosunda kaydırıcı pasiftir (seçim radyoda).
+    sliceSlider.disabled = !has || getSliceMode() === "all";
     if (!has) {
       sliceSlider.max = "0";
       sliceSlider.value = "0";
@@ -1274,6 +1332,10 @@ export function renderCsvPanel() {
       if (playButton) playButton.disabled = false;
     }
   }
+
+  // Radyo ↔ kaydırıcı tutarlılığı + 3B yanındaki derinlik cetveli.
+  applySliceMode(getSliceMode());
+  renderDepthRuler();
 
   // Dilim sayısı slider senkronu
   const scSlider = $("csv-slice-count");
@@ -2450,6 +2512,21 @@ export function bindCsvPanel() {
       if (state.csvOverlay) {
         if (_sliceRebuildTimer) clearTimeout(_sliceRebuildTimer);
         _sliceRebuildTimer = setTimeout(() => build3dFromCsv(true), 350);
+      }
+    });
+  }
+
+  // Dilim gösterimi radyosu (operatör isteği): "Tüm dilimler" ↔ "Tek dilim".
+  // Seçim kaydırıcıya yazılır; 3B + ısı haritası aynı yoldan yenilenir.
+  for (const [id, mode] of [["csv-slice-mode-all", "all"], ["csv-slice-mode-one", "one"]]) {
+    const radio = $(id);
+    if (!radio) continue;
+    radio.addEventListener("change", () => {
+      applySliceMode(mode);
+      refreshSliceView();
+      if (state.csvOverlay) {
+        if (_sliceRebuildTimer) clearTimeout(_sliceRebuildTimer);
+        _sliceRebuildTimer = setTimeout(() => build3dFromCsv(true), 250);
       }
     });
   }

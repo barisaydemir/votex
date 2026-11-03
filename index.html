@@ -1379,7 +1379,8 @@
                 <span style="font-size:0.72rem;letter-spacing:0.05em;">Sadece yer altı (X&lt;0, Y&lt;0, Z&lt;0) — anomali hariç</span>
               </label>
               <label>
-                <span>Derinlik Dilimi (Y) — 0 = tümü</span>
+                <span class="csv-slice-mode-row" role="radiogroup" aria-label="Dilim gösterimi"><span class="csv-slice-mode"><input type="radio" name="csv-slice-mode" id="csv-slice-mode-all" value="all" checked /> Tüm dilimler</span><span class="csv-slice-mode"><input type="radio" name="csv-slice-mode" id="csv-slice-mode-one" value="one" /> Tek dilim</span></span>
+                <span>Derinlik Dilimi (Y) — seçili dilim (yüzeyden aşağıya)</span>
                 <input type="range" id="csv-depth-slice" min="0" max="0" step="1" value="0" disabled />
                 <span id="csv-depth-slice-label">Tümü</span>
                 <button type="button" id="csv-depth-play" class="mil compact" disabled title="Derinlik dilimlerini sırayla oynat">▶ Derinlik animasyonu</button>
@@ -2297,6 +2298,7 @@
             </div>
           </div>
           <div class="frame-wrap viewer-3d hud-frame" id="viewer">
+            <div class="viewer-depth-ruler" id="viewer-depth-ruler" hidden></div>
             <div class="hud-corners" aria-hidden="true">
               <span class="hc tl"></span>
               <span class="hc tr"></span>
