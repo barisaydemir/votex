@@ -19,6 +19,8 @@ import { applyAlignment, transformPoint } from "./mapAlignment.js";
 import { invalidate } from "./scene.js";
 import { binCsvToGrid, renderHeatmapCanvas, computeGridStats, renderLegend, drawStructuresOnHeatmap } from "./csvHeatmap.js";
 import { getHeatmapZoom, resolveHeatmapView, heatmapViewFractions, formatHeatmapZoom } from "./heatmapZoom.js";
+// Yön gülü geometrisi TEK kaynaktan (açı kuralı ikinci kez yazılmaz).
+import { planCompassRose, planCompassRoseText } from "../live/planCompass.js";
 import { makeBadgeSprite } from "./labels.js";
 import { structureBadgeText } from "./structureLabel.js";
 import { computeBounds, filterUnderground, sliceDepths, sliceBandY } from "./csvFilter.js";
@@ -1262,6 +1264,69 @@ export function anomalyStatsString(group) {
 // ──────────────────────────────────────────────────────────
 
 /**
+ * Yön gülü — haritanın sağ üst köşesine kuzey/doğu/güney/batı harfleri + ok.
+ *
+ * Geometri `ui/live/planCompass.js`ten gelir (`planCompassRose`); burada AÇI
+ * KURALI yazılmaz. K haritasının ÜSTÜNÜ gösterir — cihaz manyetik kuzey
+ * ölçmüyor, künye bunu her zaman yazar (`planCompassRoseText`).
+ * Gül EN SON çizilir ve arkasına yarı saydam plaka alır: ısı rengi ile yapı
+ * işaretlerinin üstüne yazı düşse bile okunur.
+ *
+ * @param {CanvasRenderingContext2D|null} ctx
+ * @param {number} displayW — CSS px
+ * @param {number} displayH — CSS px
+ * @returns {boolean} gül çizildi mi (tuval okunamıyorsa `false`, gül uydurulmaz)
+ */
+function drawCompassRose(ctx, displayW, displayH) {
+  if (!ctx) return false;
+  const rose = planCompassRose({ width: displayW, height: displayH });
+  if (!rose.ok) return false;
+  const { center, radius, letters, arrow, box } = rose;
+  ctx.save();
+  // Plaka
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(box.x + 2, box.y + 2, box.w - 4, box.h - 4, 4);
+  } else {
+    ctx.rect(box.x + 2, box.y + 2, box.w - 4, box.h - 4);
+  }
+  ctx.fillStyle = "rgba(8,12,16,0.72)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(62,220,140,0.35)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // Daire
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(138,182,150,0.55)";
+  ctx.stroke();
+  // Ok (haritanın üstü = K)
+  ctx.beginPath();
+  ctx.moveTo(arrow.x, arrow.y0);
+  ctx.lineTo(arrow.x, arrow.y1);
+  ctx.strokeStyle = "#6aee88";
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(arrow.x, arrow.y1);
+  ctx.lineTo(arrow.x - 3, arrow.y1 + 4.5);
+  ctx.lineTo(arrow.x + 3, arrow.y1 + 4.5);
+  ctx.closePath();
+  ctx.fillStyle = "#6aee88";
+  ctx.fill();
+  // Harfler (K üstte · D sağda · G altta · B solda)
+  ctx.font = "bold 10px monospace";
+  ctx.fillStyle = "#b6e8c8";
+  ctx.textBaseline = "middle";
+  for (const item of letters) {
+    ctx.textAlign = item.align === "left" ? "left" : item.align === "right" ? "right" : "center";
+    ctx.fillText(item.letter, item.x, item.y);
+  }
+  ctx.restore();
+  return true;
+}
+
+/**
  * Heatmap canvas'ının sol ve alt kenarına metre eksen etiketleri çiz.
  * @param {number} xMin - X piksel minimum
  * @param {number} xMax - X piksel maksimum
@@ -1359,6 +1424,9 @@ export function renderCsvHeatmap(csvData, options = {}) {
   const view = resolveHeatmapView(baseBounds, options.zoomState ?? getHeatmapZoom());
   const viewFrac = heatmapViewFractions(view, baseBounds);
   const zoomNote = view.zoom > 1 ? ` | yakınlaştırma ${formatHeatmapZoom(view.zoom)}` : '';
+  // Gül künyesi de TEK kaynaktan; dört yön adıyla yazılır + kuzeyin
+  // ölçülmediği söylenir ("pusula kuzeyi değil").
+  const compassNote = ` | ${planCompassRoseText()}`;
   const mMin = Math.min(...points.map(p => p.magnetic));
   const mMax = Math.max(...points.map(p => p.magnetic));
 
@@ -1413,7 +1481,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
     const filterNote = (options.undergroundOnly !== false && points.length < totalRaw)
       ? `${totalRaw} ham → ${points.length} yeraltı → `
       : `${totalRaw} ham → `;
-    statsEl.textContent = `${sliceNote}${filterNote}${binnedGrid.gridW}×${binnedGrid.gridH} grid (${gridStats.filledCells} hücre) | X: ${xRangeM} m  Z: ${yRangeM} m | μ=${stats.mean.toFixed(0)} σ=${stats.stddev.toFixed(0)} | Anomali: ${filledValues.filter(v => v < low || v > high).length}/${gridStats.filledCells}${zoomNote}`;
+    statsEl.textContent = `${sliceNote}${filterNote}${binnedGrid.gridW}×${binnedGrid.gridH} grid (${gridStats.filledCells} hücre) | X: ${xRangeM} m  Z: ${yRangeM} m | μ=${stats.mean.toFixed(0)} σ=${stats.stddev.toFixed(0)} | Anomali: ${filledValues.filter(v => v < low || v > high).length}/${gridStats.filledCells}${zoomNote}${compassNote}`;
   }
 
   // Y ekseni etiketleri
@@ -1476,6 +1544,9 @@ export function renderCsvHeatmap(csvData, options = {}) {
       normParams: options.normParams || null,
     }) || [];
   }
+
+  // Yön gülü EN SON: yapı sembolleri/etiketleri gülün üstüne düşmesin.
+  drawCompassRose(canvas.getContext('2d'), displayW, displayH);
 
   // Haritanın yanındaki numara listesi — her tespit numarası okunabilir olur
   const listEl = document.getElementById('split-heatmap-list');
