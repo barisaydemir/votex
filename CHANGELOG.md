@@ -1,3 +1,10 @@
+## 0.4.467 — 3 Kasım 2026
+
+### CSV: yüzey rozetleri + ısı haritası yakınlaştırma
+
+- CSV VERİ sekmesinde iki eklenti. (1) Yüzey rozetleri: her çubuğun yanında 'yalnız CSV' ya da 'CSV + HİBRİT çerçeve' yazıyor; hibrit metraj çerçevesine yalnız havuz boyutu (yedek) ve birim (metre kanıtı kapısı) girer — ölçüm reports/csv-kalibrasyon.md §4.1. Eşleme ve metin tek kaynakta (ui/ui/csvSurfaceBadges.js), test index.html'teki her csv-* kimliğinin rozetli ya da gerekçeli istisna olmasını kilitler. (2) 2B ısı haritasında 1x-8x büyütme/küçültme: tuval germe değil GÖRÜNÜM PENCERESİ — çizim, eksen sayıları, yapı işaretleri ve ipucu aynı pencereyi okur; fare tekerleği imlece doğru yakınlaşır, yeni dosya 1x ile açılır. Ölçüm: 3562 JS test geçti, build ve git diff --check temiz; canlı DOM'da 4x merkez penceresinde sol yüzde 15'teki küme görünmez (522 -> 0 mürekkep pikseli), künye 'yakınlaştırma 4x' yazar.
+- VOTEX 0.4.467 Windows setup üretildi.
+
 ## 0.4.466 — 3 Kasım 2026
 
 ### Geliştirme penceresi açılıyor: default-run

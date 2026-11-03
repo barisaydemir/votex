@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.466",
-  "votexVersion": "0.4.466",
+  "version": "0.4.467",
+  "votexVersion": "0.4.467",
   "vpeVersion": "",
   "releasedAt": "2026-11-03",
   "notes": [
-    "Geliştirme penceresi açılıyor: default-run",
-    "Günlük test setup üretmeden yapılmalı; ama sıcak geliştirme penceresi hiç açılmıyordu: cargo iki ikili görüyordu (votex + update_probe) ve tauri dev 'could not determine which binary to run' ile düşüyordu (0.4.465'te ölçüldü). src-tauri/Cargo.toml'a [package] default-run = \"votex\" eklendi; artık npm run dev:app (tauri dev) vite :1420 + debug derleme ile pencereyi açıyor ve JS değişikliği anında yükleniyor. Ölçüm: ilk dev açılışında derleme 59,50 s, sonraki açılış 31,75 s (artımlı), ardından target\\debug\\votex.exe çalışıyor; rutin test için setup gerekmiyor, yayın hattı npm run ship (setup üretmez), setup yalnız yeni makine/paylaşım için npm run release. AGENTS.md'ye geliştirme döngüsü maddesi eklendi.",
-    "VOTEX 0.4.466 Windows setup üretildi."
+    "CSV: yüzey rozetleri + ısı haritası yakınlaştırma",
+    "CSV VERİ sekmesinde iki eklenti. (1) Yüzey rozetleri: her çubuğun yanında 'yalnız CSV' ya da 'CSV + HİBRİT çerçeve' yazıyor; hibrit metraj çerçevesine yalnız havuz boyutu (yedek) ve birim (metre kanıtı kapısı) girer — ölçüm reports/csv-kalibrasyon.md §4.1. Eşleme ve metin tek kaynakta (ui/ui/csvSurfaceBadges.js), test index.html'teki her csv-* kimliğinin rozetli ya da gerekçeli istisna olmasını kilitler. (2) 2B ısı haritasında 1x-8x büyütme/küçültme: tuval germe değil GÖRÜNÜM PENCERESİ — çizim, eksen sayıları, yapı işaretleri ve ipucu aynı pencereyi okur; fare tekerleği imlece doğru yakınlaşır, yeni dosya 1x ile açılır. Ölçüm: 3562 JS test geçti, build ve git diff --check temiz; canlı DOM'da 4x merkez penceresinde sol yüzde 15'teki küme görünmez (522 -> 0 mürekkep pikseli), künye 'yakınlaştırma 4x' yazar.",
+    "VOTEX 0.4.467 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
