@@ -75,8 +75,13 @@ export function filterUnderground(points) {
  * @param {number} sliceCount - toplam dilim sayısı
  * @returns {{points:Array, yMin:number, yMax:number, count:number}}
  */
-export function sliceDepths(points, slice, sliceCount) {
-  const ug = filterUnderground(points).points;
+export function sliceDepths(points, slice, sliceCount, opts = {}) {
+  // `undergroundOnly:false` — koordinatlar KONUM değil YÖN olduğunda (küre
+  // kabuğu, |XYZ| sabit) yeraltı kapısı anlamsızdır: noktaların yalnız
+  // x<0&&y<0&&z<0 oktantı kalır. Kapı varsayılan olarak AÇIK (eski davranış).
+  const ug = opts.undergroundOnly === false
+    ? (Array.isArray(points) ? points : [])
+    : filterUnderground(points).points;
   if (ug.length === 0) {
     return { points: ug, yMin: 0, yMax: 0, count: 0 };
   }

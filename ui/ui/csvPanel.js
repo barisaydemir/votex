@@ -917,9 +917,15 @@ function renderSliceReport() {
       <label class="scan-f-check sf-metal"><input type="checkbox" class="scan-f" data-kind="metal" ${visible("metal") ? "checked" : ""} /> metal <em class="sf-count">(${allTotals.metal})</em></label>
     </div>
   `;
+  // Geometri notu: yön küresinde yeraltı kapısı KAPALIDIR (noktaların tamamı
+  // analiz edilir). Bunu yazmayan rapor "kaç nokta okundu" sorusunu yanıtsız
+  // bırakıyordu — sayı `analyzeDepthSlices`in kendi kararından gelir.
+  const geomHint = rep.geometry === "shell"
+    ? `<em class="det-hint" title="${rep.geometryReason || ""}"> · yön küresi: yeraltı filtresi kapalı (tüm noktalar)</em>`
+    : "";
   const allOff = !visible("chamber") && !visible("tunnel") && !visible("metal");
   el.innerHTML = `
-    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(çip = 3D'de odakla · <b>×N</b> = aynı nesne N dilimde)</em></div>
+    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(çip = 3D'de odakla · <b>×N</b> = aynı nesne N dilimde)</em>${geomHint}</div>
     ${filterBar}
     ${allOff ? `<div class="slice-none-row">Tüm türler gizli — bir filtreyi açın</div>` : `<div class="slice-rows">${rows.join("")}</div>`}
     ${allOff ? "" : `<div class="slice-total">Birleşik: ${mergedCounts.chamber} oda · ${mergedCounts.tunnel} tünel · ${mergedCounts.metal} metal <em class="det-hint">(${rep.slices.length} dilimde ${totals.chamber + totals.tunnel + totals.metal} tekrar → tek nesne)</em></div>`}

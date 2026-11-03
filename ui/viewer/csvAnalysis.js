@@ -7,6 +7,38 @@
  *   3) Connected-component yapı tespiti (oda / tünel / metal)
  */
 import { computeBounds, sliceDepths, filterUnderground } from "./csvFilter.js";
+import { sphereDirections, radiusSpread, DIRECTION_MAX_RADIUS_SPREAD } from "../hybrid/directionFinding.js";
+
+/**
+ * Veri KONUM mu, YÖN mü? (küre kabuğu denetimi — kural ikinci kez yazılmaz)
+ *
+ * Proton ELIC ihracı |XYZ| sabit bir yön küresidir (`targetRange.js` de aynı
+ * şeyi yazar). Böyle bir dosyada yeraltı filtresi (`x<0 && y<0 && z<0`) anlamlı
+ * değildir: 16 386 noktalı gerçek geometride yalnız **2 037'si (%12,4)** o
+ * oktanta düşüyor, yani dilim analizi verinin sekizde birini görüyor ve kürenin
+ * başka yönündeki metaller raporda hiç görünmüyordu (3B motoru bu kapıyı
+ * kullanmaz — "3B'de var, raporda yok" farkının kaynağı budur).
+ *
+ * Eşik `directionFinding.DIRECTION_MAX_RADIUS_SPREAD` — yeni bir sabit yok.
+ *
+ * @param {Array<{x:number,y:number,z:number}>} points
+ * @returns {{shell:boolean, spread:number|null, reason:string}}
+ */
+export function directionGeometry(points) {
+  const samples = sphereDirections(points);
+  const spread = radiusSpread(samples);
+  if (samples.length < 8 || spread === null) {
+    return { shell: false, spread, reason: `yön küresi denetlenemedi (${samples.length} nokta)` };
+  }
+  const shell = spread <= DIRECTION_MAX_RADIUS_SPREAD;
+  return {
+    shell,
+    spread,
+    reason: shell
+      ? `yön küresi (yarıçap yayılımı %${(spread * 100).toFixed(1)})`
+      : `konum verisi (yarıçap yayılımı %${(spread * 100).toFixed(1)})`,
+  };
+}
 
 /**
  * Manyetik + derinlik 2D grid üretir (XZ düzlemi).
@@ -43,6 +75,7 @@ export function build2DGrid(points, res, boundsOpts = {}, smooth = false) {
       if (yGrid[i] !== 0) yGrid[i] /= counts[i];
     }
   }
+
 
   // IDW ile boş hücreleri doldur
   const occCells = [];
@@ -113,6 +146,19 @@ export function detectStructuresFromTerrain(yGrid, mGrid, counts, gridRes, poolS
   const THRESHOLD = clamp(thresholds.threshold ?? 0.9, 0.3, 2.0);
   // minStrength: bir bölgenin yapı sayılması için gereken min |z-skor|
   const MIN_STRENGTH = clamp(thresholds.minStrength ?? 0.45, 0.05, 1.0);
+  // depthWeight: anomali haritasında derinlik sapmasının ağırlığı.
+  //
+  // Tüm hacimde derinlik ikinci kanıttır (0,5). DİLİM analizinde ise derinlik
+  // zaten bandın içinde sabittir: `yAnomaly` dilimin KENDİ y yayılımıyla
+  // normalize edildiği için ±1'lik gürültü üretir ve haritanın yarısını
+  // manyetikten değil derinlikten yapar — komşu manyetik bölgeler birleşir ve
+  // bölge ortalaması medyana yaklaşır. Bu yüzden dilim çağrısı 0 geçer.
+  // ÖLÇÜLDÜ (16 386 nokta, küre geometrisi — |XYZ| = 300, işaretli `Data`,
+  // 8 dilim · 64 ızgara): dilim toplamı 3 oda/1 tünel/4 metal → 21/2/13;
+  // birleşik 1/1/4 → 7/2/4. Izgara düzlemi (26 676 nokta): birleşik oda
+  // 66 → 58, metal 52 → 54. Yani değişim YENİ metal uydurmuyor, dilim
+  // başına tespiti derinlik gürültüsünden kurtarıyor.
+  const DEPTH_WEIGHT = clamp(thresholds.depthWeight ?? 0.5, 0, 1);
   const halfPool = poolSizeM / 2;
   const cellSize = poolSizeM / gridRes;
 
@@ -156,10 +202,13 @@ export function detectStructuresFromTerrain(yGrid, mGrid, counts, gridRes, poolS
       const idx = gz * gridRes + gx;
       if (counts[idx] === 0) continue;
       const mAnomaly = (mGrid[idx] - mMid) / mSpread;
-      const yAnomaly = (yGrid[idx] - yMid) / ((yP90 - yP10) / 2 || 1);
-      anomalyMap[idx] = Math.abs(mAnomaly) + Math.abs(yAnomaly) * 0.5;
+      const yAnomaly = DEPTH_WEIGHT > 0
+        ? ((yGrid[idx] - yMid) / ((yP90 - yP10) / 2 || 1))
+        : 0;
+      anomalyMap[idx] = Math.abs(mAnomaly) + Math.abs(yAnomaly) * DEPTH_WEIGHT;
     }
   }
+
 
   // 4) Connected component labeling — anomali bölgeleri
   // (düşük = zayıf anomaliyi de yakala, yüksek = sadece güçlü)
@@ -312,9 +361,13 @@ export function analyzeDepthSlices(points, opts = {}) {
   const gridRes = opts.gridRes || 64;
   const poolSizeM = opts.poolSizeM || 30;
 
-  const ug = filterUnderground(points).points;
+  // Yön küresinde yeraltı kapısı kapanır: aksi hâlde verinin sekizde biri
+  // analiz edilir ve kürenin başka yönündeki metaller raporda görünmez.
+  const geom = directionGeometry(points);
+  const undergroundOnly = !geom.shell;
+  const ug = undergroundOnly ? filterUnderground(points).points : (Array.isArray(points) ? points : []);
   if (ug.length === 0) {
-    return { slices: [], totals: { chambers: 0, tunnels: 0, metals: 0 }, sliceCount };
+    return { slices: [], totals: { chambers: 0, tunnels: 0, metals: 0 }, sliceCount, geometry: "none", undergroundOnly };
   }
 
   const b = computeBounds(ug);
@@ -323,7 +376,7 @@ export function analyzeDepthSlices(points, opts = {}) {
   const totals = { chambers: 0, tunnels: 0, metals: 0 };
 
   for (let s = 1; s <= sliceCount; s++) {
-    const sd = sliceDepths(points, s, sliceCount);
+    const sd = sliceDepths(points, s, sliceCount, { undergroundOnly });
     if (sd.points.length === 0) {
       slices.push({ slice: s, count: 0, yMin: sd.yMin, yMax: sd.yMax, chambers: [], tunnels: [], metals: [] });
       continue;
@@ -335,6 +388,9 @@ export function analyzeDepthSlices(points, opts = {}) {
     const found = detectStructuresFromTerrain(gd.yGrid, gd.mGrid, gd.counts, gd.gridRes, poolSizeM, mStats, {
       threshold: opts.threshold,
       minStrength: opts.minStrength,
+      // Dilim içinde derinlik sabittir — anomali haritası SAF manyetik olsun
+      // (gerekçe `detectStructuresFromTerrain.depthWeight`).
+      depthWeight: opts.depthWeight ?? 0,
       bounds: { xMin: b.xMin, xMax: b.xMax, zMin: b.zMin, zMax: b.zMax },
     });
 
@@ -352,8 +408,33 @@ export function analyzeDepthSlices(points, opts = {}) {
     totals.metals += found.metals.length;
   }
 
-  console.log(`[CSV] Dilim analizi: ${sliceCount} dilim → ${totals.chambers} oda, ${totals.tunnels} tünel, ${totals.metals} metal`);
-  return { slices, totals, sliceCount };
+  // Ham toplam = dilim başına TEKRAR sayısı (dilim sayısıyla büyür). Operatöre
+  // gösterilen sayı ise birleşik olandır: aynı ayak izi komşu bantlarda tek
+  // nesnedir. İkisi de döner — ham sayı "kaç dilimde görüldü" sorusunun cevabı.
+  const merged = mergeSliceOccurrences(slices);
+  const sliceTotals = { ...totals };
+  const mergedTotals = {
+    chambers: merged.chambers.length,
+    tunnels: merged.tunnels.length,
+    metals: merged.metals.length,
+  };
+
+  console.log(
+    `[CSV] Dilim analizi: ${sliceCount} dilim → ` +
+      `${sliceTotals.chambers} oda, ${sliceTotals.tunnels} tünel, ${sliceTotals.metals} metal ` +
+      `→ birleşik ${mergedTotals.chambers} oda, ${mergedTotals.tunnels} tünel, ${mergedTotals.metals} metal`
+  );
+  return {
+    slices,
+    totals: mergedTotals,
+    sliceTotals,
+    merged,
+    sliceCount,
+    // Hangi geometri okundu (rapor notu bunu yazar; ikinci bir denetim yok).
+    geometry: geom.shell ? "shell" : "grid",
+    geometryReason: geom.reason,
+    undergroundOnly,
+  };
 }
 
 /* ── Tespit geometrisi: kutu, örtüşme, "yeni" damgası ──────────────
@@ -422,6 +503,105 @@ export const boxDiag = (b) => Math.hypot(b.x1 - b.x0, b.z1 - b.z0);
 export const boxesOverlap = (a, b, margin = 0) =>
   a.x0 - margin <= b.x1 && b.x0 - margin <= a.x1 &&
   a.z0 - margin <= b.z1 && b.z0 - margin <= a.z1;
+
+/* ── Dilimler arası birleştirme ──────────────────────────────────────
+ *
+ * Neden: her dilim KENDİ 2B ızgarasında bağımsız koşuyor, aynı yapı her bantta
+ * yeniden bulunuyor. Ölçüldü (tek koridor konmuş sentetik bulut, aynı noktalar):
+ * N=4 → 4 tünel · N=8 → 8 · N=16 → 16. Yani ham toplam SİNYALİN değil dilim
+ * sayısının fonksiyonuydu (operatör: "her dilimde farklı çıkarıyor").
+ *
+ * Kural: aynı türdeki iki tespit, ayak izleri örtüşüyor VE bantları KOMŞU ise
+ * tek nesnedir. İki şart da gerekli: komşuluk olmasa dikeyde ayrı iki yapı,
+ * ayak izi olmasa aynı bantta yan yana iki yapı birleşirdi.
+ *
+ * Ölçü EN GÜÇLÜ üyeden gelir: birleştirme yeni derinlik/ayak izi UYDURMAZ,
+ * yalnız kaç dilimde görüldüğünü (`occurrences`, `slices`) sayar.
+ */
+export const MERGE_SLICE_WINDOW = 1;
+
+/** İki kutuyu kapsayan en küçük kutu (yalnız kümeleme için; çıktıya yazılmaz). */
+const unionBox = (a, b) => ({
+  x0: Math.min(a.x0, b.x0),
+  x1: Math.max(a.x1, b.x1),
+  z0: Math.min(a.z0, b.z0),
+  z1: Math.max(a.z1, b.z1),
+});
+
+/**
+ * Dilim tespitlerini tek nesnede birleştirir.
+ *
+ * @param {Array} slices - `analyzeDepthSlices` dilimleri ({slice, chambers, tunnels, metals})
+ * @param {{sliceWindow?:number}} [opts] - kaç komşu bant birleşebilir (varsayılan 1)
+ * @returns {{chambers:Array, tunnels:Array, metals:Array}} birleşik tespitler;
+ *   her kayıt `{...det, slice, slices[], occurrences, merged}` taşır
+ */
+export function mergeSliceOccurrences(slices, opts = {}) {
+  const window = Number.isFinite(Number(opts.sliceWindow))
+    ? Math.max(0, Math.floor(Number(opts.sliceWindow)))
+    : MERGE_SLICE_WINDOW;
+  const out = { chambers: [], tunnels: [], metals: [] };
+  const list = (Array.isArray(slices) ? slices : []).filter(Boolean);
+
+  for (const kind of Object.keys(STRUCT_FIELD)) {
+    const field = STRUCT_FIELD[kind];
+    const clusters = [];
+    for (const s of list) {
+      const ord = Number(s.slice) || 0;
+      const items = s[field] || [];
+      // idx = tespitin kendi dilimindeki çip sırası; arayüz "hangi çip aynı
+      // nesne" sorusunu bu kaynakla cevaplar (ikinci bir eşleme yazılmaz).
+      for (let idx = 0; idx < items.length; idx++) {
+        const det = items[idx];
+        if (!det) continue;
+        const box = detectionBox(kind, det);
+        // Ölçüsü okunamayan tespit birleştirilmez (kanıt yok → tekrar iddiası yok).
+        if (!box) {
+          clusters.push({ members: [{ det, ord, idx }], slices: [ord], last: ord, box: null });
+          continue;
+        }
+        let hit = null;
+        for (const c of clusters) {
+          if (!c.box) continue;
+          if (ord - c.last > window) continue;
+          const margin = MATCH_MARGIN_RATIO * (boxDiag(c.box) + boxDiag(box));
+          if (boxesOverlap(c.box, box, margin)) {
+            hit = c;
+            break;
+          }
+        }
+        if (!hit) {
+          clusters.push({ members: [{ det, ord, idx }], slices: [ord], last: ord, box });
+          continue;
+        }
+        hit.members.push({ det, ord, idx });
+        if (!hit.slices.includes(ord)) hit.slices.push(ord);
+        hit.last = ord;
+        hit.box = unionBox(hit.box, box);
+      }
+    }
+
+    out[field] = clusters.map((c) => {
+      // En güçlü üye temsilcidir: ölçü ve dilim ondan gelir.
+      let best = c.members[0];
+      for (const m of c.members) {
+        if ((Number(m.det.strength) || 0) > (Number(best.det.strength) || 0)) best = m;
+      }
+      const ords = [...c.slices].sort((a, b) => a - b);
+      return {
+        ...best.det,
+        slice: best.ord,
+        slices: ords,
+        // Üye kaynakları: dilim + o dilimdeki çip sırası (arayüz rozeti buradan).
+        members: c.members.map((m) => ({ slice: m.ord, idx: m.idx })),
+        occurrences: c.members.length,
+        merged: c.members.length > 1,
+      };
+    });
+  }
+
+  return out;
+}
 
 /**
  * Sayısal kutu denetimi — işaretler zaten kutu taşır (tespit değil).
