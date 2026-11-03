@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.469",
-  "votexVersion": "0.4.469",
+  "version": "0.4.470",
+  "votexVersion": "0.4.470",
   "vpeVersion": "",
   "releasedAt": "2026-11-03",
   "notes": [
-    "Dilim analizinde metal: yön küresinde tüm noktalar",
-    "Dilim bazlı yapı analizinde metaller görünmüyordu. Ölçüldü: Proton ELIC ihracı |XYZ| sabit bir yön küresidir ve dilim analizi yeraltı kapısını (x<0 ve y<0 ve z<0) uyguluyordu; 16 386 noktanın yalnız 2 037'si (yüzde 12,4) o oktanta düştüğü için kürenin diğer yönündeki metal bölgeleri rapora hiç girmiyordu (3B motoru bu kapıyı kullanmaz). Artık geometri ölçülüyor (directionGeometry, eşik directionFinding.DIRECTION_MAX_RADIUS_SPREAD) ve yön küresinde kapı kapanıyor; ızgara/konum verisinde davranış aynı. Rapor başlığı 'yön küresi: yeraltı filtresi kapalı (tüm noktalar)' yazar. İkinci kusur: dilim içinde sabit olan derinlik terimi anomali haritasının yarısını kaplıyordu; dilim çağrısı artık saf manyetik (depthWeight 0, hacim 0,5). Ölçüm (aynı 16 386 noktalı küre verisi): analiz edilen nokta 2037 -> 16386, birleşik metal 4 -> 6, dilim toplamı metal 13 -> 35; ızgara düzleminde metal 52 -> 54, oda 66 -> 58. 3578 JS test geçti.",
-    "VOTEX 0.4.469 Windows setup üretildi."
+    "Dilim raporu 3B yapılarını gösteriyor (oda/boşluk/metal)",
+    "Operatör bulgusu: 3B ve 2B haritada oda, boşluk ve metal görünürken soldaki SCAN / Dilim Bazlı Yapı Analizi listesi yalnız tünel veriyordu. Neden ölçüldü: rapor ikinci bir sınıflandırıcı koşuyordu (bağlı-bileşen + uzun-dar kuralı) ve seyrek serpantin taramada anomali ölçüm hattı boyunca ince bir sırt kalıp tünel sayılıyordu. Artık 3B/2B taraması yapı bulduysa rapor onu derinlik dilimlerine bölüyor: oda üst/alt ortası, tünel tabanı, metal derinliği ile kendi bandına yazılır; bant sınırları aynı kaynaktan (sliceDepths). Yapı uydurulmuyor, elenmiyor; derinliği okunamayan kayıt 'yerleşmedi' olarak sayılıyor. Rapor başlığı kaynağı yazıyor: yapılar 3B taramasından, derinliğe göre dilimlendi. Sahne yapısı yoksa eski dilim motoru çalışmaya devam eder. Ölçüm: 3584 JS test geçti, build ve git diff --check temiz.",
+    "VOTEX 0.4.470 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",

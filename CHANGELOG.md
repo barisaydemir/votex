@@ -1,3 +1,10 @@
+## 0.4.470 — 3 Kasım 2026
+
+### Dilim raporu 3B yapılarını gösteriyor (oda/boşluk/metal)
+
+- Operatör bulgusu: 3B ve 2B haritada oda, boşluk ve metal görünürken soldaki SCAN / Dilim Bazlı Yapı Analizi listesi yalnız tünel veriyordu. Neden ölçüldü: rapor ikinci bir sınıflandırıcı koşuyordu (bağlı-bileşen + uzun-dar kuralı) ve seyrek serpantin taramada anomali ölçüm hattı boyunca ince bir sırt kalıp tünel sayılıyordu. Artık 3B/2B taraması yapı bulduysa rapor onu derinlik dilimlerine bölüyor: oda üst/alt ortası, tünel tabanı, metal derinliği ile kendi bandına yazılır; bant sınırları aynı kaynaktan (sliceDepths). Yapı uydurulmuyor, elenmiyor; derinliği okunamayan kayıt 'yerleşmedi' olarak sayılıyor. Rapor başlığı kaynağı yazıyor: yapılar 3B taramasından, derinliğe göre dilimlendi. Sahne yapısı yoksa eski dilim motoru çalışmaya devam eder. Ölçüm: 3584 JS test geçti, build ve git diff --check temiz.
+- VOTEX 0.4.470 Windows setup üretildi.
+
 ## 0.4.469 — 3 Kasım 2026
 
 ### Dilim analizinde metal: yön küresinde tüm noktalar
