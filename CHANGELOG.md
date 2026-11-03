@@ -1,3 +1,511 @@
+## 0.4.463 — 3 Kasım 2026
+
+### Cihaz ham baytı: ikili çerçevede HEX
+
+- Canlı 3D teşhis satırında ikili bildirim mojibake yerine baytlarıyla yazılıyor (ham hex b5 46 00 00 …); operatör bildirimi kendi aracıyla karşılaştırabilsin. Gerçek kayıt ölçümü (504 çerçeve): çerçeve 14 bayt, sayaç 503/503 tam +1, zaman 503/503 +3600; K1 247–289, K2 244–286, A1 48–63, A2 47–60, corr(K1,K2)=0,935, corr(A1,A2)=0,932. Yani cihaz farklı çerçevelemiyor: dört kanal dar aralıkta ve konum taşımıyor — harita için adım ızgarası gerekir.
+- VOTEX 0.4.463 Windows setup üretildi.
+
+## 0.4.462 — 2 Kasım 2026
+
+### dene
+
+- de
+- VOTEX 0.4.462 Windows setup üretildi.
+
+## 0.4.461 — 2 Kasım 2026
+
+### Canlı 3D'de kanal seçimi
+
+- 14 baytlık çerçeve büyüklük adı taşımıyor (adim, zaman, K1, K2, A1, A2); üç eksenli B + konum zorunlu olduğu için eşleme yapılamıyordu. Tek kanallı sinyal rolü b_mag eklendi: |B| o sütunun değeridir (hypot yok). Seçiciler CANLI 3D panelinde, yazma tek yoldan deviceLink.saveDeviceFieldRoles.
+- PROTON profiline dokunulmadı: ble:PROTON eşlemesinde b_mag yok, eski zorunluluk aynen geçerli. Ölçüm: fieldRolesSingleChannel 6 + liveChannelSelect 8 + fieldRoles 16 + ui/live 570 test, Rust link_cmds 11, npm run build ve git diff --check temiz.
+- VOTEX 0.4.461 Windows setup üretildi.
+
+## 0.4.460 — 2 Kasım 2026
+
+### BLE taraması cihazı kaybetmiyor: pencere 10 sn, özelliksiz cihaz listede kalıyor
+
+- Tarama penceresi 4 saniyeden 10 saniyeye çıktı (panel `BLUETOOTH_SCAN_MS`). Özellikleri (ad/RSSI) okunamayan cihaz artık listeden sessizce atılmıyor: `bt_link::scan_entry` satırı üretir, adsız cihaz "adres …" kuyruğuyla görünür, `sort_scan_list` adı okunanları öne alır. Önceki kodda `properties()` hatası tüm taramayı düşürüyordu.
+- Ölçüm: WinRT GATT envanteri (`scripts/ble_inventory.ps1`, salt-okuma) bağlı cihazın LYWSD03MMC = Xiaomi termometre olduğunu gösterdi (pil `2a19`, sıcaklık/nem `ebe0ccb0`, MiBeacon `fe95`; 4 kayıtta 0 ölçüm çerçevesi). Aynı gün eski kayıt üretim çözücüsünden 383 çerçeve veriyor → "veri gelmiyor" vakası çözücü arızası değil yanlış cihaz bağlantısıydı.
+- Doğrulama: Rust `bt_link::scan_tests` 2/2, `ui/device/linkWiring.test.js` 36 test, tam JS paketi 3 506 test, `npm run build` temiz.
+
+## 0.4.458 — 2 Kasım 2026
+
+### BLE taraması cihazı kaybetmiyor
+
+- Tarama 4 saniyeden 10 saniyeye çıktı; özellikleri (ad/RSSI) okunamayan cihaz listeden sessizce atılmıyor, adresiyle görünüyor. Önceki kodda properties() hatası tüm taramayı düşürüyordu.
+- Ölçüm: WinRT envanteri (scripts/ble_inventory.ps1) bağlı cihazın LYWSD03MMC = Xiaomi termometre olduğunu gösterdi; 4 kayıtta 0 ölçüm çerçevesi. Eski kayıt üretim çözücüsüyle 383 çerçeve. Rust bt_link scan_tests 2, linkWiring.test.js 36, tam JS paketi 3506 test, build temiz.
+- VOTEX 0.4.458 Windows setup üretildi.
+
+## 0.4.456 — 2 Kasım 2026
+
+### Canli 3D sekmesi Artemis'te acildi: bosluk mavi, metal kirmizi, derinlik sinyalden
+
+- Operator istegi: bagli cihazdan gelen veri canli olarak 3B yeraltinda cizilsin, bosluk mavi, metal anomalisi kirmizi, boy sinyalden anlik cikarilsin. Hat zaten vardi (liveFeed -> liveSurface -> liveScene + liveAnalysis; renk tek kaynak structureMeshes.detectionBodyColor: negatif/dusuk bolge MAVI 0x1f5eff, pozitif tepe KIRMIZI 0xff4444; derinlik depthAnalysis nT modelinden olculur) ama CANLI 3D modulu ELIC sahibi oldugu icin VotexArtemis derlemesinde ray butonu SILINIYORDU. Modul paylasilan sahiplige alindi: Artemis modulleri artik live, legacy, tools, sys; paketleyici aynasi (RAIL_MODULES_BY_MODE, MODE_REQUIRED_MARKUP live-fold, MODE_REQUIRED_ENTRIES ui/live/livePanel.js) ve appMode testleri birlikte guncellendi. Onceki yarim kalan yayindan gelen duzeltme de bu surumde: ikili 14 bayt akisinda canli yol ayni kayitta 58 cerceve yerine 383 cerceve aliyor (atik 4564 -> 20 bayt). Olcum: appMode/ui/modules/ui/live 683 test, tam paket 3502 test, npm run build ve npm run build:artemis temiz, dist-artemis paketinde CANLI 3D etiketi + livePanel/liveScene chunk'lari var, git diff --check temiz.
+- VOTEX 0.4.456 Windows setup üretildi.
+
+## 0.4.455 — 2 Kasım 2026
+
+### Ikili 14 bayt akisi canli yolda artik kaybolmuyor
+
+- Olcum (gercek kayit, 5382 bayt, 14 baytlik bildirimler): ayni baytlarin toplu cozumu 383 cerceve verirken canli yol 58 cerceve uretiyor, 4564 bayti atik sayip atiyordu (326 yeniden hizalama) - panelin '0 nokta / bozuk' demesi veri yoklugu degil, atilan veriydi. Sebep: sayac tam +1 degilse 'hiza yok' denip tum tampon atiliyordu. Duzeltme tek yerde (createG3dAssembler + findContinuation): son cercevenin devami ileri taranarak bulunur (once sayac +1 + zaman adiminin kati, sonra 4096'ya kadar sayac atlamasi); bulunamazsa yalniz yarim cerceve olabilecek 13 bayt korunur ve gerisi atik olarak SAYILIR. Ayni kayit sonra: 383 cerceve, 20 bayt atik, 3 yeniden hizalama (toplu cozumle birebir). Bu cihaz votex-ble-12 metin cihazindan ayridir (operator: ayri program ayri cihaz, karistirma). Olcum: g3dFrames.test.js 13 (+2), tam paket 3502 test gecti, build ve git diff --check temiz.
+- VOTEX 0.4.455 Windows setup üretildi.
+
+## 0.4.454 — 2 Kasım 2026
+
+### Yeni bilgisayar kurulumu icin iki setup paketi uretildi
+
+- Kod 0.4.453 ile ayni; bu yayin paylasim/yeni makina kurulumu icin NSIS + Inno setup paketlerini uretir (Votex_0.4.454_Kurulum.exe ve VotexArtemis_0.4.454_Kurulum.exe, KURULUM_PAKETLERI koku). Setup hatti duman testi + hash kapisindan gecer; saklama penceresi kok klasorde urun basina en yeni 2 paketi tutar (0.4.448 budanir), ARSIV 6 ve karantina 1 dosyada kalir.
+- VOTEX 0.4.454 Windows setup üretildi.
+
+## 0.4.453 — 2 Kasım 2026
+
+### Setup arşivi budaması eski sürüm arşivini ve karantinayı da kapsıyor
+
+- Ölçüm: 19 GB'lık setup şişmesinin 12 GB'ı KURULUM_PAKETLERI/ARSIV (49 eski paket), 6,5 GB'ı karantina (_kirik-artemis, 113 kırık Artemis paketi) idi; saklama penceresi yalnız üç üretim klasörünü taradığı için bu iki kova hiç budanmıyordu. Artık setupPrune --all beş klasörü tek politikadan tarar (ARSIV en yeni 6, karantina en yeni 1, üretim klasörleri --keep), release 6d adımı --all ile bağlanır. Temizlik uygulandı: KURULUM_PAKETLERI 19 GB -> 2,6 GB, ikinci koşum plan dışı 0 (idempotent). Ölçüm: setupPrune.test.js 22 (mutlak yol/göreli anahtar eşleşmesi dahil) + release.test.js 58; build ve git diff --check temiz.
+- VOTEX 0.4.453 Windows setup üretildi.
+
+## 0.4.452 — 2 Kasım 2026
+
+### Cihaz JSON'unda eksik adım sayısı geçişlerden yazılıyor
+
+- Legacy3DMagDevice belgesi segment_ranges verip segment_steps vermediğinde motor 776 satırı 8 adıma çökertiyordu (3B harita 8 kaba hücre). Analiz kapısı eksik sayıları geçiş uzunluklarından yazıyor: 8 geçiş / 103-90-106-97-95-97-95-93 → 776 adım; bozuk aralıkta belgeye dokunulmuyor. Ölçüm: yeni legacySegmentSteps testleri + tam paket 3494 test, build temiz, git diff --check temiz.
+- VOTEX 0.4.452 Windows setup üretildi.
+
+## 0.4.449 — 2 Kasım 2026
+
+### Yön ve mesafe: eksen ölçeği kalibrasyondan
+
+- Hedef menzili 1 m kaydırma kalibrasyonunun eksen ölçeğiyle metreye çevriliyor; Δx ve Δy ayrı bölünüyor (tek çarpan eğik menzili bozuyordu: 3 m + 4 m → 4,82 m yerine 5,00 m). Birim kanıtı varsa birim kazanır, ikisi de yoksa metin 'birim' der.
+- Ölçüm: targetRange + positionCalibration (modül + CLI) + magCalibration → 4 dosya / 64 test geçti, vite build temiz.
+- VOTEX 0.4.449 Windows setup üretildi.
+
+## 0.4.448 — 1 Kasım 2026
+
+### GLOBAL 3D ikili cerceve cozucusu
+
+- Cihazin 14 baytlik ikili cercevesi cozuluyor; kanit yoksa metin yolu korunuyor.
+- VOTEX 0.4.448 Windows setup üretildi.
+
+## 0.4.447 — 1 Kasım 2026
+
+### Dilim birleştirme ve tekrar rozeti
+
+- Aynı ayak izi komşu dilimlerde tek nesne sayılır; yapı sayısı ve vekil z dilim sayısından bağımsız. Çiplerde ×N tekrar rozeti.
+- VOTEX 0.4.447 Windows setup üretildi.
+
+## 0.4.446 — 1 Kasım 2026
+
+### Dilim birleştirme ve tekrar rozeti
+
+- Aynı ayak izi komşu dilimlerde tek nesne sayılır; yapı sayısı ve vekil z dilim sayısından bağımsız. Çiplerde ×N tekrar rozeti.
+- VOTEX 0.4.446 Windows setup üretildi.
+
+## 0.4.445 — 31 Ekim 2026
+
+### CANLI 3D gizli havuz sebebi
+
+- Harita sahnedeyken konumsuz kaydin aday havuzu gizli kaliyordu ve sebep yazilmiyordu. Artik 2B notu sunu soyler: aday havuz gizli, sahnede harita var, havuz icin Oynat. Havuzun kendisi replay sahnesinde kurulur (degismedi). cumle livePool tek kaynaktan.
+- VOTEX 0.4.445 Windows setup üretildi.
+
+## 0.4.444 — 31 Ekim 2026
+
+### CANLI 3D aday havuz deneme paketi
+
+- Konum reddedilen kayitlarda #10 lidar x #12 tarama aday havuzu, tek cekim karti, seri oynatma ve 12 kanal monitoruyle deneme paketi. Esik/depth kurali degismedi.
+- VOTEX 0.4.444 Windows setup üretildi.
+
+## 0.4.443 — 31 Ekim 2026
+
+### CANLI 3D aday havuz
+
+- Konum reddedilen kayıtlarda cihaz eksenlerinden (#10 lidar × #12 tarama) aday havuz kuruldu: ana kutu + ölçü sırası küçük havuzları + mavi aday dolgu, metal varsa kırmızı gövde. Künye her yerde aday yazar, eşik/depth kuralı değişmedi.
+- VOTEX 0.4.443 Windows setup üretildi.
+
+## 0.4.442 — 31 Ekim 2026
+
+### CANLI 3D tek çekim kartı
+
+- CANLI 3D sağ panele tek çekim kartı eklendi: kayıt/canlışot |B| özeti ve göreli istikamet, konum uydurmadan. Biriken çalışma kopyası değişiklikleri 0.4.442 paketlerine alındı.
+- VOTEX 0.4.442 Windows setup üretildi.
+
+## 0.4.441 — 30 Ekim 2026
+
+### Konumsuz kayıtta Oynat açılır
+
+- Konum kapısı reddedilen kayıtlarda nokta üretilmediği için Oynat düğmesi hiç açılmıyordu. Oynatma sayacı seri ölçümlerinden kuruluyor: düğmeler açılıyor, tek hat kare kare uzuyor, sayaç ölçüm yazıyor. Konum uydurma yok.
+- VOTEX 0.4.441 Windows setup üretildi.
+
+## 0.4.440 — 30 Ekim 2026
+
+### Kimlik testinde adım seçimi
+
+- Canlı kimlik testi artık adım seçimli koşuyor: Duruş kilitli taban, koşu yalnız seçili adımlarla kuruluyor, seçim koşarken kilitli. Tek Z koşusu manyetik yazar eksen yazmaz; seçilmeyen adım ölçülemeyen sayılır.
+- VOTEX 0.4.440 Windows setup üretildi.
+
+## 0.4.439 — 30 Ekim 2026
+
+### Elle kimlik adımı ve sınırsız bağlantı
+
+- Kimlik testi artık süreyle kapanmıyor: adım yalnız Adımı bitir / Bitir ve ölç ile ilerler
+- Bağlantı kopunca yeniden deneme sayısı sınırsız; yalnız elle kesme durdurur (5 denemede bırakma kapısı kalktı)
+- Eksen baskınlık eşiği ölçülen bantla 1,25x ten 1,28x e kalibre edildi
+- 4 klasik şerit testi Prob-Radar varsayılanında GRID kipini açık seçiyor
+- VOTEX 0.4.439 Windows setup üretildi.
+
+## 0.4.438 — 30 Ekim 2026
+
+### CANLI 3D sekmesine 12 kanal teşhis monitörü ve vektör normları eklendi
+
+- 3D Canlı sekmesine 12 kanal anlık teşhis monitörü eklendi (ui/live/channelMonitor.js): anlık değer, min/max aralığı, sıfırlama (tare) delta farkı, dinamik seviye çubuğu ve ani sıçrama (spike) uyarısı.
+- Türetilen 3 vektör normu rozeti eklendi: |#2,#3| eğim/yerçekimi normu (~1000 LSB, 1g yerçekimi / pitch-roll açısı), |#4-#6| manyetik anomali şiddeti ve |#7-#9| yön/pusula normu (~247 LSB).
+- Operatör kontrolleri: Tare (sıfırlama), Dondur (pause) ve Min/Max sıfırlama düğmeleri bağlandı.
+- Testler: channelMonitor unit testleri eklendi, tam JS test paketi (239 dosya / 3306 test) ve cargo check doğrulandı.
+- VOTEX 0.4.438 Windows setup üretildi.
+
+## 0.4.437 — 29 Ekim 2026
+
+### CSV'de sayı değil vekil z-skoru karşılaştırılabilir
+
+- Yoğunluk normalizasyonu ölçüldü: 3×3 yumuşatma + işaret kapısı DENENDİ ve KALDIRILDI (real 38→6, geometri oranı 24,6×→78–100×; küçük gerçek yapıları siler). Vekil (surrogate) yaklaşımı eklendi (ui/viewer/csvDensityNorm.js): aynı koordinat, Data 5 kez karıştırılıp z=(real−ortalama)/sd ölçülür. 3 gerçek .dat: real z 6,4 · 8,6 · 3,2 (ort. 6,0) · rastgele konum z 5,1 · 4 · 4 (ort. 4,4). Sonuç: z SİNYAL VARLIĞI için karşılaştırılabilir; yapı SAYISI hâlâ geometrinin fonksiyonu (ham 38 vs 933) — 'şu dosyada daha çok yapı' kanıt değil. Rapor: reports/csv-vs-canli/dat-kontrolleri.md.
+- VOTEX 0.4.437 Windows setup üretildi.
+
+## 0.4.436 — 29 Ekim 2026
+
+### Gerçek .dat dosyalarında CSV bulguları sınandı
+
+- Üç gerçek .dat dosyası (16 386 nokta / 128×128 ızgara) aynı motorla dört varyantta koştu: real 38 · Data karıştırılmış 10 (3,8× sinyal katkısı VAR) · rastgele konum 933 (24,6×) · koordinat satırları karışık 720. Yani sinyal tespitlere katkı veriyor ama YAPI SAYISI ızgara/IDW geometrisinin fonksiyonu — 'şu dosyada daha çok yapı var' karşılaştırması kanıt değil. Araç: scripts/csvDatCompare.test.js (opt-in), rapor: reports/csv-vs-canli/dat-kontrolleri.md, kural AGENTS.md.
+- VOTEX 0.4.436 Windows setup üretildi.
+
+## 0.4.435 — 29 Ekim 2026
+
+### CSV ile canlı hat aynı kayıtta ölçüldü
+
+- Aynı 4 gerçek cihaz kaydı iki hattan geçirildi (scripts/liveCsvCompare.test.js, opt-in): CSV 'pair' konumu 24 yapı bulurken aynı koordinatta KARIŞTIRILMIŞ |B| 25, RASTGELE konum 82, satır sırası 99 üretti; canlı hat 0 (3/4 kayıtta konum kapısı durdu, geçen kayıtta 3 255 nokta 4 hücreye çöküyor). Yani CSV'nin bulgu sayısı sinyal değil geometri/IDW artefaktı — eşik değil kanıt farkı. Rapor: reports/csv-vs-canli/latest.md; kural AGENTS.md'de. Test: tam JS paketi 238 dosya / 3 285 test.
+- VOTEX 0.4.435 Windows setup üretildi.
+
+## 0.4.434 — 29 Ekim 2026
+
+### Kimlik adım kayıtları diyalogsuz yazılıyor
+
+- 💾 Adım kayıtları artık sabit klasöre (veri kökü/identity) doğrudan yazıyor — native kaydetme diyaloğu kapatılınca ölçüm kaybolmuyor (1 m koşumunun dosyası bu yüzden hiç oluşmamıştı). Panel yazılan TAM yolu basıyor; boş/bozuk ve adımsız içerik yazımdan önce reddediliyor. Test: identity_export (5) + liveIdentityWiring (12) + tam JS paketi 237 dosya/3 284 test.
+- VOTEX 0.4.434 Windows setup üretildi.
+
+## 0.4.433 — 29 Ekim 2026
+
+### Konum sütunu: bilinen mesafeyle ölçüm
+
+- Konum eşlemesi artık profilden değil ÖLÇÜMDEN gelir: kimlik koşumunun 1 m'lik kaydırma pencereleri (stance gürültü tabanı, shift_x/shift_y uçları) karşılaştırılıp sütun ve birim/metre ölçülüyor; eksenler ayrışmazsa eşleme yazılmıyor. Panel sonuç satırında 'konum ölçüldü: X ← #k · Y ← #m' basılıyor, CLI --apply ile shared/positionCalibration.json yazılıyor. Ölçüm (4 gerçek kayıt): bu makinede konum kanalı yok — |#2/#3| çiftinin büyüklüğü dört kayıtta da sabit (CV %0,2–12,9), yani çift uzamıyor, dönüyor (yerçekimi bileşenleri); 13:33 kaydını 'konumlu' sayan eski yorum yanlıştı (menzil küçük olduğu için kapı ateşlenmemişti).
+- VOTEX 0.4.433 Windows setup üretildi.
+
+## 0.4.432 — 29 Ekim 2026
+
+### Canlı kayıt: önceki kaydı yükleme ve HİBRİT dışa aktarımı
+
+- Son kaydı yükle artık 0 baytlık dosyaya düşmüyor: hedef kuralı boş kaydı atlayıp en yeni dolu kaydı seçiyor, liste boş dosyayı '· boş' diye işaretliyor ve atlanan dosya nota yazılıyor. Canlı ölçüm/yüklü kayıt artık HİBRİT sekmesinin istediği iki dosyaya yazılıyor: x,y,|B| satırlı .dat ve 2B harita PNG (tek dönüşüm ui/live/acquisitionExport.js, 3 nokta/aynı konum kapısı, konum reddinde sebep panelde). Gerçek kayıtla ölçüldü: 3255 satır .dat -> 1401 füzyon hücresi.
+- VOTEX 0.4.432 Windows setup üretildi.
+
+## 0.4.431 — 29 Ekim 2026
+
+### Eksen koşumu: işaret/sayı tutarlılığı ve boş bant
+
+- 8 adımlı gerçek koşum eksen ayrımı üretmedi (X 1,01x · Y 0,99x · Z 0,56x, en güçlü sütun üç pencerede de #5) ve bant boş çıktı; eşik 1,25x DEĞİŞMEDİ, ölçüm rapora yazıldı. Panel satırında işaret ve sayı artık aynı sütundan (kazanan) okunuyor; bitişik sütun notu tekrar koşum reçetesini yazıyor. Kalibrasyon CLI'ı --band ile panelin yazdığı banttan da çalışıyor.
+- VOTEX 0.4.431 Windows setup üretildi.
+
+## 0.4.430 — 29 Ekim 2026
+
+### Eksen baskınlık eşiği ölçüm aracı
+
+- Eksen eşiği artık ölçümle konur: kendi/sızma bandı, panelde ölçülen oran + öneri satırı, adım kayıtlarını JSON yazan düğme ve npm run axis:calibrate --apply. Bant boşsa eşik yazılmaz; 1,25× ölçülmedi (cihazda eksenli koşum yok).
+- VOTEX 0.4.430 Windows setup üretildi.
+
+## 0.4.429 — 29 Ekim 2026
+
+### Kimlik testi: eksenli protokol
+
+- Beş adımlı cihaz kimlik testi eksen ayrımı yapacak şekilde yeniden düzenlendi: mıknatıs X/Y/Z ayrı adımlar, kaydırma X/Y ayrı adımlar (8 adım, 113 s). Eksenler ayrışmazsa kimlik kalır, eksen yazılmaz ve not sebebi söyler.
+- Ölçüm: gerçek koşumda tek mıknatıs penceresi 10 bitişik sütunu birlikte oynattığı için Bx/By/Bz atanamıyordu; dik iki kaydırma Konum X/Y sırasını verir. Eşik 1,25x henüz kalibre edilmedi.
+- VOTEX 0.4.429 Windows setup üretildi.
+
+## 0.4.428 — 29 Ekim 2026
+
+### |B| tek hat kart başlığı
+
+- Konumsuz kayıtta 2B kartın alt başlığı ve ekran okuyucu etiketi artık görünümü doğru anlatıyor: "|B| tek hat · ölçüm sırası" ("üstten · imleç son ölçüm" ne üstten harita ne imleç var). Metin tek kaynaktan (LIVE_SERIES_SUB).
+- Ölçüm: kurulu 0.4.427'de aynı kayıt 2 922 ölçüm · 2.4–1892 nT ile tek hat olarak çizildi, alt başlık eski cümlede kalmıştı.
+- VOTEX 0.4.428 Windows setup üretildi.
+
+## 0.4.427 — 29 Ekim 2026
+
+### Konum yoksa |B| tek hattı
+
+- Konum kapısı bir kaydı reddettiğinde 2B kart artık boş kalmıyor: ölçülen |B| ölçüm sırasıyla tek hat olarak çiziliyor; renk, sayılar ve ölçüm çubuğu aynı signedScale'ten geliyor. Nokta/konum UYDURULMUYOR — yatay eksen ölçüm sırasıdır.
+- Künye sebebi yazıyor: 'konum yok — |B| tek hat (N ölçüm · min–max nT) · yatay eksen ölçüm sırası, konum değil'; tek örnek varsa çizgi çizilmez. Ölçüm: gerçek kayıt 2 922 örnek · 119–1626 nT (ikinci kayıt 1 398 · 50.2–1021 nT), nokta 0.
+- VOTEX 0.4.427 Windows setup üretildi.
+
+## 0.4.426 — 29 Ekim 2026
+
+### Oynatma durum satırı konum reddini yazar
+
+- Konum kaynağı reddedildiğinde oynatma durum satırı artık "ölçüm noktası okunamadı" demiyor: dosya · boyut · kısa sebep yazıyor ("konum yok — çift eğim/yönelim (CV %5,42 · salınım 13,05 m)"); uzun gerekçe alttaki künyede kalıyor.
+- Sebep tek kaynaktan (positionSource kısa biçimi) gelir ve kaydın künyesinde taşınır; panel kendi cümlesini kurmuyor. Ölçüm: kurulu 0.4.425'te beş gerçek kaydın hepsi bu yüzden 0 nokta veriyordu, durum satırı ile künye çelişiyordu.
+- VOTEX 0.4.426 Windows setup üretildi.
+
+## 0.4.425 — 29 Ekim 2026
+
+### Ölçüm çubuğu ve sıfır yeşil renk rampası
+
+- Canlı 2B haritanın sol kenarına ölçüm çubuğu eklendi: 21 sayı, sıfır çizgisi, verinin kendi min..max ölçeği; çubuk, harita ve kutup kipi aynı renk fonksiyonunu (hybrid/signedScale) okur.
+- Renk rampası tek kaynak: mavi → camgöbeği → YEŞİL (0) → sarı → kırmızı; nötr alan artık kırmızı değil yeşil, ölçüm yoksa çubuk çizilmez ve sebep yazılır.
+- 0.4.424 paketlemesi release derlemesinde düştüğü için aynı içerik yeniden paketlendi; ölçüm: çubuk 58 × 419 px, 21 sayı (üst 1.714 / alt −7.286), sıfır %80,96, taşma yok.
+- VOTEX 0.4.425 Windows setup üretildi.
+
+## 0.4.424 — 28 Ekim 2026
+
+### Ölçüm çubuğu: sıfır yeşil, tek kaynak renk skalası
+
+- Canlı 2B haritanın sol kenarına ölçüm çubuğu eklendi: 21 sayı, sıfır çizgisi, verinin kendi min..max ölçeği.
+- Renk rampası tek kaynak (hybrid/signedScale): mavi → camgöbeği → YEŞİL (0) → sarı → kırmızı; nötr alan artık kırmızı değil yeşil.
+- Çubuk, 2B harita ve kutup kipi aynı ölçeği okur; ölçüm yoksa çubuk çizilmez, sebep yazılır.
+- Ölçüm: 58 × 419 px çubuk, 21 sayı (üst 1.714 / alt −7.286), sıfır %80,96, taşma yok; testler 225 dosya / 3147 test geçti.
+- VOTEX 0.4.424 Windows setup ÜRETİLEMEDİ: paketleme adımı release derlemesinde düştü; aynı içerik 0.4.425'te paketlendi.
+
+## 0.4.423 — 28 Ekim 2026
+
+### Canlı yön oku gerçek baş ölçümüne bağlandı; kanıt yoksa çizilmiyor
+
+- Canlı ok artık #2/#3 açısı değil, yerçekimi + manyetik üçlüden eğim telafili GERÇEK baş (atan2(mag·yh, mag·xh)). Kapı ÖLÇER: manyetik kanalın DC bileşeni (|ort|/SD >= 3), geçerli yerçekimi referansı (|acc| CV <= %15) ve en az 12 örnek; kanıt yoksa 3B iğne ve 2B ok çizilmez, künye ölçülen sebebi yazar. Arşivdeki 10 dolu kayıtta manyetik kanal sıfır ortalamalı (oran 0,029-0,14) ve adlandırılmış ivme üçlüsü yok, yani ok bu veriyle çizilmiyor - veri o yönü taşımıyor.
+- VOTEX 0.4.423 Windows setup üretildi.
+
+## 0.4.422 — 28 Ekim 2026
+
+### Canlı yön oku artık konum yönü ve kanıtsız çizilmiyor
+
+- Canlı 3B iğne ile 2B harita oku, #2/#3 konum olduğu için 'konum yönü · çerçeve orijinine göre' diye etiketleniyor; tarama boyunca yön 45°'den az değişiyorsa (ölçülen 12 kayıtta 1-27°) ok hiç çizilmiyor ve künye ölçülen yayılımı sebep olarak yazıyor. 3B ve 2B aynı kararı tek modülden okuyor.
+- VOTEX 0.4.422 Windows setup üretildi.
+
+## 0.4.421 — 28 Ekim 2026
+
+### Canlı 3B etiket kalabalığı
+
+- Etiket yalnız SEÇİLİ satıra basılır; seçim yokken sahne yazısızdır (her metale plaka basmak haritayı kapatıyordu).
+- 0,6 m altındaki gövde seçilse de etiket taşımaz (0,1 × 0,2 m metale 2,20 m plaka basılmaz); ölçüsü okunamayan gövde de etiketsiz — kimlik listede ve seçim vurgusunda.
+- Ölçüm: gerçek kayıt 2 922 nokta / 34 metal · 0.4.420'de 34 etiket, 6 235 etiket pikseli (%0,39), 235 bileşen.
+- VOTEX 0.4.421 Windows setup üretildi.
+
+## 0.4.420 — 28 Ekim 2026
+
+### CANLI 3D yüzeyi yeşil ve yarı saydam; bulunan yapılar etiketli
+
+- CANLI 3D'nin manyetik yüzeyi artık YEŞİL ve daha saydam: opaklık 0,42 ve derinlik yazımı kapalı, böylece altında duran analiz gövdeleri görünür. Renk hâlâ ÖLÇÜLEN değerden türer (koyu→açık yeşil), düşük alan mavisi korunur; HİBRİT'in manyetik yüzeyi değişmedi (varsayılan palet aynı).
+- Bulunan her yapı gövdesinin ÜSTÜNE etiket kondu: tür + YALNIZ ölçülmüş derinlik ('ODA · 2.6 m'), kanıtı yetmeyen tünel 'KORİDOR ADAYI', host'suz kırmızı 'BAĞIMSIZ KIRMIZI ANOMALİ'. Sözcükler tek kaynaktan (objectSummary.objectSceneLabel); etiket gövdenin çocuğudur, seçim indeksleri kaymaz, uzun etiket sahne açıklığının yarısıyla sınırlanır. Tuval yoksa etiket atlanır ve sebep yazılır.
+- Ölçüm (vite + gerçek DOM + three): yüzey opacity 0,42 · depthWrite false · palette green, 16/16 dolu vertex yeşil baskın; 3 gövde → 3 etiket (ODA · 2.6 m · TÜNEL · 3.4 m · METAL), etiket 0,4 m yüksekliğinde ve gövdenin üstünde. Testler: gridRender +3, liveScene +2, objectSummary +4; tam paket 219 dosya / 3061 test, build temiz.
+- VOTEX 0.4.420 Windows setup üretildi.
+
+## 0.4.419 — 28 Ekim 2026
+
+### 2B haritaya pusula cetveli ve ölçek çubuğu
+
+- 2B saha haritasının çevresine cetvel eklendi: 15°'de bir tik, 45°'de bir derece, K üstte · D sağda · G altta · B solda. Açı kuralı haritadaki yön okuyla AYNI (0° = D, haritanın sağı); ikinci bir açı kuralı yazılmadı. Tiksler harita karesinin DIŞINA bakar, veri örtülmez.
+- Ölçek çubuğu ÖLÇÜLEN çerçeveden türer (10 m kare → 2 m / 64 px); çerçeve yoksa çubuk çizilmez ve künye sebebi yazar. Cihaz manyetik kuzey ölçmediği için künye her zaman 'pusula kuzeyi değil' der: K haritanın üstünü gösterir. Kutup kipinde cetvel künyesi temizlenir.
+- Ölçüm (gerçek tarayıcı, canlı panel): tuval 376×400 bitmap ~199×212 CSS; harf ~8,5 px, derece ~6,9 px; sekiz etiketin tamamı harita karesinin dışında ve tuval içinde, dört kenarda da mürekkep var; künye 'cetvel: K üstte · 0° = D (haritanın sağı) · ölçek 2 m · pusula kuzeyi değil'. Testler: planCompass 14, livePlanView +3 (gerçek çizim çağrıları), livePanel bağlantısı.
+- VOTEX 0.4.419 Windows setup üretildi.
+
+## 0.4.418 — 28 Ekim 2026
+
+### Durdurulan oynatmada yön oku künyeyle aynı kareyi anlatır
+
+- 2B saha haritası künyesini artık ÇİZİLEN yüzeyin nokta listesinden yazar (liveSurface.points); oynatma ⏹ ile durdurulunca künye kaydın son noktasını yazmıyor — ok, imleç, iz ve künye aynı kareden doğuyor.
+- Ölçüm: 0.4.417 kurulu pakette 2. karede durdurulunca künye 'x 0.0 · y 9.0 m' derken ok eski karede (45°) kalıyordu, hatta ok haritanın dışına düşüyordu; yeni test bunu kilitliyor (düzeltme geri alınınca test düşüyor).
+- Tam JS paketi 218 dosya / 3035 test geçti, build temiz, git diff --check temiz; Rust'a dokunulmadı.
+- VOTEX 0.4.418 Windows setup üretildi.
+
+## 0.4.417 — 28 Ekim 2026
+
+### 2B saha haritası yön oku
+
+- CANLI 3D'nin sağ panelindeki 2B saha haritası ölçülen istikameti artık ok olarak gösteriyor; ok 3B iğnenin AYNI ölçümünden doğuyor (açı ikinci kez hesaplanmıyor) ve haritanın kendi izdüşümüyle yerleşiyor — kare olmayan çerçevede harita gerilirken ok da aynı oranda geriliyor, kenara varan ok kırpılmıyor yön boyunca kısalıyor.
+- Veri zayıfsa ok ÇİZİLMEZ ve künye sebebi yazar: 'yön oku yok — #2/#3 yön taşımıyor (sıfır)'. Ölçüm yok, çerçeve yok, gösterim uzunluğu yok ya da istikamet harita düzlemine dikse de ok uydurulmaz; facing hiç verilmezse künye yön satırı yazmaz.
+- Ölçüm: gerçek tarayıcıda güçlü veride ok 111 piksel tam rgb(255,210,63) (model 160,80 → 229,126), künye 'yön oku 53° · prob çerçevesi'; zayıf veride 0 piksel. Testler: livePlanMap +9, livePlanView +3 (gerçek tuval), tam JS paketi 218 dosya / 3 034 test, build ve git diff --check temiz.
+- VOTEX 0.4.417 Windows setup üretildi.
+
+## 0.4.416 — 27 Ekim 2026
+
+### Bağlantı başarısı kanıt ister
+
+- Bağlantı sonucu TEK kuraldan okunur (ui/device/linkOutcome.js -> readLinkOutcome): başarı yalnız connected === true kanıtıyla yazılır; BLE hatası trace.error'dan, seri hatası lastError'dan okunur, sebep yoksa "sebep bildirilmedi" denir — sebep uydurulmaz.
+- Yanıltıcı durum satırı düzeltildi (0.4.415 kurulu uygulamada ölçülmüştü): cihaz yokken Bağlan basıldığında ekran "Bağlandı — <id>" yazarken sağlık satırı "Bağlı değil" diyordu. Artık "Cihaz bağlantısı: <gerçek sebep>" yazılır; elle bağlanma ve otomatik yeniden bağlanma aynı kuralı okur ve kanıtsız bağlantıda veri dinleyicisi kurulmaz.
+- Ölçüm: linkOutcome 11 test + linkWiring 29 test (iki yol + "Bağlandı" satırının kanıttan sonra gelmesi), tam JS paketi 210 dosya / 2928 test, npm run build temiz; canlı DOM (vite 1420, sahte köprü, gerçek panel): başarısız BLE -> "Cihaz bağlantısı: Bluetooth adaptörü bulunamadı" + "Bağlı değil" (Bağlandı iddiası yok), başarılı BLE -> "Bağlandı — PROTON · 1 bildirim kanalı" + "Bağlı · henüz veri yok (1.5 sn)".
+- VOTEX 0.4.416 Windows setup üretildi.
+
+## 0.4.415 — 27 Ekim 2026
+
+### Canlı sinyal hattı: anomali skoru, eğim ve ölçek durumu CANLI 3D panelinde
+
+- Cihaz akışı Rust canlı sinyal hattına bağlandı: gelen 12 sütunlu satırlar yeni arayüz kapısından (ui/device/magSignal.js) 250 ms'de bir gönderilir ve CANLI 3D panelinde canlı akış satırının hemen altında (live-mag-signal) skor, |B|, eğim, taban/ölçek ve örnek sayısı olarak görünür.
+- Ölçüm Rust'ta (src-tauri/src/mag_signal.rs + mag_signal_push / mag_signal_reset komutları): pitch/roll eğimi, yerçekimine hizalı çözümleme (düşey/yatay), koşan medyan taban ve MAD ölçeği (tek sıçramalı seride IQR yedeği) ile 0-100 GÖRECE anomali skoru. Pencere dolmadan ve ölçek yoksa (sigma=0) skor YAZILMAZ; sayı uydurulmaz.
+- Ölçülmüş sınır: |B| eğimle DÜZELTİLMEZ (büyüklük dönmeye kapalıdır; karşılığı düşey/yatay ayrıştırmadır) ve asıl giderilebilen artefakt pas seviye kaymasıdır - taban sıfırlama yeni pas/oturum başına bağlandı. Oynatmada canlı sinyal ölçülmez ve satır bunu söyler; köprü yoksa yalnız masaüstü uygulamasında ölçüldüğü yazılır.
+- Genişlik uyuşmazlığı arayüzde 'sözleşme dışı' olarak, bozuk 12 sütunlu satır Rust'ta 'kırpılmış satır' olarak AYRI sayılır; okunamayan hücre sıfır yazılmaz. Ölçüm: magSignal 20 + bağlantı 6 test (JS-Rust komut adları birlikte kilitli), mag_signal 18 Rust testi, tam JS paketi 209 dosya / 2916 test; canlı DOM ölçümünde tam satır 438 px'te tek satır, kırpma yok.
+- Bu sürüm ayrıca cihaz kayıtları için manyetik akış analiz aracını içerir (scripts/magnetic_stream_analysis.py, npm run magnetic:analyze): eksik/kırpılmış satır ayıklama, eğim, seviye tabanı çıkarımı ve sıçrama işaretleme; |B|'nin dönmeye kapalı olduğu kanıtlanır ve gerçek kayıtlarda taban çıkarımının sağlam sd azalması %23,5-54,0 ölçülür. Rapor: reports/manyetik-analiz/latest.md
+- VOTEX 0.4.415 Windows setup üretildi.
+
+## 0.4.414 — 27 Ekim 2026
+
+### Küre taramasında boşluk (negatif) yönü de raporlanır
+
+- Küre yön göstergesi artık TEPE (pozitif · metal) yanında ÇUKUR (negatif · boşluk) istikametini ayrı satırda yazar; iki uç tek modelden (extremeDirection ±1) ve AYNI kanıt kapılarından geçer (kontrast > 0, kontrast/kalan gürültü ≥ 2×, R² ≥ 0,50).
+- Boşluk satırı ölçülen çukur değerini sıfıra göre söyler (sıfırın altında / tam sıfır / sıfırın üstünde · negatif alan ölçülmedi); sıfıra yakın diye sayısal eşik KONMADI. Ölçü anomali sütunudur (Data → magnetic), X/Y/Z yalnız yön vektörüdür ve hiçbir yerde ölçü sayılmaz.
+- Ölçüldü (em3dik.dat · 16 386 yön · 6 485 negatif / 9 901 pozitif): tepe yatay 327° / düşey −42° (kontrast 804 · 2,9×) · BOŞLUK yatay 167° / düşey −25° · çukur ortalaması −592 nT (sıfırın altında) · 2,4×; yarı örnekler 170°/−24° (2,7×) ve 152°/−25° (2,2×), ölçüler karıştırılınca reddedilir.
+- Sınır: iki uç tam karşıt değil (yatay fark 160°, düşey 17°) — boşluk yönü tepenin tersi diye türetilemez, ayrı ölçülür; etiket olmadığı için sahadan doğrulanmadı. Test: directionFinding 16 (11 → 16), tam JS paketi 207 dosya / 2 890 test.
+- VOTEX 0.4.414 Windows setup üretildi.
+
+## 0.4.413 — 27 Ekim 2026
+
+### Negatif veri mavi, pozitif kirmizi
+
+- Motorun tespit kaydi artik olculen kutuplulugu tasiyor (det.sign: -1 dusuk/negatif bolge, +1 yuksek tepe) ve govde rengi TEK kuraldan okunuyor: structureMeshes.detectionBodyColor -> negatif MAVI (0x1f5eff), pozitif KIRMIZI (0xff4444); imzasiz eski kayitta renk uydurulmaz, tur rengi kalir. Canli 3D (liveScene.showLiveStructures) ve HIBRIT 3B (unifiedAnalysis.drawStructures) ayni kurali kullanir; boylece ayni turdeki (or. tunel) negatif bolge mavi, pozitif tepe kirmizi cizilir.
+- VOTEX 0.4.413 Windows setup üretildi.
+
+## 0.4.412 — 27 Ekim 2026
+
+### Kutup kipinde 3B kart kapanır
+
+- 2B haritada Kutup kipi secilince sag paneldeki 3B onizleme kapanir: yuzey metre cercevesinde (x/y) kurulur, kutup eksenleri derece ve nT'dir; ikisini ayni sahnede gostermek nT->metre uydurma olcek isterdi. Cizim durur, tuval gizlenir, 3B kontrolleri pasiflesir ve sebep kartta yazilir (tek kaynak livePolar.POLAR_SCENE_OFF_NOTE); Metre kipine donuste ayni gorunum kaldigi yerden surer.
+- VOTEX 0.4.412 Windows setup üretildi.
+
+## 0.4.411 — 27 Ekim 2026
+
+### 2B haritada kutup (yon) kipi
+
+- 2B harita kartina Metre | Kutup secimi eklendi: kutup kipinde #2/#3 yer koordinati degil YON olarak okunur (aci = atan2(#3,#2), yaricap = olculen |B|); karar tek yerde ui/live/livePolar.js, cizim renderLivePolar, kip setPlanMode. Olculdu (27 Ekim iki kayit, uygulamanin kendi nokta hatti): metre kipinde cerceve 7,52x8,81 / 10,59x13,15 m ve 'iz' 604 / 1401 m (4 dakikada yurumez); kutup kipinde yon 8-70 / 354-71 derece (3-4/12 dilim), yaricap |B| 3-1316 / 2-1892 nT. Kutup daha az gurultulu degil (5 cm kutu sd p50 69/79 nT, 2 derece dilim 176/255 nT) - yalniz durust eksen. Varsayilan Metre kalir.
+- VOTEX 0.4.411 Windows setup üretildi.
+
+## 0.4.410 — 27 Ekim 2026
+
+### Küre yön taramasından hedef istikameti
+
+- Küre biçimli yön taraması (16 386 yön, |r| sabit 300) artık CSV VERİ sekmesinde hedef istikametini yazıyor: yatay 327° / düşey -42° (prob çerçevesi). Açı yalnız kanıt kapıları geçilirse yazılır: yön sayısı >= 60, yarıçap yayılımı <= %25, R2 >= 0.50, tepe kontrastı / kalan gürültü >= 2x; aksi halde gösterge susar ve sebebi ölçülen sayılarla söyler. Modeldeki doğrusal bağımlılık (küre üzerinde nx2+ny2+nz2=1) izsiz bazla giderildi; Number(null)=0 tuzağı kapalı.
+- VOTEX 0.4.410 Windows setup üretildi.
+
+## 0.4.409 — 27 Ekim 2026
+
+### Derinlik etiketi dürüstleşti: "ölçülen" yerine "tahmini"
+
+- Cihaz verisinde z yok (8 kayıt · 14 605 çerçeve: konum yalnız #2 X / #3 Y); boşluk kartı derinliği analyzeDepth modelinin tahmini olduğu için satır "tahmini derinlik" yazıyor, hükümler TAHMİN BANDINDA / TAHMİNDEN SIĞ / TAHMİNDEN DERİN, kart notu "cihaz z göndermiyor" diyor ve alan adları estimatedDepth* oldu.
+- VOTEX 0.4.409 Windows setup üretildi.
+
+## 0.4.408 — 27 Ekim 2026
+
+### CANLI 3D: boşluk işaretleri sağ panel 2B haritasında — mavi yalnız veriyle desteklenene
+
+- Operatörün elle koyduğu boşluk işaretleri sağ paneldeki 2B haritada da görünür; yerleştirme imleç/iz ile aynı izdüşümden gelir (ikinci kural yok, işaret hücre oranından metreye çevrilir), mavi renk yalnız cihaz verisinde düşüş ölçülen işarete çizilir (karar tek yerden: liveVoidEvidence hükmü) ve mavi tek kaynaktır (lowField.LOW_FIELD_RGB; 3B gövde de oradan türetilir). Künye işaret sayısını ve kaçının mavi olduğunu yazar; eşik ölçülmediyse mavi iddiası yazılmaz. Ölçüldü: gerçek tarayıcıda destekli işaret diskinde 348 mavi piksel / 4 904 değişen piksel, desteksiz işarette kesikli halka çizildiği hâlde 0 mavi; tam paket 201 dosya / 2 846 test, build ve diff-check temiz.
+- VOTEX 0.4.408 Windows setup üretildi.
+
+## 0.4.407 — 26 Ekim 2026
+
+### Bosluk isaretinin derinligi olculur
+
+- CANLI 3D'de bosluk isaretinin derinligi artik cihaz verisinden olculur: ayni alandaki en buyuk bitisik dusuk toplulugun analyzeDepth derinlikleri medyan + en sig-en derin bant olarak yazilir, girilen derinlik bu bantla karsilastirilir (bant icinde / olcumden sig / olcumden derin).
+- Derinlik olculmediyse sayi uydurulmaz: satir 'olculen derinlik yok - Analiz derinligi olcer' yazar, girilen deger olcum gibi gosterilmez; kanit onbellegi depthGrid sayisini anahtara katar ve analiz sonunda kart tazelenir. Olcum: liveVoidEvidence 14 + liveVoidDraw 17 + livePanel 61 test; tam paket 200 dosya / 2835 test; build ve git diff --check temiz.
+- VOTEX 0.4.407 Windows setup üretildi.
+
+## 0.4.406 — 26 Ekim 2026
+
+### Bosluk isareti cihaz verisiyle karsilastirilir
+
+- CANLI 3D'de elle konulan bosluk isareti artik bir SORGUDUR: isaretin icine dusen OLCULMUS hucreler cihazin kendi dusuk-alan esigine gore karsilastirilir; kart her isaret icin hucre sayisi, medyan, esik, hukum (veride dusus var / yok / olcum yetersiz / esik olculemedi), olculen alan ve saha koordinatini yazar.
+- Hukum VERIYI anlatir: 'veride dusus yok' denir, 'bosluk yok' denmez (sensor goremedigi boslugu yok saymaz). Olculen alan firca degil, en buyuk BITISIK dusuk toplulugun hucre alanidir; esik olculmediyse karsilastirma yapilmaz; isaret hala tespit degildir (analiz listesine/sayaca girmez).
+- 3B'de renk kanittan gelir: veriyle desteklenen isaret mavi, desteksiz isaret eski koyu renkte. Olcum: liveVoidEvidence 9 + liveVoidDraw 17 + livePanel 60 test; tam paket 200 dosya / 2829 test; build ve git diff --check temiz; gercek tarayicida 425 px ve 340 px viewport'ta kirpma yok.
+- VOTEX 0.4.406 Windows setup üretildi.
+
+## 0.4.405 — 26 Ekim 2026
+
+### Cihaz rol ekraninda olculen alan imzalari
+
+- Her alanin yaninda olculen imza (konum / manyetik / sabit buyukluklu yon vektoru / tanimsiz) gosterilir; olcum yoksa alan adi yazilmaz, sebebi yazilir. Olcum eslesmis satirlardan: >=60 satir, >=4 tekrar hucresi, yalniz basliksiz #1..#12 akis. Siniflandirma tek modulde (ui/device/fieldSignatures.js) - denetim betigi de oradan okuyor.
+- VOTEX 0.4.405 Windows setup üretildi.
+
+## 0.4.404 — 26 Ekim 2026
+
+### CANLI 3D'de elle boşluk çizimi
+
+- CANLI 3D'ye 'Boşluk çiz — elle işaret' kartı: 3B sahnede tıklayıp sürükleyerek boşluk işaretlenir; derinlik ve fırça yarıçapı çubuklarla girilir, vuruş bazında Geri Al ve Temizle vardır.
+- İşaret TESPİT DEĞİLDİR: analiz listesine/sayaçlara girmez, kart ve satır 'operatör işareti' der; derinlik 'girilen' olarak yazılır (cihaz derinliği ölçmez). Konum hücre uzayında saklanır, çerçeve büyüyünce yüzeyde aynı yerde kalır.
+- Ölçülen kusur düzeltildi: kart yalnız bağlanışta basıldığı için veri gelince düğme pasif kalıyor, işaret katmanı sahneyle eşitlenmiyordu ('3B'de görmüyorum'); artık her turdan sonra tazelenir. Yeni kayıt yüklenince önceki taramanın işaretleri kaldırılır (başka taramanın kanıtı gibi okunmasın).
+- Ölçüm: gerçek tarayıcıda 5 işaret → sahnede 5 gövde (y −1,5 ve −4 m, girilen derinlikler), kart 335×222 px; JS paketi 197 dosya / 2 782 test, build + cargo check + git diff --check temiz.
+- VOTEX 0.4.404 Windows setup üretildi.
+
+## 0.4.403 — 26 Ekim 2026
+
+### CSV boşluk dilimi kartı
+
+- CSV VERİ sekmesine yatay (x–z) boşluk dilimi kartı: seçili derinlik diliminin plan ısı haritası (ölçüm olmayan hücre delik, boyanmaz), fırçayla boşluk işaretleme, global Geri Al/İleri Al ve oturum kaydı (voidStrokes).
+- Ölçüm: gerçek arşiv CSV'sinde (1 953 yeraltı noktası) plan %58 dolu / %42 delik; dilim 3/8'de 243 nokta · 154 hücre (%7); işaretler tespit sayılmaz, birim kanıtı yoksa m² yazılmaz. JS paketi 2 765 test geçti, build temiz.
+- VOTEX 0.4.403 Windows setup üretildi.
+
+## 0.4.402 — 26 Ekim 2026
+
+### CANLI 3D 3B önizleme: yan görünüm, dönen kamera ve tur hızı
+
+- CANLI 3D sağ panelinde 2B haritanın altına 3B önizleme kartı eklendi: AYNI sahne ikinci kamerayla çizilir (sahne kopyası yok), etiket sprite’ları çizim sırasında gizlenir ve kadraj canlı grubun ÖLÇÜLEN sınır kutusundan kurulur — kutu yoksa çizim yok, mesafe uydurulmaz.
+- Kart iki kipte: Yan görünüm (sabit 22°, yan kesit) ve Dönen kamera (30 sn/tur, sürükleyince durur, bırakınca devam eder); açılış DÖNEN KAMERA, yan görünüm düğmeyle seçilir ve seçilince azimut donar.
+- Tur hızı çubuğu: sol 120 sn/tur (yavaş) — sağ 8 sn/tur (hızlı), logaritmik; seçim arayüz belleğinde liveMiniTurnSeconds olarak saklanır, sonraki açılışta çubuk/görünüm/not aynı değerle gelir; bozuk ya da 0 kayıt temizlenip 30 sn/tur uygulanır.
+- CANLI 3D açılışı 22° yan görünüm — plan kuralı atlanmadan: sabit açı planın kendi yükselişine yazılır, plan yalnız azimutu ölçer; sabitlenmiş harita yönü korunur ve doluluk teşhisi çalışır (sabit yükselişte hedef altı alarmı kurulmaz, satır yalnız ölçülen sayıyı yazar).
+- ÖLÇÜM (gerçek tarayıcı): eğim 22,00°, dönen kamerada 12°/s; hız çubuğu sol uçta 3,5°/s (120 sn/tur), sağ uçta 46,7°/s (8 sn/tur); sayfa yenilemesinden sonra tercih korunuyor; kart 314 px, taşma 0. Testler: liveMiniView 18, livePanel 57, uiMemory 42 — tam paket 194 dosya / 2 727 test; build ve git diff --check temiz.
+- VOTEX 0.4.402 Windows setup üretildi.
+
+## 0.4.401 — 26 Ekim 2026
+
+### CANLI 3D 2B harita kartı ve 1 m derinlik cetveli
+
+- CANLI 3D sağ panelinde 2B harita kartı ve hareket imleci: hücreler 3B'de çizilen yüzeyin kendisi, imleç son ölçüm noktası, yeşil iz son 3 m; künye tek satırda son noktanın sahadaki konumunu ve hücre sayısını yazar. Ölçüm yokken imleç çizilmez (uydurma merkez yok), çerçeve okunamazsa noktalar konumlanmaz.
+- Derinlik cetveli 1 m kesitli: her metrede çentik ve sayı, 5 m'de kalın çentik. Çok büyük menzilde adım yalnız çentik bütçesi için büyür (1/2/5/10/20/50/100 m), sayı yine ölçülen menzilden gelir.
+- Varsayılan kadraj plan kuralında kaldı: hedef %75 dikey doluluğu tutan en yatık açı seçilir. Sabit 'yan' açısı varsayılanı denendi ve geri alındı — planı, sabitlenmiş harita yönünü ve doluluk teşhisini atlıyordu; tam yan görünüm (22°) Yan düğmesinde.
+- ÖLÇÜM (gerçek kayıt, 155 688 B / 3 280 nokta, gerçek tarayıcı): kart 314,1 x 314,1 px ve panelin içinde; künye oynatmada 24 ayrı konum yazdı (x 7.2 / y 7.6 m -> x 9.6 / y 4.0 m, 788 hücre); cetvel 15 m menzilde 16 çentik, aralık tam 1 m, yazı 16/16, 3 kalın çentik; varsayılan yükseliş 61,0° ve en büyük |NDC| 0,885 (içerik ekranda). livePlanMap 12 test; tam paket 193 dosya / 2 700 test; build, cargo check ve git diff --check temiz.
+- VOTEX 0.4.401 Windows setup üretildi.
+
+## 0.4.400 — 26 Ekim 2026
+
+### CANLI 3D seviyeleme satırı
+
+- CANLI 3D'de seviyeleme satırı artık EKRANDAKİ yüzeyin künyesini yazıyor: canlı yüzeyde o an kaç blok kapandığı, kaçının düzeltildiği ve ölçülen en büyük kayma; oynatmada (ya da cihaz sessizken tutulan kayıt yüzeyinde) kaydın kendi seviyeleme sebebi. Satır her turda tazelenir, bloklar kapandıkça sayı değişir.
+- Kanıt yokken sayı uydurulmuyor: örnek yokken satır BOŞ kalır ('0 blok · 0 düzeltme' seviyeleme baktı iddiası olurdu); ilk blok dolmadan 'henüz kanıt yok (N örnek)' yazılır; düzeltme yokken iki sebep ayrı — 'aynı hücre tekrarı yetersiz' (gain ölçülmedi) ile 'kazanç %30 kapısının altında' (kanıt vardı, kapı kapandı). 'En büyük kayma' yalnız ölçülen blok ofsetlerinden gelir; özet taşımıyorsa sayı iddia edilmez.
+- Cümle tek kaynakta: ui/live/levelOffsets.js → liveLevelingText; panel metin kurmuyor, kayıt/canlı ayrımını ekrandaki yüzeyin kaynağından (panel.scene.source) okuyor. Ölçüm: levelOffsets 21 test (6 yeni), livePanel 51 (satır canlı ↔ kayıt ayrımı, temizlikte boşalma), tam paket 192 dosya / 2 688 test; build · git diff --check temiz.
+- VOTEX 0.4.400 Windows setup üretildi.
+
+## 0.4.399 — 26 Ekim 2026
+
+### CANLI 3D geçiş seviyelemesi
+
+- CANLI 3D'de tarama geçişleri artık ortak tabana seviyeleniyor: canlı akış artımlı seviyeleyici kullanır (blok = 400 örnek; blok dolunca ofset bir kez ölçülüp DONAR, kapanmış nokta sonraki turlarda yer değiştirmez). Ölçüldü (8 gerçek kayıt, aynı 1 cm hücrenin Δi≥100 tekrarı p90): …145804-380 8 blok · 3 düzeltme · ofsetler −347/−353/−349 nT · 391 → 114 nT, hücre 843 → 843; …113624-846 13 blok · 1 düzeltme · 358 → 329 nT; diğer 6 kayıtta kanıt yok → değerler bit-bit aynı. 'Eski veri kaymıyor' ölçüldü: 28 ve 45 turluk akışlarda kapalı blok öneklerinde değişen değer 0.
+- Ayar ölçümden seçildi: blok boyu 200/300/350/400/450/500/600 → 209/113/119/114/207/112/310 nT; ortak hücre eşiği 12 kaydı KÖTÜLEŞTİRDİ (358 → 396), 16–20 iyileştirdi, 24 kaymayı kaçırdı → blok 400 · 20 ortak hücre · %30 p90 kapısı. Yarı-bölme ve geri-bakış varyantları ölçüldü ve ALINMADI (düzeltilen blok 3 → 0/1), çapa hücresini 5 cm'ye büyütmek de (114 → 305).
+- Gürültü tabanı HAM listeden ölçülür: seviyelenmiş listeden okunduğunda taban 10,3 → 14,1 nT'ye şişiyordu; canlı tur noise özetini hamdan geçiriyor, drawSurface verilen özeti kullanıyor (10,3 → 10,3).
+- PANEL: seviyeleme künyesi satırı (kayıtta uygulandı mı, uygulanmadıysa sebebi), durgunluk testi satırı ve saha doğrulaması kutusu (✓ doğrulandı / ✗ reddedildi + etiket özeti) arayüze bağlandı; seçim yokken düğmeler pasif, kayıtlı hüküm aria-pressed ile görünür, sahne temizlenince künye gider.
+- Ölçüm: levelOffsets 15 test, liveFeed 17 (seviyelenmiş dilim · ham gürültü · resetFeed seviyeleyiciyi sıfırlar), livePanel 51 (seviyeleme künyesi satırı); tam JS paketi 192 dosya / 2 682 test, build · cargo check (field_labels 10 test) · git diff --check temiz.
+- VOTEX 0.4.399 Windows setup üretildi.
+
+## 0.4.398 — 25 Ekim 2026
+
+### CANLI 3D boşluk katmanı, saha etiketleri ve gürültü tabanı
+
+- Boşluk (düşük) bölgeler 3B manyetik yüzeyde mavi taranır: eşik ölçülür (medyan eksi 1,75 çarpı sağlam sigma) ve yalnız eşiğin altındaki hücreler #2f7bff tonuna boyanır; nesne iddiası (liste satırı, 3B gövde) değişmedi.
+- Nesne kartı ve analiz listesi satırı, tarama başlangıcına göre ölçülen konumu x/y metre olarak yazar; konum ölçülmemişse alan kurulmaz.
+- Boşluk satırına doğrulandı/reddedildi işareti eklendi; kararlar konumuyla field_labels.json dosyasına yazılır ve panel tek satırda kaç doğrulandı, kaç reddedildi ve dosya yolunu özetler.
+- Saha raporu doğrulanmış ve reddedilmiş boşlukları konumlarıyla listeler; etiket deposu okunamazsa bölümün eksik olduğunu yazar.
+- CANLI 3D kadraj satırının altına oturum gürültü tabanı eklendi (5 cm içinde kalan durakların 1,4826 çarpı MAD medyanı); durgun durak yoksa sayı yazılmaz, sebebi ve cihazı 2-3 sn sabit tutma önerisi yazılır. Ölçüm: 8 gerçek kayıtta 3,5-10,3 nT, 0,0-1,2 ms.
+- Ölçülen kusur: aynı geçişte ardışık okuma farkı 4,6-42,6 nT iken aynı yerin sonraki geçişte tekrarı 7,7-1106 nT (4-29 kat). Cihaz geçişler arasında kayıyor; boşluk hedefi birkaç on nT olduğu için geçiş bazında seviyeleme sıradaki adım olarak ölçüm raporuna yazıldı, bu sürümde yapılmadı.
+- Tam JS paketi 191 dosya / 2656 test yeşil.
+- VOTEX 0.4.398 Windows setup üretildi.
+
+## 0.4.397 — 25 Ekim 2026
+
+### CANLI 3D boşluk: negatif anomali artık mavi çizilir
+
+- Düşük (negatif) yol ulaşılamazdı: clusterSeeds düşükleri de ortalama/σ ölçeğiyle tohumluyordu; metal tepeleri σ'yı şişirdiği için 843 hücrede mean−1,75σ altında 0 hücre kalıyor ve boşluk hiç doğmuyordu. Artık düşük tohumlaması sağlam ölçekle (medyan + 1,4826·MAD; MAD 0 ise IQR/1,349) yapılıyor; metal (pozitif) yolu bit-bit aynı.
+- Kademe kapısı min_area'yı görüntü hücresi ölçeğinde okuyordu (%50 → 133 hücre); 0,13 m nokta ızgarasında bu 2,2 m² olduğu için gerçek düşük bölgeler elenip yalnız tek hücrelik gürültü 'onaylı' kalıyordu. Ölçülen düşük bölge (kısa kenar ≥ 0,5 m, ≥ 3 hücre) artık measuredRegion ile ONAYLI; 0,5 m altı çukur hiç iddia edilmiyor (eskiden 0,06×0,07 m 'BOŞLUK' yazılıyordu).
+- Sınıf: ölçülen simetri yoksa ODA denmiyor, düşük bölge BOŞLUK (mavi #1f5eff) oluyor — 0.4.395'in simetri kuralı korunuyor.
+- Ölçüm (aynı 7 gerçek kayıt, aynı çözüm/ızgara yolu): 3 280 noktalı kayıtta 0 → 2 boşluk (0,65×0,92 m · 17 hücre · simetri %64 · 5 sütun; 0,65×0,76 m · 10 hücre) + 1 tünel, 24 metal değişmedi, analiz 18,7 ms; 192 hücrelik kayıttaki 6 cm gürültü boşluğu artık iddia edilmiyor; diğer 5 kayıtta düşük bölge yok (0,5 m altı ya da 1,75 sağlam-σ'ya değmiyor). Tam JS paketi 188 dosya / 2 601 test.
+- VOTEX 0.4.397 Windows setup üretildi.
+
 ## 0.4.396 — 25 Ekim 2026
 
 ### CANLI 3D oynatma çerçevesi kaydın ölçüsünden kurulur

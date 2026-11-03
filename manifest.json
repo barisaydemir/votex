@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "product": "votex-suite",
+  "version": "0.4.463",
+  "votexVersion": "0.4.463",
+  "vpeVersion": "",
+  "releasedAt": "2026-11-03",
+  "notes": [
+    "Cihaz ham baytı: ikili çerçevede HEX",
+    "Canlı 3D teşhis satırında ikili bildirim mojibake yerine baytlarıyla yazılıyor (ham hex b5 46 00 00 …); operatör bildirimi kendi aracıyla karşılaştırabilsin. Gerçek kayıt ölçümü (504 çerçeve): çerçeve 14 bayt, sayaç 503/503 tam +1, zaman 503/503 +3600; K1 247–289, K2 244–286, A1 48–63, A2 47–60, corr(K1,K2)=0,935, corr(A1,A2)=0,932. Yani cihaz farklı çerçevelemiyor: dört kanal dar aralıkta ve konum taşımıyor — harita için adım ızgarası gerekir.",
+    "VOTEX 0.4.463 Windows setup üretildi."
+  ],
+  "files": {
+    "votex": "Votex.exe",
+    "vpe": "VotexProb.exe"
+  }
+}

@@ -1,7 +1,7 @@
 {
   "name": "votex",
   "private": true,
-  "version": "0.4.396",
+  "version": "0.4.463",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,8 +13,10 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "build:installer": "tauri build --bundles nsis && node scripts/snapshot_app_binary.mjs elic",
+    "build:binary": "tauri build --no-bundle && node scripts/snapshot_app_binary.mjs elic",
     "build:installer:artemis": "tauri build --config src-tauri/tauri.artemis.conf.json --no-bundle && node scripts/snapshot_app_binary.mjs artemis",
     "release": "node scripts/release.mjs",
+    "ship": "node scripts/release.mjs --no-setup",
     "test:js": "vitest run",
     "test:js:watch": "vitest",
     "test:rust": "cargo test --lib",
@@ -24,9 +26,14 @@
     "test:e2e:bridge:bridge-only": "python scripts/e2e_dta_bridge.py --bridge-only",
     "installer:scan": "node scripts/installerScan.mjs",
     "metal:calibrate": "node scripts/metalCalibration.mjs",
+    "axis:calibrate": "node scripts/axisCalibration.mjs",
+    "device:audit": "node scripts/deviceFieldAudit.mjs",
+    "claim:column": "node scripts/columnClaim.mjs",
+    "magnetic:analyze": "python scripts/magnetic_stream_analysis.py",
     "labels:audit": "node scripts/labelIdentityAudit.mjs",
     "installer:verify": "node scripts/installerVerify.mjs",
     "installer:cleanup": "node scripts/installerCleanup.mjs",
+    "setup:prune": "node scripts/setupPrune.mjs",
     "dta:sync-check": "python scripts/dta_sync_check.py",
     "dta:update": "python scripts/dta_update.py",
     "check:rust": "cargo check",
@@ -36,10 +43,12 @@
     "ci:quick": "node scripts/ci-local.js --quick",
     "ci:full": "node scripts/ci-local.js",
     "ci:no-nsis": "node scripts/ci-local.js --skip-nsis",
-    "ci:no-rust": "node scripts/ci-local.js --skip-rust"
+    "ci:no-rust": "node scripts/ci-local.js --skip-rust",
+    "mag:calibrate": "node scripts/magCalibration.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
+    "posthog-js": "1.444.0",
     "three": "^0.185.1"
   },
   "devDependencies": {
