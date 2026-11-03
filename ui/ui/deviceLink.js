@@ -40,6 +40,7 @@ import {
 } from "../device/btStream.js";
 import { createDeviceRowAssembler } from "../device/deviceRowAssembler.js";
 import { positionDrawPolicy } from "../device/positionSource.js";
+import { findStepColumn, stepGridPoints } from "../live/stepGrid.js";
 // Canlı sinyal hattı (Rust ölçümü) — süzme/eşik/metin o modülde; panel okur.
 import { magSignalFeed } from "../device/magSignal.js";
 // Bağlantı sonucu yorumu (iki taşıma biçimi) — TEK kural orada; panel okur.
@@ -1052,18 +1053,39 @@ export function deviceMeterPoints() {
   const { evidence } = legacyPositionEvidence(shown, rows, { unit: coordUnitValue() });
   // Çizim kararı TEK yerde (`positionDrawPolicy`): kapı reddetse de nokta üretilir.
   const policy = positionDrawPolicy(evidence);
+  let points = [];
+  let positionNote = policy.note;
+  let positionShortNote = policy.shortNote;
+  // KONUM ÇİFTİ KONUM DEĞİLSE (kapı reddetti) noktalar çifte göre DEĞİL tarama
+  // sırasına yerleştirilir (`live/stepGrid.js`): çiftin salınımı 1 000+ noktayı
+  // aynı lekeye çökertiyordu, 3B'de hiçbir şey görünmüyordu. Istek sıra
+  // ızgarasıdır — metre iddiası metinde kapatılır, eşik değişmez.
+  if (policy.drawPoints && evidence?.ok === false) {
+    const stepIndex = findStepColumn(rows);
+    const cols = resolveLegacyFieldColumns(shown);
+    const grid = stepGridPoints({
+      rows,
+      stepIndex,
+      valueIndex: cols ? Number(cols.bx) : -1,
+    });
+    if (grid.ok) {
+      points = grid.points;
+      positionNote = [positionNote, grid.note].filter(Boolean).join(" · ");
+      positionShortNote = [positionShortNote, grid.shortNote].filter(Boolean).join(" · ");
+    }
+  }
   // `LIVE_MAP_MODE`: dönüşüm katmanı kapıyı TEKRAR uygulamasın — eskiden
   // `policy.drawPoints` doğruydu ama alt katman boş dizi döndürdüğü için canlı
   // harita/3B yine boş kalıyordu (kapı iki yerde, tek karar değil).
-  const points = policy.drawPoints
-    ? legacyRowsToMeterPoints(shown, rows, { unit: coordUnitValue(), ...LIVE_MAP_MODE })
-    : [];
+  if (!points.length && policy.drawPoints) {
+    points = legacyRowsToMeterPoints(shown, rows, { unit: coordUnitValue(), ...LIVE_MAP_MODE });
+  }
   _meterPoints = {
     count,
     points,
     // Tam cümle durum satırı/log için, kısa künye kart içindeki dar satırlar için.
-    positionNote: policy.note,
-    positionShortNote: policy.shortNote,
+    positionNote,
+    positionShortNote,
   };
   return points;
 }

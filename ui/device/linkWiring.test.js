@@ -46,7 +46,7 @@ describe('alan eşleme önerisi bağlantısı', () => {
 
 describe('çözülemeyen sütun kapısı (adsız cihaz akışı)', () => {
   it('sütunlar çözülmeden analiz motora gönderilmez; operatör alan eşlemesine yönlendirilir', () => {
-    const body = fnBody(deviceSrc, 'async function handleAnalyze()', 2600);
+    const body = fnBody(deviceSrc, 'async function handleAnalyze()', 3400);
     expect(body).toContain('resolveLegacyFieldColumns(built.columns)');
     expect(body).toContain('alan eşlemesinde Konum X/Y ve Manyetik Bx/By/Bz seçin');
     // Kapı analizden ÖNCE: motor çağrısı kapıdan SONRA gelir.
@@ -118,13 +118,29 @@ describe('bağlantı adım dökümü (adaptör · tarama · bağlanma · servis 
     const scan = fnBody(deviceSrc, 'async function handleScan()', 1800);
     expect(scan).toContain('renderLinkTrace(result?.trace)');
     expect(scan, 'hata varken liste/durum yazılmamalı').toContain('if (result?.error) throw new Error(result.error)');
-    const connect = fnBody(deviceSrc, 'async function handleConnect()', 2600);
+    const connect = fnBody(deviceSrc, 'async function handleConnect()', 3600);
     expect(connect).toContain('renderLinkTrace(out.trace)');
-    expect(connect).toContain('if (out?.error) throw new Error(out.error)');
-    expect(connect).toContain('const st = out?.status ?? out');
-    // Otomatik yeniden bağlanma da aynı satırı tazeler.
+    // BAŞARI KANIT İSTER: sonuç TEK kuraldan okunur (`device/linkOutcome`),
+    // kanıt yoksa sebep fırlatılır ve "Bağlandı" satırına HİÇ gelinmez.
+    expect(connect).toContain('const outcome = readLinkOutcome(out)');
+    expect(connect).toContain('if (!outcome.connected) throw new Error(outcome.reason)');
+    expect(connect).toContain('const st = outcome.status');
+    expect(connect).not.toContain('out?.error');
+    expect(connect.indexOf('readLinkOutcome(out)')).toBeLessThan(connect.indexOf('Bağlandı —'));
+    // Otomatik yeniden bağlanma da AYNI kuralı okur (ikinci bir hüküm yolu yok).
     const reconnect = fnBody(deviceSrc, 'async function runReconnect()', 2200);
     expect(reconnect).toContain('renderLinkTrace(out.trace)');
+    expect(reconnect).toContain('const outcome = readLinkOutcome(out)');
+    expect(reconnect).toContain('if (!outcome.connected) throw new Error(outcome.reason)');
+  });
+
+  it('bağlantı sonucu TEK modülden yorumlanır (panelde ikinci kural yok)', () => {
+    expect(deviceSrc).toContain('import { readLinkOutcome } from "../device/linkOutcome.js";');
+    // Eski anlık kontrol kaldı: hata `trace.error`dadır, `out.error`da değil.
+    expect(deviceSrc).not.toContain('if (out?.error) throw');
+    expect(deviceSrc).not.toContain('out?.status ?? out');
+    // İki çağrı yolu (elle + otomatik yeniden bağlanma) aynı kuralı kullanır.
+    expect(deviceSrc.split('readLinkOutcome(out)').length - 1).toBe(2);
   });
 
   it('seri taşımada da döküm basılır (port adımı), envanter yalnız BLE', () => {
@@ -214,12 +230,50 @@ describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
   it("birim TEK dönüşümden geçer: belge, ısı haritası ve HİBRİT köprüsü aynı seçimi okur", () => {
     const analyze = fnBody(deviceSrc, "async function handleAnalyze()", 2600);
     expect(analyze).toContain("unit: coordUnitValue()");
-    expect(deviceSrc).toContain("legacyRowsToMeterPoints(mapped?.ok ? mapped.columns : columns, rows, {");
+    expect(deviceSrc).toContain("const shown = mapped?.ok ? mapped.columns : columns;");
+    // "Harita modu": kapı reddetse de nokta üretilir (iddia metinde kapanır).
+    expect(deviceSrc).toContain(
+      "legacyRowsToMeterPoints(shown, rows, { unit: coordUnitValue(), ...LIVE_MAP_MODE })"
+    );
+    // KONUM KAYNAĞI kapısı nokta üretiminden ÖNCE koşar (tek kapı).
+    expect(deviceSrc).toContain("legacyPositionEvidence(shown, rows, { unit: coordUnitValue() })");
+    expect(deviceSrc).toContain("devicePositionNote");
     const heat = fnBody(deviceSrc, "function heatAccumulator()", 500);
     expect(heat).toContain("unit: coordUnitValue()");
     // Çarpan/kural panele kopyalanmaz — tek kaynak `deviceUnits`.
     expect(deviceSrc).not.toMatch(/\*\s*0\.01\b/);
     expect(deviceSrc).not.toContain("0.001");
+  });
+
+  it("konum reddi 2B/3B kartlara ULAŞIR (sebep tek kaynaktan, panel kurmaz)", () => {
+    // 3B çerçeve satırı ve 2B harita künyesi AYNI notu okur.
+    const frame = fnBody(liveSrc, "frameEl.textContent = liveFrameNoteText(", 1600);
+    // Kart içi satırlar KISA biçimi okur (uzun cümle 3B görünümü sıkıştırıyordu).
+    expect(frame).toContain("positionNote: devicePositionShortNote()");
+    const plan = fnBody(liveSrc, "function renderPlanMap()", 5200);
+    expect(plan).toContain("positionNote: devicePositionShortNote()");
+    // Durum satırı TAM cümleyi yazar (sayılar + gerekçe).
+    const status = fnBody(liveSrc, "streamEl.textContent = replaying", 1400);
+    expect(status).toContain("positionNote: devicePositionNote()");
+    // Panel kendi sebep cümlesini yazmaz: "eğim", "sabit büyüklük" gibi
+    // sözcükler yalnız `positionSource`ta geçer.
+    expect(liveSrc).not.toContain("sabit büyüklüklü vektör");
+    expect(liveSrc).not.toContain("eğim/yönelimdir");
+  });
+
+  it("DİK hattı da aynı kapıda: belge yoksa motor çağrılmaz, yüzey temizlenir, sebep yazılır", () => {
+    const body = fnBody(deviceSrc, "async function handleAnalyze()", 3400);
+    // Kapı `buildLegacyJsonFromMessages`te (belge üretilmez) — panelde eşik YOK.
+    const blocked = body.slice(body.indexOf('if (!built.ok)'), body.indexOf("if (!built.ok)") + 900);
+    expect(blocked).toContain('built.reason === "position"');
+    expect(blocked).toContain('clearAnalysisSurface("legacy")');
+    expect(blocked).toContain('analysisNote("legacy", { input: "ölçüm", hint: built.message })');
+    // Sıra: temizlik + sebep, motor `analyzeLegacyContent`den ÖNCE (motor çağrılmaz).
+    expect(body.indexOf('built.reason === "position"')).toBeLessThan(
+      body.indexOf("await analyzeLegacyContent("),
+    );
+    // Panel kendi gerekçe cümlesini kurmaz.
+    expect(deviceSrc).not.toContain("DİK haritası çizilmedi");
   });
 
   it("birim değişince biriktirici sıfırlanır ve eski rapor temizlenir", () => {
@@ -245,5 +299,85 @@ describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
     const body = fnBody(deviceSrc, "function showFieldReport()", 2600);
     expect(body).toContain("xMeters > 0 ? xMeters : Number(state.legacyDikResult?.meta?.xMeters) || 0");
     expect(body).toContain("yMeters > 0 ? yMeters : Number(state.legacyDikResult?.meta?.yMeters) || 0");
+  });
+});
+
+describe('alan imzaları (ölçülen) bağlantısı', () => {
+  it('rol görünümü imzaları geçirir; ölçüm modülü tek kaynak', () => {
+    const body = fnBody(deviceSrc, 'function renderRoles()', 900);
+    expect(body).toContain('signatures: streamSignatures()');
+    expect(deviceSrc).toContain('measureStreamSignatures({ names, rows })');
+    expect(deviceSrc).toContain('renderFieldSignatures(document, streamSignatures())');
+    // Kural panelde DEĞİL: eşik/korelasyon hesabı `fieldSignatures`ta.
+    expect(deviceSrc).not.toContain('POSITION_MAX_WITHIN_SD');
+    expect(deviceSrc).not.toContain('TRIAD_MAX_CROSS_CORR');
+  });
+
+  it('envanter tikinde yalnız imza listesi tazelenir (seçici odağı korunur)', () => {
+    const body = fnBody(deviceSrc, 'function renderProfile()', 700);
+    expect(body).toContain('renderFieldSignatures(document, streamSignatures())');
+    expect(body).not.toContain('renderRolesView(');
+  });
+
+  it('markup imza yuvasını taşır', () => {
+    expect(htmlSrc).toContain('id="bt-roles-fields"');
+  });
+});
+
+/**
+ * HARİTA MODU (canlı) — kapı noktayı silmez, İDDİAYI metinde kapatır.
+ *
+ * Ölçülen kusur: `deviceMeterPoints` çizim kararını veriyordu ama dönüşüm
+ * katmanı aynı kapıyı yeniden uyguladığı için canlı 2B harita/3B boşluklar boş
+ * kalıyordu. Bu test bayrağın YOL BOYUNCA taşındığını (dönüşüm + ısı
+ * biriktiricisi) ve ölçek iddiasının kapalı kaldığını kilitler.
+ */
+describe('harita modu bağlantısı (canlı)', () => {
+  it('canlı nokta dönüşümü ve ısı biriktiricisi aynı bayrağı okur', () => {
+    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints()', 2800);
+    expect(meterBody).toContain('legacyRowsToMeterPoints(shown, rows');
+    expect(meterBody).toContain('...LIVE_MAP_MODE');
+    const heatBody = fnBody(deviceSrc, 'function heatAccumulator()', 500);
+    expect(heatBody).toContain('...LIVE_MAP_MODE');
+    // İkinci bir çizim kararı yazılmaz: tek kaynak `positionDrawPolicy`.
+    expect(deviceSrc).not.toContain('evidence.ok !== false &&');
+  });
+
+  it('metre iddiası kapalı: sebep künyede, cetvelde ölçek yok', () => {
+    const mapBody = liveSrc.slice(liveSrc.indexOf('renderLivePlan({'), liveSrc.indexOf('renderLivePlan({') + 900);
+    expect(mapBody).toContain('positionNote: devicePositionShortNote()');
+    const viewSrc = read('ui', 'ui', 'livePlanView.js');
+    expect(viewSrc).toContain('scaleClaim: !String(positionNote || "").trim()');
+  });
+});
+
+/**
+ * TARAMA KAYBI (0.4.457) — "Windows görüyor, uygulama görmüyor" şikâyeti.
+ *
+ * Ölçülen kusur: tarama 4 sn'lik pencereydi ve `properties()` boş dönen cihaz
+ * listeden SESSİZCE atılıyordu; seyrek yayınlayan cihaz (GLOBAL 3D) bu yüzden
+ * listede hiç görünmüyordu. Bu test üç sözleşmeyi kilitler: pencere 10 sn,
+ * adsız cihaz atılmaz (adresiyle görünür), özellik yokluğu cihazı silmez.
+ */
+describe('BLE tarama kaybı kapısı', () => {
+  it('tarama penceresi 10 saniyedir (seyrek yayının iki turu)', () => {
+    expect(deviceSrc).toContain('const BLUETOOTH_SCAN_MS = 10000;');
+    const body = fnBody(deviceSrc, 'async function handleScan()', 900);
+    expect(body).toContain('btScan(BLUETOOTH_SCAN_MS)');
+    expect(body).not.toContain('btScan(4000)');
+  });
+
+  it('adsız cihaz listede kalır ve adresiyle yazılır (sessiz eleme yok)', () => {
+    const body = fnBody(deviceSrc, 'async function handleScan()', 1800);
+    expect(body).toContain('(isimsiz cihaz)');
+    expect(body).toContain('adres …');
+  });
+
+  it('Rust tarafı cihazı özellik yokluğunda ATMAZ (tek satır üreticisi)', () => {
+    const rustSrc = read('src-tauri', 'src', 'bt_link.rs');
+    expect(rustSrc).toContain('pub fn scan_entry(');
+    expect(rustSrc).toContain('list.push(scan_entry(');
+    expect(rustSrc).not.toContain('if let Some(props) = props');
+    expect(rustSrc).toContain('pub fn sort_scan_list(');
   });
 });

@@ -1,0 +1,222 @@
+/**
+ * stepGrid.js — KONUM KANALI YOKKEN CANLI HARİTAYI TARAMA SIRASINA OTURT (saf + testli).
+ *
+ * Neden: 14 baytlık çerçevede (`adim, zaman, K1, K2, A1, A2`) konum YOK ve 12
+ * alanlı metin akışında `#2/#3` çifti konum değil (sabit büyüklüklü vektör:
+ * |çift| CV %1,5–7). Konum kapısı (`device/positionSource`) reddedince canlı
+ * harita noktaları yine üretiliyordu ama çiftin salınımına göre — 1 189 nokta
+ * 0,3 m'lik bir lekeye çöküyor, 3B'de hiçbir şey görünmüyordu.
+ *
+ * Kural: konum çifti KONUM DEĞİLSE ölçümler x/y'ye değil TARAMA SIRASINA
+ * yerleştirilir (serpantin ızgara). Böylece her ölçüm kendi hücresine düşer,
+ * 2B harita ve 3B yüzey dolu görünür.
+ *
+ * Dürüstlük sınırları (bunlar metinde YAZILIR, kodda varsayılmaz):
+ *  - hücreler METRE DEĞİLDİR: bir hücre = bir tarama adımı; `CELL_M` yalnız
+ *    sahnenin çizim birimidir (1 hücre = 1 birim), ölçüm değildir;
+ *  - adım numarası TEK kaynaktan gelir: `legacyGridTemplate.displayStepIndexForCell`
+ *    (ikinci numaralandırma kuralı yazma);
+ *  - satır/sütun sayısı ölçülmüş DEĞİLSE karekök kuralıyla türetilir ve notta
+ *    "türetildi" denir; operatör ızgara boyutu verirse o kullanılır.
+ */
+
+import { buildLegacyGridTemplate } from "../viewer/legacyGridTemplate.js";
+import { cellNumber } from "../device/deviceUnits.js";
+
+/** Sahne birimi: bir hücre = 1 birim (metre iddiası DEĞİL). */
+export const STEP_GRID_CELL_M = 1;
+
+/** Adım sütunu kanıtı için asgari örnek (altında karar verilmez). */
+export const STEP_COLUMN_MIN_SAMPLES = 8;
+
+/**
+ * Adım sütununun "sayıyor" olması için gereken artış oranı: ardışık satırların
+ * bu kadarı TAM +1 olmalı. Ölçülen gerçek akışta oran %100.
+ */
+export const STEP_COLUMN_MIN_RATIO = 0.9;
+
+/** Izgara kurulamadığında (çok az ölçüm) gereken asgari adım. */
+export const STEP_GRID_MIN_STEPS = 4;
+
+/** Not: sıra ızgarası olduğunu ve metre iddiası taşımadığını söyler. */
+export const STEP_GRID_NOTE =
+  "adım ızgarası — hücreler tarama SIRASIDIR, konum değil (1 hücre = 1 birim, ölçüm değil)";
+
+/** Kısa künye (dar satırlar). */
+export const STEP_GRID_SHORT_NOTE = "adım ızgarası (konum değil)";
+
+/**
+ * Satırlarda SAYAN sütunu bulur (çerçeve sayacı gibi): ardışık satırlarda tam
+ * +1 ilerleyen ve neredeyse hep tekil olan sütun.
+ *
+ * @param {Array<Array<unknown>>} rows
+ * @returns {number|null} sütun indeksi (yoksa `null`)
+ */
+export function findStepColumn(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length < STEP_COLUMN_MIN_SAMPLES) return null;
+  let width = 0;
+  for (const row of list) if (Array.isArray(row)) width = Math.max(width, row.length);
+  for (let c = 0; c < width; c += 1) {
+    const values = [];
+    for (const row of list) {
+      const v = cellNumber(Array.isArray(row) ? row[c] : null);
+      if (v !== null) values.push(v);
+    }
+    if (values.length < STEP_COLUMN_MIN_SAMPLES) continue;
+    let steps = 0;
+    for (let i = 1; i < values.length; i += 1) if (values[i] === values[i - 1] + 1) steps += 1;
+    const ratio = steps / (values.length - 1);
+    if (ratio < STEP_COLUMN_MIN_RATIO) continue;
+    // Aynı değerin tekrarı sayaç değildir: tekil oranı da yüksek olmalı.
+    if (new Set(values).size / values.length < STEP_COLUMN_MIN_RATIO) continue;
+    return c;
+  }
+  return null;
+}
+
+/**
+ * Sütun tek yönlü mü (saat/sayaç)? Ardışık adımların ≥%90'ı aynı yöndeyse
+ * "tek yönlü" sayılır — ölçüm sinyali gidip gelir, saat gitmez.
+ * @param {number[]} values
+ */
+function isMonotonicColumn(values) {
+  let up = 0;
+  let down = 0;
+  for (let i = 1; i < values.length; i += 1) {
+    const d = values[i] - values[i - 1];
+    if (d > 0) up += 1;
+    else if (d < 0) down += 1;
+  }
+  const span = values.length - 1;
+  if (!span) return true;
+  return up / span >= 0.9 || down / span >= 0.9;
+}
+
+/**
+ * Sinyal sütunu: ölçülen değeri TAŞIYAN sütun (adı bilinmiyorsa).
+ *
+ * Kural AD TAHMİNİ DEĞİL, ölçümdür: adım sütunu dışındaki sütunlardan
+ * standart sapması en büyük olan seçilir (sabit damga/sıfır sütunu böylece
+ * düşer). İki eleme var:
+ *  - **tek yönlü (sayar/saat) sütun atılır**: ardışık adımların ≥%90'ı aynı
+ *    yöndeyse o sütun bir saat/sayaçtır, ölçüm sinyali değil (14 baytlık
+ *    çerçevede `zaman` böyle — SD'si en büyük olduğu için aksi hâlde seçilirdi);
+ *  - hiçbir sütun değişmiyorsa `-1` — değer uydurulmaz.
+ *
+ * @param {Array<Array<unknown>>} rows
+ * @param {number|null} [stepIndex]
+ * @returns {number} sütun indeksi ya da `-1`
+ */
+export function pickSignalIndex(rows, stepIndex = null) {
+  const list = Array.isArray(rows) ? rows : [];
+  let width = 0;
+  for (const row of list) if (Array.isArray(row)) width = Math.max(width, row.length);
+  let best = -1;
+  let bestSd = 0;
+  for (let c = 0; c < width; c += 1) {
+    if (c === stepIndex) continue;
+    const values = [];
+    for (const row of list) {
+      const v = cellNumber(Array.isArray(row) ? row[c] : null);
+      if (v !== null) values.push(v);
+    }
+    if (values.length < STEP_GRID_MIN_STEPS) continue;
+    if (isMonotonicColumn(values)) continue;
+    const mean = values.reduce((s, v) => s + v, 0) / values.length;
+    const sd = Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length);
+    if (sd > bestSd) {
+      bestSd = sd;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/**
+ * Ölçümleri tarama sırası ızgarasına yerleştirir.
+ *
+ * @param {{rows?:Array<Array<unknown>>, stepIndex?:number|null, valueIndex?:number,
+ *   cols?:number|null, cellM?:number}} input
+ * @returns {{ok:boolean, points:Array<{x:number,y:number,z:null,magnetic:number|null,step:number}>,
+ *   rowCount:number, colCount:number, steps:number, skipped:number,
+ *   note:string, shortNote:string}}
+ */
+export function stepGridPoints({
+  rows = [],
+  stepIndex = null,
+  valueIndex = -1,
+  cols = null,
+  cellM = STEP_GRID_CELL_M,
+} = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const index = Number.isInteger(stepIndex) && stepIndex >= 0 ? stepIndex : findStepColumn(list);
+  const empty = {
+    ok: false,
+    points: [],
+    rowCount: 0,
+    colCount: 0,
+    steps: 0,
+    skipped: 0,
+    note: "",
+    shortNote: "",
+  };
+  if (index === null) return empty;
+
+  const signal = Number.isInteger(valueIndex) && valueIndex >= 0 ? valueIndex : pickSignalIndex(list, index);
+  const measured = [];
+  for (const row of list) {
+    const step = cellNumber(Array.isArray(row) ? row[index] : null);
+    if (step === null) continue;
+    const value = signal >= 0 && Array.isArray(row) ? cellNumber(row[signal]) : null;
+    measured.push({ step, value });
+  }
+  if (measured.length < STEP_GRID_MIN_STEPS) return empty;
+
+  const cell = Number.isFinite(Number(cellM)) && Number(cellM) > 0 ? Number(cellM) : STEP_GRID_CELL_M;
+  const wanted = Number.isFinite(Number(cols)) && Number(cols) > 0 ? Math.floor(Number(cols)) : 0;
+  const colCount = wanted || Math.max(1, Math.round(Math.sqrt(measured.length)));
+  const rowCount = Math.max(1, Math.ceil(measured.length / colCount));
+  const template = buildLegacyGridTemplate({
+    rows: rowCount,
+    cols: colCount,
+    widthM: colCount * cell,
+    depthM: rowCount * cell,
+  });
+  if (!template) return empty;
+
+  const byStep = new Map();
+  for (const item of template.cells) byStep.set(item.stepIndex, item);
+
+  const points = [];
+  let skipped = 0;
+  for (const item of measured) {
+    const cellItem = byStep.get(item.step);
+    if (!cellItem) {
+      skipped += 1;
+      continue;
+    }
+    points.push({
+      x: cellItem.centerXM,
+      y: cellItem.centerYM,
+      z: null,
+      magnetic: item.value,
+      step: item.step,
+    });
+  }
+  if (points.length < STEP_GRID_MIN_STEPS) return { ...empty, skipped };
+
+  const size = `${colCount}×${rowCount} hücre`;
+  return {
+    ok: true,
+    points,
+    rowCount,
+    colCount,
+    steps: measured.length,
+    skipped,
+    note: `${STEP_GRID_NOTE} · ${points.length} nokta · ${size}${
+      skipped ? ` · ${skipped} adım ızgara dışında` : ""
+    }`,
+    shortNote: `${STEP_GRID_SHORT_NOTE} · ${size}`,
+  };
+}

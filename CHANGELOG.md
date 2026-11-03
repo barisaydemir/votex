@@ -1,3 +1,10 @@
+## 0.4.464 — 3 Kasım 2026
+
+### Konum yokken canlı harita: adım ızgarası
+
+- Konum çifti konum olmadığında (bu cihazda evet) canlı 2B/3B noktalar x/y'ye değil TARAMA SIRASINA yerleştiriliyor: 1 189 nokta 0,3 m'lik lekeye çöküyordu, artık her ölçüm kendi hücresine düşüyor. Kural tek yerde ui/live/stepGrid.js: adım sütunu tam +1 ilerleyen sütundan (findStepColumn), hücre numarası legacyGridTemplate.displayStepIndexForCell'den (serpantin), sinyal sütunu SD kuralıyla ve saat/sayaç sütunu ELENEREK (pickSignalIndex) seçilir. Metin dürüst: 'adım ızgarası — hücreler tarama SIRASIDIR, konum değil (1 hücre = 1 birim, ölçüm değil)'; metre iddiası yok, eşikler değişmedi. Ölçüm (gerçek kayıt, 504 çerçeve): ızgara 22x23 · 504 nokta · 504 tekil hücre · yayılım x 0,5-21,5 y 0,5-22,5 · sinyal K2 244-286. Ölçüm: stepGrid.test.js 15 + tam paket 3 540 test, npm run build temiz, git diff --check temiz; rapor reports/cihaz-veri-bicimi/adim-izgarasi.md.
+- VOTEX 0.4.464 Windows setup üretildi.
+
 ## 0.4.463 — 3 Kasım 2026
 
 ### Cihaz ham baytı: ikili çerçevede HEX
