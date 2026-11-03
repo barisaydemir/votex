@@ -1,3 +1,10 @@
+## 0.4.468 — 3 Kasım 2026
+
+### CSV ısı haritasında yön gülü (K/D/G/B)
+
+- CSV VERİ sekmesindeki 2B ısı haritasına yön gülü eklendi: sağ üst köşede K/D/G/B harfleri ve yukarı bakan ok, haritanın kendi eksenine göre (K üstte, D sağda, G altta, B solda). Açı kuralı tek kaynaktan (ui/live/planCompass.js → planCompassRose); viewer yalnız çizer, ikinci bir açı/yön listesi yok. Künye dört yönü adıyla yazar ve cihaz manyetik kuzey ölçmediği için 'pusula kuzeyi değil' der — K haritasının üstünü gösterir, ölçülmüş kuzey değildir. Gül yapı sembollerinden sonra çizilir ve yakınlaştırmadan etkilenmez. Ölçüm: 3570 JS test geçti, build ve git diff --check temiz; canlı DOM'da harfler K (207,10) · D (230,33) · G (207,56) · B (184,33) tuval içinde, sağ üst bölgede 5151 mürekkep pikseli.
+- VOTEX 0.4.468 Windows setup üretildi.
+
 ## 0.4.467 — 3 Kasım 2026
 
 ### CSV: yüzey rozetleri + ısı haritası yakınlaştırma

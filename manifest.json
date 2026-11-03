@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.467",
-  "votexVersion": "0.4.467",
+  "version": "0.4.468",
+  "votexVersion": "0.4.468",
   "vpeVersion": "",
   "releasedAt": "2026-11-03",
   "notes": [
-    "CSV: yüzey rozetleri + ısı haritası yakınlaştırma",
-    "CSV VERİ sekmesinde iki eklenti. (1) Yüzey rozetleri: her çubuğun yanında 'yalnız CSV' ya da 'CSV + HİBRİT çerçeve' yazıyor; hibrit metraj çerçevesine yalnız havuz boyutu (yedek) ve birim (metre kanıtı kapısı) girer — ölçüm reports/csv-kalibrasyon.md §4.1. Eşleme ve metin tek kaynakta (ui/ui/csvSurfaceBadges.js), test index.html'teki her csv-* kimliğinin rozetli ya da gerekçeli istisna olmasını kilitler. (2) 2B ısı haritasında 1x-8x büyütme/küçültme: tuval germe değil GÖRÜNÜM PENCERESİ — çizim, eksen sayıları, yapı işaretleri ve ipucu aynı pencereyi okur; fare tekerleği imlece doğru yakınlaşır, yeni dosya 1x ile açılır. Ölçüm: 3562 JS test geçti, build ve git diff --check temiz; canlı DOM'da 4x merkez penceresinde sol yüzde 15'teki küme görünmez (522 -> 0 mürekkep pikseli), künye 'yakınlaştırma 4x' yazar.",
-    "VOTEX 0.4.467 Windows setup üretildi."
+    "CSV ısı haritasında yön gülü (K/D/G/B)",
+    "CSV VERİ sekmesindeki 2B ısı haritasına yön gülü eklendi: sağ üst köşede K/D/G/B harfleri ve yukarı bakan ok, haritanın kendi eksenine göre (K üstte, D sağda, G altta, B solda). Açı kuralı tek kaynaktan (ui/live/planCompass.js → planCompassRose); viewer yalnız çizer, ikinci bir açı/yön listesi yok. Künye dört yönü adıyla yazar ve cihaz manyetik kuzey ölçmediği için 'pusula kuzeyi değil' der — K haritasının üstünü gösterir, ölçülmüş kuzey değildir. Gül yapı sembollerinden sonra çizilir ve yakınlaştırmadan etkilenmez. Ölçüm: 3570 JS test geçti, build ve git diff --check temiz; canlı DOM'da harfler K (207,10) · D (230,33) · G (207,56) · B (184,33) tuval içinde, sağ üst bölgede 5151 mürekkep pikseli.",
+    "VOTEX 0.4.468 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
