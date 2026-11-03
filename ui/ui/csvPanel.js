@@ -4,7 +4,7 @@ import { buildSurfaceFromCsv, pickCsvFile, analyzeCsvData, parseExcelData, deepS
 import { initMultiCsv, addFile, addCsvContent, removeDataset, clearAll, selectDataset, setMergeMode, getMergedData, getDatasets, getDatasetCount, setDatasetVisible } from "./multiCsvLoader.js";
 import { selectedShotType, selectedTargetKind } from "./shotType.js";
 import { ensureViewer } from "../viewer/scene.js";
-import { addCsvOverlayToScene, removeCsvOverlay, toggleCsvOverlay, anomalyStatsString, renderCsvHeatmap } from "../viewer/csvOverlay.js";
+import { addCsvOverlayToScene, removeCsvOverlay, toggleCsvOverlay, anomalyStatsString, renderCsvHeatmap, setCsvOverlayDirection } from "../viewer/csvOverlay.js";
 import { analysisNote, clearAnalysisSurface, registerAnalysisSurface } from "../app/analysisContract.js";
 import { bindLegacyDikPanel } from "./legacyDikPanel.js";
 import { detectStructuresFromTerrain } from "../viewer/csvAnalysis.js";
@@ -15,11 +15,16 @@ import { flyCameraTo, focusStructure } from "../viewer/labels.js";
 import * as THREE from "three";
 import { dimensionsOf, volumeM3Of, formatVolumeM3 } from "../viewer/volume.js";
 import { t } from "../i18n/index.js";
-import { formatCsvResultSummary } from "./csvResultSummary.js";
+import { formatCsvResultSummary, formatSurrogateBadge } from "./csvResultSummary.js";
+import { applyCsvSurfaceBadges } from "./csvSurfaceBadges.js";
+import { seededShuffle, surrogateExcess } from "../viewer/csvDensityNorm.js";
 import { autoTuneNoteText, applySuggestions } from "../hybrid/autoTune.js";
 import { applyCsvAutoTune } from "./autoTunePanel.js";
 import { stepTuneValues, countsFromReport, formatTuneNote, detectionKey, markNewDetections, detectionInSlice, newMarksFromReport, firstNewSlice } from "./csvQuickTune.js";
 import { suggestCsvUnit, appliedCsvUnit, csvUnitSuffix } from "../hybrid/csvUnits.js";
+import { findTargetDirection, formatDirectionNote } from "../hybrid/directionFinding.js";
+import { targetRange } from "../hybrid/targetRange.js";
+import { bindVoidSliceCard, getVoidStrokes, refreshVoidSlice, resetVoidSlice } from "../viewer/voidSliceView.js";
 
 // Havuz boyutunu otomatik geçir — yapılar havuz-relative koordinatlarda
 function _heatmap(csvData, opts = {}) {
@@ -30,6 +35,9 @@ function _heatmap(csvData, opts = {}) {
     center: state.csvOverlay.userData?.normCenter || null,
   } : null;
   renderCsvHeatmap(csvData, { ...opts, poolSizeM, normParams: np });
+  // Boşluk dilimi kartı AYNI veriyle tazelenir: 2B harita çizildiğinde yatay
+  // plan da çizilir (tek tazeleme yolu — dilim kaydırıcısı, yeni dosya, filtre).
+  refreshVoidSlice();
 }
 
 let _invoke = null;
@@ -106,7 +114,37 @@ function csvUnitLocked() {
   return /\.(xlsx|xls)$/i.test(String(state.csvFileName || ""));
 }
 
+/**
+ * Küre yön taraması → hedef istikameti satırı.
+ *
+ * Karar ve metin `hybrid/directionFinding.js`te (tek kaynak); panel yalnız
+ * basar. Kanıt yetmezse modül AÇI yazmaz, sebebini yazar — panel kendi
+ * eşiğini ya da kendi cümlesini kurmaz.
+ *
+ * Sonuç 3B haritanın oklarına da AYNI çağrıdan gider (`setCsvOverlayDirection`):
+ * satır ile harita tek fit okur, harita kendi açısını hesaplamaz.
+ */
+function refreshCsvDirection(csvData) {
+  const note = $("csv-direction-note");
+  if (!note) return;
+  const points = Array.isArray(csvData?.points) ? csvData.points : [];
+  if (!points.length) {
+    note.textContent = "";
+    note.style.display = "none";
+    setCsvOverlayDirection(null);
+    return;
+  }
+  const result = findTargetDirection(points);
+  setCsvOverlayDirection(result);
+  note.textContent = formatDirectionNote(result);
+  note.style.display = "";
+  // Renk: iki uçtan (tepe/boşluk) biri kanıtlıysa satır canlı, hiç kanıt yoksa soluk.
+  note.style.color = result.ok || result.voidDirection?.ok ? "#38bdf8" : "var(--muted)";
+}
+
 function refreshCsvUnitState(csvData) {
+  // Yön satırı da AYNI tazeleme yolundan geçer (ikinci çağrı yeri yok).
+  refreshCsvDirection(csvData);
   const sel = $("csv-unit");
   const note = $("csv-unit-note");
   const applied = appliedCsvUnit(csvData);
@@ -312,9 +350,13 @@ function updateResultSummary() {
     structures: state.csvStructures,
   });
 
+  const badge = formatSurrogateBadge(_csvSurrogate);
   summaryEl.innerHTML = `
     <div style="font-weight:600;">${esc(headline)}</div>
-    <div style="margin-top:0.15rem;color:var(--muted);">${esc(detail)}</div>`;
+    <div style="margin-top:0.15rem;color:var(--muted);">${esc(detail)}</div>` +
+    (badge.text
+      ? `<div id="csv-surrogate-badge" title="${esc(badge.title)}" style="margin-top:0.15rem;font-size:0.62rem;color:var(--muted);">${esc(badge.text)}</div>`
+      : "");
 
   // Otonom ayar notu — yalnız gerçekten öneri uygulandıysa görünür (uydurma metin yok).
   const noteEl = $("csv-autotune-note");
@@ -377,6 +419,9 @@ export function clearCsvAnalysis({ note = analysisNote("csv") } = {}) {
     || state.csvSliceReport
     || state.csvHighlightDet
     || _csvNewKeys.size
+    // Boşluk işaretleri de ÖNCEKİ dosyanın kaydıdır: yalnız işaret varken
+    // "temizlenecek bir şey yoktu" demek yanlış olurdu.
+    || getVoidStrokes().length
   );
 
   try {
@@ -396,6 +441,10 @@ export function clearCsvAnalysis({ note = analysisNote("csv") } = {}) {
   _csvTuneNote = "";
   _csvNewKeys = new Set();
   _csvNewCursor = 0;
+  // Rozet de önceki dosyanın VEKİL dağılımıdır: yeni veriyle taşınmaz ve
+  // bayat koşu sonucu yazmaz (koşu sayacı geçersiz kılar).
+  _csvSurrogate = null;
+  _csvSurrogateRun += 1;
 
   const sliceEl = $("csv-slice-report");
   if (sliceEl) { sliceEl.innerHTML = ""; sliceEl.style.display = "none"; }
@@ -403,6 +452,9 @@ export function clearCsvAnalysis({ note = analysisNote("csv") } = {}) {
   if (structEl) { structEl.innerHTML = ""; structEl.style.display = "none"; }
   const autoEl = $("csv-autotune-note");
   if (autoEl) { autoEl.textContent = ""; autoEl.style.display = "none"; }
+  // Yön satırı da önceki dosyanın iddiasıdır — yeni veriyle taşınmaz.
+  const dirEl = $("csv-direction-note");
+  if (dirEl) { dirEl.textContent = ""; dirEl.style.display = "none"; }
   const tuneRow = $("csv-quick-tune");
   if (tuneRow) tuneRow.style.display = "none";
   const tuneNote = $("csv-tune-note");
@@ -413,6 +465,9 @@ export function clearCsvAnalysis({ note = analysisNote("csv") } = {}) {
   // gizlenir (eski ısı haritası yeni dosyanın sanılmaz).
   const heatWrap = $("csv-heatmap-wrap");
   if (heatWrap) heatWrap.style.display = "none";
+  // Boşluk işaretleri ÖNCEKİ dosyanın verisine aittir: yeni veriyle taşınmaz
+  // (çizim analiz değildir ama yanlış haritaya iliştirilmiş görünürdü).
+  resetVoidSlice();
   const heatStats = $("csv-heatmap-stats");
   if (heatStats) heatStats.textContent = "";
   const playBtn = $("csv-depth-play");
@@ -453,6 +508,21 @@ let _csvTuneNote = "";
 let _csvNewKeys = new Set();
 /** "⭐ Yeniler" düğmesinin sıradaki yeni tespiti (rapor sırası). */
 let _csvNewCursor = 0;
+/**
+ * Vekil z-skoru rozetinin son durumu (`surrogateExcess` çıktısı ya da
+ * `{ pending: true }`; `null` = rozet gizli). Dilim motoruna aittir
+ * (`state.csvSliceReport`), Rust `deepStructureScan` sayılarıyla
+ * karıştırılmaz — rozet metni kaynağı söyler.
+ */
+let _csvSurrogate = null;
+/** Rozet koşu sayacı: yeni analiz başlayan eski vekil koşuyu geçersiz kılar. */
+let _csvSurrogateRun = 0;
+/**
+ * Ekrandaki vekil koşum sayısı. Denetim K=5 ile koşar; panelde 3
+ * (`MIN_SURROGATES` asgarisi) arayüzü kilitlememek için — z aynı formülle
+ * hesaplanır, yalnız sd daha gürültülüdür; sayı rozette yazılır.
+ */
+const SURROGATE_RUNS = 3;
 
 /**
  * Hızlı ayar satırını ve düğme durumlarını güncelle: kenarda olan yön devre
@@ -713,6 +783,20 @@ function renderSliceReport() {
   // Görünürlük filtresi — durum state'te tutulur, onay kutularından değişir
   const filt = state.csvScanFilter || (state.csvScanFilter = { chamber: true, tunnel: true, metal: true });
   const visible = (kind) => filt[kind] !== false;
+  // Tekrar rozeti: birleşik kayıt kaç dilimde görüldü. Yalnız GERÇEK tekrar
+  // (occurrences ≥ 2) işaretlenir — tek dilimde görülen tespit rozet almaz.
+  // Kaynak `merged[].members` (dilim + çip sırası); çipte ikinci bir eşleme yok.
+  const occByKey = new Map();
+  for (const kind of ["chamber", "tunnel", "metal"]) {
+    for (const m of rep.merged?.[STRUCT_FIELD[kind]] || []) {
+      const cnt = Number(m.occurrences) || 1;
+      if (cnt < 2) continue;
+      for (const mem of m.members || []) {
+        occByKey.set(`${kind}:${mem.slice}:${mem.idx}`, { n: cnt, slices: m.slices || [mem.slice] });
+      }
+    }
+  }
+  const occLookup = (kind, slice, idx) => occByKey.get(`${kind}:${slice}:${idx}`) || null;
   // Bir tespitin boyut/güç özeti (çip tooltip'i ve detay satırı için)
   const detSummary = (kind, it) => {
     const g = it.strength != null ? `güç ${Number(it.strength).toFixed(2)} · ` : "";
@@ -738,8 +822,10 @@ function renderSliceReport() {
       const shown = list.slice(0, 12); // çok kalabalık olmasın
       shown.forEach((it, i) => {
         const fresh = isNew(kind, i);
+        const occ = occLookup(kind, s.slice, i);
+        const occTip = occ ? ` · aynı nesne ${occ.n} dilimde görüldü (dilim ${occ.slices.join(", ")})` : "";
         chips.push(
-          `<button class="det-chip det-${kind}${fresh ? " det-new" : ""}" data-kind="${kind}" data-slice="${s.slice}" data-idx="${i}" title="${fresh ? "yeni · " : ""}${label} ${i + 1} · ${detSummary(kind, it)} — 3D'de odakla">${label} ${i + 1}${fresh ? `<em class="det-new-tag">yeni</em>` : ""}</button>`
+          `<button class="det-chip det-${kind}${fresh ? " det-new" : ""}" data-kind="${kind}" data-slice="${s.slice}" data-idx="${i}" title="${fresh ? "yeni · " : ""}${label} ${i + 1} · ${detSummary(kind, it)}${occTip} — 3D'de odakla">${label} ${i + 1}${occ ? `<em class="det-occ">×${occ.n}</em>` : ""}${fresh ? `<em class="det-new-tag">yeni</em>` : ""}</button>`
         );
       });
       if (list.length > 12) {
@@ -791,6 +877,18 @@ function renderSliceReport() {
       <div class="slice-dets">${rowDetails(s)}</div>
     </div>`);
   }
+  // BİRLEŞİK sayı: aynı ayak izi komşu dilimlerde tek nesnedir → dilim sayısı
+  // kaydırılınca sayı değişmez. Ham "tekrar" sayısı parantezde kalır (kaç
+  // dilimde görüldüğü bilgisi kaybolmasın). Eski rapor şeklinde birleşik yoksa
+  // ham toplama düşülür — sayaç uydurulmaz.
+  const mergedRep = rep.merged || null;
+  const mergedCounts = mergedRep
+    ? {
+        chamber: visible("chamber") ? mergedRep.chambers.length : 0,
+        tunnel: visible("tunnel") ? mergedRep.tunnels.length : 0,
+        metal: visible("metal") ? mergedRep.metals.length : 0,
+      }
+    : { chamber: totals.chamber, tunnel: totals.tunnel, metal: totals.metal };
   const presets = [
     { label: "Tümü", id: "all", chamber: true, tunnel: true, metal: true },
     { label: "Boşluk", id: "void", chamber: true, tunnel: true, metal: false },
@@ -812,10 +910,10 @@ function renderSliceReport() {
   `;
   const allOff = !visible("chamber") && !visible("tunnel") && !visible("metal");
   el.innerHTML = `
-    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(çip = 3D'de odakla)</em></div>
+    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(çip = 3D'de odakla · <b>×N</b> = aynı nesne N dilimde)</em></div>
     ${filterBar}
     ${allOff ? `<div class="slice-none-row">Tüm türler gizli — bir filtreyi açın</div>` : `<div class="slice-rows">${rows.join("")}</div>`}
-    ${allOff ? "" : `<div class="slice-total">Toplam: ${totals.chamber} oda · ${totals.tunnel} tünel · ${totals.metal} metal</div>`}
+    ${allOff ? "" : `<div class="slice-total">Birleşik: ${mergedCounts.chamber} oda · ${mergedCounts.tunnel} tünel · ${mergedCounts.metal} metal <em class="det-hint">(${rep.slices.length} dilimde ${totals.chamber + totals.tunnel + totals.metal} tekrar → tek nesne)</em></div>`}
   `;
 }
 
@@ -939,6 +1037,7 @@ function runSliceAnalysis() {
   if (!state.csvData?.points?.length) {
     state.csvSliceReport = null;
     renderSliceReport();
+    refreshSurrogateBadge();
     return;
   }
   const poolSizeM = Number($("csv-pool-size")?.value) || 30;
@@ -957,6 +1056,87 @@ function runSliceAnalysis() {
     state.csvSliceReport = null;
     renderSliceReport();
   }
+  refreshSurrogateBadge();
+}
+
+/** Rozet satırını yalnız tazeler (özet başlığı/sayısı yeniden kurulmaz). */
+function paintSurrogateBadge() {
+  const summaryEl = $("csv-result-summary");
+  if (!summaryEl) return;
+  const badge = formatSurrogateBadge(_csvSurrogate);
+  let badgeEl = $("csv-surrogate-badge");
+  if (!badge.text) {
+    if (badgeEl) badgeEl.remove();
+    return;
+  }
+  if (!badgeEl) {
+    badgeEl = document.createElement("div");
+    badgeEl.id = "csv-surrogate-badge";
+    badgeEl.style.cssText = "margin-top:0.15rem;font-size:0.62rem;color:var(--muted);";
+    summaryEl.appendChild(badgeEl);
+  }
+  badgeEl.textContent = badge.text;
+  badgeEl.title = badge.title;
+}
+
+/**
+ * Vekil z-skoru rozetini eşzamansız tazeler.
+ *
+ * Aynı noktalar, AYNI dilim ayarı (dilim sayısı/ızgara/havuz/eşik) ile K kez
+ * `Data` karıştırılıp `analyzeDepthSlices` koşar; `surrogateExcess` aşımı
+ * ölçer. Ana sonuç ÖNCE basılır ("z ölçülüyor…"), vekiller arayüzü
+ * kilitlemesin diye koşular arası nefesle (`setTimeout 0`) ilerler. Yeni
+ * analiz başlarsa bayat koşu sonucu yazmaz (`_csvSurrogateRun` kapısı).
+ * Eşik/hüküm YOK: rozet yalnız sayıyı basar (`formatSurrogateBadge`).
+ */
+function refreshSurrogateBadge() {
+  const points = state.csvData?.points || [];
+  const report = state.csvSliceReport;
+  const run = ++_csvSurrogateRun;
+  if (!points.length || !report?.totals) {
+    _csvSurrogate = null;
+    paintSurrogateBadge();
+    return;
+  }
+  const opts = {
+    sliceCount: report.sliceCount || getSliceCount(),
+    poolSizeM: Number($("csv-pool-size")?.value) || 30,
+    gridRes: SLICE_GRID_RES,
+    ...getDetectionThresholds(),
+  };
+  const real = {
+    chambers: report.totals.chambers || 0,
+    tunnels: report.totals.tunnels || 0,
+    metals: report.totals.metals || 0,
+  };
+  _csvSurrogate = { pending: true };
+  paintSurrogateBadge();
+  const values = points.map((p) => p.magnetic);
+  const surrs = [];
+  const step = (k) => {
+    if (run !== _csvSurrogateRun) return;
+    try {
+      if (k < SURROGATE_RUNS) {
+        const shuffled = seededShuffle(values, 101 + k);
+        const pts = points.map((p, i) => ({ ...p, magnetic: shuffled[i] }));
+        const r = analyzeDepthSlices(pts, opts);
+        surrs.push({
+          chambers: r.totals.chambers || 0,
+          tunnels: r.totals.tunnels || 0,
+          metals: r.totals.metals || 0,
+        });
+        setTimeout(() => step(k + 1), 0);
+        return;
+      }
+      if (run !== _csvSurrogateRun) return;
+      _csvSurrogate = surrogateExcess(real, surrs);
+    } catch (e) {
+      if (run !== _csvSurrogateRun) return;
+      _csvSurrogate = { measured: false, reason: `vekil koşum hatası — ${e?.message || e}`, samples: surrs.length };
+    }
+    paintSurrogateBadge();
+  };
+  setTimeout(() => step(0), 0);
 }
 
 export function renderCsvPanel() {
@@ -1611,6 +1791,27 @@ function getCsvStructInfoPanel() {
   return el;
 }
 
+/**
+ * Yapının PLAN noktası (CSV koordinat uzayı): tünelde kenar ortası, diğerlerinde
+ * merkez. Sayı UYDURULMAZ: alan yoksa `Number(undefined)||0` yerine `null`
+ * döner — merkezi (0,0) sanıp "hedef orijinde" demek yanlış iddia olurdu.
+ */
+function structPlanPoint(type, d) {
+  const key = String(type || '').toLowerCase();
+  const val = (v) => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  if (key === 'tünel') {
+    const x0 = val(d?.x0), x1 = val(d?.x1), y0 = val(d?.y0), y1 = val(d?.y1);
+    if (x0 === null || x1 === null || y0 === null || y1 === null) return null;
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  }
+  const x = val(d?.cx), y = val(d?.cy);
+  return x === null || y === null ? null : { x, y };
+}
+
 export function renderCsvStructInfo(hit) {
   const panel = getCsvStructInfoPanel();
   if (!hit) {
@@ -1628,6 +1829,15 @@ export function renderCsvStructInfo(hit) {
     return;
   }
   const { type, data: d, dist } = hit;
+  // MENZİL + YÖN: tarama orijini → seçili yapı. Karar TEK yerde
+  // (`hybrid/targetRange`): iki nokta aynı çerçevede ve birim kanıtlıysa metre,
+  // değilse "birim" yazılır (uydurma metre yok). Panel kendi `hypot`/`atan2`'sini
+  // bu satır için YAZMAZ.
+  const planPoint = structPlanPoint(type, d);
+  const rangeUnit = suggestCsvUnit(state.csvData || {}).unit;
+  const planRange = planPoint
+    ? targetRange({ from: { x: 0, y: 0 }, to: planPoint, unit: rangeUnit })
+    : null;
   const depthContext = d.depthDisplaySource === "scene" ? {} : state.csvData;
   const num = d._num || '';
   const typeKey = String(type || '').toLowerCase();
@@ -1748,6 +1958,7 @@ export function renderCsvStructInfo(hit) {
     `</div>`,
     rows,
     dist != null ? `<div class="si-nearby">Tıklama mesafesi: ${dist.toFixed(1)} m</div>` : '',
+    planRange?.text ? `<div class="si-nearby">Tarama orijinine göre: ${planRange.text}</div>` : '',
     nearbyHtml,
   ].join('');
   panel.style.display = '';
@@ -1952,6 +2163,11 @@ export function bindCsvPanel() {
 
   // Sekmeyi sadeleştir: sonuç blokları üstte, ince ayarlar katlı.
   simplifyCsvLayout();
+
+  // Her çubuğun HANGİ yüzeyi yenilediğini yaz (rozet): CSV katmanı ile HİBRİT
+  // metraj çerçevesi aynı görsel dilde çizildiği için karışıyordu
+  // (reports/csv-kalibrasyon.md §4.1). Eşleme/metin tek kaynak: csvSurfaceBadges.
+  applyCsvSurfaceBadges();
 
   // ── Toplu Yükle butonu (CSV/DAT/TSV/Excel) — akış `loadDataFiles`tir ──
   const multiPickBtn = $("btn-csv-pick-multi");
@@ -2166,6 +2382,10 @@ export function bindCsvPanel() {
       }
     });
   }
+
+  // Boşluk dilimi kartı (yatay x–z plan + fırça). Kartın kendi kuralları
+  // `voidSliceView`/`voidSlices`te; panel yalnız bağlar.
+  bindVoidSliceCard();
 
   // Tespit eşiği sliderları — rapor + 3D overlay canlı güncelle (debounce)
   let _thrTimer = null;
