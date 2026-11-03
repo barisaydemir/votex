@@ -1,7 +1,7 @@
 {
   "name": "votex",
   "private": true,
-  "version": "0.4.464",
+  "version": "0.4.466",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "build:artemis": "vite build --mode artemis",
     "preview": "vite preview",
     "tauri": "tauri",
+    "dev:app": "tauri dev",
     "build:installer": "tauri build --bundles nsis && node scripts/snapshot_app_binary.mjs elic",
     "build:binary": "tauri build --no-bundle && node scripts/snapshot_app_binary.mjs elic",
     "build:installer:artemis": "tauri build --config src-tauri/tauri.artemis.conf.json --no-bundle && node scripts/snapshot_app_binary.mjs artemis",

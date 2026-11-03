@@ -1,3 +1,17 @@
+## 0.4.466 — 3 Kasım 2026
+
+### Geliştirme penceresi açılıyor: default-run
+
+- Günlük test setup üretmeden yapılmalı; ama sıcak geliştirme penceresi hiç açılmıyordu: cargo iki ikili görüyordu (votex + update_probe) ve tauri dev 'could not determine which binary to run' ile düşüyordu (0.4.465'te ölçüldü). src-tauri/Cargo.toml'a [package] default-run = "votex" eklendi; artık npm run dev:app (tauri dev) vite :1420 + debug derleme ile pencereyi açıyor ve JS değişikliği anında yükleniyor. Ölçüm: ilk dev açılışında derleme 59,50 s, sonraki açılış 31,75 s (artımlı), ardından target\debug\votex.exe çalışıyor; rutin test için setup gerekmiyor, yayın hattı npm run ship (setup üretmez), setup yalnız yeni makine/paylaşım için npm run release. AGENTS.md'ye geliştirme döngüsü maddesi eklendi.
+- VOTEX 0.4.466 Windows setup üretildi.
+
+## 0.4.465 — 3 Kasım 2026
+
+### son1
+
+- son1
+- VOTEX 0.4.465 Windows setup üretildi.
+
 ## 0.4.464 — 3 Kasım 2026
 
 ### Konum yokken canlı harita: adım ızgarası

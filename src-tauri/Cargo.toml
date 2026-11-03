@@ -1,9 +1,13 @@
 [package]
 name = "votex"
-version = "0.4.464"
+version = "0.4.466"
 description = "Digital Future Tech — manyetik sensör AI analiz modülü"
 authors = ["Digital Future Tech"]
 edition = "2021"
+# `cargo run` iki ikili görüyordu (votex + update_probe) ve `tauri dev` hiç
+# başlamıyordu: "could not determine which binary to run". Geliştirme
+# penceresinin (SICAK yeniden yükleme) varsayılanı uygulamadır.
+default-run = "votex"
 
 [lib]
 name = "votex_lib"
