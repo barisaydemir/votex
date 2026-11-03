@@ -1,3 +1,10 @@
+## 0.4.469 — 3 Kasım 2026
+
+### Dilim analizinde metal: yön küresinde tüm noktalar
+
+- Dilim bazlı yapı analizinde metaller görünmüyordu. Ölçüldü: Proton ELIC ihracı |XYZ| sabit bir yön küresidir ve dilim analizi yeraltı kapısını (x<0 ve y<0 ve z<0) uyguluyordu; 16 386 noktanın yalnız 2 037'si (yüzde 12,4) o oktanta düştüğü için kürenin diğer yönündeki metal bölgeleri rapora hiç girmiyordu (3B motoru bu kapıyı kullanmaz). Artık geometri ölçülüyor (directionGeometry, eşik directionFinding.DIRECTION_MAX_RADIUS_SPREAD) ve yön küresinde kapı kapanıyor; ızgara/konum verisinde davranış aynı. Rapor başlığı 'yön küresi: yeraltı filtresi kapalı (tüm noktalar)' yazar. İkinci kusur: dilim içinde sabit olan derinlik terimi anomali haritasının yarısını kaplıyordu; dilim çağrısı artık saf manyetik (depthWeight 0, hacim 0,5). Ölçüm (aynı 16 386 noktalı küre verisi): analiz edilen nokta 2037 -> 16386, birleşik metal 4 -> 6, dilim toplamı metal 13 -> 35; ızgara düzleminde metal 52 -> 54, oda 66 -> 58. 3578 JS test geçti.
+- VOTEX 0.4.469 Windows setup üretildi.
+
 ## 0.4.468 — 3 Kasım 2026
 
 ### CSV ısı haritasında yön gülü (K/D/G/B)

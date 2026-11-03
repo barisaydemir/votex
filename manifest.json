@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.468",
-  "votexVersion": "0.4.468",
+  "version": "0.4.469",
+  "votexVersion": "0.4.469",
   "vpeVersion": "",
   "releasedAt": "2026-11-03",
   "notes": [
-    "CSV ısı haritasında yön gülü (K/D/G/B)",
-    "CSV VERİ sekmesindeki 2B ısı haritasına yön gülü eklendi: sağ üst köşede K/D/G/B harfleri ve yukarı bakan ok, haritanın kendi eksenine göre (K üstte, D sağda, G altta, B solda). Açı kuralı tek kaynaktan (ui/live/planCompass.js → planCompassRose); viewer yalnız çizer, ikinci bir açı/yön listesi yok. Künye dört yönü adıyla yazar ve cihaz manyetik kuzey ölçmediği için 'pusula kuzeyi değil' der — K haritasının üstünü gösterir, ölçülmüş kuzey değildir. Gül yapı sembollerinden sonra çizilir ve yakınlaştırmadan etkilenmez. Ölçüm: 3570 JS test geçti, build ve git diff --check temiz; canlı DOM'da harfler K (207,10) · D (230,33) · G (207,56) · B (184,33) tuval içinde, sağ üst bölgede 5151 mürekkep pikseli.",
-    "VOTEX 0.4.468 Windows setup üretildi."
+    "Dilim analizinde metal: yön küresinde tüm noktalar",
+    "Dilim bazlı yapı analizinde metaller görünmüyordu. Ölçüldü: Proton ELIC ihracı |XYZ| sabit bir yön küresidir ve dilim analizi yeraltı kapısını (x<0 ve y<0 ve z<0) uyguluyordu; 16 386 noktanın yalnız 2 037'si (yüzde 12,4) o oktanta düştüğü için kürenin diğer yönündeki metal bölgeleri rapora hiç girmiyordu (3B motoru bu kapıyı kullanmaz). Artık geometri ölçülüyor (directionGeometry, eşik directionFinding.DIRECTION_MAX_RADIUS_SPREAD) ve yön küresinde kapı kapanıyor; ızgara/konum verisinde davranış aynı. Rapor başlığı 'yön küresi: yeraltı filtresi kapalı (tüm noktalar)' yazar. İkinci kusur: dilim içinde sabit olan derinlik terimi anomali haritasının yarısını kaplıyordu; dilim çağrısı artık saf manyetik (depthWeight 0, hacim 0,5). Ölçüm (aynı 16 386 noktalı küre verisi): analiz edilen nokta 2037 -> 16386, birleşik metal 4 -> 6, dilim toplamı metal 13 -> 35; ızgara düzleminde metal 52 -> 54, oda 66 -> 58. 3578 JS test geçti.",
+    "VOTEX 0.4.469 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
