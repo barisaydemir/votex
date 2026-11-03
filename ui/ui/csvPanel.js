@@ -9,7 +9,7 @@ import { analysisNote, clearAnalysisSurface, registerAnalysisSurface } from "../
 import { bindLegacyDikPanel } from "./legacyDikPanel.js";
 import { detectStructuresFromTerrain } from "../viewer/csvAnalysis.js";
 import { filterUnderground, sliceDepths, autoBoxFor, computeBounds } from "../viewer/csvFilter.js";
-import { analyzeDepthSlices, build2DGrid, STRUCT_FIELD } from "../viewer/csvAnalysis.js";
+import { analyzeDepthSlices, build2DGrid, STRUCT_FIELD, slicesFromStructures } from "../viewer/csvAnalysis.js";
 import { bindHeatmapPick } from "../viewer/csvHeatmap.js";
 import { getHeatmapZoom, zoomHeatmapStep, zoomHeatmapAt, resetHeatmapZoom, resolveHeatmapView, heatmapViewFractions, formatHeatmapZoom, HEATMAP_ZOOM_MIN, HEATMAP_ZOOM_MAX } from "../viewer/heatmapZoom.js";
 import { flyCameraTo, focusStructure } from "../viewer/labels.js";
@@ -923,9 +923,13 @@ function renderSliceReport() {
   const geomHint = rep.geometry === "shell"
     ? `<em class="det-hint" title="${rep.geometryReason || ""}"> · yön küresi: yeraltı filtresi kapalı (tüm noktalar)</em>`
     : "";
+  // Kaynak notu: rapor 3B taramasının yapılarını mı, dilim motorunu mu okudu.
+  const srcHint = rep.source === "scene"
+    ? `<em class="det-hint" title="${rep.reason || ""}"> · yapılar 3B taramasından, derinliğe göre dilimlendi${rep.unplaced ? ` (${rep.unplaced} yerleşmedi)` : ""}</em>`
+    : "";
   const allOff = !visible("chamber") && !visible("tunnel") && !visible("metal");
   el.innerHTML = `
-    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(çip = 3D'de odakla · <b>×N</b> = aynı nesne N dilimde)</em>${geomHint}</div>
+    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(çip = 3D'de odakla · <b>×N</b> = aynı nesne N dilimde)</em>${geomHint}${srcHint}</div>
     ${filterBar}
     ${allOff ? `<div class="slice-none-row">Tüm türler gizli — bir filtreyi açın</div>` : `<div class="slice-rows">${rows.join("")}</div>`}
     ${allOff ? "" : `<div class="slice-total">Birleşik: ${mergedCounts.chamber} oda · ${mergedCounts.tunnel} tünel · ${mergedCounts.metal} metal <em class="det-hint">(${rep.slices.length} dilimde ${totals.chamber + totals.tunnel + totals.metal} tekrar → tek nesne)</em></div>`}
@@ -1058,13 +1062,22 @@ function runSliceAnalysis() {
   const poolSizeM = Number($("csv-pool-size")?.value) || 30;
   const { threshold, minStrength } = getDetectionThresholds();
   try {
-    state.csvSliceReport = analyzeDepthSlices(state.csvData.points, {
-      sliceCount: getSliceCount(),
-      poolSizeM,
-      gridRes: SLICE_GRID_RES,
-      threshold,
-      minStrength,
-    });
+    // 3B/2B taraması yapı bulduysa rapor ONU dilimlere böler: iki ayrı
+    // sınıflandırıcı aynı dosyada çelişiyordu (haritada oda/metal, raporda
+    // yalnız tünel). Sahne yapısı yoksa dilim motoru devreye girer.
+    const scene = state.csvStructures;
+    const sceneRep = scene && ["chambers", "tunnels", "metals"].some((k) => (scene[k] || []).length > 0)
+      ? slicesFromStructures(scene, state.csvData.points, { sliceCount: getSliceCount() })
+      : null;
+    state.csvSliceReport = sceneRep?.source === "scene"
+      ? sceneRep
+      : analyzeDepthSlices(state.csvData.points, {
+        sliceCount: getSliceCount(),
+        poolSizeM,
+        gridRes: SLICE_GRID_RES,
+        threshold,
+        minStrength,
+      });
     renderSliceReport();
   } catch (e) {
     console.warn("[CSV] Dilim analizi hatası:", e);

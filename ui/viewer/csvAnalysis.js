@@ -338,6 +338,125 @@ export function detectStructuresFromTerrain(yGrid, mGrid, counts, gridRes, poolS
   return { chambers, tunnels, metals };
 }
 
+/**
+ * BANT listesi — `sliceDepths` tek kaynak (dilim sınırları ikinci kez yazılmaz).
+ * Yeraltı kapısı KAPALI: yapı derinliği konum/metre verisidir, oktant kapısı
+ * burada anlamsız olur.
+ */
+function sliceBands(points, sliceCount) {
+  const bands = [];
+  for (let s = 1; s <= sliceCount; s++) {
+    const sd = sliceDepths(points, s, sliceCount, { undergroundOnly: false });
+    bands.push({ slice: s, count: sd.points.length, yMin: sd.yMin, yMax: sd.yMax });
+  }
+  return bands;
+}
+
+/**
+ * 3B/2B taramasının bulduğu YAPILARI derinlik dilimlerine böler.
+ *
+ * Operatör bulgusu: "3B 2D veriyor burada yok" — haritalarda oda/boşluk/metal
+ * görünürken dilim raporu yalnız tünel listeliyordu. Ölçülen neden: rapor İKİNCİ
+ * bir sınıflandırıcı koşuyordu (bağlı-bileşen + şekil kuralı); seyrek/serpantin
+ * taramada anomali, ölçüm hattı boyunca ince bir sırt kalıp `aspect > 2.2`
+ * kuralına düşüyor ve "tünel" oluyordu. Aynı dosyada 3B taraması oda/metal
+ * bulduğu için iki yüzey çelişiyordu.
+ *
+ * Kural: sahnenin KENDİ yapıları raporlanır — her yapı derinliğinin düştüğü
+ * banda yazılır. Yapı UYDURULMAZ, elenmez ve yeri tahmin edilmez: derinliği
+ * okunamayan kayıt `unplaced` sayılır (rapor bunu yazar).
+ *
+ * @param {{chambers?:Array,tunnels?:Array,metals?:Array}|null} structures
+ * @param {Array<{x:number,y:number,z:number,magnetic:number}>} points — bant sınırları
+ * @param {{sliceCount?:number}} [opts]
+ * @returns {{slices:Array, totals:object, sliceTotals:object, merged:object,
+ *   sliceCount:number, source:"scene"|"empty", unplaced:number, reason:string}}
+ */
+export function slicesFromStructures(structures, points, opts = {}) {
+  const sliceCount = Math.max(1, Math.min(16, Number(opts.sliceCount) || 8));
+  const list = (Array.isArray(points) ? points : []).filter((p) => Number.isFinite(Number(p?.y)));
+  const empty = (reason) => ({
+    slices: [],
+    totals: { chambers: 0, tunnels: 0, metals: 0 },
+    sliceTotals: { chambers: 0, tunnels: 0, metals: 0 },
+    merged: { chambers: [], tunnels: [], metals: [] },
+    sliceCount,
+    source: "empty",
+    unplaced: 0,
+    reason,
+  });
+  const has = structures && ["chambers", "tunnels", "metals"].some((k) => (structures[k] || []).length > 0);
+  if (!has) return empty("3B taramasının yapısı yok — dilim motoru kullanılır");
+  if (list.length === 0) return empty("bant sınırı için nokta yok");
+
+  const bands = sliceBands(list, sliceCount);
+  const yLo = Math.min(...bands.map((b) => b.yMin));
+  const yHi = Math.max(...bands.map((b) => b.yMax));
+  // Bantlar negatif (derinlik aşağı) ise yapının POZİTİF metre derinliği
+  // negatife çevrilir — işaret tahmin edilmez, bantların kendisinden okunur.
+  const sign = yHi <= 0 ? -1 : 1;
+  const bandsOut = bands.map((b) => ({ ...b, chambers: [], tunnels: [], metals: [] }));
+  const bandFor = (depth) => {
+    const d = sign * depth;
+    let best = null;
+    let bestDist = Infinity;
+    for (const b of bandsOut) {
+      if (d >= b.yMin && d <= b.yMax) return b;
+      const dist = d < b.yMin ? b.yMin - d : d - b.yMax;
+      if (dist < bestDist) { bestDist = dist; best = b; }
+    }
+    return best;
+  };
+
+  let unplaced = 0;
+  const place = (kind, det, depth) => {
+    const d = Number(depth);
+    if (!Number.isFinite(d)) { unplaced += 1; return; }
+    const band = bandFor(d);
+    if (!band) { unplaced += 1; return; }
+    band[STRUCT_FIELD[kind]].push(det);
+  };
+
+  for (const ch of structures.chambers || []) {
+    const top = Number(ch?.topFromSurfaceM ?? ch?.top_from_surface_m);
+    const bot = Number(ch?.bottomFromSurfaceM ?? ch?.bottom_from_surface_m);
+    const depth = Number.isFinite(top) && Number.isFinite(bot) ? (top + bot) / 2 : (Number.isFinite(top) ? top : bot);
+    place("chamber", ch, depth);
+  }
+  for (const tu of structures.tunnels || []) {
+    place("tunnel", tu, Number(tu?.floorFromSurfaceM ?? tu?.floor_from_surface_m));
+  }
+  for (const me of structures.metals || []) {
+    place("metal", me, Number(me?.depthFromSurfaceM ?? me?.depth_from_surface_m));
+  }
+
+  const totals = { chambers: 0, tunnels: 0, metals: 0 };
+  const merged = { chambers: [], tunnels: [], metals: [] };
+  for (const band of bandsOut) {
+    for (const kind of Object.keys(STRUCT_FIELD)) {
+      const field = STRUCT_FIELD[kind];
+      band[field].forEach((det, idx) => {
+        totals[field] += 1;
+        // Sahne yapısı TEK bantta görünür: tekrar rozeti (×N) yok.
+        merged[field].push({ ...det, slice: band.slice, slices: [band.slice], members: [{ slice: band.slice, idx }], occurrences: 1, merged: false });
+      });
+    }
+  }
+
+  return {
+    slices: bandsOut,
+    totals,
+    sliceTotals: { ...totals },
+    merged,
+    sliceCount,
+    source: "scene",
+    unplaced,
+    reason: unplaced > 0
+      ? `${unplaced} yapının derinliği okunamadı — yeri tahmin edilmedi`
+      : "yapılar 3B taramasından, derinliğe göre dilimlendi",
+  };
+}
+
 function quickStats(values) {
   const n = values.length;
   if (n === 0) return { mean: 0, stddev: 1 };
