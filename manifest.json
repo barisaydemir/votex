@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.471",
-  "votexVersion": "0.4.471",
+  "version": "0.4.472",
+  "votexVersion": "0.4.472",
   "vpeVersion": "",
-  "releasedAt": "2026-11-03",
+  "releasedAt": "2026-11-04",
   "notes": [
-    "3B yanında derinlik cetveli + dilim radyosu",
-    "Operatör istekleri: 3D haritanın yanına metre cetveli, derinlik dilimleri yüzeyden aşağıya sıralı, dilimlerin radyoyla tümü ya da tek tek seçilmesi. Yapılan: 3B çerçevesinin sağına derinlik cetveli bindirildi — yüzey 0'dan başlar, okunabilir adımlarla en derin noktaya iner, veriden büyük derinlik yazmaz; birim kanıtı yoksa 'birim' der, metre uydurmaz. Dilim raporu satırları yüzeyden aşağıya sıralanıyor. Dilim gösterimi radyosu eklendi: 'Tüm dilimler' (kaydırıcı 0 = tümü, pasif) ve 'Tek dilim' (kaydırıcı seçili dilimde); seçim 3B ve ısı haritasını aynı yeniden kurma yolundan günceller, yeni veri eski cetveli kaldırır. Ölçüm: 3596 JS test geçti (12 yeni), build ve git diff --check temiz.",
-    "VOTEX 0.4.471 Windows setup üretildi."
+    "Isı haritasında küçültme + dilim seçimi düzeltildi",
+    "İki operatör isteği. (1) HEAT MAP KÜÇÜLTME: ısı haritası yakınlaştırmasının tabanı 1× idi, yani '−' düğmesi 1×'te pasifti ve harita hiç küçültülemiyordu. Artık taban 0.25×: pencere veri çerçevesinden genişler, veri tuvalin ORTASINDA küçülür (kenara yaslanmaz), eksen sayıları genişleyen pencereyi yazar, '1×' ve '⟲' tüm veriye döner. Küçültmede ızgara dışına düşen kenar pikselleri artık ATLANIYOR — indeks komşu satırın hücresini okuyup marjlara yanlış renk şeritleri basıyordu. (2) DİLİM SEÇİMİ: raporda bir dilim seçilince 3B/2D başka dilime geçiyordu. Ölçülen neden: iki ayrı bant hesabı — rapor bantları tüm noktalardan (undergroundOnly:false), seçim ise yeraltı kapısıyla (x<0 ve y<0 ve z<0) kuruluyordu; filtre nokta elediğinde aynı NUMARA başka derinliğe düşüyordu. Seçim artık raporun ÖLÇÜLEN bandını okuyor (tek kaynak sliceBandSelect; boş/bozuk band seçim sayılmaz, uydurma sınır yok), rapordan dilim seçmek radyoyu da 'Tek dilim'e alıyor (kaydırıcı 'Tüm dilimler' modunda pasif kalıp seçimi yutuyordu). Ölçüm: 3612 JS test geçti (16 yeni: bant seçimi 7, küçültme penceresi/kırpılmamış eşleme 9), build ve git diff --check temiz.",
+    "VOTEX 0.4.472 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",

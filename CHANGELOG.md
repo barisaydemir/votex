@@ -1,3 +1,10 @@
+## 0.4.472 — 4 Kasım 2026
+
+### Isı haritasında küçültme + dilim seçimi düzeltildi
+
+- İki operatör isteği. (1) HEAT MAP KÜÇÜLTME: ısı haritası yakınlaştırmasının tabanı 1× idi, yani '−' düğmesi 1×'te pasifti ve harita hiç küçültülemiyordu. Artık taban 0.25×: pencere veri çerçevesinden genişler, veri tuvalin ORTASINDA küçülür (kenara yaslanmaz), eksen sayıları genişleyen pencereyi yazar, '1×' ve '⟲' tüm veriye döner. Küçültmede ızgara dışına düşen kenar pikselleri artık ATLANIYOR — indeks komşu satırın hücresini okuyup marjlara yanlış renk şeritleri basıyordu. (2) DİLİM SEÇİMİ: raporda bir dilim seçilince 3B/2D başka dilime geçiyordu. Ölçülen neden: iki ayrı bant hesabı — rapor bantları tüm noktalardan (undergroundOnly:false), seçim ise yeraltı kapısıyla (x<0 ve y<0 ve z<0) kuruluyordu; filtre nokta elediğinde aynı NUMARA başka derinliğe düşüyordu. Seçim artık raporun ÖLÇÜLEN bandını okuyor (tek kaynak sliceBandSelect; boş/bozuk band seçim sayılmaz, uydurma sınır yok), rapordan dilim seçmek radyoyu da 'Tek dilim'e alıyor (kaydırıcı 'Tüm dilimler' modunda pasif kalıp seçimi yutuyordu). Ölçüm: 3612 JS test geçti (16 yeni: bant seçimi 7, küçültme penceresi/kırpılmamış eşleme 9), build ve git diff --check temiz.
+- VOTEX 0.4.472 Windows setup üretildi.
+
 ## 0.4.471 — 3 Kasım 2026
 
 ### 3B yanında derinlik cetveli + dilim radyosu
