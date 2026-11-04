@@ -13,6 +13,8 @@
  *   eşik       → `sensitivity.calculateSensitivityParameters` (σ tohumu) +
  *                `filterDetectionsBySensitivity` (TEK kesim noktası)
  *   satır/metin→ `objectSummary` (`objectRows` · `formatObjectRow` · `objectCounts`)
+ *   menzil/yön → `hybrid/targetRange` (probun SON ölçüm noktasına göre; ikinci
+ *                geometri/mesafe kuralı yazılmaz — kerteriz veri çerçevesindedir)
  *
  * Gösterim aralığı da yüzeyle AYNI yerden gelir (`gridRender.robustDisplayRange`):
  * analiz "ekranda görünen" veriyi ölçer, ikinci bir ölçek seçmez.
@@ -27,7 +29,8 @@ import { robustDisplayRange } from "../hybrid/gridRender.js";
 import { analyzeDepth } from "../hybrid/depthAnalysis.js";
 import { buildStructureDetections } from "../hybrid/structureTiers.js";
 import { calculateSensitivityParameters, tieredStructureSets } from "../hybrid/sensitivity.js";
-import { depthSpanM, formatObjectCounts, objectRows } from "../hybrid/objectSummary.js";
+import { depthSpanM, formatObjectCounts, objectRows, objectSceneLabel } from "../hybrid/objectSummary.js";
+import { nearestTarget, targetRange } from "../hybrid/targetRange.js";
 
 /**
  * Varsayılan hassasiyet (%) — HİBRİT panelinin varsayılanıyla AYNI.
@@ -35,6 +38,18 @@ import { depthSpanM, formatObjectCounts, objectRows } from "../hybrid/objectSumm
  * uygulamanın varsayılanı kullanılır ve eşik satırda (σ) yazılır.
  */
 export const LIVE_ANALYSIS_SENSITIVITY = 50;
+
+/**
+ * MENZİLİN REFERANSI: probun SON ölçüm noktası (= operatörün durduğu yer).
+ *
+ * Canlıda cihazın o anki konumu budur; kayıtta oynatılan karenin son noktası.
+ * Metin bu adı yazar, "bana" diye sınırsız bir iddia kurmaz.
+ */
+export const LIVE_RANGE_REFERENCE_LABEL = "son ölçüm noktası";
+
+/** Referans noktası yoksa menzil yazılmaz — sebebi tek cümledir. */
+export const LIVE_RANGE_NO_REFERENCE =
+  "hedef menzili yazılmadı — prob konumu ölçülmedi (konum kanalı yok)";
 
 /**
  * Eş zamanlı (otomatik) analizin en kısa tazeleme aralığı (ms).
@@ -124,7 +139,7 @@ export function liveAnalysisText({
   if (!counts) return `${head} — eşiği geçen yapı yok (ölçülen alan)`;
   const span = depthSpanM(list);
   const range = span
-    ? ` · derinlik ${metres(span.min)}–${metres(span.max)} m (nT modeli)`
+    ? ` · derinlik ${metres(span.min)}–${metres(span.max)} m (birim modeli)`
     : "";
   return `${head} · ${counts}${range}`;
 }
@@ -166,13 +181,132 @@ export function liveAnalysisNoteText({
 }
 
 /**
+ * Tespitin TARAMA KONUMU (m) — sahada bulunabilir tek koordinat.
+ *
+ * Tespit koordinatları (`x`/`z`) ÇERÇEVEYE görelidir (çerçeve merkezi = 0);
+ * operatörün sahada yürüyeceği sayı ise cihazın kendi koordinatıdır: sıfır
+ * noktası taramanın başlangıcı (`#2/#3`, metre). Çerçevenin cihaz uzayındaki
+ * origin'i TEK yerden gelir (`buildDataGrid.stats.origin`); origin yoksa konum
+ * YAZILMAZ — çerçeve göreli sayıyı "sahadaki konum" diye sunma.
+ *
+ * @param {Array} detections
+ * @param {{frame?:object, origin?:{x:number,y:number}|null}} input
+ * @returns {Array} aynı tespitler, `scanX`/`scanY` (m) eklenmiş
+ */
+export function withScanPosition(detections = [], { frame = null, origin = null } = {}) {
+  const list = Array.isArray(detections) ? detections : [];
+  const ox = Number(origin?.x);
+  const oy = Number(origin?.y);
+  const f = normaliseFrame(frame, { fallbackM: 30 });
+  if (!Number.isFinite(ox) || !Number.isFinite(oy)) return list;
+  return list.map((det) => ({
+    ...det,
+    scanX: Number((ox + f.widthM / 2 + Number(det?.x || 0)).toFixed(2)),
+    scanY: Number((oy + f.lengthM / 2 + Number(det?.z || 0)).toFixed(2)),
+  }));
+}
+
+/** `Number(null) = 0` tuzağı kapalı: yokluk ölçüm sayılmaz. */
+function finite(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** `{x,y}` noktası (eksik/bozuk bileşen → `null`). */
+function point(value) {
+  if (!value || typeof value !== "object") return null;
+  const x = finite(value.x);
+  const y = finite(value.y);
+  return x === null || y === null ? null : { x, y };
+}
+
+/** Kısa sayı (Türkçe ondalık, gereksiz sıfır yok). */
+function fmtNumber(value, digits = 2) {
+  const n = finite(value);
+  if (n === null) return "—";
+  return String(Number(n.toFixed(digits))).replace(".", ",");
+}
+
+/**
+ * HEDEF MENZİLİ: her tespite probun SON ölçüm noktasından menzil + kerteriz.
+ *
+ * Kural TEK yerde (`hybrid/targetRange`): menzil ancak birim kanıtlıysa metredir.
+ * Canlıda konum kapısı açıkken noktalar metredir (`unit:"m"`); kapı reddedip
+ * adım ızgarası çizildiğinde `unit:null` geçilir ve metin "birim" der — adım
+ * hücresini metre diye sunmak uydurma olurdu. Kerteriz veri çerçevesindedir
+ * (0° = haritanın sağı); kuzey iddiası yazılmaz (`targetRange` metni söyler).
+ *
+ * Referans okunamıyorsa tespitlere DOKUNULMAZ: "bana 0 m" yazmak yerine hiç
+ * yazılmaz. Satır ve 3B etiket aynı `rangeText`i okur (ikinci hesap yok).
+ *
+ * @param {Array} detections — `withScanPosition` çıktısı (`scanX/scanY`)
+ * @param {{from?:{x:number,y:number}|null, unit?:string|null,
+ *   scale?:{x:number,y:number}|null}} [options]
+ * @returns {Array} tespitler; menzil varsa `range` + `rangeText`
+ */
+export function withTargetRange(detections = [], { from = null, unit = null, scale = null } = {}) {
+  const list = Array.isArray(detections) ? detections : [];
+  const ref = point(from);
+  if (!ref) return list;
+  return list.map((det) => {
+    const x = finite(det?.scanX);
+    const y = finite(det?.scanY);
+    const range = targetRange({
+      from: ref,
+      to: x === null || y === null ? null : { x, y },
+      unit,
+      scale,
+    });
+    return {
+      ...det,
+      range,
+      rangeText: range.ok && range.rangeUnits !== null ? `bana ${range.text}` : "",
+    };
+  });
+}
+
+/**
+ * Menzil satırı: referans noktası, en yakın hedef ve konumu okunamayanlar.
+ *
+ * Sıralama yalnız ÖLÇÜLEN menzile göre (`nearestTarget`); "yakın/uzak" gibi
+ * sınıf uydurulmaz. Konumu okunamayan hedef sessizce düşmez — sayısı yazılır.
+ *
+ * @param {{from?:{x:number,y:number}|null, detections?:Array,
+ *   unit?:string|null, scale?:{x:number,y:number}|null}} [input]
+ * @returns {string}
+ */
+export function liveRangeNoteText({ from = null, detections = [], unit = null, scale = null } = {}) {
+  const ref = point(from);
+  if (!ref) return LIVE_RANGE_NO_REFERENCE;
+  const unitWord = unit === "m" ? "m" : "birim";
+  const where = `x ${fmtNumber(ref.x)} · y ${fmtNumber(ref.y)} ${unitWord}`;
+  const targets = (Array.isArray(detections) ? detections : []).map((det) => ({
+    name: (typeof det?.label === "string" && det.label) || objectSceneLabel(det).label || null,
+    x: det?.scanX,
+    y: det?.scanY,
+  }));
+  if (targets.length === 0) {
+    return `hedef menzili: ${LIVE_RANGE_REFERENCE_LABEL} (${where}) — tespit yok`;
+  }
+  const near = nearestTarget({ from: ref, targets, unit, scale });
+  if (!near.ok) {
+    return `hedef menzili: ${LIVE_RANGE_REFERENCE_LABEL} (${where}) · ${near.reason}`;
+  }
+  const skipped = near.skipped ? ` · ${near.skipped} hedefte konum yok` : "";
+  return `hedef menzili: ${LIVE_RANGE_REFERENCE_LABEL}na göre (${where}) · en yakın ${near.best.text}${skipped}`;
+}
+
+/**
  * Ekrandaki hücreleri analiz et (HİBRİT motoru, ikinci kural yok).
  *
  * @param {{cells?:Array, frame?:object|null, gridRes?:number,
- *   sensitivity?:number}} [input]
+ *   sensitivity?:number, origin?:{x:number,y:number}|null}} [input]
  *   `cells`: `liveSurface.drawSurface`ın yazdığı dizi (`gx/gy/x/y/magnetic`).
  *   `frame`: çizilen metraj çerçevesi (tespitler ONDAN metreye çevrilir).
  *   `gridRes`: çizilen ızgara çözünürlüğü (küme komşuluğu bunu okur).
+ *   `origin`: çerçevenin cihaz uzayındaki origin'i (`stats.origin`) — tespit
+ *   satırlarına TARAMA KONUMU yazılır (`withScanPosition`); verilmezse yazılmaz.
  * @returns {{cells:number, gridRes:number, frame:object, ntRange:number,
  *   parameters:object, sensitivity:number, detections:Array, rows:Array,
  *   total:number, depth:object|null, text:string}} — boş hücrede de aynı BİÇİM
@@ -183,6 +317,10 @@ export function analyzeLiveCells({
   frame = null,
   gridRes = 0,
   sensitivity = LIVE_ANALYSIS_SENSITIVITY,
+  origin = null,
+  from = null,
+  unit = null,
+  scale = null,
 } = {}) {
   const resolvedFrame = normaliseFrame(frame, { fallbackM: 30 });
   const percent = Number.isFinite(Number(sensitivity))
@@ -204,6 +342,7 @@ export function analyzeLiveCells({
     total: 0,
     depth: null,
     text: liveAnalysisText({ cells: list.length, parameters, sensitivity: percent }),
+    rangeNote: liveRangeNoteText({ from, detections: [], unit, scale }),
   };
   if (list.length === 0) return empty;
 
@@ -220,7 +359,12 @@ export function analyzeLiveCells({
   });
   // TEK kesim noktası: hassasiyet yüzdesi adayları süzer (ONAYLI muaf).
   const { kept } = tieredStructureSets(detections, percent);
-  const { rows, total } = objectRows(kept);
+  // Sahadaki konum: çerçeve göreli tespit + çerçevenin origin'i (tek dönüşüm).
+  const placed = withScanPosition(kept, { frame: resolvedFrame, origin });
+  // MENZİL/YÖN: referans probun son ölçüm noktası, hedef tespitin TARAMA konumu
+  // (`scanX/scanY`). Kural `hybrid/targetRange`te; burada ikinci hesap yok.
+  const ranged = withTargetRange(placed, { from, unit, scale });
+  const { rows, total } = objectRows(ranged);
   return {
     cells: list.length,
     gridRes: res,
@@ -229,10 +373,12 @@ export function analyzeLiveCells({
     parameters,
     sensitivity: percent,
     // Liste ve 3B gövdeler AYNI diziden okur (ikinci kez tespit üretilmez).
-    detections: kept,
+    detections: ranged,
     rows,
     total,
     depth,
     text: liveAnalysisText({ cells: list.length, rows, parameters, sensitivity: percent }),
+    // Hedef menzili satırı (referans + en yakın hedef) — panel kendi cümlesini kurmaz.
+    rangeNote: liveRangeNoteText({ from, detections: ranged, unit, scale }),
   };
 }

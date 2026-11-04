@@ -1,3 +1,10 @@
+## 0.4.474 — 4 Kasım 2026
+
+### Canlı 3D'de hedefe menzil ve yön
+
+- Canlı 3D analizinde her yapı satırı artık probun son ölçüm noktasına göre menzil ve kerteriz taşıyor: satır sonunda 'bana 12,4 m · 37° · veri çerçevesi', seçili gövdenin 3B etiketinde aynı cümle, analiz altında en yakın hedef satırı. Geometri tek kuraldan (hybrid/targetRange): metre yalnız konum kanalı ölçülmüşse yazılır; adım ızgarasında menzil 'birim' der, pusula kuzeyi iddia edilmez.
+- VOTEX 0.4.474 Windows setup üretildi.
+
 ## 0.4.473 — 4 Kasım 2026
 
 ### Isı haritasında çekim yönü (ölçüm sırasından)

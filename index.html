@@ -1863,6 +1863,10 @@
                   <label class="live-auto-check" title="Veri büyüdükçe analizi kendiliğinden tazeler (bir satır seçiliyken bekler)"><input type="checkbox" id="live-auto-analyze" checked /> 🔁 eş zamanlı</label>
                 </div>
                 <div id="live-analysis-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;"></div>
+                <!-- HEDEF MENZİLİ: "bana 12,4 m · 37°" — referans probun SON ölçüm
+                     noktasıdır. Cümle `liveAnalysis.liveRangeNoteText`ten gelir;
+                     panel kendi mesafe/açı metnini yazmaz. -->
+                <div id="live-range-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <div id="live-leveling-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <!-- DURGUNLUK TESTİ: cihaz aynı noktada beklerken okumaların
                      yayılımı. Cümle `noiseFloor.noiseFloorText`ten gelir; burada

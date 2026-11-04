@@ -1267,6 +1267,22 @@ async function markSelectedVoid(verdict) {
 }
 
 /**
+ * Menzil BİRİMİ: prob noktaları metre mi?
+ *
+ * Konum kapısı açıkken canlı noktalar metredir (`deviceLink.deviceMeterPoints`).
+ * Kapı reddettiğinde harita ADIM IZGARASIDIR (`live/stepGrid`: 1 hücre = 1
+ * birim) → metre iddiası yazılmaz, menzil "birim" olarak okunur. Oynatmada
+ * kaydın kendi konum notu okunur (`liveStream` → `positionNote`): iki yol da
+ * aynı cümleyi taşır, panel yeni bir ölçüm yapmaz.
+ */
+function probeRangeUnit() {
+  const note = recordingMode(panel.recording) === LIVE_MODE_REPLAY
+    ? String(panel.recording?.roles?.positionNote || "")
+    : String(devicePositionNote() || "");
+  return note.trim() ? null : "m";
+}
+
+/**
  * 🔎 Analiz bölümünü bas: düğme durumu, yapı listesi ve ÖLÇÜLEN satır.
  *
  * Satırlar `objectSummary.formatObjectRow`dan gelir — CANLI 3D kendi
@@ -1294,8 +1310,12 @@ function renderAnalysis() {
     const items = [];
     for (const [index, row] of rows.entries()) {
       const item = document.createElement("li");
+      // MENZİL/YÖN: satırın kendi tespiti `rangeText` taşıyorsa sonuna yazılır
+      // ("bana 12,4 m · 37° · veri çerçevesi"); hesap `liveAnalysis`te.
+      const det = analysis?.detections?.[row.index] || null;
+      const rangeText = typeof det?.rangeText === "string" && det.rangeText ? ` · ${det.rangeText}` : "";
       // Kayıtlı saha hükmü satırın BAŞINDA: ✓ doğrulandı · ✗ reddedildi.
-      item.textContent = fieldLabelMark(panel.labels, row, recordingName()) + formatObjectRow(row, index + 1);
+      item.textContent = fieldLabelMark(panel.labels, row, recordingName()) + formatObjectRow(row, index + 1) + rangeText;
       // Boşluk satırı MAVİ (3B gövdesiyle aynı aile; renk `styles.css`te).
       if (row.type === "void") item.classList?.add("obj-row-void");
       // Seçili satırlar işaretlidir; tıklama 3B'de gövdeleri vurgular.
@@ -1322,6 +1342,10 @@ function renderAnalysis() {
       selectionActive: panel.selectedIndices.length > 0,
     });
   }
+  // HEDEF MENZİLİ satırı: referans + en yakın hedef + konumsuz sayısı. Cümle
+  // `liveAnalysis.liveRangeNoteText`ten gelir (panel kendi metnini kurmaz).
+  const rangeEl = $("live-range-note");
+  if (rangeEl) rangeEl.textContent = analysis ? String(analysis.rangeNote || "") : "";
   renderVerdict();
 }
 
@@ -1571,6 +1595,10 @@ function runLiveAnalysis({ refit = true } = {}) {
     // Sahadaki konum: çerçevenin cihaz uzayındaki origin'i (ızgara yerleştirmesi
     // `buildDataGrid`te; ikinci bir dönüşüm yok).
     origin: panel.scene.stats?.origin ?? null,
+    // HEDEF MENZİLİ: referans probun SON ölçüm noktası (operatörün durduğu yer),
+    // birim ölçülen konum kanalından (`probeRangeUnit`) — adım ızgarasında “birim”.
+    from: lastMeasurementPoint(panel.scene.points),
+    unit: probeRangeUnit(),
   });
   // Yeni sonuç = yeni nesneler: eski seçim/geri dönüş pozu ve KLAVYE imleci
   // taşınmaz (Tab yeniden ilk satırdan başlar).

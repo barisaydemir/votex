@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.473",
-  "votexVersion": "0.4.473",
+  "version": "0.4.474",
+  "votexVersion": "0.4.474",
   "vpeVersion": "",
   "releasedAt": "2026-11-04",
   "notes": [
-    "Isı haritasında çekim yönü (ölçüm sırasından)",
-    "Operatör: 'cihazın çekim yönü de olmalı ki anlamlı olsun.' Isı haritası yalnız renk gösteriyordu; hangi yönde yürünerek ölçüldüğü hiçbir yerde yazmıyordu, yani haritanın yönü okunamıyordu. Kayıtta YÖN kanalı yok (cihaz çerçevesi 14 bayt: eksen + anomali), bu yüzden yön UYDURULMADI: ölçüm SIRASININ geometrisinden ölçülüyor. Kural tek yerde (viewer/scanDirection.js): ardışık nokta farkı bir adımdır ve uzunluğuyla ağırlıklı oy verir; yön ±180 belirsiz olduğu için (gidiş-dönüş aynı hat) EKSEN hesaplanır (açı iki katlanıp toplanır); uzunluk payı %60 eşiğini geçmezse eksen YAZILMAZ, sebep ölçülen sayıyla söylenir ('adımlar tek eksende değil — uzunluk payı %38 < %60', 'ölçüm sırası çok kısa'). Kanıtlı eksende haritanın sol üstüne ÇİFT UÇLU ok rozeti ('çekim 42° KD–GB'), künyeye ve SCAN rapor başlığına aynı cümle yazılır; tek ok olmayan bir yönü ima ederdi. Açı kuralı planCompass cetveliyle aynı (0° haritanın sağı, saat yönü), pusula kuzeyi iddiası yok — cihaz manyetik kuzey ölçmez. Ölçüm: 3622 JS test geçti (10 yeni: yatay/dikey/çapraz eksen, serpantin tek eksen, dağınık sıra reddi, kısa sıra, null koordinat, eşik, kadran adları, metin), build ve git diff --check temiz.",
-    "VOTEX 0.4.473 Windows setup üretildi."
+    "Canlı 3D'de hedefe menzil ve yön",
+    "Canlı 3D analizinde her yapı satırı artık probun son ölçüm noktasına göre menzil ve kerteriz taşıyor: satır sonunda 'bana 12,4 m · 37° · veri çerçevesi', seçili gövdenin 3B etiketinde aynı cümle, analiz altında en yakın hedef satırı. Geometri tek kuraldan (hybrid/targetRange): metre yalnız konum kanalı ölçülmüşse yazılır; adım ızgarasında menzil 'birim' der, pusula kuzeyi iddia edilmez.",
+    "VOTEX 0.4.474 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",

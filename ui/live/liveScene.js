@@ -21,11 +21,32 @@
  */
 
 import * as THREE from "three";
-import { createMagneticSurface, robustDisplayRange } from "../hybrid/gridRender.js";
-import { STRUCTURE_COLORS, buildStructureMesh } from "../hybrid/structureMeshes.js";
+import {
+  SURFACE_PALETTE_GREEN,
+  createMagneticSurface,
+  robustDisplayRange,
+} from "../hybrid/gridRender.js";
+import { buildStructureMesh, detectionBodyColor } from "../hybrid/structureMeshes.js";
+import { objectSceneLabel } from "../hybrid/objectSummary.js";
+import { makeTextSprite } from "../hybrid/targetMarks.js";
 import { normaliseFrame } from "../hybrid/frameScale.js";
 import { WORLD_HYBRID } from "../app/worldLayers.js";
 import { applyFramingRange, contentFraming, PLAN_MIN_ELEVATION_DEG, PLAN_TARGET_FILL, VIEW_DIRECTION } from "../hybrid/viewFit.js";
+import { SIDE_VIEW_ELEVATION_DEG } from "./liveViewAngle.js";
+import { buildDirectionArrow } from "../viewer/directionArrow.js";
+import { LABEL_POLICY_NOTE, structureLabelPolicy } from "./structureLabelPolicy.js";
+import {
+  VIRTUAL_PROBE_NAME,
+  RADAR_DISK_NAME,
+  PROBE_VIEW_MODES,
+  createVirtualProbeGroup,
+  updateVirtualProbe,
+  createRadarDiskGroup,
+  updateRadarSweep,
+  clearRadarDisk,
+} from "./probeRadarView.js";
+
+export { VIRTUAL_PROBE_NAME, RADAR_DISK_NAME, PROBE_VIEW_MODES };
 
 /** Sahne grubunun adı (temizlik ve testler bunu arar). */
 export const LIVE_SCENE_NAME = "liveScene";
@@ -35,6 +56,16 @@ export const LIVE_SURFACE_NAME = "liveMagneticSurface";
 export const LIVE_LAST_MARK_NAME = "liveLastPoint";
 /** Analiz gövdelerinin grubu (🔎 Analiz'in çıktısı). */
 export const LIVE_STRUCTURES_NAME = "liveStructures";
+/**
+ * İstikamet iğnesinin adı: KONUM YÖNÜ (prob yönü değil) — SON ÖLÇÜM NOKTASINA takılır.
+ *
+ * Ölçüm değil GÖSTERİMDİR (açı ölçülür, mesafe ölçülmez); rengi kutupluluk
+ * değil, ölçüm noktasının sarısıdır (kırmızı "pozitif anomali" demekti).
+ */
+export const LIVE_FACING_NAME = "liveFacing";
+
+/** Gövde etiketinin rengi (soğuk beyaz — gövde renkleriyle karışmaz). */
+const STRUCTURE_LABEL_COLOR = "#e8f4ff";
 
 /** Gövde görünümü: normal ve SEÇİLİ (odak) hâli — tek kaynak. */
 const BODY_EMISSIVE = 0.35;
@@ -77,9 +108,12 @@ function disposeObject(object) {
   if (!object) return;
   object.traverse?.((obj) => {
     if (obj.geometry) obj.geometry.dispose();
-    if (obj.material) {
-      if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-      else obj.material.dispose();
+    const materials = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+    for (const mat of materials) {
+      // Etiket sprite'ları tuval dokusu taşır: doku da bırakılır (yoksa her
+      // analiz turu GPU belleğinde bir doku bırakırdı).
+      mat.map?.dispose?.();
+      mat.dispose?.();
     }
   });
 }
@@ -137,10 +171,18 @@ export function cellToScenePoint(cell, frameLike) {
  *
  * @param {THREE.Scene} scene
  * @param {{cells?:Array, frame?:Object|number, gridRes?:number, ntRange?:number,
- *   lastCell?:{x:number,y:number}|null, markY?:number}} [input]
+ *   lastCell?:{x:number,y:number}|null, markY?:number,
+ *   lowThreshold?:number|null, lowColor?:Array<number>|null,
+ *   facing?:{ok:boolean, direction?:number[], lengthM?:number|null,
+ *     label?:string|null, reason?:string|null}|null}} [input]
+ *   `facing`: KONUM YÖNÜNÜN gösterimi (`hybrid/directionIndicator`
+ *   çıkar); karar orada verilir, burada yalnız gövde kurulur.
  *   `lastCell`: HÜCRE uzayında (0..1) son ölçüm — çevrim `buildDataGrid`ın
  *   origin'iyle YAPILIR (`liveSurface.markCell`); burada metre beklenmez.
  *   Delik hücreye denk gelse de işaret konur (işaret ölçümün kendisidir).
+ *   `lowThreshold`/`lowColor`: ÖLÇÜLEN düşük alan eşiği ve mavi tonu
+ *   (`lowField` — karar orada verilir); verilmezse yüzey bugünkü manyetik
+ *   renkleriyle çizilir.
  * @returns {{group:THREE.Group|null, surface:THREE.Mesh|null, cells:number,
  *   ntRange:number, gridRes:number}} — sahne yoksa `group:null`
  */
@@ -151,10 +193,20 @@ export function updateLiveScene(scene, {
   ntRange = 0,
   lastCell = null,
   markY = 0,
+  lowThreshold = null,
+  lowColor = null,
+  facing = null,
+  // null = klasik ızgara modu (mevcut testler için geriye dönük uyumluluk);
+  // PROBE_VIEW_MODES.PROBE_RADAR = sanal prob + zemin radar (panel geçirir).
+  viewMode = null,
+  probeOrientation = null,
 } = {}) {
-  if (!scene) return { group: null, surface: null, cells: 0, ntRange: 0, gridRes: 0 };
+  if (!scene) {
+    return { group: null, surface: null, cells: 0, ntRange: 0, gridRes: 0, facing: false, facingNote: null };
+  }
   const resolved = normaliseFrame(frame, { fallbackM: 30 });
   const list = Array.isArray(cells) ? cells : [];
+  const isRadarMode = viewMode === PROBE_VIEW_MODES.PROBE_RADAR;
 
   let group = liveSceneGroup(scene);
   if (!group) {
@@ -165,6 +217,33 @@ export function updateLiveScene(scene, {
     group.add(makeGroundPlane(resolved));
     group.add(makeLastMark());
     scene.add(group);
+  }
+
+  // 1. Sanal 3B Prob ve Zemin Radar Diski yönetimi (Prob & Radar Modu)
+  let probe = group.getObjectByName(VIRTUAL_PROBE_NAME);
+  let radar = group.getObjectByName(RADAR_DISK_NAME);
+
+  if (isRadarMode) {
+    if (!probe) {
+      probe = createVirtualProbeGroup();
+      group.add(probe);
+    }
+    probe.visible = true;
+
+    if (!radar) {
+      const radiusM = Math.max(3, Math.min(resolved.widthM / 2, resolved.lengthM / 2));
+      radar = createRadarDiskGroup({ radiusM });
+      group.add(radar);
+    }
+    radar.visible = true;
+
+    if (probeOrientation) {
+      updateVirtualProbe(probe, probeOrientation);
+      updateRadarSweep(radar, probeOrientation);
+    }
+  } else {
+    if (probe) probe.visible = false;
+    if (radar) radar.visible = false;
   }
 
   // Çerçeve değiştiyse zemin plakası yeniden kurulur (ölçek değişimi sahneye
@@ -182,9 +261,13 @@ export function updateLiveScene(scene, {
     group.add(makeGroundPlane(resolved));
     group.userData.liveFrame = { widthM: resolved.widthM, lengthM: resolved.lengthM };
   }
+  const groundMesh = group.getObjectByName("liveGround");
+  if (groundMesh) {
+    groundMesh.visible = !isRadarMode;
+  }
 
-  // Yüzey: ölçüm hücreleri değiştikçe yeniden kurulur (mesh'i yerinde güncellemek
-  // `densifyGrid` sözleşmesini ikinci kez yazmak olurdu).
+  // Yüzey: klasik şerit modunda ölçüm hücreleri değiştikçe yeniden kurulur;
+  // radar modunda ise kavisli şerit gizlenir.
   const values = list.map((c) => Number(c?.magnetic ?? c?.nT)).filter(Number.isFinite);
   const range = Number.isFinite(Number(ntRange)) && Number(ntRange) > 0
     ? Number(ntRange)
@@ -197,24 +280,82 @@ export function updateLiveScene(scene, {
     disposeObject(oldSurface);
   }
   let surface = null;
-  if (list.length > 0 && range > 0) {
-    surface = createMagneticSurface(list, resolved, range, res);
+  if (!isRadarMode && list.length > 0 && range > 0) {
+    surface = createMagneticSurface(list, resolved, range, res, {
+      lowThreshold,
+      lowColor,
+      palette: SURFACE_PALETTE_GREEN,
+    });
     surface.name = LIVE_SURFACE_NAME;
     group.add(surface);
   }
 
   const mark = group.getObjectByName(LIVE_LAST_MARK_NAME);
+  const markY3D = Number(markY) || 0;
+  const markPoint = Number.isFinite(Number(lastCell?.x)) && Number.isFinite(Number(lastCell?.y))
+    ? cellToScenePoint({ x: Number(lastCell.x), y: Number(lastCell.y) }, resolved)
+    : null;
   if (mark) {
-    const point = Number.isFinite(Number(lastCell?.x)) && Number.isFinite(Number(lastCell?.y))
-      ? cellToScenePoint({ x: Number(lastCell.x), y: Number(lastCell.y) }, resolved)
-      : null;
-    if (point) {
-      mark.position.set(point.x, Number(markY) || 0, point.z);
+    if (markPoint && !isRadarMode) {
+      mark.position.set(markPoint.x, markY3D, markPoint.z);
       mark.visible = true;
     } else {
       mark.visible = false;
     }
   }
+
+  // ── İstikamet iğnesi (konum yönü · cihaz çerçevesi) ──
+  // Karar `hybrid/directionIndicator.js`te: `#2/#3` okunamıyorsa iğne
+  // ÇİZİLMEZ ve sebep saklanır (`liveFacingState`) — sessizce eski yön
+  // gösterilmez. İğne son ölçüm noktasına takılır: ölçüm yoksa takılacak yer de
+  // yoktur (uydurma konum yazılmaz).
+  const oldFacing = group.getObjectByName(LIVE_FACING_NAME);
+  let facingShown = false;
+  if (facing?.ok === true && markPoint) {
+    // GÖVDE YALNIZ ÖLÇÜM DEĞİŞİNCE kurulur: etiket plakası tuval+texture ister
+    // ve canlı tur 250 ms'de bir koşar — her turda yeniden kurmak GPU/bellek
+    // çöpü üretirdi. Anahtar açı/uzunluk/metinden türer (ikinci bir "aynı mı"
+    // kuralı yok).
+    const key = [
+      String(facing.label || ""),
+      (facing.direction || []).map((v) => Number(v).toFixed(3)).join(","),
+      Number(facing.lengthM || 0).toFixed(3),
+    ].join("|");
+    if (oldFacing && oldFacing.userData?.facingKey === key) {
+      oldFacing.position.set(markPoint.x, markY3D, markPoint.z);
+      facingShown = true;
+    } else {
+      if (oldFacing) {
+        group.remove(oldFacing);
+        disposeObject(oldFacing);
+      }
+      const arrow = buildDirectionArrow({
+        kind: "facing",
+        direction: facing.direction,
+        lengthM: facing.lengthM,
+        label: facing.label,
+        // Renk kutupluluk DEĞİL: iğne ölçüm noktasının sarı diliyle konuşur.
+        color: MARK_COLOR,
+      });
+      if (arrow) {
+        arrow.name = LIVE_FACING_NAME;
+        arrow.position.set(markPoint.x, markY3D, markPoint.z);
+        arrow.userData = { ...arrow.userData, votexLayer: "hybrid", live: true, facingKey: key };
+        group.add(arrow);
+        facingShown = true;
+      }
+    }
+  } else if (oldFacing) {
+    group.remove(oldFacing);
+    disposeObject(oldFacing);
+  }
+  const facingNote = facingShown
+    ? null
+    : (facing && facing.ok !== true
+      ? String(facing.reason || "istikamet ölçülemedi")
+      : (markPoint ? "gösterim uzunluğu ölçülemedi" : "ölçüm noktası yok"));
+  group.userData.facingNote = facingNote;
+  group.userData.facingShown = facingShown;
 
   return {
     group,
@@ -222,7 +363,156 @@ export function updateLiveScene(scene, {
     cells: list.length,
     ntRange: range,
     gridRes: res,
+    facing: facingShown,
+    facingNote,
   };
+}
+
+/**
+ * Sahnedeki istikamet iğnesinin durumu: çizildi mi, çizilmediyse sebebi ne?
+ * * Sebep metni kararı veren modülün cümlesidir
+ * (`directionIndicator`); panel kendi cümlesini kurmaz.
+ *
+ * @returns {{shown:boolean, note:string|null}}
+ */
+export function liveFacingState(scene) {
+  const group = liveSceneGroup(scene);
+  if (!group) return { shown: false, note: null };
+  return {
+    shown: group.userData?.facingShown === true,
+    note: group.userData?.facingNote ?? null,
+  };
+}
+
+/**
+ * Sahne etiketinin yüksekliği (m) — çerçeve açıklığından türer.
+ *
+ * Sabit metre yazmılmaz: 20 m'lik sahada 0,6 m, 2 m'lik saha parçasında 0,25 m
+ * (okunur ama gövdeyi yutmaz).
+ */
+function structureLabelHeight(frameLike) {
+  const { widthM, lengthM } = normaliseFrame(frameLike, { fallbackM: 30 });
+  const span = Math.min(widthM, lengthM);
+  return Math.max(0.3, Math.min(1.1, span * 0.04));
+}
+
+/** Sahne açıklığı (m) — etiket genişliği buradan sınırlanır. */
+function frameSpanM(frameLike) {
+  const { widthM, lengthM } = normaliseFrame(frameLike, { fallbackM: 30 });
+  return Math.min(widthM, lengthM);
+}
+
+/** Gövdenin etiket sprite'ı (yoksa null) — TEK arayıcı. */
+function structureLabelOf(body) {
+  return body?.children?.find?.((child) => child.userData?.structureLabel === true) || null;
+}
+
+/** Etiket sprite'ının dokusunu bırak (yoksa her seçimde GPU belleğinde doku kalır). */
+function disposeStructureLabel(sprite) {
+  if (!sprite) return;
+  const materials = Array.isArray(sprite.material) ? sprite.material : [sprite.material];
+  for (const mat of materials) {
+    if (!mat) continue;
+    mat.map?.dispose?.();
+    mat.dispose?.();
+  }
+}
+
+/**
+ * Gövdenin ÜSTÜNE etiket koy: tür + ÖLÇÜLEN derinlik (`objectSceneLabel`).
+ *
+ * Etiket gövdenin ÇOCUĞUDUR: gövdeyle birlikte taşınır, seçim/vurgu onu da
+ * aydınlatır; `group.children` yalnız GÖVDELER kalır (seçim indeksleri kaymaz).
+ * Metin kararı `objectSummary.objectSceneLabel`te — burada sözcük üretilmez.
+ * BASILIP BASILMAYACAĞI `structureLabelPolicy`te: yalnız seçili ve 0,6 m'den
+ * büyük gövde etiket taşır (34 küçük metale plaka basmak haritayı kapatıyordu).
+ */
+function addStructureLabel(mesh, det, frameLike, options = {}) {
+  const label = objectSceneLabel(det);
+  if (!label?.ok || !label.text) return null;
+  if (!structureLabelPolicy(det, { selected: options.selected === true }).ok) return null;
+  // MENZİL/YÖN: tespit `liveAnalysis`te `rangeText` taşıyorsa etikete eklenir
+  // (mesafe/açı orada hesaplanır — sahne kendi geometrisini yazmaz).
+  const rangeText = typeof det.rangeText === "string" && det.rangeText ? ` · ${det.rangeText}` : "";
+  const text = `${label.text}${rangeText}`;
+  // Etiket TUVAL ister (`makeTextSprite` yazıyı canvas'a çizer). Tuval yoksa
+  // (DOM'suz/çizimsiz koşum) gövde yine kurulur, etiket sessizce ATLANMAZ:
+  // sebep grupta yazılır — "etiket var" denmez.
+  if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
+  // Gövde DÜNYA uzayında ölçülür, etiket GÖVDENİN YEREL uzayına yazılır
+  // (çocuk sprite ana gövdenin konumunu miras alır): `worldToLocal` ile
+  // çevrilmezse etiket derinlik kadar iki kez kayardı.
+  mesh.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(mesh);
+  if (!Number.isFinite(box.max.y) || !Number.isFinite(box.min.y)) return null;
+  const heightM = structureLabelHeight(frameLike);
+  let sprite = null;
+  try {
+    sprite = makeTextSprite(text, { color: STRUCTURE_LABEL_COLOR, heightM });
+  } catch {
+    // 2B bağlam yok (canvas taklidi): etiket çizilemez — gövde yine kurulur.
+    return null;
+  }
+  if (!sprite) return null;
+  sprite.name = `${LIVE_STRUCTURES_NAME}-label`;
+  sprite.position.copy(mesh.worldToLocal(new THREE.Vector3(
+    (box.min.x + box.max.x) / 2,
+    box.max.y + heightM * 0.9,
+    (box.min.z + box.max.z) / 2,
+  )));
+  // UZUN etiket haritayı kaplamasın: genişlik sahne açıklığının yarısıyla
+  // sınırlanır (oran korunur — yazı küçülür, bozulmaz).
+  const maxWidth = frameSpanM(frameLike) * 0.5;
+  if (sprite.scale.x > maxWidth) {
+    const k = maxWidth / sprite.scale.x;
+    sprite.scale.set(maxWidth, sprite.scale.y * k, 1);
+  }
+  // Metin sprite'ın userData'sında: tuval dokusuna yazılan yazı başka türlü
+  // okunamaz (`makeTextSprite` metni saklamaz).
+  sprite.userData = { structureLabel: true, live: true, votexLayer: "hybrid", text };
+  mesh.add(sprite);
+  return sprite;
+}
+
+/**
+ * Etiketleri SEÇİME göre eşitle: seçili olmayan gövdenin etiketi kalkar,
+ * seçili olanınki (politika izin veriyorsa) eklenir.
+ *
+ * Tek yol: gövde kurulumu (`showLiveStructures`) ve seçim (`markBodiesSelected`)
+ * aynı fonksiyonu çağırır — panel/overlay kendi etiket kuralını yazmaz.
+ *
+ * @param {THREE.Group|null} group — `liveStructures` grubu
+ * @param {Array} selectedBodies — seçili gövde nesneleri
+ * @returns {{shown:number, denied:number}}
+ */
+export function syncStructureLabels(group, selectedBodies = []) {
+  if (!group?.children) return { shown: 0, denied: 0 };
+  const chosen = new Set((Array.isArray(selectedBodies) ? selectedBodies : []).filter(Boolean));
+  const frameLike = group.userData?.labelFrame || null;
+  let shown = 0;
+  let denied = 0;
+  for (const body of group.children) {
+    const det = body?.userData?.structure;
+    if (!det) continue;
+    const wanted = chosen.has(body);
+    const existing = structureLabelOf(body);
+    if (!wanted) {
+      if (existing) {
+        body.remove(existing);
+        disposeStructureLabel(existing);
+      }
+      continue;
+    }
+    if (existing) {
+      shown += 1;
+      continue;
+    }
+    if (addStructureLabel(body, det, frameLike, { selected: true })) shown += 1;
+    else denied += 1;
+  }
+  group.userData.labelsShown = shown;
+  group.userData.labelsNote = LABEL_POLICY_NOTE;
+  return { shown, denied };
 }
 
 /** Analiz gövdeleri grubu (yoksa null). */
@@ -243,20 +533,30 @@ export function liveStructuresGroup(scene) {
  * Gövde grubu canlı sahnenin İÇİNDEdir: sekmeden çıkışta `clearLiveScene`
  * hepsini birlikte kaldırır (yarım kalan gövdeler öteki dünyada görünmesin).
  *
+ * ETİKET KURALI (`structureLabelPolicy`): gövde kurulurken HİÇ etiket
+ * basılmaz; etiket yalnız SEÇİLİ ve 0,6 m'den büyük gövdeye, seçim anında
+ * eklenir. Ölçüldü (gerçek kayıt, 34 metal): her gövdeye plaka basmak 34 m²
+ * yazı üretiyordu (gövdeler 0,96 m²) ve harita okunmuyordu. Sözcük kararı
+ * `objectSummary.objectSceneLabel`te, "basılsın mı" kararı politikada.
+ *
  * @param {THREE.Scene} scene
  * @param {Array} detections — `structureTiers` çıktısı ({type,shape,x,y,z,widthM,lengthM,…})
- * @returns {{group:THREE.Group|null, bodies:number}}
+ * @returns {{group:THREE.Group|null, bodies:number, labels:number}}
  */
 export function showLiveStructures(scene, detections = []) {
   const host = liveSceneGroup(scene);
-  if (!host) return { group: null, bodies: 0 };
+  if (!host) return { group: null, bodies: 0, labels: 0 };
   clearLiveStructures(scene);
+  // Etiket ölçeği EKRANDAKİ çerçeveden: sabit metre yazılmaz.
+  const labelFrame = host.userData?.liveFrame || null;
   const list = (Array.isArray(detections) ? detections : []).filter((d) => d && typeof d === "object");
   const group = new THREE.Group();
   group.name = LIVE_STRUCTURES_NAME;
   group.userData.votexLayer = "hybrid";
   list.forEach((det, index) => {
-    const color = STRUCTURE_COLORS[det.type] || 0xffffff;
+    // Renk TEK kuraldan: ölçülen kutupluluk varsa o (negatif MAVİ / pozitif
+    // KIRMIZI), yoksa tür rengi (`detectionBodyColor`).
+    const color = detectionBodyColor(det);
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
@@ -285,8 +585,14 @@ export function showLiveStructures(scene, detections = []) {
     recordBaseStyle(mesh);
     group.add(mesh);
   });
+  // Etiket ölçeği grupta saklanır: seçim değişince etiket AYNI çerçeveyle kurulur.
+  group.userData.labelFrame = labelFrame;
   host.add(group);
-  return { group, bodies: group.children.length };
+  // SEÇİM YOKKEN ETİKET YOK (operatör kuralı): 34 küçük metale 2,20 m'lik plaka
+  // basmak haritayı kapatıyordu (ölçüldü: 34 m² yazı, 0,96 m² gövde). Seçim
+  // gelince `markBodiesSelected` etiketi `structureLabelPolicy` ile ekler.
+  syncStructureLabels(group, []);
+  return { group, bodies: group.children.length, labels: group.userData.labelsShown || 0 };
 }
 
 /**
@@ -323,6 +629,9 @@ function markBodiesSelected(scene, selectedBodies) {
   group.userData.selected = group.children
     .map((body, index) => (chosen.has(body) ? index : -1))
     .filter((index) => index >= 0);
+  // ETİKET SEÇİME BAĞLI: seçili olmayan gövdenin yazısı kalkar (kalabalık
+  // üretmez), seçilinin yazısı `structureLabelPolicy` izin veriyorsa eklenir.
+  syncStructureLabels(group, [...chosen]);
   return found;
 }
 
@@ -433,6 +742,110 @@ export function clearLiveStructures(scene) {
   return true;
 }
 
+/** Aday havuz grubunun adı (temizlik ve testler bunu arar). */
+export const LIVE_POOL_NAME = "livePool";
+/** Aday havuz çizgi rengi (camgöbeği — hibrit yeşil havuzla karışmaz). */
+const POOL_EDGE_COLOR = 0x35d0ff;
+/** Aday boşluk dolgusu: tür paletindeki void mavisi, düşük saydamlık. */
+const POOL_FILL_COLOR = 0x1f5eff;
+const POOL_FILL_OPACITY = 0.12;
+/** Havuzun sahnedeki gösterim boyu (şematik — eksenler ham cihaz birimidir). */
+const POOL_DISPLAY_M = 8;
+
+/** Ham eksen aralığını sahne ölçüsüne vuran ölçek (0 = kutu kurulamaz). */
+function poolDisplayScale(frame) {
+  const sx = Math.abs(Number(frame.x1) - Number(frame.x0));
+  const sy = Math.abs(Number(frame.y1) - Number(frame.y0));
+  const span = Math.max(sx, sy);
+  if (!Number.isFinite(span) || span <= 0) return 0;
+  return POOL_DISPLAY_M / span;
+}
+
+/** Aday havuz grubu (yoksa null). */
+export function livePoolGroup(scene) {
+  const host = liveSceneGroup(scene);
+  return host?.getObjectByName?.(LIVE_POOL_NAME) || null;
+}
+
+/**
+ * Aday havuzu sahneye koy: ana kutu (ölçülen #12 × #10 aralığı) + içi mavi
+ * aday boşluk dolgusu + ölçüm sırası pencerelerinden küçük havuz telleri.
+ *
+ * ŞEMATİKTİR: eksenler ham cihaz birimidir, metre değildir — künye bunu
+ * `livePool.poolNoteText` ile söyler. Metal varsa mevcut analiz gövdeleri
+ * (`showLiveStructures`) kırmızıyı zaten çizer; burası metal ÜRETMEZ.
+ * Grup canlı sahnenin İÇİNDEDIR: `clearLiveScene` hepsini kaldırır.
+ *
+ * @param {THREE.Scene} scene
+ * @param {object} frame — `poolFrameFromDeviceAxes` çıktısı
+ * @param {Array} subs — `subPoolFrames` çıktısı
+ * @returns {{group:THREE.Group|null, ok:boolean, subs:number}}
+ */
+export function showLivePool(scene, frame, subs = []) {
+  const host = liveSceneGroup(scene);
+  if (!host || !frame || frame.ok !== true) return { group: null, ok: false, subs: 0 };
+  const s = poolDisplayScale(frame);
+  if (!(s > 0)) return { group: null, ok: false, subs: 0 };
+  clearLivePool(scene);
+  const w = Math.max(Math.abs(Number(frame.x1) - Number(frame.x0)) * s, 0.05);
+  const d = Math.max(Math.abs(Number(frame.y1) - Number(frame.y0)) * s, 0.05);
+  const zSpan = Math.abs(Number(frame.z1) - Number(frame.z0));
+  const h = Number.isFinite(zSpan) && zSpan > 0 ? Math.max(zSpan * s, 0.05) : 0.15;
+  const group = new THREE.Group();
+  group.name = LIVE_POOL_NAME;
+  group.userData.votexLayer = "hybrid";
+  group.userData.aday = true;
+  const fill = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshBasicMaterial({
+      color: POOL_FILL_COLOR, transparent: true, opacity: POOL_FILL_OPACITY, depthWrite: false,
+    }),
+  );
+  fill.position.y = -h / 2;
+  group.add(fill);
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)),
+    new THREE.LineBasicMaterial({ color: POOL_EDGE_COLOR, transparent: true, opacity: 0.8 }),
+  );
+  edges.position.y = -h / 2;
+  group.add(edges);
+  const ox = Math.min(Number(frame.x0), Number(frame.x1));
+  const oy = Math.min(Number(frame.y0), Number(frame.y1));
+  let subCount = 0;
+  for (const sub of Array.isArray(subs) ? subs : []) {
+    const sx0 = Number(sub?.x0);
+    const sx1 = Number(sub?.x1);
+    const sy0 = Number(sub?.y0);
+    const sy1 = Number(sub?.y1);
+    if (![sx0, sx1, sy0, sy1].every(Number.isFinite)) continue;
+    const sw = Math.max(Math.abs(sx1 - sx0) * s, 0.02);
+    const sd = Math.max(Math.abs(sy1 - sy0) * s, 0.02);
+    const wire = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(sw, h, sd)),
+      new THREE.LineBasicMaterial({ color: POOL_EDGE_COLOR, transparent: true, opacity: 0.35 }),
+    );
+    wire.position.set(
+      (Math.min(sx0, sx1) - ox) * s - w / 2 + sw / 2,
+      -h / 2,
+      (Math.min(sy0, sy1) - oy) * s - d / 2 + sd / 2,
+    );
+    group.add(wire);
+    subCount += 1;
+  }
+  host.add(group);
+  return { group, ok: true, subs: subCount };
+}
+
+/** Aday havuzu kaldır (yoksa `false`). */
+export function clearLivePool(scene) {
+  const host = liveSceneGroup(scene);
+  const group = host?.getObjectByName?.(LIVE_POOL_NAME);
+  if (!host || !group) return false;
+  host.remove(group);
+  disposeObject(group);
+  return true;
+}
+
 /**
  * CANLI 3D'nin İLK kadraj KURALI: yükseliş ve azimut SABİT DEĞİL, içerikten ve
  * tuvalin en/boy oranından türetilir (`viewFit.planDirectionFor`).
@@ -460,6 +873,11 @@ export const LIVE_PLAN = Object.freeze({
   ]),
   minElevationDeg: PLAN_MIN_ELEVATION_DEG,
   targetFill: PLAN_TARGET_FILL,
+  // AÇILIŞ YAN GÖRÜNÜM (operatör isteği): yükseliş SABİT — plan yalnız azimutu
+  // seçer. Sabit yükselişte %75 hedefi bir ölçüt değildir (o açıda ulaşılamaz);
+  // sabitlenmiş harita yönü AYNEN korunur (harita kayıtlar arasında dönmez) ve
+  // ölçülen doluluk satırda yazılır (`viewFit.planDirectionFor`).
+  elevationDeg: SIDE_VIEW_ELEVATION_DEG,
 });
 
 /**
@@ -539,5 +957,16 @@ export function clearLiveScene(scene) {
   if (!group) return false;
   scene.remove(group);
   disposeObject(group);
+  // Panel bu sinyalle çizim modunu kapatır (yörünge kilidi sekmeden çıkarken
+  // asılı kalmasın) — sahne kaldırmayı bilen TEK yer burasıdır.
+  // Başsız testte `document`/`CustomEvent` kısmi taklit edilir: sinyal yoksa
+  // sahne kaldırma yine tamamdır (bildirim, temizliğin önkoşulu değil).
+  if (
+    typeof document !== "undefined"
+    && typeof document.dispatchEvent === "function"
+    && typeof CustomEvent === "function"
+  ) {
+    document.dispatchEvent(new CustomEvent("votex:live-scene-cleared"));
+  }
   return true;
 }
