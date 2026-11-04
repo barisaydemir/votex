@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.474",
-  "votexVersion": "0.4.474",
+  "version": "0.4.475",
+  "votexVersion": "0.4.475",
   "vpeVersion": "",
   "releasedAt": "2026-11-04",
   "notes": [
-    "Canlı 3D'de hedefe menzil ve yön",
-    "Canlı 3D analizinde her yapı satırı artık probun son ölçüm noktasına göre menzil ve kerteriz taşıyor: satır sonunda 'bana 12,4 m · 37° · veri çerçevesi', seçili gövdenin 3B etiketinde aynı cümle, analiz altında en yakın hedef satırı. Geometri tek kuraldan (hybrid/targetRange): metre yalnız konum kanalı ölçülmüşse yazılır; adım ızgarasında menzil 'birim' der, pusula kuzeyi iddia edilmez.",
-    "VOTEX 0.4.474 Windows setup üretildi."
+    "Tablet/telefon için ağ üzerinden tarayıcı erişimi",
+    "Aynı ağdaki tabletten ön yüz açılabilsin diye dev:tablet betiği eklendi (vite --host 0.0.0.0 --port 1421 --strictPort); masaüstü dev sunucusu 1420'de loopback'te kalıyor, ikisi birlikte koşuyor. Tarayıcı görünümünde cihaz/BLE/kayıt/ayar yolları isTauriRuntime() kapısında masaüstü uygulaması gerektiğini söylüyor; sayfa tablet ölçülerinde (820x1180) yatay taşmadan açılıyor ve Windows güvenlik duvarında node.exe için gelen izni zaten var.",
+    "VOTEX 0.4.475 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",

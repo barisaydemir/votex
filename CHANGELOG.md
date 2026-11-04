@@ -1,3 +1,10 @@
+## 0.4.475 — 4 Kasım 2026
+
+### Tablet/telefon için ağ üzerinden tarayıcı erişimi
+
+- Aynı ağdaki tabletten ön yüz açılabilsin diye dev:tablet betiği eklendi (vite --host 0.0.0.0 --port 1421 --strictPort); masaüstü dev sunucusu 1420'de loopback'te kalıyor, ikisi birlikte koşuyor. Tarayıcı görünümünde cihaz/BLE/kayıt/ayar yolları isTauriRuntime() kapısında masaüstü uygulaması gerektiğini söylüyor; sayfa tablet ölçülerinde (820x1180) yatay taşmadan açılıyor ve Windows güvenlik duvarında node.exe için gelen izni zaten var.
+- VOTEX 0.4.475 Windows setup üretildi.
+
 ## 0.4.474 — 4 Kasım 2026
 
 ### Canlı 3D'de hedefe menzil ve yön

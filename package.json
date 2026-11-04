@@ -1,12 +1,13 @@
 {
   "name": "votex",
   "private": true,
-  "version": "0.4.474",
+  "version": "0.4.475",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "dev:vite": "vite --port 1420 --strictPort",
     "dev:artemis": "vite --mode artemis --port 1420 --strictPort",
+    "dev:tablet": "vite --host 0.0.0.0 --port 1421 --strictPort",
     "build": "vite build",
     "build:elic": "vite build",
     "build:artemis": "vite build --mode artemis",
