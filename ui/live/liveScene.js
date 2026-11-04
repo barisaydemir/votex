@@ -47,6 +47,7 @@ import {
   probeBeamDepthM,
   setProbeBeamDepth,
 } from "./probeRadarView.js";
+import { LIVE_LEADERS_NAME, buildStructureLeaders } from "./structureLeader.js";
 
 export { VIRTUAL_PROBE_NAME, RADAR_DISK_NAME, PROBE_VIEW_MODES };
 
@@ -598,6 +599,11 @@ export function showLiveStructures(scene, detections = []) {
   // sınır en derin gövdeden okunur, tespit yoksa taban uzunluk kalır.
   const probe = host.getObjectByName(VIRTUAL_PROBE_NAME);
   if (probe) setProbeBeamDepth(probe, probeBeamDepthM(list));
+  // YÜZEYDEN YAPIYA BAĞ ÇİZGİSİ + YÜZEY İŞARETİ: yalnız ÖLÇÜLMÜŞ derinlikli
+  // tespitler için (uydurma çizgi yok). Ayrı grup: gövde sayısı/testler ve
+  // seçim vurgusu değişmez, temizlik `clearLiveStructures`ta birlikte koşar.
+  const leaders = buildStructureLeaders(list, { colorFor: detectionBodyColor });
+  host.add(leaders);
   return { group, bodies: group.children.length, labels: group.userData.labelsShown || 0 };
 }
 
@@ -741,11 +747,17 @@ export function clearLiveStructureFocus(scene) {
  */
 export function clearLiveStructures(scene) {
   const host = liveSceneGroup(scene);
-  const group = host?.getObjectByName?.(LIVE_STRUCTURES_NAME);
-  if (!group) return false;
-  host.remove(group);
-  disposeObject(group);
-  return true;
+  if (!host) return false;
+  // Gövdeler VE onlara ait yüzey bağ çizgileri/işaretleri birlikte kalkar.
+  let removed = false;
+  for (const name of [LIVE_STRUCTURES_NAME, LIVE_LEADERS_NAME]) {
+    const group = host.getObjectByName?.(name);
+    if (!group) continue;
+    host.remove(group);
+    disposeObject(group);
+    removed = true;
+  }
+  return removed;
 }
 
 /** Aday havuz grubunun adı (temizlik ve testler bunu arar). */

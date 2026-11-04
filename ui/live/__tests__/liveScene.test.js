@@ -27,6 +27,7 @@ import {
   updateLiveScene,
 } from "../liveScene.js";
 import { PROBE_BEAM_BASE_DEPTH_M } from "../probeRadarView.js";
+import { LIVE_LEADERS_NAME } from "../structureLeader.js";
 import { poolFrameFromDeviceAxes, subPoolFrames } from "../livePool.js";
 import { VIEW_DIRECTION, contentBoxForWorld, contentFraming } from "../../hybrid/viewFit.js";
 import { SIDE_VIEW_ELEVATION_DEG } from "../liveViewAngle.js";
@@ -412,6 +413,31 @@ describe("showLiveStructures", () => {
     // Izgara dokusu + şeffaflık: altındaki yapılar görünür kalır.
     expect(beam.material.wireframe).toBe(true);
     expect(beam.material.depthWrite).toBe(false);
+  });
+
+  it("yüzeyden yapıya bağ çizgisi + yüzey işareti kurulur, gövde sayısı değişmez", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const out = showLiveStructures(scene, [
+      { type: "chamber", shape: "tombRoom", x: 1, y: -4, z: 2, depth: 4, depthKnown: true, widthM: 2.4, lengthM: 2.0 },
+      { type: "metal", shape: "metal", x: -2, y: -1, z: -1, widthM: 0.7, lengthM: 0.5 },
+    ]);
+    expect(out.bodies).toBe(2);
+    const host = liveSceneGroup(scene);
+    const leaders = host.getObjectByName(LIVE_LEADERS_NAME);
+    // Derinliği ÖLÇÜLMEMİŞ metal için çizgi yok: yalnız odanın bağı çizilir.
+    expect(leaders.userData.leaders).toBe(1);
+    expect(leaders.userData.skipped).toBe(1);
+    const line = leaders.getObjectByName(`${LIVE_LEADERS_NAME}-line-1`);
+    const pos = line.geometry.getAttribute("position");
+    expect(pos.getY(0)).toBeCloseTo(0, 5);
+    expect(pos.getY(1)).toBeCloseTo(-4, 5);
+    expect(pos.getX(0)).toBeCloseTo(1, 5);
+    expect(pos.getZ(0)).toBeCloseTo(2, 5);
+
+    // Temizlik gövdelerle BİRLİKTE bağları da kaldırır (sahada asılı kalmaz).
+    expect(clearLiveStructures(scene)).toBe(true);
+    expect(liveSceneGroup(scene).getObjectByName(LIVE_LEADERS_NAME)).toBeUndefined();
   });
 
   it("gövde kurulurken ETİKET BASILMAZ — seçim yokken sahne yazısız", () => {

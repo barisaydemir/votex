@@ -1,3 +1,10 @@
+## 0.4.480 — 5 Kasım 2026
+
+### Canlı 3D: yüzeyden yapıya bağ çizgisi ve yüzey işareti
+
+- Bulunan her ÖLÇÜLMÜŞ yapı için yüzeyden (Y=0) gövdeye inen dik çizgi ve yüzeyde halka+nokta işareti çizilir; renk gövde rengiyle aynı, çizgi saydam. Derinliği ölçülmemiş tespit için çizgi üretilmez; temizlik gövdelerle birlikte bağları da kaldırır.
+- VOTEX 0.4.480 Windows setup üretildi.
+
 ## 0.4.479 — 5 Kasım 2026
 
 ### Canlı 3D: ızgara tarama huzmesi yapı sınırına kadar
