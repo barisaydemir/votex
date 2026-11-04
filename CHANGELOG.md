@@ -1,3 +1,10 @@
+## 0.4.473 — 4 Kasım 2026
+
+### Isı haritasında çekim yönü (ölçüm sırasından)
+
+- Operatör: 'cihazın çekim yönü de olmalı ki anlamlı olsun.' Isı haritası yalnız renk gösteriyordu; hangi yönde yürünerek ölçüldüğü hiçbir yerde yazmıyordu, yani haritanın yönü okunamıyordu. Kayıtta YÖN kanalı yok (cihaz çerçevesi 14 bayt: eksen + anomali), bu yüzden yön UYDURULMADI: ölçüm SIRASININ geometrisinden ölçülüyor. Kural tek yerde (viewer/scanDirection.js): ardışık nokta farkı bir adımdır ve uzunluğuyla ağırlıklı oy verir; yön ±180 belirsiz olduğu için (gidiş-dönüş aynı hat) EKSEN hesaplanır (açı iki katlanıp toplanır); uzunluk payı %60 eşiğini geçmezse eksen YAZILMAZ, sebep ölçülen sayıyla söylenir ('adımlar tek eksende değil — uzunluk payı %38 < %60', 'ölçüm sırası çok kısa'). Kanıtlı eksende haritanın sol üstüne ÇİFT UÇLU ok rozeti ('çekim 42° KD–GB'), künyeye ve SCAN rapor başlığına aynı cümle yazılır; tek ok olmayan bir yönü ima ederdi. Açı kuralı planCompass cetveliyle aynı (0° haritanın sağı, saat yönü), pusula kuzeyi iddiası yok — cihaz manyetik kuzey ölçmez. Ölçüm: 3622 JS test geçti (10 yeni: yatay/dikey/çapraz eksen, serpantin tek eksen, dağınık sıra reddi, kısa sıra, null koordinat, eşik, kadran adları, metin), build ve git diff --check temiz.
+- VOTEX 0.4.473 Windows setup üretildi.
+
 ## 0.4.472 — 4 Kasım 2026
 
 ### Isı haritasında küçültme + dilim seçimi düzeltildi

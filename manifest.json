@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.472",
-  "votexVersion": "0.4.472",
+  "version": "0.4.473",
+  "votexVersion": "0.4.473",
   "vpeVersion": "",
   "releasedAt": "2026-11-04",
   "notes": [
-    "Isı haritasında küçültme + dilim seçimi düzeltildi",
-    "İki operatör isteği. (1) HEAT MAP KÜÇÜLTME: ısı haritası yakınlaştırmasının tabanı 1× idi, yani '−' düğmesi 1×'te pasifti ve harita hiç küçültülemiyordu. Artık taban 0.25×: pencere veri çerçevesinden genişler, veri tuvalin ORTASINDA küçülür (kenara yaslanmaz), eksen sayıları genişleyen pencereyi yazar, '1×' ve '⟲' tüm veriye döner. Küçültmede ızgara dışına düşen kenar pikselleri artık ATLANIYOR — indeks komşu satırın hücresini okuyup marjlara yanlış renk şeritleri basıyordu. (2) DİLİM SEÇİMİ: raporda bir dilim seçilince 3B/2D başka dilime geçiyordu. Ölçülen neden: iki ayrı bant hesabı — rapor bantları tüm noktalardan (undergroundOnly:false), seçim ise yeraltı kapısıyla (x<0 ve y<0 ve z<0) kuruluyordu; filtre nokta elediğinde aynı NUMARA başka derinliğe düşüyordu. Seçim artık raporun ÖLÇÜLEN bandını okuyor (tek kaynak sliceBandSelect; boş/bozuk band seçim sayılmaz, uydurma sınır yok), rapordan dilim seçmek radyoyu da 'Tek dilim'e alıyor (kaydırıcı 'Tüm dilimler' modunda pasif kalıp seçimi yutuyordu). Ölçüm: 3612 JS test geçti (16 yeni: bant seçimi 7, küçültme penceresi/kırpılmamış eşleme 9), build ve git diff --check temiz.",
-    "VOTEX 0.4.472 Windows setup üretildi."
+    "Isı haritasında çekim yönü (ölçüm sırasından)",
+    "Operatör: 'cihazın çekim yönü de olmalı ki anlamlı olsun.' Isı haritası yalnız renk gösteriyordu; hangi yönde yürünerek ölçüldüğü hiçbir yerde yazmıyordu, yani haritanın yönü okunamıyordu. Kayıtta YÖN kanalı yok (cihaz çerçevesi 14 bayt: eksen + anomali), bu yüzden yön UYDURULMADI: ölçüm SIRASININ geometrisinden ölçülüyor. Kural tek yerde (viewer/scanDirection.js): ardışık nokta farkı bir adımdır ve uzunluğuyla ağırlıklı oy verir; yön ±180 belirsiz olduğu için (gidiş-dönüş aynı hat) EKSEN hesaplanır (açı iki katlanıp toplanır); uzunluk payı %60 eşiğini geçmezse eksen YAZILMAZ, sebep ölçülen sayıyla söylenir ('adımlar tek eksende değil — uzunluk payı %38 < %60', 'ölçüm sırası çok kısa'). Kanıtlı eksende haritanın sol üstüne ÇİFT UÇLU ok rozeti ('çekim 42° KD–GB'), künyeye ve SCAN rapor başlığına aynı cümle yazılır; tek ok olmayan bir yönü ima ederdi. Açı kuralı planCompass cetveliyle aynı (0° haritanın sağı, saat yönü), pusula kuzeyi iddiası yok — cihaz manyetik kuzey ölçmez. Ölçüm: 3622 JS test geçti (10 yeni: yatay/dikey/çapraz eksen, serpantin tek eksen, dağınık sıra reddi, kısa sıra, null koordinat, eşik, kadran adları, metin), build ve git diff --check temiz.",
+    "VOTEX 0.4.473 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
