@@ -254,7 +254,9 @@ describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
     expect(plan).toContain("positionNote: devicePositionShortNote()");
     // Durum satırı TAM cümleyi yazar (sayılar + gerekçe).
     const status = fnBody(liveSrc, "streamEl.textContent = replaying", 1400);
-    expect(status).toContain("positionNote: devicePositionNote()");
+    // Konum notu TEK kaynaktan okunur: satır `positionNoteNow()`i çağırır
+    // (masaüstünde `devicePositionNote`, tarayıcı/tablette köprü durumu).
+    expect(status).toContain("positionNote: positionNoteNow(),");
     // Panel kendi sebep cümlesini yazmaz: "eğim", "sabit büyüklük" gibi
     // sözcükler yalnız `positionSource`ta geçer.
     expect(liveSrc).not.toContain("sabit büyüklüklü vektör");

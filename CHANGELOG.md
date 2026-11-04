@@ -1,3 +1,10 @@
+## 0.4.476 — 4 Kasım 2026
+
+### Tablet: masaüstü canlı ölçümünü tarayıcıda görme
+
+- Masaüstü cihazdan çözdüğü noktaları yerel köprüye basıyor (npm run relay, port 1422; yazma yalnız geri döngüden), tablet aynı noktaları köprüden okuyup aynı motordan haritayı/analizi kuruyor. Ham BLE baytı taşınmıyor; konum kapısı ve alan eşlemesi masaüstünde kalıyor. Yayın 6 sn sessiz kalırsa nokta döndürülmüyor ve durum satırı sebebi yazıyor; menzil birimi köprüden geliyor (adım ızgarasında metre iddiası yok).
+- VOTEX 0.4.476 Windows setup üretildi.
+
 ## 0.4.475 — 4 Kasım 2026
 
 ### Tablet/telefon için ağ üzerinden tarayıcı erişimi

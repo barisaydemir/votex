@@ -235,6 +235,10 @@ import {
   subPoolFrames,
 } from "./livePool.js";
 import { analyzeLiveCells, liveAnalysisNoteText, shouldAutoAnalyze } from "./liveAnalysis.js";
+// TABLET YAYINI: masaüstü cihaz noktalarını köprüye basar, tarayıcı (tablet)
+// aynı noktaları köprüden okur — tek veri yolu, ikinci çözücü yok.
+import { createRelayReader, relayBaseUrl } from "./relayClient.js";
+import { createRelayPublisher } from "./relayPublish.js";
 // İşaret → SORGU: içine düşen ölçülmüş hücreler cihazın düşük-alan eşiğiyle
 // karşılaştırılır. Kural/hesap modüldedir; panel yalnız basar.
 import {
@@ -580,7 +584,8 @@ function renderStatus() {
         mode: recordingMode(panel.recording),
         points: panel.live.points.length,
         // Konum kaynağı reddedildiyse satır SEBEBİ yazar (boş harita sessiz kalmasın).
-        positionNote: devicePositionNote(),
+        // Tarayıcıda (tablet) sebep KÖPRÜDEN gelir (`positionNoteNow`).
+        positionNote: positionNoteNow(),
         cells: panel.scene.cells.length,
         gridRes: panel.scene.gridRes,
         fillRatio: panel.scene.stats?.fillRatio,
@@ -1267,6 +1272,55 @@ async function markSelectedVoid(verdict) {
 }
 
 /**
+ * TABLET YAYINI — tek okuyucu/tek yayıncı (modül düzeyinde, panel tekil).
+ *
+ * Masaüstünde (`isTauriRuntime()`) cihazdan çözülen noktalar köprüye yazılır;
+ * tarayıcıda (tablet) noktalar köprüden okunur. Aynı köprü, iki yön: yazma yalnız
+ * geri döngüden, okuma ağdan (`scripts/liveRelay.mjs`).
+ */
+let _relayReader = null;
+let _relayPublisher = null;
+
+/** Tarayıcı okuyucusu (yoklama kendiliğinden başlar). */
+function relayReaderNow() {
+  if (!_relayReader) {
+    _relayReader = createRelayReader({ baseUrl: relayBaseUrl() });
+    _relayReader.start();
+  }
+  return _relayReader;
+}
+
+/** Masaüstü yayıncısı (1 sn'de bir son ölçüm noktaları). */
+function relayPublisherNow() {
+  if (!_relayPublisher) {
+    _relayPublisher = createRelayPublisher({
+      read: () => ({
+        points: deviceMeterPoints(),
+        positionNote: devicePositionNote(),
+        unit: devicePositionNote() ? null : "m",
+      }),
+    });
+    _relayPublisher.start();
+  }
+  return _relayPublisher;
+}
+
+/**
+ * KONUM NOTU — yüzeye göre tek kaynak.
+ *
+ * Masaüstünde cihazın konum kapısı (`devicePositionNote`), tarayıcıda köprünün
+ * durumu (`relayClient.relayNoteText`). Satırlar ikisini ayrı ayrı yazmaz.
+ */
+function positionNoteNow() {
+  if (isTauriRuntime()) return devicePositionNote();
+  // Tarayıcıda köprü durumu ANCAK okuyucu kurulduysa yazılır: okuyucu yoksa
+  // (başsız test, köprüsüz önizleme) cihaz yolu aynen korunur — "köprü yok"
+  // cümlesi her tarayıcı açılışında basılmaz.
+  if (_relayReader) return _relayReader.note();
+  return devicePositionNote();
+}
+
+/**
  * Menzil BİRİMİ: prob noktaları metre mi?
  *
  * Konum kapısı açıkken canlı noktalar metredir (`deviceLink.deviceMeterPoints`).
@@ -1276,6 +1330,9 @@ async function markSelectedVoid(verdict) {
  * aynı cümleyi taşır, panel yeni bir ölçüm yapmaz.
  */
 function probeRangeUnit() {
+  // Tarayıcıda birim KÖPRÜDEN gelir: masaüstü adım ızgarası yayınladıysa `m`
+  // yazılmaz (uydurma metre yok).
+  if (!isTauriRuntime()) return _relayReader?.unit?.() === "m" ? "m" : null;
   const note = recordingMode(panel.recording) === LIVE_MODE_REPLAY
     ? String(panel.recording?.roles?.positionNote || "")
     : String(devicePositionNote() || "");
@@ -2729,6 +2786,11 @@ export function bindLivePanel({
   if (!panelEl) return;
   _bound = true;
   if (typeof readPoints === "function") panel.readPoints = readPoints;
+  // TARAYICI (tablet): cihaz yok, köprü var — noktalar `relayClient`ten okunur.
+  // Açık bir okuyucu verilmişse (başsız test) o kazanır.
+  else if (!isTauriRuntime()) panel.readPoints = () => relayReaderNow().readPoints();
+  // MASAÜSTÜ: cihaz noktaları köprüye basılır → tablet aynı haritayı görür.
+  if (isTauriRuntime()) relayPublisherNow();
   if (typeof readRecording === "function") panel.readRecording = readRecording;
   if (typeof readLibrary === "function") panel.readLibrary = readLibrary;
   if (typeof openFolder === "function") panel.openFolder = openFolder;

@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.475",
-  "votexVersion": "0.4.475",
+  "version": "0.4.476",
+  "votexVersion": "0.4.476",
   "vpeVersion": "",
   "releasedAt": "2026-11-04",
   "notes": [
-    "Tablet/telefon için ağ üzerinden tarayıcı erişimi",
-    "Aynı ağdaki tabletten ön yüz açılabilsin diye dev:tablet betiği eklendi (vite --host 0.0.0.0 --port 1421 --strictPort); masaüstü dev sunucusu 1420'de loopback'te kalıyor, ikisi birlikte koşuyor. Tarayıcı görünümünde cihaz/BLE/kayıt/ayar yolları isTauriRuntime() kapısında masaüstü uygulaması gerektiğini söylüyor; sayfa tablet ölçülerinde (820x1180) yatay taşmadan açılıyor ve Windows güvenlik duvarında node.exe için gelen izni zaten var.",
-    "VOTEX 0.4.475 Windows setup üretildi."
+    "Tablet: masaüstü canlı ölçümünü tarayıcıda görme",
+    "Masaüstü cihazdan çözdüğü noktaları yerel köprüye basıyor (npm run relay, port 1422; yazma yalnız geri döngüden), tablet aynı noktaları köprüden okuyup aynı motordan haritayı/analizi kuruyor. Ham BLE baytı taşınmıyor; konum kapısı ve alan eşlemesi masaüstünde kalıyor. Yayın 6 sn sessiz kalırsa nokta döndürülmüyor ve durum satırı sebebi yazıyor; menzil birimi köprüden geliyor (adım ızgarasında metre iddiası yok).",
+    "VOTEX 0.4.476 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
