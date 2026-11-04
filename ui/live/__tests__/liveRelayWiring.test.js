@@ -24,7 +24,10 @@ describe("canlı yayın köprüsü bağlantısı", () => {
     expect(panel).toContain('from "./relayClient.js"');
     expect(panel).toContain('from "./relayPublish.js"');
     expect(panel).toContain("else if (!isTauriRuntime()) panel.readPoints = () => relayReaderNow().readPoints();");
-    expect(panel).toContain("if (isTauriRuntime()) relayPublisherNow();");
+    expect(panel).toContain("relayPublisherNow();");
+    // Masaüstü ayrıca tabletin kayıt komutlarını tüketir (tek yoklayıcı).
+    expect(panel).toContain("startRelayCommands();");
+    expect(panel).toContain('createRelayCommandPoller({');
   });
 
   it("durum satırı ve menzil birimi tek kaynaktan okunur", () => {
@@ -51,5 +54,38 @@ describe("canlı yayın köprüsü bağlantısı", () => {
 
   it("köprü bir npm betiğiyle açılır", () => {
     expect(pkg.scripts.relay).toBe("node scripts/liveRelay.mjs");
+  });
+
+  it("masaüstü TEŞHİS SATIRINI ve kayıt künyesini yayınlar (tablet monitörü/prob döner)", () => {
+    expect(panel).toContain("row: panel.lastRawParsed,");
+    expect(panel).toContain("text: recordStatusText(deviceSession.record()),");
+    expect(publish).toContain("row: sanitiseRow(row),");
+    expect(publish).toContain("record: sanitiseRecord(record),");
+  });
+
+  it("tablet köprüden gelen satırı AYNI monitör/prob yoluna verir", () => {
+    expect(panel).toContain("if (!isTauriRuntime()) applyRelayRows();");
+    expect(panel).toContain("function applyRelayRow(values, atMs)");
+    expect(panel).toContain("paintProbe(probeOrientationNow());");
+    // Aynı satır iki kez uygulanmaz (kare/monitör sayacı şişmesin).
+    expect(panel).toContain("if (at !== panel.relayRowAt)");
+  });
+
+  it("tablet 'Kaydı başlat' komutu köprüye bırakır; masaüstü geri döngüden tüketir", () => {
+    expect(panel).toContain('sendRelayCommand("record.start", { baseUrl: relayCommandBase() })');
+    expect(panel).toContain('sendRelayCommand("record.stop", { baseUrl: relayCommandBase() })');
+    expect(panel).toContain("setRecordCommandNote(relayCommandNoteText(");
+    expect(server).toContain('path === "/command" && method === "POST"');
+    expect(server).toContain('path === "/commands" && method === "GET"');
+    expect(server).toContain("RELAY_COMMAND_ACTIONS");
+  });
+
+  it("kare kare kayıt bağlıdır: tur yazar, düğmeler panelde", () => {
+    expect(panel).toContain("tickFrameRecord();");
+    expect(panel).toContain("appendFrame(panel.frameRecord, {");
+    const html = read("../../../index.html");
+    for (const id of ["btn-live-frame-start", "btn-live-frame-stop", "btn-live-frame-export", "live-frame-record-status"]) {
+      expect(html).toContain(`id="${id}"`);
+    }
   });
 });

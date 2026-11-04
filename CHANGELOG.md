@@ -1,3 +1,26 @@
+## 0.4.479 — 5 Kasım 2026
+
+### Canlı 3D: ızgara tarama huzmesi yapı sınırına kadar
+
+- Radar probunun altındaki huzme artık bulunan en derin yapının sınırına kadar uzuyor; ızgara dokulu ve şeffaf, altındaki odalar/metaller görünür kalıyor. Sınır tespitlerden tek yerden okunur (probeBeamDepthM); tespit yoksa taban uzunluk.
+- VOTEX 0.4.479 Windows setup üretildi.
+
+## 0.4.478 — 4 Kasım 2026
+
+### Tablet: kanal satırı · kayıt komutu · kare kaydı
+
+- Köprü masaüstünün çözdüğü teşhis satırını ve kayıt künyesini taşır: tablette 12 kanal monitörü dolar, sanal prob çubuğu döner; "Kaydı başlat" tablette masaüstünde kaydı açar.
+- Kare kare kayıt: saniyede bir ölçüm karesi JSON olarak yazılır.
+- 0.4.477 ikilisi derlenemedi (rustc STATUS_DLL_INIT_FAILED); aynı değişiklikler bu sürümle yayınlandı.
+- VOTEX 0.4.478 Windows setup üretildi.
+
+## 0.4.477 — 4 Kasım 2026
+
+### Tablet: kanal satırı · kayıt komutu · kare kaydı
+
+- Köprü artık masaüstünün çözdüğü teşhis satırını ve kayıt künyesini taşır: tablette 12 kanal monitörü dolar, sanal prob çubuğu döner. 'Kaydı başlat' tablette masaüstünde kaydı açar (komut köprüden, kuyruk geri döngüden tüketilir). Kare kare kayıt eklendi: saniyede bir ölçüm karesi JSON olarak yazılır.
+- VOTEX 0.4.477 Windows setup üretildi.
+
 ## 0.4.476 — 4 Kasım 2026
 
 ### Tablet: masaüstü canlı ölçümünü tarayıcıda görme

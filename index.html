@@ -1721,6 +1721,21 @@
                 <div id="live-record-folder-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <div id="live-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
               </div>
+              <!-- KARE KARE KAYIT: `.bin` HAM BAYT kaydıdır (masaüstü). Operatörün
+                   istediği kare kaydı ÖLÇÜMÜN kendisidir: her aralıkta ekrandaki
+                   noktalar + teşhis satırı + prob yönelimi tek kare olarak yazılır
+                   ve JSON olarak dışa aktarılır. Model `ui/live/frameRecord.js`;
+                   tablette noktalar köprüden geldiği için orada da doludur. -->
+              <div style="margin-top:0.4rem;padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
+                <div style="font-size:0.68rem;font-weight:600;color:var(--text);">🎞 Kare kaydı</div>
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-frame-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Saniyede bir o anki ölçümü kare olarak yazar (ham bayt değil)">▶ Kare kaydını başlat</button>
+                  <button type="button" id="btn-live-frame-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kare kaydını durdur — kareler elde kalır">⏹ Durdur</button>
+                  <button type="button" id="btn-live-frame-export" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kareleri JSON olarak yaz (masaüstü: dosya, tablet: indirme)" disabled>💾 Kareleri yaz</button>
+                </div>
+                <div id="live-frame-record-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kare kaydı yok — başlatınca ölçüm kare kare yazılır</div>
+                <div id="live-frame-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+              </div>
 
               <!-- Oynatma: kaydın ham baytları aynı çözümleyiciye yeniden verilir
                    (ikinci bir okuma yolu yok); noktalar kare kare sahneye akar. -->

@@ -2,12 +2,16 @@ import { describe, it, expect, afterEach } from "vitest";
 import * as THREE from "three";
 import {
   LIVE_LAST_MARK_NAME,
+  LIVE_POOL_NAME,
   LIVE_SCENE_NAME,
   LIVE_STRUCTURES_NAME,
   LIVE_SURFACE_NAME,
   LIVE_PLAN,
+  PROBE_VIEW_MODES,
+  VIRTUAL_PROBE_NAME,
   applyLiveFraming,
   cellToScenePoint,
+  clearLivePool,
   clearLiveScene,
   clearLiveStructureFocus,
   clearLiveStructures,
@@ -15,17 +19,24 @@ import {
   focusLiveStructures,
   frameLiveScene,
   liveFraming,
+  livePoolGroup,
   liveSceneGroup,
   liveStructuresGroup,
+  showLivePool,
   showLiveStructures,
   updateLiveScene,
 } from "../liveScene.js";
+import { PROBE_BEAM_BASE_DEPTH_M } from "../probeRadarView.js";
+import { poolFrameFromDeviceAxes, subPoolFrames } from "../livePool.js";
 import { VIEW_DIRECTION, contentBoxForWorld, contentFraming } from "../../hybrid/viewFit.js";
-import { STRUCTURE_COLORS } from "../../hybrid/structureMeshes.js";
+import { SIDE_VIEW_ELEVATION_DEG } from "../liveViewAngle.js";
+import { ANOMALY_SIGN_COLORS, STRUCTURE_COLORS } from "../../hybrid/structureMeshes.js";
+import { GREEN_SURFACE_OPACITY, SURFACE_PALETTE_GREEN } from "../../hybrid/gridRender.js";
 import { WORLD_HYBRID } from "../../app/worldLayers.js";
 import {
   clearHybridStage,
   expectBoxInsideFraming,
+  installDomStubs,
   makeHybridStage,
   restoreDomStubs,
 } from "../../hybrid/__tests__/helpers/headlessScene.js";
@@ -95,6 +106,25 @@ describe("updateLiveScene", () => {
     expect(camera.position.equals(before)).toBe(true);
   });
 
+  it("yüzey YEŞİL ve YARI SAYDAM kurulur; derinlik yazmaz (gövdeler altta görünür)", () => {
+    const { scene } = makeHybridStage();
+    const out = updateLiveScene(scene, { cells: [cell(0, 0, 2), cell(1, 1, 2, 160)], frame, gridRes: 2 });
+    const mat = out.surface.material;
+    // Operatör isteği: yeşil + yarı saydam + altındaki yapılar görünür.
+    expect(mat.opacity).toBe(GREEN_SURFACE_OPACITY);
+    expect(mat.opacity).toBeLessThan(0.7);
+    expect(mat.depthWrite).toBe(false);
+    expect(out.surface.userData.surfaceView.palette).toBe(SURFACE_PALETTE_GREEN);
+    // Renk hâlâ ÖLÇÜLENDEN: dolu hücrelerde yeşil kanalı kırmızı/maviden
+    // baskın (delik hücre \"veri yok\" rengini korur — uydurma yeşil yok).
+    const colors = out.surface.geometry.attributes.color.array;
+    for (const vertex of [0, 3]) {
+      const v = vertex * 3;
+      expect(colors[v + 1]).toBeGreaterThan(colors[v]);
+      expect(colors[v + 1]).toBeGreaterThan(colors[v + 2]);
+    }
+  });
+
   it("hücre yoksa yüzey kurmaz (uydurma düzlem yok)", () => {
     const { scene } = makeHybridStage();
     const out = updateLiveScene(scene, { cells: [], frame });
@@ -143,7 +173,7 @@ describe("cellToScenePoint", () => {
   });
 });
 
-describe("LIVE_PLAN (ilk kadraj yükselişi İÇERİKTEN türetilir)", () => {
+describe("LIVE_PLAN (açılış YAN görünüm; plan yalnız AZİMUTU seçer)", () => {
   const pitchOf = (d) => (Math.asin(d.y / Math.hypot(d.x, d.y, d.z)) * 180) / Math.PI;
   const W = 12.39;
   const L = 14.67;
@@ -180,66 +210,70 @@ describe("LIVE_PLAN (ilk kadraj yükselişi İÇERİKTEN türetilir)", () => {
     };
   };
 
-  it("azimut adayları: uygulama varsayılanı + haritanın KENDİ eksenleri", () => {
+  it("azimut adayları uygulama varsayılanı + haritanın KENDİ eksenleri; açı YAN ön ayarından", () => {
     expect(LIVE_PLAN.azimuths[0]).toEqual({ x: VIEW_DIRECTION.x, z: VIEW_DIRECTION.z });
     expect(LIVE_PLAN.azimuths).toEqual(expect.arrayContaining([{ x: 1, z: 0 }, { x: 0, z: 1 }]));
     expect(LIVE_PLAN.targetFill).toBeGreaterThanOrEqual(0.75);
-    expect(LIVE_PLAN.minElevationDeg).toBeGreaterThan(pitchOf(VIEW_DIRECTION));
+    // Açılış açısı "Yan" ön ayarıdır — tek kaynak `liveViewAngle.LIVE_VIEW_ANGLES`.
+    expect(LIVE_PLAN.elevationDeg).toBe(SIDE_VIEW_ELEVATION_DEG);
+    expect(LIVE_PLAN.elevationDeg).toBe(22);
   });
 
-  it("yükseliş sabit DEĞİL: hedef dikey doluluğu tutan en yatık açı seçilir", () => {
+  it("açılış YAN görünüm: yükseliş 22° SABİT, içerik ekranda, doluluk ÖLÇÜLÜ", () => {
     const real = planFor({ width: 513, height: 363 });
-    // Ölçülen (kameranın gerçek projeksiyonu): hedef tutuldu ve seçilen açı
-    // 3B kabartının okunacağı kadar yatık kaldı (tam üstten 90° değil).
-    expect(real.fillY).toBeGreaterThanOrEqual(0.75);
+    expect(real.pitch).toBeCloseTo(LIVE_PLAN.elevationDeg, 1);
+    expect(real.framing.planFixedElevation).toBe(true);
+    // Hedef %75 bu açıda tutmaz ama SABİT yükselişte hedef bir ÖLÇÜT DEĞİLDİR:
+    // kalıcı "hedef altı" iddiası kurulmaz, yalnız ÖLÇÜLEN doluluk taşınır.
+    expect(real.framing.planReached).toBe(false);
+    expect(real.framing.planFillShort).toBeNull();
+    // Ölçü gerçek projeksiyondan (uydurma doluluk yok) ve içerik taşmıyor.
     expect(real.framing.fill.height).toBeCloseTo(real.fillY, 6);
-    expect(real.framing.planReached).toBe(true);
-    expect(real.pitch).toBeLessThan(88); // tam üstten değil: kabartı okunur
-    expect(real.pitch).toBeGreaterThan(LIVE_PLAN.minElevationDeg - 1e-6);
-    // İçerik ve kadraj taşmıyor.
     expect(real.worst).toBeLessThanOrEqual(1);
     expectBoxInsideFraming(real.box, real.camera, "canlı içerik kadraj içinde");
   });
 
-  it("tuvalin en/boy oranı DEĞİŞİNCE açı değişir (dar tuvalde dikleşir)", () => {
+  it("tuvalin oranı değişse de AÇI sabit kalır (22°); mesafe ölçüye uyar", () => {
     const wide = planFor({ width: 800, height: 444 }); // aspect 1,80
     const square = planFor({ width: 700, height: 700 }); // aspect 1,00
-    const tall = planFor({ width: 800, height: 1000 }); // aspect 0,80 (yatay bağlayıcı)
-    expect(wide.fillY).toBeGreaterThanOrEqual(0.75);
-    expect(square.fillY).toBeGreaterThanOrEqual(0.75);
-    // Dar (dikey) tuvalde dikey doluluk ancak daha dik açıyla tutulur.
-    expect(tall.framing.planReached).toBe(true);
-    expect(tall.pitch).toBeGreaterThan(wide.pitch + 5);
-    expect(tall.fillY).toBeCloseTo(tall.framing.fill.height, 6);
-    expect(tall.fillY).toBeGreaterThanOrEqual(0.75);
+    const tall = planFor({ width: 800, height: 1000 }); // aspect 0,80
+    for (const [name, shot] of [["geniş", wide], ["kare", square], ["dikey", tall]]) {
+      expect(shot.pitch, name).toBeCloseTo(LIVE_PLAN.elevationDeg, 1);
+      expect(shot.worst, name).toBeLessThanOrEqual(1);
+    }
+    const distances = [wide.framing.distance, square.framing.distance, tall.framing.distance];
+    expect(new Set(distances.map((d) => d.toFixed(3))).size).toBe(3);
   });
 
-  it("AZİMUT da seçilir: köşegen yerine haritanın kendi eksenine hizalanır", () => {
+  it("AZİMUT ÖLÇÜLEN yatay doluluğa göre seçilir: en geniş izdüşüm kazanır", () => {
     const square = planFor({ width: 513, height: 363, w: 16, l: 16 });
     const framing = square.framing;
-    // Seçilen yön eksene hizalı (|x| veya |z| 1) — köşegen değil.
-    const az = framing.azimuth;
-    expect(Math.max(Math.abs(az.x), Math.abs(az.z))).toBeCloseTo(1, 6);
-    // Dikey hedef korunur.
-    expect(framing.fill.height).toBeGreaterThanOrEqual(0.75);
-    // Aynı sahne, YALNIZ varsayılan (köşegen) azimutlu plan: yatayda daha dar
-    // ve daha uzak olmalı — yani seçim yan bantları GERÇEKTEN azaltıyor.
-    const diagonalOnly = contentFraming({
-      camera: square.camera,
-      root: square.scene,
-      world: WORLD_HYBRID,
-      perPart: true,
-      plan: { azimuths: [LIVE_PLAN.azimuths[0]] },
-    });
-    expect(diagonalOnly.fitted).toBe(true);
-    expect(diagonalOnly.fill.height).toBeGreaterThanOrEqual(0.75);
-    expect(framing.fill.width).toBeGreaterThan(diagonalOnly.fill.width + 0.05);
-    expect(framing.distance).toBeLessThan(diagonalOnly.distance);
-    // Kameranın gerçek projeksiyonu da aynı yatay doluluğu görüyor.
+    // Her aday TEK başına ölçülür (aynı sahne, aynı açı) — seçim tahmin değil.
+    const candidates = LIVE_PLAN.azimuths.map((a) =>
+      contentFraming({
+        camera: square.camera,
+        root: square.scene,
+        world: WORLD_HYBRID,
+        perPart: true,
+        plan: { azimuths: [a], elevationDeg: LIVE_PLAN.elevationDeg },
+      }),
+    );
+    expect(candidates).toHaveLength(3);
+    for (const c of candidates) expect(c.fitted).toBe(true);
+    const best = candidates.reduce((m, c) => (c.fill.width > m.fill.width ? c : m));
+    expect(framing.fill.width).toBeCloseTo(best.fill.width, 6);
+    expect(framing.azimuth).toEqual(best.azimuth);
+    // Eksene hizalı adaylar bu karede daha dar izdüşüm verir: seçim yan bantları
+    // GERÇEKTEN azaltıyor (sabit "hep aynı yön" varsayımı değil).
+    const axisAligned = candidates.filter((c) => Math.abs(c.azimuth.x * c.azimuth.z) < 1e-9);
+    expect(axisAligned.length).toBeGreaterThan(0);
+    for (const alt of axisAligned) {
+      expect(framing.fill.width).toBeGreaterThan(alt.fill.width);
+    }
     expect(square.fillX).toBeGreaterThan(0.65);
   });
 
-  it("SABİTLENMİŞ yön verilirse aynen kullanılır (kayıtlar arasında dönmez)", () => {
+  it("SABİTLENMİŞ yön aynen kullanılır (harita dönmez), doluluk ÖLÇÜLÜR", () => {
     const { scene, camera } = makeHybridStage({ width: 513, height: 363 });
     updateLiveScene(scene, {
       cells: [cell(0, 0, 2), cell(1, 1, 2)],
@@ -247,30 +281,34 @@ describe("LIVE_PLAN (ilk kadraj yükselişi İÇERİKTEN türetilir)", () => {
       gridRes: 2,
     });
     const free = liveFraming(scene, camera, null);
-    const pinned = liveFraming(scene, camera, null, { pinnedAzimuth: { x: 0.6, z: 0.5 } });
+    const pinned = liveFraming(scene, camera, null, { pinnedAzimuth: { x: 1, z: 0 } });
     expect(pinned.planPinned).toBe(true);
-    expect(pinned.azimuth).toEqual({ x: 0.6, z: 0.5 });
-    expect(pinned.fill.height).toBeGreaterThanOrEqual(0.75);
-    // Serbest seçim eksene hizalanıyordu — sabit yön onu EZER (dönme yok).
+    expect(pinned.azimuth).toEqual({ x: 1, z: 0 });
+    expect(pinned.elevationDeg).toBeCloseTo(LIVE_PLAN.elevationDeg, 6);
+    // 22°'de %75 tutmaz ama sabit yön YİNE kullanılır (harita dönmez); ölçülen
+    // doluluk taşınır ve satır yalnız sayıyı yazar — "döndü/altı" iddiası yok.
+    expect(pinned.planPin).toBeNull();
+    expect(pinned.planFillShort).toBeNull();
+    expect(pinned.fill.height).toBeGreaterThan(0);
+    // Serbest seçim daha geniş izdüşümü bulur; sabit yön onu EZER (dönme yok).
     expect(free.azimuth).not.toEqual(pinned.azimuth);
-    expect(Math.max(Math.abs(free.azimuth.x), Math.abs(free.azimuth.z))).toBeCloseTo(1, 6);
+    expect(pinned.fill.width).toBeLessThan(free.fill.width);
   });
 
-  it("haritanın ŞEKLİ açıyı değiştirir (aynı tuval, uzun harita daha dik)", () => {
+  it("uzun haritada YATAY doluluk artar (açı yine 22°)", () => {
     const square = planFor({ width: 513, height: 363, w: 16, l: 16 });
     const elongated = planFor({ width: 513, height: 363, w: 40, l: 8 });
-    expect(square.framing.planReached && elongated.framing.planReached).toBe(true);
-    expect(elongated.framing.elevationDeg).toBeGreaterThan(square.framing.elevationDeg);
-    expect(elongated.fillY).toBeGreaterThanOrEqual(0.75);
+    expect(elongated.framing.elevationDeg).toBeCloseTo(square.framing.elevationDeg, 6);
+    expect(elongated.framing.fill.width).toBeGreaterThan(square.framing.fill.width);
   });
 
-  it("hedefe HİÇBİR açıda ulaşılamıyorsa en dik açı + reached:false (uydurma yok)", () => {
-    // Aşırı dik tuval (aspect 0,4): yatayda taşmamak dikey doluluğu sınırlar.
+  it("hedefe ulaşılamıyorsa reached:false + ÖLÇÜLEN doluluk (uydurma yok)", () => {
+    // Aşırı dik tuval (aspect 0,4): 22°'de dikey doluluk hedefin çok altında.
     const extreme = planFor({ width: 800, height: 2000 });
+    expect(extreme.pitch).toBeCloseTo(LIVE_PLAN.elevationDeg, 1);
     expect(extreme.framing.planReached).toBe(false);
-    expect(extreme.pitch).toBeCloseTo(89, 0);
     expect(extreme.framing.fill.height).toBeLessThan(0.75);
-    expect(extreme.framing.fill.height).toBeGreaterThan(0.35);
+    expect(extreme.framing.fill.height).toBeGreaterThan(0);
     // Ölçü = gerçek projeksiyon (uydurma doluluk yok).
     expect(extreme.fillY).toBeCloseTo(extreme.framing.fill.height, 6);
   });
@@ -348,6 +386,111 @@ describe("showLiveStructures", () => {
       expect(body.userData.structure).toBe(det);
       expect(body.userData.live).toBe(true);
     });
+  });
+
+  it("tarama huzmesi YAPININ BULUNDUĞU SINIRA kadar uzar (ızgara + şeffaf)", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, {
+      cells: [cell(0, 0, 2)],
+      frame,
+      gridRes: 2,
+      viewMode: PROBE_VIEW_MODES.PROBE_RADAR,
+    });
+    const probe = liveSceneGroup(scene).getObjectByName(VIRTUAL_PROBE_NAME);
+    // Tespit yokken taban uzunluk (sensör ucu → zemin) geçerlidir.
+    expect(probe.userData.beamDepthM).toBe(PROBE_BEAM_BASE_DEPTH_M);
+
+    showLiveStructures(scene, [
+      { type: "metal", shape: "metal", x: 0, y: -1.5, z: 0, widthM: 0.7, lengthM: 0.5 },
+      { type: "chamber", shape: "tombRoom", x: 0, y: -6.2, z: 0, widthM: 2.4, lengthM: 2.0 },
+    ]);
+
+    const beam = probe.getObjectByName("probeBeam");
+    expect(probe.userData.beamDepthM).toBeCloseTo(6.2, 5);
+    expect(beam.scale.y).toBeCloseTo(6.2 / PROBE_BEAM_BASE_DEPTH_M, 5);
+    expect(beam.scale.x).toBeCloseTo(beam.scale.y, 5);
+    // Izgara dokusu + şeffaflık: altındaki yapılar görünür kalır.
+    expect(beam.material.wireframe).toBe(true);
+    expect(beam.material.depthWrite).toBe(false);
+  });
+
+  it("gövde kurulurken ETİKET BASILMAZ — seçim yokken sahne yazısız", () => {
+    // Etiket tuval ister (`makeTextSprite`): DOM taklidi bu testte kurulur.
+    installDomStubs();
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const detections = [
+      { type: "chamber", shape: "tombRoom", x: 0, y: -2.6, z: 0, depth: 2.6, depthKnown: true, widthM: 2.4, lengthM: 2.0 },
+      { type: "metal", shape: "metal", x: 1.5, y: -3.1, z: 1.2, widthM: 0.9, lengthM: 0.6 },
+    ];
+    const out = showLiveStructures(scene, detections);
+    expect(out.bodies).toBe(2);
+    // ÖLÇÜLDÜ (gerçek kayıt, 34 metal): her gövdeye plaka basmak 34 m² yazı
+    // üretiyordu (gövdeler 0,96 m²) ve harita okunmuyordu.
+    expect(out.labels).toBe(0);
+    const group = liveStructuresGroup(scene);
+    expect(group.children).toHaveLength(2);
+    for (const body of group.children) {
+      expect(body.children.some((child) => child.userData?.structureLabel === true)).toBe(false);
+    }
+    // Sebep sahnede yazılı: "etiket yok" sessiz bir eksiklik değil, kuraldır.
+    expect(group.userData.labelsNote).toContain("yalnız seçili");
+  });
+
+  it("SEÇİLİ gövde etiket alır: tür + ÖLÇÜLEN derinlik, gövdenin ÜSTÜNDE; seçim taşınınca yazı taşınır", () => {
+    installDomStubs();
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const detections = [
+      { type: "chamber", shape: "tombRoom", x: 0, y: -2.6, z: 0, depth: 2.6, depthKnown: true, widthM: 2.4, lengthM: 2.0 },
+      // Derinliği ÖLÇÜLMEMİŞ tespit: etiket derinlik yazmaz (uydurma yok).
+      { type: "metal", shape: "metal", x: 1.5, y: -3.1, z: 1.2, widthM: 0.9, lengthM: 0.6 },
+    ];
+    showLiveStructures(scene, detections);
+    const group = liveStructuresGroup(scene);
+    const labelOf = (body) => body.children.find((child) => child.userData?.structureLabel === true) || null;
+
+    focusLiveStructure(scene, detections[0]);
+    const room = labelOf(group.children[0]);
+    expect(room).toBeTruthy();
+    expect(room.userData.structureLabel).toBe(true);
+    // Metin tek kaynaktan (`objectSummary.objectSceneLabel`): tür + derinlik.
+    expect(room.userData.text).toBe("ODA · 2.6 m");
+    expect(room.scale.x).toBeGreaterThan(0);
+    // Gövdenin ÜSTÜNDE (yerel uzayda pozitif y).
+    expect(room.position.y).toBeGreaterThan(0);
+    // Seçili olmayan gövde yazı taşımaz.
+    expect(labelOf(group.children[1])).toBeNull();
+    // Etiket gövdenin ÇOCUĞUDUR: seçim indeksleri kaymaz.
+    expect(group.children.filter((body) => body.userData.structure)).toHaveLength(2);
+
+    // Seçim ötekine geçince yazı da taşınır (eski yazı kalmaz).
+    focusLiveStructure(scene, detections[1]);
+    expect(labelOf(group.children[0])).toBeNull();
+    const metal = labelOf(group.children[1]);
+    expect(metal).toBeTruthy();
+    // Derinlik ÖLÇÜLMEMİŞSE etiket onu yazmaz (uydurma yok).
+    expect(metal.userData.text).toBe("METAL");
+    expect(group.userData.labelsShown).toBe(1);
+
+    // Odak bırakılınca yazı da gider (seçim = yazı).
+    clearLiveStructureFocus(scene);
+    expect(labelOf(group.children[1])).toBeNull();
+    expect(group.userData.labelsShown).toBe(0);
+  });
+
+  it("KÜÇÜK gövde SEÇİLSE DE etiketsizdir (0,1 × 0,2 m metale 2,20 m plaka basılmaz)", () => {
+    installDomStubs();
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const tiny = { type: "metal", shape: "metal", x: 0.5, y: -2.2, z: 0.6, widthM: 0.1, lengthM: 0.2 };
+    showLiveStructures(scene, [tiny]);
+    const group = liveStructuresGroup(scene);
+    focusLiveStructure(scene, tiny);
+    // Gövde seçili (vurgu var) ama yazı yok: kimlik listede ve vurguda.
+    expect(group.children[0].userData.highlighted).toBe(true);
+    expect(group.children[0].children.some((child) => child.userData?.structureLabel === true)).toBe(false);
+    expect(group.userData.labelsShown).toBe(0);
   });
 
   it("yeni analiz önceki gövdeleri bırakmaz (kopya birikmez)", () => {
@@ -503,6 +646,30 @@ describe("showLiveStructures", () => {
     expect(c & 0xff).toBeGreaterThan(200);
   });
 
+  it("ölçülen kutupluluk gövde rengini belirler: negatif MAVİ, pozitif KIRMIZI", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const first = (body) => {
+      let found = null;
+      body.traverse((part) => {
+        if (!found && part.material) found = part.material;
+      });
+      return found.color.getHex();
+    };
+    // AYNI çağrı, iki kutupluluk: renk türden değil ÖLÇÜLEN işaretten gelir
+    // (`detectionBodyColor`) — tünel de negatifse mavidir.
+    showLiveStructures(scene, [
+      { type: "tunnel", sign: -1, shape: "tunnel", x: 0, y: -2, z: 0, widthM: 1.6, lengthM: 6, heightM: 1.8 },
+      { type: "metal", sign: 1, shape: "metal", x: 3.5, y: -2, z: 0, widthM: 0.7, lengthM: 0.7 },
+    ]);
+    const group = liveStructuresGroup(scene);
+    expect(first(group.children[0])).toBe(ANOMALY_SIGN_COLORS.negative);
+    expect(first(group.children[1])).toBe(ANOMALY_SIGN_COLORS.positive);
+    // İmzasız eski kayıt tür rengini korur (renk uydurulmaz).
+    showLiveStructures(scene, [{ type: "chamber", shape: "tombRoom", x: 0, y: -2, z: 0, widthM: 3, lengthM: 2.4 }]);
+    expect(first(liveStructuresGroup(scene).children[0])).toBe(STRUCTURE_COLORS.chamber);
+  });
+
   it("metal gövdesi KIRMIZI, boşluk MAVİ — iki sınıf renkle karışmaz", () => {
     // Operatör kuralı: boşluk mavi, metal kırmızı. Renk TEK paletten
     // (`structureMeshes.STRUCTURE_COLORS`); sahne kendi rengini seçmez.
@@ -516,4 +683,53 @@ describe("showLiveStructures", () => {
     expect(STRUCTURE_COLORS.void).not.toBe(metal);
   });
 
+});
+
+describe("showLivePool", () => {
+  const axes = { lidar: [10, 20, 30, 40], scan: [1, 2, 3, 4] };
+  const frameOf = (input = axes) => poolFrameFromDeviceAxes(input);
+
+  it("aday havuzu kurar: mavi dolgu + kenar + küçük havuz telleri", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [], frame });
+    const out = showLivePool(scene, frameOf(), subPoolFrames({ ...axes, count: 2 }));
+    expect(out.ok).toBe(true);
+    expect(out.subs).toBe(2);
+    const pool = livePoolGroup(scene);
+    expect(pool).not.toBeNull();
+    expect(pool.name).toBe(LIVE_POOL_NAME);
+    expect(pool.userData.aday).toBe(true);
+    // Dolgu (mavi, saydam) + ana kenar + 2 küçük havuz = 4 çocuk.
+    expect(pool.children).toHaveLength(4);
+    const fill = pool.children[0];
+    expect(fill.material.color.getHex()).toBe(STRUCTURE_COLORS.void);
+    expect(fill.material.opacity).toBeLessThan(0.3);
+  });
+
+  it("çerçeve yoksa ya da aralık sıfırsa kutu kurulmaz", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [], frame });
+    expect(showLivePool(scene, null).ok).toBe(false);
+    expect(showLivePool(scene, poolFrameFromDeviceAxes({ lidar: [], scan: [] })).ok).toBe(false);
+    expect(showLivePool(scene, frameOf({ lidar: [9, 9], scan: [3, 3] })).ok).toBe(false);
+    expect(livePoolGroup(scene)).toBeNull();
+  });
+
+  it("sahne grubu yoksa sessizdir", () => {
+    const { scene } = makeHybridStage();
+    expect(showLivePool(scene, frameOf()).ok).toBe(false);
+    expect(clearLivePool(scene)).toBe(false);
+  });
+
+  it("clearLivePool yalnız havuzu kaldırır, clearLiveScene hepsini", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [], frame });
+    showLivePool(scene, frameOf(), []);
+    expect(clearLivePool(scene)).toBe(true);
+    expect(livePoolGroup(scene)).toBeNull();
+    expect(clearLivePool(scene)).toBe(false);
+    showLivePool(scene, frameOf(), []);
+    clearLiveScene(scene);
+    expect(liveSceneGroup(scene)).toBeNull();
+  });
 });

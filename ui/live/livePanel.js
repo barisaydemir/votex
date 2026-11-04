@@ -129,6 +129,26 @@ import {
   saveIdentityWindows,
   sessionRecordingLibrary,
 } from "../api/tauri.js";
+// KÖPRÜ: tablet → masaüstü kayıt komutu ve tablet tarafında kuyruk okuma.
+import {
+  createRelayCommandPoller,
+  relayCommandBase,
+  relayCommandNoteText,
+  relayCommandsUrl,
+  sendRelayCommand,
+} from "./relayCommand.js";
+// KARE KARE KAYIT: ölçümün kendisi kare kare (ham bayt kaydı `.bin` ayrıdır).
+import {
+  appendFrame,
+  createFrameRecording,
+  frameDue,
+  frameRecordFileName,
+  frameRecordNoteText,
+  frameRecordPayload,
+  frameRecordStatusText,
+  startFrameRecording,
+  stopFrameRecording,
+} from "./frameRecord.js";
 import {
   FIELD_VERDICT_CONFIRMED,
   FIELD_VERDICT_REJECTED,
@@ -166,6 +186,7 @@ import {
 } from "./liveChannelSelect.js";
 // Kimlik testi: ÖLÇÜM kuralı `device/identityProbe`, KOŞU durumu `live/identityRun`.
 // Panel yalnız bağlar/basar — eşik ya da adım mantığı burada yazılmaz.
+import { probeBeamDepthM } from "./probeRadarView.js";
 import { PROBE_LIMIT_NOTE } from "../device/identityProbe.js";
 // Konum eşlemesi ÖLÇÜMÜ: kimlik koşumunun `shift_x`/`shift_y` pencereleri 1 m
 // kaydırma talimatıyla koşuyor; karar `device/positionCalibration`te (panel
@@ -323,6 +344,12 @@ let _unsubs = [];
 const panel = {
   /** 12 Kanal Gerçek Zamanlı Teşhis Monitörü durumu (`channelMonitor.js`). */
   channelMonitor: createChannelMonitorState(),
+  /** KARE KARE CANLI KAYIT (`frameRecord.js`) — panel yalnız bağlar. */
+  frameRecord: createFrameRecording(),
+  /** Köprüden uygulanan son teşhis satırının zamanı (aynı satır iki kez yazılmaz). */
+  relayRowAt: null,
+  /** Köprü kayıt künyesinin son yazılan hâli (DOM her turda yeniden yazılmaz). */
+  relayRecordKey: "",
   /**
    * TEŞHİS: ayrıştırıcının ürettiği SON satır (ham baytla karşılaştırılır).
    * Karşılaştırma `rawFrame.rawFrameLine`ta; burada yalnız son satır tutulur.
@@ -921,14 +948,37 @@ function renderPlanMap() {
 
 function renderRecord() {
   const record = deviceSession.record();
+  // YEREL oturum kaydı varsa (masaüstü) o konuşur; tablet kendi oturumunu
+  // uydurmaz ama masaüstünün yayınladığı künyeyi (`snapshot.record`) okur.
+  const local = isTauriRuntime() || !!record;
+  const relay = local ? null : (_relayReader?.record?.() || null);
   const statusEl = $("live-record-status");
-  if (statusEl) statusEl.textContent = recordStatusText(record);
+  if (statusEl) {
+    statusEl.textContent = local
+      ? recordStatusText(record)
+      : (relay
+        ? `masaüstü kaydı: ${relay.text || (relay.active ? "kayıt açık" : "kayıt yok")}`
+        : "kayıt yok — köprüden masaüstü kaydı okunamadı");
+  }
   const noteEl = $("live-record-note");
-  if (noteEl) noteEl.textContent = recordNoteText(record);
+  if (noteEl) {
+    noteEl.textContent = local
+      ? recordNoteText(record)
+      : "kayıt ham baytları masaüstünde yazar; tablet yalnız komut gönderir";
+  }
   const startBtn = $("btn-live-record-start");
-  if (startBtn) startBtn.disabled = !deviceSession.link().connected || !!record?.active;
+  if (startBtn) {
+    startBtn.disabled = local
+      ? (!deviceSession.link().connected || !!record?.active)
+      : (!_relayReader || relay?.active === true);
+    if (!local) {
+      startBtn.title = _relayReader
+        ? "Masaüstünde kaydı başlat (komut köprüye bırakılır)"
+        : "Köprü yok — masaüstünde npm run relay";
+    }
+  }
   const stopBtn = $("btn-live-record-stop");
-  if (stopBtn) stopBtn.disabled = !record?.active;
+  if (stopBtn) stopBtn.disabled = local ? !record?.active : relay?.active !== true;
   const lastBtn = $("btn-live-replay-last");
   if (lastBtn) {
     // Hedef KURALI tek yerde (`recordReplayTarget`): bu oturumun kaydı boşsa
@@ -1298,6 +1348,13 @@ function relayPublisherNow() {
         points: deviceMeterPoints(),
         positionNote: devicePositionNote(),
         unit: devicePositionNote() ? null : "m",
+        // TEŞHİS SATIRI + KAYIT KÜNYESİ: tablet monitörü/prob yönelimi ve kayıt
+        // satırı masaüstünün KENDİ ölçümünü okur (ikinci çözüm yok).
+        row: panel.lastRawParsed,
+        record: {
+          active: deviceSession.record()?.active === true,
+          text: recordStatusText(deviceSession.record()),
+        },
       }),
     });
     _relayPublisher.start();
@@ -1906,6 +1963,7 @@ function renderAll() {
   renderMini();
   renderVoidDraw();
   renderIdentity();
+  renderFrameRecord();
   renderRawFrame();
   renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
 }
@@ -2054,18 +2112,11 @@ function draw(points, spec = null) {
   const pinned = pinnedPlanAzimuth();
   // Prob & Radar modunda anlık prob yönelimini monitörden türet.
   // #2/#3 → eğim açısı (pitchDeg), #7/#8 → heading tahmini, #4-#6 norm → manyetik
-  const mon = panel.channelMonitor;
-  const probeOrientation = panel.sceneMode === PROBE_VIEW_MODES.PROBE_RADAR ? {
-    pitchDeg: mon.vectors.tilt?.angleDeg ?? 0,
-    rollDeg: 0,
-    headingDeg: (() => {
-      const ox = mon.channels[6]?.value;
-      const oy = mon.channels[7]?.value;
-      if (ox != null && oy != null) return Math.round((Math.atan2(oy, ox) * 180) / Math.PI);
-      return 0;
-    })(),
-    magneticNorm: mon.vectors.magnetic?.norm ?? 0,
-  } : null;
+  // Prob yönelimi ve huzme sınırı TEK türetmeden (`probeOrientationNow`):
+  // panel burada ikinci bir açı/derinlik kuralı yazmaz.
+  const probeOrientation = panel.sceneMode === PROBE_VIEW_MODES.PROBE_RADAR
+    ? probeOrientationNow()
+    : null;
   const out = drawSurface({
     surface: panel.scene,
     stage: stage(),
@@ -2109,7 +2160,14 @@ function draw(points, spec = null) {
  * CİHAZ BAĞLANTISI'nda başlayan kayıt burada da görünür, tersi de.
  */
 async function startRecording() {
-  if (!isTauriRuntime()) return;
+  if (!isTauriRuntime()) {
+    // TABLET: kayıt HAM BAYTI masaüstünde yazılır — tablet komutu köprüye bırakır.
+    // "Başladı" cümlesi burada YAZILMAZ; kaydın açıldığını masaüstünün yayınladığı
+    // künye (`snapshot.record`) söyler.
+    const result = await sendRelayCommand("record.start", { baseUrl: relayCommandBase() });
+    setRecordCommandNote(relayCommandNoteText({ action: "record.start", ...result }));
+    return;
+  }
   const result = await startSessionRecording();
   if (!result.ok) {
     const noteEl = $("live-record-note");
@@ -2123,7 +2181,11 @@ async function startRecording() {
 }
 
 async function stopRecording() {
-  if (!isTauriRuntime()) return;
+  if (!isTauriRuntime()) {
+    const result = await sendRelayCommand("record.stop", { baseUrl: relayCommandBase() });
+    setRecordCommandNote(relayCommandNoteText({ action: "record.stop", ...result }));
+    return;
+  }
   const result = await stopSessionRecording();
   if (!result.ok) {
     const noteEl = $("live-record-note");
@@ -2694,6 +2756,196 @@ async function exportIdentityWindows() {
   }
 }
 
+// ── köprü: teşhis satırı · kayıt komutu ──
+/**
+ * PROB YÖNELİMİ — TEK türetme (musluk · köprü · çizim aynı sayıyı okur).
+ *
+ * Kaynak 12 kanal monitörüdür: #2/#3 eğim açısı, #7/#8 yatay yön. Tablet bu
+ * satırı köprüden aldığı için AYNI fonksiyon aynı açıyı verir — panelde ikinci
+ * bir açı kuralı yok.
+ */
+function probeOrientationNow() {
+  const mon = panel.channelMonitor;
+  const ox = mon.channels[6]?.value;
+  const oy = mon.channels[7]?.value;
+  return {
+    pitchDeg: mon.vectors.tilt?.angleDeg ?? 0,
+    rollDeg: 0,
+    headingDeg: (ox != null && oy != null)
+      ? Math.round((Math.atan2(oy, ox) * 180) / Math.PI)
+      : 0,
+    magneticNorm: mon.vectors.magnetic?.norm ?? 0,
+    // Tarama huzmesi SINIRI: bulunan en derin yapı (yoksa null → taban uzunluk).
+    depthM: probeBeamDepthM(panel.analysis?.detections),
+  };
+}
+
+/** Sanal probu ve radar diskini verilen yönelimle boyar (sahne/kip yoksa susar). */
+function paintProbe(orientation) {
+  if (panel.sceneMode !== PROBE_VIEW_MODES.PROBE_RADAR || !state.scene) return;
+  import("./liveScene.js").then(({ VIRTUAL_PROBE_NAME, RADAR_DISK_NAME }) => {
+    import("./probeRadarView.js").then(({ updateVirtualProbe, updateRadarSweep }) => {
+      if (!state.scene) return;
+      const group = state.scene.getObjectByName("liveScene");
+      if (!group) return;
+      const probe = group.getObjectByName(VIRTUAL_PROBE_NAME);
+      if (probe) updateVirtualProbe(probe, orientation);
+      const radar = group.getObjectByName(RADAR_DISK_NAME);
+      if (radar) updateRadarSweep(radar, orientation);
+      invalidate();
+    });
+  });
+}
+
+/**
+ * TABLET: köprüden gelen TEŞHİS SATIRI masaüstünün musluğuyla AYNI yolu koşar
+ * (12 kanal monitörü + prob yönelimi). Satır bayat ise okuyucu `null` döndüğü
+ * için buraya hiç gelmez — donmuş prob "canlı" gösterilmez.
+ */
+function applyRelayRow(values, atMs) {
+  if (!Array.isArray(values) || values.length === 0) return;
+  panel.lastRawParsed = values.slice();
+  updateChannelMonitor(panel.channelMonitor, values, atMs);
+  renderRawFrame();
+  renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
+  paintProbe(probeOrientationNow());
+}
+
+/** Tablet turu: köprü satırını YENİ olduğunda uygular, kayıt künyesini basar. */
+function applyRelayRows() {
+  const snapshot = _relayReader?.state?.snapshot || null;
+  const row = _relayReader?.row?.() || null;
+  if (Array.isArray(row)) {
+    const at = Number(snapshot?.at) || 0;
+    if (at !== panel.relayRowAt) {
+      panel.relayRowAt = at;
+      applyRelayRow(row, at || Date.now());
+    }
+  }
+  renderRelayRecord();
+}
+
+/** Köprü kayıt künyesi değiştiyse satırı tazeler (her turda DOM yazılmaz). */
+function renderRelayRecord() {
+  const record = _relayReader?.record?.() || null;
+  const key = record ? `${record.active}|${record.text}` : "yok";
+  if (key === panel.relayRecordKey) return;
+  panel.relayRecordKey = key;
+  renderRecord();
+}
+
+/** Komut sonucu cümlesi — kayıt satırının notuna ve duruma yazılır. */
+function setRecordCommandNote(text) {
+  const noteEl = $("live-record-note");
+  if (noteEl) noteEl.textContent = text;
+  setStatus(text);
+}
+
+/**
+ * MASAÜSTÜ: tabletin bıraktığı kayıt komutlarını tüketen yoklayıcı.
+ *
+ * Tekilliği burada: panel bir kez bağlanır, ikinci bir zamanlayıcı açılmaz.
+ * Köprü kapalıysa komut gelmez (tablet "gönderilemedi" yazar) — sessiz yutma yok.
+ */
+let _relayCommands = null;
+function startRelayCommands() {
+  if (_relayCommands) return _relayCommands;
+  _relayCommands = createRelayCommandPoller({
+    url: relayCommandsUrl(),
+    onCommand: (action) => {
+      if (action === "record.start") void startRecording();
+      else if (action === "record.stop") void stopRecording();
+    },
+  });
+  _relayCommands.start();
+  return _relayCommands;
+}
+
+// ── kare kare kayıt ──
+/**
+ * Kare zamanı geldiyse EKRANDAKİ ölçümü yazar.
+ *
+ * Noktalar `planPoints()`ten gelir (canlıda son ölçümler, oynatmada çizilen
+ * dilim), teşhis satırı `panel.lastRawParsed`tir — tablette bu satır köprüden
+ * geldiği için kare kaydı tablette de doludur. Ölçüm yoksa kare yazılmaz.
+ */
+function tickFrameRecord() {
+  if (!frameDue(panel.frameRecord, Date.now())) return;
+  appendFrame(panel.frameRecord, {
+    points: planPoints(),
+    row: panel.lastRawParsed,
+    orientation: probeOrientationNow(),
+    unit: probeRangeUnit(),
+    cells: panel.scene.cells.length,
+    note: String($("live-analysis-note")?.textContent || ""),
+  });
+  renderFrameRecord();
+}
+
+function renderFrameRecord() {
+  const recording = panel.frameRecord;
+  const statusEl = $("live-frame-record-status");
+  if (statusEl) statusEl.textContent = frameRecordStatusText(recording);
+  const noteEl = $("live-frame-record-note");
+  if (noteEl) noteEl.textContent = frameRecordNoteText(recording);
+  const startBtn = $("btn-live-frame-start");
+  if (startBtn) startBtn.disabled = recording?.active === true;
+  const stopBtn = $("btn-live-frame-stop");
+  if (stopBtn) stopBtn.disabled = recording?.active !== true;
+  const exportBtn = $("btn-live-frame-export");
+  if (exportBtn) exportBtn.disabled = !(recording?.frames?.length > 0);
+}
+
+/**
+ * Kareleri JSON olarak yaz: masaüstünde dosya diyaloğu, tarayıcıda indirme.
+ *
+ * İki yol da AYNI gövdeyi yazar (`frameRecordPayload`) — tablette kayıt
+ * alınabilsin diye ayrı bir "tablet biçimi" yoktur.
+ */
+async function exportFrameRecord() {
+  const note = (text) => {
+    const el = $("live-frame-record-note");
+    if (el) el.textContent = text;
+    setStatus(text);
+  };
+  const payload = frameRecordPayload(panel.frameRecord, { at: Date.now() });
+  if (!payload) {
+    note("kare kaydı dışa aktarılmadı — kayıtlı kare yok");
+    return;
+  }
+  const text = JSON.stringify(payload);
+  const name = frameRecordFileName(Date.now());
+  if (!isTauriRuntime()) {
+    try {
+      const blob = new Blob([text], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = name;
+      anchor.click?.();
+      setTimeout(() => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // Tarayıcı URL'i zaten bırakmış olabilir.
+        }
+      }, 4000);
+      note(`kare kaydı indirildi: ${payload.frames.length} kare · ${name}`);
+    } catch (err) {
+      note(`kare kaydı indirilemedi: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    return;
+  }
+  try {
+    const path = await saveFileDialog(text, name, "Kare kaydı (JSON)", ["json"]);
+    note(path
+      ? `kare kaydı yazıldı (${payload.frames.length} kare): ${path}`
+      : "kare kaydı iptal edildi (dosya yazılmadı)");
+  } catch (err) {
+    note(`kare kaydı yazılamadı: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 // ── bağlama ──
 /**
  * Şu anki canlı akış turu — zamanlayıcının çağırdığı fonksiyonun KENDİSİ.
@@ -2731,6 +2983,11 @@ export function tickLivePanel() {
   // Akış alanları ilk kez göründüğünde seçiciler de kurulur (aynı anahtar
   // sayesinde değişmeyen içerik yeniden basılmaz).
   renderChannelSelect();
+  // TABLET: teşhis satırı ve kayıt künyesi KÖPRÜDEN gelir — masaüstünün çözdüğü
+  // satır aynen uygulanır (12 kanal monitörü + prob yönelimi döner).
+  if (!isTauriRuntime()) applyRelayRows();
+  // KARE KARE KAYIT: kare zamanı gelmişse EKRANDAKİ ölçüm yazılır.
+  tickFrameRecord();
   // Sahne dışarıdan kaldırılmışsa (sekmeden çıkış) yüzey yeniden kuruldu:
   // analiz elde duruyorsa gövdeleri de geri konur — liste ile sahne ayrışmaz.
   if (turn.drawn && panel.analysis && state.scene && !liveStructuresGroup(state.scene)) {
@@ -2789,8 +3046,12 @@ export function bindLivePanel({
   // TARAYICI (tablet): cihaz yok, köprü var — noktalar `relayClient`ten okunur.
   // Açık bir okuyucu verilmişse (başsız test) o kazanır.
   else if (!isTauriRuntime()) panel.readPoints = () => relayReaderNow().readPoints();
-  // MASAÜSTÜ: cihaz noktaları köprüye basılır → tablet aynı haritayı görür.
-  if (isTauriRuntime()) relayPublisherNow();
+  // MASAÜSTÜ: cihaz noktaları köprüye basılır → tablet aynı haritayı görür ve
+  // tabletin kayıt komutları burada (geri döngüden) tüketilir.
+  if (isTauriRuntime()) {
+    relayPublisherNow();
+    startRelayCommands();
+  }
   if (typeof readRecording === "function") panel.readRecording = readRecording;
   if (typeof readLibrary === "function") panel.readLibrary = readLibrary;
   if (typeof openFolder === "function") panel.openFolder = openFolder;
@@ -2832,6 +3093,18 @@ export function bindLivePanel({
   });
   $("btn-live-record-start")?.addEventListener("click", () => void startRecording());
   $("btn-live-record-stop")?.addEventListener("click", () => void stopRecording());
+  // KARE KARE KAYIT düğmeleri: kayıt ölçümün kendisidir, dışa aktarım JSON'dur.
+  $("btn-live-frame-start")?.addEventListener("click", () => {
+    startFrameRecording(panel.frameRecord, { now: Date.now() });
+    renderFrameRecord();
+    setStatus("Kare kaydı başladı — her kare ekrandaki ölçümü yazar");
+  });
+  $("btn-live-frame-stop")?.addEventListener("click", () => {
+    stopFrameRecording(panel.frameRecord, { now: Date.now() });
+    renderFrameRecord();
+    setStatus(`Kare kaydı durdu — ${panel.frameRecord.frames.length} kare elde`);
+  });
+  $("btn-live-frame-export")?.addEventListener("click", () => void exportFrameRecord());
   $("btn-live-record-folder")?.addEventListener("click", () => void openRecordFolder());
   $("btn-live-replay-last")?.addEventListener("click", () => {
     const target = replayTarget();
@@ -3027,33 +3300,9 @@ export function bindLivePanel({
     updateChannelMonitor(panel.channelMonitor, values, Date.now());
     renderRawFrame();
     renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
-    // PROB & RADAR MODU: Her yeni satırda sanal probu ve radar diskini anlık
-    // güncelle (60 FPS hissi; draw() turunu beklemeden sahneyi tazeliyoruz).
-    if (panel.sceneMode === PROBE_VIEW_MODES.PROBE_RADAR && state.scene) {
-      const mon = panel.channelMonitor;
-      const ox = mon.channels[6]?.value;
-      const oy = mon.channels[7]?.value;
-      const orientation = {
-        pitchDeg: mon.vectors.tilt?.angleDeg ?? 0,
-        rollDeg: 0,
-        headingDeg: (ox != null && oy != null)
-          ? Math.round((Math.atan2(oy, ox) * 180) / Math.PI)
-          : 0,
-        magneticNorm: mon.vectors.magnetic?.norm ?? 0,
-      };
-      import("./liveScene.js").then(({ VIRTUAL_PROBE_NAME, RADAR_DISK_NAME }) => {
-        import("./probeRadarView.js").then(({ updateVirtualProbe, updateRadarSweep }) => {
-          if (!state.scene) return;
-          const group = state.scene.getObjectByName("liveScene");
-          if (!group) return;
-          const probe = group.getObjectByName(VIRTUAL_PROBE_NAME);
-          if (probe) updateVirtualProbe(probe, orientation);
-          const radar = group.getObjectByName(RADAR_DISK_NAME);
-          if (radar) updateRadarSweep(radar, orientation);
-          invalidate();
-        });
-      });
-    }
+    // PROB & RADAR MODU: Her yeni satırda sanal probu/radar diskini tazeler.
+    // Türetme TEK yerde (`probeOrientationNow`); tablet de AYNI yolu koşar.
+    paintProbe(probeOrientationNow());
   });
   if (typeof offRows === "function") _unsubs.push(offRows);
   // Bildirim geldiği ANDA tazelenir (250 ms tiki beklenmez): operatör baytı

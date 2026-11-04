@@ -16,7 +16,12 @@
  *    canlı okuma yolu bu yüzden durmaz (tablet bağlı değilse PC çalışmaya
  *    devam eder).
  */
-import { RELAY_MAX_POINTS, RELAY_PORT } from "../../scripts/liveRelay.mjs";
+import {
+  RELAY_MAX_POINTS,
+  RELAY_PORT,
+  sanitiseRecord,
+  sanitiseRow,
+} from "../../scripts/liveRelay.mjs";
 
 // Nokta sınırı TEK kaynaktan (`scripts/liveRelay.mjs`); test ve çağıran aynı
 // sabiti okur, ikinci bir sayı yazılmaz.
@@ -38,10 +43,19 @@ function finite(value) {
  * Yayın gövdesi — ölçüm yoksa `null` (boş yayın gönderilmez).
  *
  * @param {{points?:Array, positionNote?:string, unit?:string|null,
+ *   row?:number[]|null, record?:{active:boolean, text:string}|null,
  *   now?:number}} [input]
- * @returns {{at:number, unit:string|null, positionNote:string, points:Array}|null}
+ * @returns {{at:number, unit:string|null, positionNote:string, row:number[]|null,
+ *   record:object|null, points:Array}|null}
  */
-export function relayPayload({ points = [], positionNote = "", unit = null, now = Date.now() } = {}) {
+export function relayPayload({
+  points = [],
+  positionNote = "",
+  unit = null,
+  row = null,
+  record = null,
+  now = Date.now(),
+} = {}) {
   const list = [];
   for (const item of Array.isArray(points) ? points : []) {
     const x = finite(item?.x);
@@ -55,6 +69,10 @@ export function relayPayload({ points = [], positionNote = "", unit = null, now 
     at: Number(now),
     unit: unit === "m" ? "m" : null,
     positionNote: String(positionNote || "").slice(0, 300),
+    // TEŞHİS SATIRI + KAYIT KÜNYESİ: tablet monitörü/prob yönelimi ve kayıt
+    // satırı bunları okur; sadeleştirme kuralı köprüdekiyle AYNI (`sanitiseRow`).
+    row: sanitiseRow(row),
+    record: sanitiseRecord(record),
     points: list.slice(-RELAY_MAX_POINTS),
   };
 }

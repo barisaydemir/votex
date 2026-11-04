@@ -13,7 +13,7 @@
  *  - Adres sayfanın kendi ana makinesinden türetilir (tablet `http://<PC-IP>:1421`
  *    ile açtığı için köprü de aynı IP'de, 1422'de aranır).
  */
-import { RELAY_PORT } from "../../scripts/liveRelay.mjs";
+import { RELAY_PORT, sanitiseRecord, sanitiseRow } from "../../scripts/liveRelay.mjs";
 
 /** Nokta listesi bu kadar sessizlikten sonra BAYAT sayılır. */
 export const RELAY_STALE_MS = 6000;
@@ -39,10 +39,13 @@ function finite(value) {
  *
  * @param {unknown} payload
  * @returns {{ok:boolean, reason:string|null, points:Array, unit:string|null,
- *   positionNote:string, at:number|null}}
+ *   positionNote:string, at:number|null, row:number[]|null,
+ *   record:{active:boolean, text:string}|null}}
  */
 export function relaySnapshotFromJson(payload) {
-  const empty = { ok: false, reason: "yayın boş", points: [], unit: null, positionNote: "", at: null };
+  const empty = {
+    ok: false, reason: "yayın boş", points: [], unit: null, positionNote: "", at: null, row: null, record: null,
+  };
   if (!payload || typeof payload !== "object") return empty;
   const points = [];
   for (const item of Array.isArray(payload.points) ? payload.points : []) {
@@ -62,6 +65,10 @@ export function relaySnapshotFromJson(payload) {
     unit: payload.unit === "m" ? "m" : null,
     positionNote: String(payload.positionNote || "").slice(0, 300),
     at: finite(payload.at),
+    // TEŞHİS SATIRI + KAYIT KÜNYESİ: masaüstünün çözdüğü satır ve kendi kayıt
+    // durumu. Tablet bunları kendi hesabına çevirmez, aynen uygular.
+    row: sanitiseRow(payload.row),
+    record: sanitiseRecord(payload.record),
   };
 }
 
@@ -156,12 +163,33 @@ export function createRelayReader({
     return age <= staleMs ? state.snapshot.unit : null;
   }
 
+  /**
+   * Teşhis satırı (kanal ölçümleri) — bayatsa `null`.
+   *
+   * Tablet bu satırı 12 kanal monitörüne ve prob yönelimine verir; bayat satır
+   * donmuş bir probu "canlı" göstereceği için döndürülmez.
+   */
+  function row() {
+    if (!state.snapshot?.ok) return null;
+    const age = now() - Number(state.at ?? 0);
+    return age <= staleMs ? state.snapshot.row : null;
+  }
+
+  /** Masaüstünün kayıt künyesi — bayatsa `null` (tablet "kayıt açık" uydurmaz). */
+  function record() {
+    if (!state.snapshot?.ok) return null;
+    const age = now() - Number(state.at ?? 0);
+    return age <= staleMs ? state.snapshot.record : null;
+  }
+
   return {
     poll,
     start,
     stop,
     readPoints,
     unit,
+    row,
+    record,
     note: () => relayNoteText(state, { now: now(), staleMs }),
     state,
   };

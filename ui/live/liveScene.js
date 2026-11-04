@@ -44,6 +44,8 @@ import {
   createRadarDiskGroup,
   updateRadarSweep,
   clearRadarDisk,
+  probeBeamDepthM,
+  setProbeBeamDepth,
 } from "./probeRadarView.js";
 
 export { VIRTUAL_PROBE_NAME, RADAR_DISK_NAME, PROBE_VIEW_MODES };
@@ -592,6 +594,10 @@ export function showLiveStructures(scene, detections = []) {
   // basmak haritayı kapatıyordu (ölçüldü: 34 m² yazı, 0,96 m² gövde). Seçim
   // gelince `markBodiesSelected` etiketi `structureLabelPolicy` ile ekler.
   syncStructureLabels(group, []);
+  // Tarama huzmesi YAPININ BULUNDUĞU SINIRA kadar uzar (ızgara + şeffaf);
+  // sınır en derin gövdeden okunur, tespit yoksa taban uzunluk kalır.
+  const probe = host.getObjectByName(VIRTUAL_PROBE_NAME);
+  if (probe) setProbeBeamDepth(probe, probeBeamDepthM(list));
   return { group, bodies: group.children.length, labels: group.userData.labelsShown || 0 };
 }
 
