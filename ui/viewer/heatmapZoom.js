@@ -9,10 +9,16 @@
  * yüklendiğinde pencere aynı yerde kalır ve sınır dışına taşmaz.
  */
 
-/** En az yakınlaştırma — 1× = tüm veri çerçevesi. */
-export const HEATMAP_ZOOM_MIN = 1;
+/**
+ * En az yakınlaştırma. 1× = tüm veri çerçevesi; ALTINDA KÜÇÜLTME vardır:
+ * pencere çerçeveden genişler, veri tuvalin ORTASINDA küçülür (operatör isteği
+ * 0.4.472 — eskiden 1× taban olduğu için "−" pasifti ve küçültme yoktu).
+ */
+export const HEATMAP_ZOOM_MIN = 0.25;
 /** En çok yakınlaştırma. Pencere 8× daralır (ızgara hücresi ≈ 8 piksel). */
 export const HEATMAP_ZOOM_MAX = 8;
+/**Varsayılan/başlangıç ölçeği: 1× = tüm veri çerçevesi (küçültme bilinçli seçim). */
+export const HEATMAP_ZOOM_DEFAULT = 1;
 /** Bir adımın oranı (düğme/tekerlek): 1 → 2 → 4 → 8. */
 export const HEATMAP_ZOOM_STEP = 2;
 
@@ -20,12 +26,12 @@ const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0.5));
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
 
 /** @type {{zoom:number, cx:number, cy:number}} */
-let _state = { zoom: HEATMAP_ZOOM_MIN, cx: 0.5, cy: 0.5 };
+let _state = { zoom: HEATMAP_ZOOM_DEFAULT, cx: 0.5, cy: 0.5 };
 
 /** Yakınlaştırmayı izinli aralığa çek. */
 export function clampHeatmapZoom(zoom) {
   const z = Number(zoom);
-  if (!Number.isFinite(z)) return HEATMAP_ZOOM_MIN;
+  if (!Number.isFinite(z)) return HEATMAP_ZOOM_DEFAULT;
   return Math.max(HEATMAP_ZOOM_MIN, Math.min(HEATMAP_ZOOM_MAX, z));
 }
 
@@ -46,7 +52,7 @@ export function setHeatmapZoom({ zoom, cx, cy } = {}) {
 
 /** Tüm veri çerçevesine dön. */
 export function resetHeatmapZoom() {
-  _state = { zoom: HEATMAP_ZOOM_MIN, cx: 0.5, cy: 0.5 };
+  _state = { zoom: HEATMAP_ZOOM_DEFAULT, cx: 0.5, cy: 0.5 };
   return getHeatmapZoom();
 }
 
@@ -64,10 +70,18 @@ export function zoomHeatmapStep(direction, current = getHeatmapZoom()) {
   return setHeatmapZoom({ zoom: nextHeatmapZoom(current.zoom, direction), cx: current.cx, cy: current.cy });
 }
 
-/** Pencerenin bir eksendeki başlangıcı (0..1 oran), sınır içinde. */
+/**
+ * Pencerenin bir eksendeki başlangıcı (0..1 oran).
+ *
+ * span ≤ 1 (yakınlaştırma): pencere veri çerçevesinin İÇİNDE kalır.
+ * span > 1 (küçültme): pencere çerçeveden GENİŞTİR ve ORTALANIR — kenara
+ * yaslamak veriyi sağ alta sıkıştırırdı; küçültme "ortada küçük harita" olmalı.
+ */
 function windowStart(center, zoom) {
   const span = 1 / clampHeatmapZoom(zoom);
-  return clampNum(clamp01(center) - span / 2, 0, Math.max(0, 1 - span));
+  const c = clamp01(center);
+  if (span >= 1) return c - span / 2;
+  return clampNum(c - span / 2, 0, 1 - span);
 }
 
 /**
@@ -135,16 +149,21 @@ export function resolveHeatmapView(bounds, state = getHeatmapZoom()) {
 /**
  * Görünüm penceresini veri çerçevesindeki ORANA çevir (0..1).
  * Piksel→hücre eşlemesi (`heatmapPixelToGrid`) bu oranı okur.
+ *
+ * KÜÇÜLTMEDE oran 0..1 DIŞINA çıkar (x0 < 0, x1 > 1): çizim ızgarayı tuvalin
+ * ortasına küçültür, kenarlar boş kalır. Kırpmak pencereyi tam çerçeveye
+ * sabitler ve "−" hiçbir şey yapmıyormuş gibi görünürdü.
  */
 export function heatmapViewFractions(view, bounds) {
   const xMin = Number(bounds?.xMin) || 0;
   const yMin = Number(bounds?.yMin) || 0;
   const xSpan = Math.max((Number(bounds?.xMax) - xMin) || 1, 1e-12);
   const ySpan = Math.max((Number(bounds?.yMax) - yMin) || 1, 1e-12);
-  const x0 = clampNum((view.xMin - xMin) / xSpan, 0, 1);
-  const x1 = clampNum((view.xMax - xMin) / xSpan, 0, 1);
-  const y0 = clampNum((view.yMin - yMin) / ySpan, 0, 1);
-  const y1 = clampNum((view.yMax - yMin) / ySpan, 0, 1);
+  const frac = (v) => (Number.isFinite(v) ? v : 0);
+  const x0 = frac((Number(view?.xMin) - xMin) / xSpan);
+  const x1 = frac((Number(view?.xMax) - xMin) / xSpan);
+  const y0 = frac((Number(view?.yMin) - yMin) / ySpan);
+  const y1 = frac((Number(view?.yMax) - yMin) / ySpan);
   return { x0, x1: Math.max(x0, x1), y0, y1: Math.max(y0, y1) };
 }
 

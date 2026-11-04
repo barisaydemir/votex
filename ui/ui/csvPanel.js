@@ -8,7 +8,8 @@ import { addCsvOverlayToScene, removeCsvOverlay, toggleCsvOverlay, anomalyStatsS
 import { analysisNote, clearAnalysisSurface, registerAnalysisSurface } from "../app/analysisContract.js";
 import { bindLegacyDikPanel } from "./legacyDikPanel.js";
 import { detectStructuresFromTerrain } from "../viewer/csvAnalysis.js";
-import { filterUnderground, sliceDepths, autoBoxFor, computeBounds } from "../viewer/csvFilter.js";
+import { filterUnderground, autoBoxFor, computeBounds } from "../viewer/csvFilter.js";
+import { selectSlicePoints } from "../viewer/sliceBandSelect.js";
 import { analyzeDepthSlices, build2DGrid, STRUCT_FIELD, slicesFromStructures } from "../viewer/csvAnalysis.js";
 import { bindHeatmapPick } from "../viewer/csvHeatmap.js";
 import { getHeatmapZoom, zoomHeatmapStep, zoomHeatmapAt, resetHeatmapZoom, resolveHeatmapView, heatmapViewFractions, formatHeatmapZoom, HEATMAP_ZOOM_MIN, HEATMAP_ZOOM_MAX } from "../viewer/heatmapZoom.js";
@@ -726,12 +727,15 @@ function selectDepthSlice(slice) {
   const slider = $("csv-depth-slice");
   const count = getSliceCount();
   if (!slider || !(slice > 0) || slice > count) return false;
+  // Rapordan/3B'den dilim seçimi TEK yol: radyo "Tek dilim"e alınır. "Tüm
+  // dilimler" modunda kaydırıcı pasiftir; alınmazsa seçilen dilim görünmezdi.
+  if (getSliceMode() !== "one") applySliceMode("one");
   const changed = Number(slider.value) !== slice;
   slider.max = String(count);
   slider.value = String(slice);
   const lbl = $("csv-depth-slice-label");
   if (lbl) {
-    const sd = sliceDepths(state.csvData?.points || [], slice, count);
+    const sd = slicePointsFor(slice, count);
     lbl.textContent = `${slice}/${count} (${fmtSlice(sd.yMin)}..${fmtSlice(sd.yMax)})`;
   }
   return changed;
@@ -799,6 +803,18 @@ function renderDepthRuler() {
     + model.ticks.map((t) => `<span class="vdr-tick" style="top:${(t.frac * 100).toFixed(2)}%">${esc(t.label)}</span>`).join("");
   el.title = `Derinlik cetveli — yüzey 0${model.unit} · ${model.source} · adım ${model.step}${model.unit}`;
   el.hidden = false;
+}
+
+/**
+ * Seçili dilimin NOKTA KÜMESİ — tek kaynak `sliceBandSelect`.
+ *
+ * Rapor varsa band sınırı RAPORDAN gelir: rapor bantları tüm noktalardan,
+ * seçim ise varsayılan yeraltı kapısıyla kurulsaydı aynı NUMARA başka bir
+ * derinlik bandına düşer ve raporda 5. dilim denince 3B başka bandı gösterirdi
+ * (operatör bulgusu 0.4.472). Burada ikinci bir bant kuralı YOK.
+ */
+function slicePointsFor(slice, count = getSliceCount(), points = state.csvData?.points || []) {
+  return selectSlicePoints(points, slice, count, { report: state.csvSliceReport });
 }
 
 /** Seçili dilim gösterimi: "all" (tüm dilimler) ya da "one" (tek dilim). */
@@ -1069,7 +1085,7 @@ async function focusDetection(kind, slice, idx) {
   // Heatmap vurgusu
   state.csvHighlightDet = { type: kind, idx };
   if (state.csvData) {
-    const sd = sliceDepths(state.csvData.points || [], Number($("csv-depth-slice")?.value) || 0, getSliceCount());
+    const sd = slicePointsFor(Number($("csv-depth-slice")?.value) || 0);
     const b = { xMin: state.csvData.xMin, xMax: state.csvData.xMax, yMin: state.csvData.yMin, yMax: state.csvData.yMax };
     _heatmap(
       { ...state.csvData, points: sd.points, pointCount: sd.points.length },
@@ -1323,7 +1339,7 @@ export function renderCsvPanel() {
       sliceSlider.max = String(sliceCount);
       const v = Number(sliceSlider.value) || 0;
       if (v > 0) {
-        const sd = sliceDepths(state.csvData.points || [], v, sliceCount);
+        const sd = slicePointsFor(v, sliceCount);
         sliceLabel.textContent = `${v}/${sliceCount} (${fmtSlice(sd.yMin)}..${fmtSlice(sd.yMax)})`;
       } else {
         sliceLabel.textContent = "Tümü";
@@ -1620,7 +1636,7 @@ async function build3dFromCsv(quiet = false) {
     let fixedBounds = null;
     let cData = csvData;
     if (sliceActive) {
-      const sd = sliceDepths(csvData.points || [], slice, sliceCount);
+      const sd = slicePointsFor(slice, sliceCount, csvData.points || []);
       if (sd.points.length > 0) {
         fixedBounds = {
           xMin: csvData.xMin, xMax: csvData.xMax,
@@ -1720,7 +1736,7 @@ async function build3dFromCsv(quiet = false) {
 
     // Heatmap'i yapı sembolleriyle yeniden çiz
     if (structures && state.csvData) {
-      const sd = sliceDepths(state.csvData.points || [], sliceActive ? slice : 0, sliceActive ? sliceCount : 1);
+      const sd = slicePointsFor(sliceActive ? slice : 0, sliceActive ? sliceCount : 1);
       const b = { xMin: state.csvData.xMin, xMax: state.csvData.xMax, yMin: state.csvData.yMin, yMax: state.csvData.yMax };
       _heatmap(
         { ...state.csvData, points: sd.points, pointCount: sd.points.length },
@@ -1909,7 +1925,7 @@ export function renderCsvStructInfo(hit) {
     // Vurguyu temizle
     state.csvHighlightDet = null;
     if (state.csvData) {
-      const sd = sliceDepths(state.csvData.points || [], Number($("csv-depth-slice")?.value) || 0, getSliceCount());
+      const sd = slicePointsFor(Number($("csv-depth-slice")?.value) || 0);
       const b = { xMin: state.csvData.xMin, xMax: state.csvData.xMax, yMin: state.csvData.yMin, yMax: state.csvData.yMax };
       _heatmap(
         { ...state.csvData, points: sd.points, pointCount: sd.points.length },
@@ -2059,7 +2075,7 @@ export function renderCsvStructInfo(hit) {
     const structKind = kindMap[type];
     if (structKind && num) {
       state.csvHighlightDet = { type: structKind, idx: (Number(num) || 1) - 1 };
-      const sd = sliceDepths(state.csvData.points || [], Number($("csv-depth-slice")?.value) || 0, getSliceCount());
+      const sd = slicePointsFor(Number($("csv-depth-slice")?.value) || 0);
       const b = { xMin: state.csvData.xMin, xMax: state.csvData.xMax, yMin: state.csvData.yMin, yMax: state.csvData.yMax };
       _heatmap(
         { ...state.csvData, points: sd.points, pointCount: sd.points.length },
@@ -2072,7 +2088,7 @@ export function renderCsvStructInfo(hit) {
     panel.style.display = 'none';
     state.csvHighlightDet = null;
     if (state.csvData) {
-      const sd = sliceDepths(state.csvData.points || [], Number($("csv-depth-slice")?.value) || 0, getSliceCount());
+      const sd = slicePointsFor(Number($("csv-depth-slice")?.value) || 0);
       const b = { xMin: state.csvData.xMin, xMax: state.csvData.xMax, yMin: state.csvData.yMin, yMax: state.csvData.yMax };
       _heatmap(
         { ...state.csvData, points: sd.points, pointCount: sd.points.length },
@@ -2488,7 +2504,7 @@ export function bindCsvPanel() {
     const v = Number(sliceSlider?.value) || 0;
     const total = getSliceCount();
     if (!state.csvData) return;
-    const sd = sliceDepths(state.csvData.points || [], v, total);
+    const sd = slicePointsFor(v, total);
     const labelText = v === 0
       ? "Tümü"
       : `${v}/${total} (${fmtSlice(sd.yMin)}..${fmtSlice(sd.yMax)})`;
@@ -2687,7 +2703,7 @@ export function bindCsvPanel() {
         build3dFromCsv();
         // Heatmap sembollerini de güncelle
         if (state.csvData) {
-          const sd = sliceDepths(state.csvData.points || [], Number(sliceSlider?.value) || 0, getSliceCount());
+          const sd = slicePointsFor(Number(sliceSlider?.value) || 0);
           const b = { xMin: state.csvData.xMin, xMax: state.csvData.xMax, yMin: state.csvData.yMin, yMax: state.csvData.yMax };
           _heatmap(
             { ...state.csvData, points: sd.points, pointCount: sd.points.length },

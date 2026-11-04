@@ -15,7 +15,7 @@ import {
   zoomHeatmapAt,
   zoomHeatmapStep,
 } from "../heatmapZoom.js";
-import { bindHeatmapPick, heatmapPixelToGrid } from "../csvHeatmap.js";
+import { bindHeatmapPick, heatmapPixelToGrid, heatmapPixelToGridRaw } from "../csvHeatmap.js";
 
 /**
  * heatmapZoom.test.js — ısı haritası büyütme/küçültme.
@@ -31,22 +31,27 @@ const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 beforeEach(() => resetHeatmapZoom());
 
 describe("heatmapZoom — ölçek durumu", () => {
-  it("1× altına inmez, 8× üstüne çıkmaz", () => {
-    expect(HEATMAP_ZOOM_MIN).toBe(1);
+  it("0.25× altına inmez (küçültme var), 8× üstüne çıkmaz", () => {
+    expect(HEATMAP_ZOOM_MIN).toBe(0.25);
     expect(HEATMAP_ZOOM_MAX).toBe(8);
-    expect(clampHeatmapZoom(0.25)).toBe(1);
+    expect(clampHeatmapZoom(0.25)).toBe(0.25);
+    expect(clampHeatmapZoom(0.1)).toBe(0.25);
     expect(clampHeatmapZoom(99)).toBe(8);
+    // NaN güvenli tarafa (tüm veri) düşer — küçültmeye değil.
     expect(clampHeatmapZoom(NaN)).toBe(1);
   });
 
-  it("adımlar ikiye katlar: 1 → 2 → 4 → 8 → 8 ve geri 4 → 2 → 1", () => {
+  it("adımlar ikiye katlar: 1 → 2 → 4 → 8 → 8, küçültme 1 → 0.5 → 0.25 → 0.25", () => {
     const up = [];
     for (let i = 0; i < 4; i++) up.push(zoomHeatmapStep(1).zoom);
     expect(up).toEqual([2, 4, 8, 8]);
+    // 8×'ten geri: 4 → 2 → 1 → 0.5 → 0.25 (taban) → 0.25
     const down = [];
-    for (let i = 0; i < 4; i++) down.push(zoomHeatmapStep(-1).zoom);
-    expect(down).toEqual([4, 2, 1, 1]);
-    expect(nextHeatmapZoom(1, -1)).toBe(1);
+    for (let i = 0; i < 6; i++) down.push(zoomHeatmapStep(-1).zoom);
+    expect(down).toEqual([4, 2, 1, 0.5, 0.25, 0.25]);
+    expect(nextHeatmapZoom(1, -1)).toBe(0.5);
+    expect(nextHeatmapZoom(0.25, -1)).toBe(0.25);
+    expect(nextHeatmapZoom(8, 1)).toBe(8);
   });
 
   it("sıfırlama tüm veri çerçevesine ve merkeze döner", () => {
@@ -55,10 +60,12 @@ describe("heatmapZoom — ölçek durumu", () => {
     expect(resetHeatmapZoom()).toEqual({ zoom: 1, cx: 0.5, cy: 0.5 });
   });
 
-  it("etiket okunur: 1×, 2×, 4×", () => {
+  it("etiket okunur: 1×, 2×, 4× ve küçültmede 0.5× / 0.25×", () => {
     expect(formatHeatmapZoom(1)).toBe("1×");
     expect(formatHeatmapZoom(2)).toBe("2×");
     expect(formatHeatmapZoom(4)).toBe("4×");
+    expect(formatHeatmapZoom(0.5)).toBe("0.5×");
+    expect(formatHeatmapZoom(0.25)).toBe("0.25×");
   });
 });
 
@@ -92,6 +99,20 @@ describe("heatmapZoom — görünüm penceresi", () => {
     expect([full.x0, full.x1, full.y0, full.y1]).toEqual([0, 1, 0, 1]);
   });
 
+  it("küçültme penceresi veri çerçevesini ORTALI genişletir (kırpılmaz)", () => {
+    const v = resolveHeatmapView(bounds, { zoom: 0.5, cx: 0.5, cy: 0.5 });
+    expect(near(v.xMin, -0.5e7) && near(v.xMax, 1.5e7)).toBe(true);
+    expect(near(v.yMin, -0.5e7) && near(v.yMax, 1.5e7)).toBe(true);
+    const vf = heatmapViewFractions(v, bounds);
+    expect(near(vf.x0, -0.5) && near(vf.x1, 1.5)).toBe(true);
+    expect(near(vf.y0, -0.5) && near(vf.y1, 1.5)).toBe(true);
+    // 4× küçültme: pencere çerçevenin DÖRT katı, veri ortada 1/4 kalır.
+    const vq = resolveHeatmapView(bounds, { zoom: 0.25, cx: 0.5, cy: 0.5 });
+    expect(near(vq.xMin, -1.5e7) && near(vq.xMax, 2.5e7)).toBe(true);
+    const vfq = heatmapViewFractions(vq, bounds);
+    expect(near(vfq.x1 - vfq.x0, 4)).toBe(true);
+  });
+
   it("imlecin altındaki nokta yakınlaşınca İMLECİN ALTINDA kalır", () => {
     const point = { x: 0.25, y: 0.5 };
     zoomHeatmapAt(point, 1);
@@ -106,6 +127,24 @@ describe("heatmapZoom — görünüm penceresi", () => {
     const relBefore = (0.25 - again.x0) / (again.x1 - again.x0);
     const relAfter = (0.25 - after.x0) / (after.x1 - after.x0);
     expect(near(relBefore, relAfter, 1e-6)).toBe(true);
+  });
+
+  it("küçültmede piksel→hücre eşlemesi ızgarayı ORTAYA koyar (kenar hücre DIŞI)", () => {
+    const vf = { x0: -0.5, x1: 1.5, y0: -0.5, y1: 1.5 };
+    // Çizim KIRPILMAMIŞ eşlemeyi okur: kenar pikselleri ızgara dışında (−4 / 11).
+    expect(heatmapPixelToGridRaw(0, 0, 160, 160, vf, 8, 8).gx).toBe(-4);
+    expect(heatmapPixelToGridRaw(80, 80, 160, 160, vf, 8, 8).gx).toBe(4);
+    expect(heatmapPixelToGridRaw(159, 80, 160, 160, vf, 8, 8).gx).toBe(11);
+    // İpucu KIRPILMIŞ eşlemeyi kullanır (kenarda son hücre / ilk hücre).
+    expect(heatmapPixelToGrid(0, 0, 160, 160, vf, 8, 8).gx).toBe(0);
+    expect(heatmapPixelToGrid(159, 80, 160, 160, vf, 8, 8).gx).toBe(7);
+  });
+
+  it("çizim ızgara dışı hücreyi ATLAR (marja komşu satırın rengi basılmaz)", () => {
+    const heatmapSrc = readFileSync(join(process.cwd(), "ui", "viewer", "csvHeatmap.js"), "utf8");
+    expect(heatmapSrc).toContain("gx >= gridW || gy >= gridH");
+    const guard = heatmapSrc.slice(heatmapSrc.indexOf("gx >= gridW || gy >= gridH") - 120);
+    expect(guard).toContain("continue;");
   });
 
   it("piksel→hücre eşlemesi pencereyi okur (ızgara köşesini değil)", () => {

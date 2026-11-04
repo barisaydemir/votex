@@ -82,15 +82,25 @@ export function binCsvToGrid(points, bounds, gridW, gridH) {
  * @param {number} gridH
  * @returns {{gx:number, gy:number, fx:number, fy:number}} hücre + veri oranı
  */
-export function heatmapPixelToGrid(x, y, displayW, displayH, viewFrac, gridW, gridH) {
+/**
+ * Piksel → hücre, KIRPILMADAN. Küçültmede (pencere çerçeveden geniş) kenar
+ * pikselleri ızgara DIŞINA düşer; çizim bu değerleri "boş" sayar, ipucu ise
+ * kırpılmış `heatmapPixelToGrid`i kullanır.
+ */
+export function heatmapPixelToGridRaw(x, y, displayW, displayH, viewFrac, gridW, gridH) {
   const vf = viewFrac || { x0: 0, x1: 1, y0: 0, y1: 1 };
   const fx = vf.x0 + (x / Math.max(1, displayW)) * (vf.x1 - vf.x0);
   const fy = vf.y0 + (y / Math.max(1, displayH)) * (vf.y1 - vf.y0);
+  return { gx: Math.floor(fx * gridW), gy: Math.floor(fy * gridH), fx, fy };
+}
+
+export function heatmapPixelToGrid(x, y, displayW, displayH, viewFrac, gridW, gridH) {
+  const raw = heatmapPixelToGridRaw(x, y, displayW, displayH, viewFrac, gridW, gridH);
   return {
-    gx: Math.min(gridW - 1, Math.max(0, Math.floor(fx * gridW))),
-    gy: Math.min(gridH - 1, Math.max(0, Math.floor(fy * gridH))),
-    fx,
-    fy,
+    gx: Math.min(gridW - 1, Math.max(0, raw.gx)),
+    gy: Math.min(gridH - 1, Math.max(0, raw.gy)),
+    fx: raw.fx,
+    fy: raw.fy,
   };
 }
 
@@ -134,20 +144,31 @@ export function renderHeatmapCanvas(canvas, grid, counts, gridW, gridH, opts = {
   const viewFrac = opts.view || null;
   const cols = new Int32Array(displayW);
   for (let x = 0; x < displayW; x++) {
-    cols[x] = heatmapPixelToGrid(x, 0, displayW, displayH, viewFrac, gridW, gridH).gx;
+    cols[x] = heatmapPixelToGridRaw(x, 0, displayW, displayH, viewFrac, gridW, gridH).gx;
   }
   const rows = new Int32Array(displayH);
   for (let y = 0; y < displayH; y++) {
-    rows[y] = heatmapPixelToGrid(0, y, displayW, displayH, viewFrac, gridW, gridH).gy;
+    rows[y] = heatmapPixelToGridRaw(0, y, displayW, displayH, viewFrac, gridW, gridH).gy;
   }
 
   for (let y = 0; y < displayH; y++) {
     const gy = rows[y];
     for (let x = 0; x < displayW; x++) {
       const gx = cols[x];
-      const idx = gy * gridW + gx;
       const pixIdx = (y * displayW + x) * 4;
 
+      // KÜÇÜLTMEDE (pencere < 1×) ızgara tuvalin ORTASINA çizilir; kenarda
+      // gx/gy ızgara dışına düşer. Sınır kontrolü olmadan `gy * gridW + gx`
+      // komşu SATIRIN hücresini okur ve marjlara yanlış renk şeritleri basardı.
+      if (gx < 0 || gy < 0 || gx >= gridW || gy >= gridH) {
+        pixels[pixIdx] = 8;
+        pixels[pixIdx + 1] = 12;
+        pixels[pixIdx + 2] = 18;
+        pixels[pixIdx + 3] = 255;
+        continue;
+      }
+
+      const idx = gy * gridW + gx;
       if (counts[idx] === 0) {
         // Boş hücre: koyu arka plan
         pixels[pixIdx] = 8;
