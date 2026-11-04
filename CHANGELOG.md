@@ -1,3 +1,10 @@
+## 0.4.471 — 3 Kasım 2026
+
+### 3B yanında derinlik cetveli + dilim radyosu
+
+- Operatör istekleri: 3D haritanın yanına metre cetveli, derinlik dilimleri yüzeyden aşağıya sıralı, dilimlerin radyoyla tümü ya da tek tek seçilmesi. Yapılan: 3B çerçevesinin sağına derinlik cetveli bindirildi — yüzey 0'dan başlar, okunabilir adımlarla en derin noktaya iner, veriden büyük derinlik yazmaz; birim kanıtı yoksa 'birim' der, metre uydurmaz. Dilim raporu satırları yüzeyden aşağıya sıralanıyor. Dilim gösterimi radyosu eklendi: 'Tüm dilimler' (kaydırıcı 0 = tümü, pasif) ve 'Tek dilim' (kaydırıcı seçili dilimde); seçim 3B ve ısı haritasını aynı yeniden kurma yolundan günceller, yeni veri eski cetveli kaldırır. Ölçüm: 3596 JS test geçti (12 yeni), build ve git diff --check temiz.
+- VOTEX 0.4.471 Windows setup üretildi.
+
 ## 0.4.470 — 3 Kasım 2026
 
 ### Dilim raporu 3B yapılarını gösteriyor (oda/boşluk/metal)

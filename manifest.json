@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.470",
-  "votexVersion": "0.4.470",
+  "version": "0.4.471",
+  "votexVersion": "0.4.471",
   "vpeVersion": "",
   "releasedAt": "2026-11-03",
   "notes": [
-    "Dilim raporu 3B yapılarını gösteriyor (oda/boşluk/metal)",
-    "Operatör bulgusu: 3B ve 2B haritada oda, boşluk ve metal görünürken soldaki SCAN / Dilim Bazlı Yapı Analizi listesi yalnız tünel veriyordu. Neden ölçüldü: rapor ikinci bir sınıflandırıcı koşuyordu (bağlı-bileşen + uzun-dar kuralı) ve seyrek serpantin taramada anomali ölçüm hattı boyunca ince bir sırt kalıp tünel sayılıyordu. Artık 3B/2B taraması yapı bulduysa rapor onu derinlik dilimlerine bölüyor: oda üst/alt ortası, tünel tabanı, metal derinliği ile kendi bandına yazılır; bant sınırları aynı kaynaktan (sliceDepths). Yapı uydurulmuyor, elenmiyor; derinliği okunamayan kayıt 'yerleşmedi' olarak sayılıyor. Rapor başlığı kaynağı yazıyor: yapılar 3B taramasından, derinliğe göre dilimlendi. Sahne yapısı yoksa eski dilim motoru çalışmaya devam eder. Ölçüm: 3584 JS test geçti, build ve git diff --check temiz.",
-    "VOTEX 0.4.470 Windows setup üretildi."
+    "3B yanında derinlik cetveli + dilim radyosu",
+    "Operatör istekleri: 3D haritanın yanına metre cetveli, derinlik dilimleri yüzeyden aşağıya sıralı, dilimlerin radyoyla tümü ya da tek tek seçilmesi. Yapılan: 3B çerçevesinin sağına derinlik cetveli bindirildi — yüzey 0'dan başlar, okunabilir adımlarla en derin noktaya iner, veriden büyük derinlik yazmaz; birim kanıtı yoksa 'birim' der, metre uydurmaz. Dilim raporu satırları yüzeyden aşağıya sıralanıyor. Dilim gösterimi radyosu eklendi: 'Tüm dilimler' (kaydırıcı 0 = tümü, pasif) ve 'Tek dilim' (kaydırıcı seçili dilimde); seçim 3B ve ısı haritasını aynı yeniden kurma yolundan günceller, yeni veri eski cetveli kaldırır. Ölçüm: 3596 JS test geçti (12 yeni), build ve git diff --check temiz.",
+    "VOTEX 0.4.471 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
