@@ -28,6 +28,7 @@ import { findTargetDirection, formatDirectionNote } from "../hybrid/directionFin
 import { targetRange } from "../hybrid/targetRange.js";
 import { bindVoidSliceCard, getVoidStrokes, refreshVoidSlice, resetVoidSlice } from "../viewer/voidSliceView.js";
 import { depthRulerModel } from "../viewer/depthRuler.js";
+import { scanDirection, formatScanDirectionNote } from "../viewer/scanDirection.js";
 
 // Havuz boyutunu otomatik geçir — yapılar havuz-relative koordinatlarda
 /** Son ısı haritası çağrısı — yakınlaştırma AYNI girdiyle yeniden çizer. */
@@ -41,7 +42,10 @@ function _heatmap(csvData, opts = {}) {
     scale: state.csvOverlay.userData?.anomalyStats?.scale || null,
     center: state.csvOverlay.userData?.normCenter || null,
   } : null;
-  renderCsvHeatmap(csvData, { ...opts, poolSizeM, normParams: np });
+  // Çekim yönü TEK kaynaktan: ölçüm SIRASI (`scanDirection`). Harita rozeti,
+  // künye ve SCAN başlığı aynı değeri okur; pusula kuzeyi iddiası yok.
+  const scan = scanDirection(state.csvData?.points || csvData?.points || []);
+  renderCsvHeatmap(csvData, { ...opts, poolSizeM, normParams: np, scanDirection: scan });
   // Boşluk dilimi kartı AYNI veriyle tazelenir: 2B harita çizildiğinde yatay
   // plan da çizilir (tek tazeleme yolu — dilim kaydırıcısı, yeni dosya, filtre).
   refreshVoidSlice();
@@ -1000,9 +1004,12 @@ function renderSliceReport() {
   const srcHint = rep.source === "scene"
     ? `<em class="det-hint" title="${rep.reason || ""}"> · yapılar 3B taramasından, derinliğe göre dilimlendi${rep.unplaced ? ` (${rep.unplaced} yerleşmedi)` : ""}</em>`
     : "";
+  // Çekim yönü — rapor başlığında da yazılır; cümle haritanın künyesiyle AYNI
+  // (`scanDirection`), eksen ölçüm sırasından ölçülür, pusula kuzeyi değil.
+  const scanHint = `<em class="det-hint" title="Ölçüm sırasından türetilen eksen — pusula kuzeyi değil"> · ${formatScanDirectionNote(scanDirection(state.csvData?.points || []))}</em>`;
   const allOff = !visible("chamber") && !visible("tunnel") && !visible("metal");
   el.innerHTML = `
-    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(yüzeyden aşağıya · çip = 3D'de odakla · <b>×N</b> = aynı nesne N dilimde)</em>${geomHint}${srcHint}</div>
+    <div class="slice-head"><span class="panel-tag">SCAN</span> Dilim Bazlı Yapı Analizi · ${rep.slices.length} dilim <em class="det-hint">(yüzeyden aşağıya · çip = 3D'de odakla · <b>×N</b> = aynı nesne N dilimde)</em>${geomHint}${srcHint}${scanHint}</div>
     ${filterBar}
     ${allOff ? `<div class="slice-none-row">Tüm türler gizli — bir filtreyi açın</div>` : `<div class="slice-rows">${rows.join("")}</div>`}
     ${allOff ? "" : `<div class="slice-total">Birleşik: ${mergedCounts.chamber} oda · ${mergedCounts.tunnel} tünel · ${mergedCounts.metal} metal <em class="det-hint">(${rep.slices.length} dilimde ${totals.chamber + totals.tunnel + totals.metal} tekrar → tek nesne)</em></div>`}

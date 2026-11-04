@@ -19,6 +19,8 @@ import { applyAlignment, transformPoint } from "./mapAlignment.js";
 import { invalidate } from "./scene.js";
 import { binCsvToGrid, renderHeatmapCanvas, computeGridStats, renderLegend, drawStructuresOnHeatmap } from "./csvHeatmap.js";
 import { getHeatmapZoom, resolveHeatmapView, heatmapViewFractions, formatHeatmapZoom } from "./heatmapZoom.js";
+// Çekim yönü cümlesi TEK kaynaktan (`scanDirection`) — künye ve rozet aynı metni yazar.
+import { formatScanDirectionNote } from "./scanDirection.js";
 // Yön gülü geometrisi TEK kaynaktan (açı kuralı ikinci kez yazılmaz).
 import { planCompassRose, planCompassRoseText } from "../live/planCompass.js";
 import { makeBadgeSprite } from "./labels.js";
@@ -1327,6 +1329,61 @@ function drawCompassRose(ctx, displayW, displayH) {
 }
 
 /**
+ * ÇEKİM YÖNÜ ROZETİ (sol üst) — ölçüm sırasından türetilen EKSEN.
+ *
+ * ÇİFT UÇLU oktur: gidiş ve dönüş aynı hattır, tek ok olmayan bir yönü ima
+ * ederdi. Etiket `scanDirection`in kendi metninden gelir (ikinci cümle yok);
+ * eksen kanıtlı değilse rozet HİÇ çizilmez — boş plaka uydurma olurdu.
+ */
+function drawScanAxisFlag(ctx, displayW, displayH, scan) {
+  if (!ctx || !scan?.ok) return false;
+  const box = { x: 6, y: 6, w: 140, h: 34 };
+  if (box.w + 8 > displayW || box.h + 8 > displayH) return false;
+  ctx.save();
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") ctx.roundRect(box.x, box.y, box.w, box.h, 4);
+  else ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.fillStyle = "rgba(8,12,16,0.72)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(120,180,255,0.35)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // Eksen: harita çerçevesi (0° sağ, açı saat yönünde) — planCompass ile AYNI.
+  const rad = ((Number(scan.axisDeg) || 0) * Math.PI) / 180;
+  const cx = box.x + 18;
+  const cy = box.y + 12;
+  const half = 9;
+  const dx = Math.cos(rad) * half;
+  const dy = Math.sin(rad) * half;
+  ctx.beginPath();
+  ctx.moveTo(cx - dx, cy - dy);
+  ctx.lineTo(cx + dx, cy + dy);
+  ctx.strokeStyle = "#7eb6ff";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  for (const s of [1, -1]) {
+    const ex = cx + s * dx;
+    const ey = cy + s * dy;
+    const bx = cx + s * dx * 0.5;
+    const by = cy + s * dy * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(bx - s * dy * 0.5, by + s * dx * 0.5);
+    ctx.lineTo(bx + s * dy * 0.5, by - s * dx * 0.5);
+    ctx.closePath();
+    ctx.fillStyle = "#7eb6ff";
+    ctx.fill();
+  }
+  ctx.font = "10px monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#b6d8ff";
+  ctx.fillText(`çekim ${Math.round(Number(scan.axisDeg) || 0)}° ${scan.label}`, box.x + 34, box.y + 19);
+  ctx.restore();
+  return true;
+}
+
+/**
  * Heatmap canvas'ının sol ve alt kenarına metre eksen etiketleri çiz.
  * @param {number} xMin - X piksel minimum
  * @param {number} xMax - X piksel maksimum
@@ -1473,6 +1530,11 @@ export function renderCsvHeatmap(csvData, options = {}) {
   const xRangeM = (xMax - xMin) / 1e7;
   const yRangeM = (yMax - yMin) / 1e7;
 
+  // Çekim yönü — künyede: eksen ÖLÇÜM SIRASINDAN, pusula kuzeyi değil.
+  const scanNote = options.scanDirection
+    ? ` | ${formatScanDirectionNote(options.scanDirection)}`
+    : "";
+
   const statsEl = document.getElementById('split-heatmap-stats') || document.getElementById('csv-heatmap-stats');
   if (statsEl) {
     const sliceNote = (options.slice && options.sliceCount > 1)
@@ -1481,7 +1543,7 @@ export function renderCsvHeatmap(csvData, options = {}) {
     const filterNote = (options.undergroundOnly !== false && points.length < totalRaw)
       ? `${totalRaw} ham → ${points.length} yeraltı → `
       : `${totalRaw} ham → `;
-    statsEl.textContent = `${sliceNote}${filterNote}${binnedGrid.gridW}×${binnedGrid.gridH} grid (${gridStats.filledCells} hücre) | X: ${xRangeM} m  Z: ${yRangeM} m | μ=${stats.mean.toFixed(0)} σ=${stats.stddev.toFixed(0)} | Anomali: ${filledValues.filter(v => v < low || v > high).length}/${gridStats.filledCells}${zoomNote}${compassNote}`;
+    statsEl.textContent = `${sliceNote}${filterNote}${binnedGrid.gridW}×${binnedGrid.gridH} grid (${gridStats.filledCells} hücre) | X: ${xRangeM} m  Z: ${yRangeM} m | μ=${stats.mean.toFixed(0)} σ=${stats.stddev.toFixed(0)} | Anomali: ${filledValues.filter(v => v < low || v > high).length}/${gridStats.filledCells}${zoomNote}${compassNote}${scanNote}`;
   }
 
   // Y ekseni etiketleri
@@ -1547,6 +1609,13 @@ export function renderCsvHeatmap(csvData, options = {}) {
 
   // Yön gülü EN SON: yapı sembolleri/etiketleri gülün üstüne düşmesin.
   drawCompassRose(canvas.getContext('2d'), displayW, displayH);
+
+  // Çekim yönü rozeti (sol üst) — yalnız kanıtlı eksende çizilir.
+  try {
+    drawScanAxisFlag(canvas.getContext('2d'), displayW, displayH, options.scanDirection);
+  } catch (e) {
+    console.warn('[CSV] Çekim yönü rozeti çizilemedi:', e);
+  }
 
   // Haritanın yanındaki numara listesi — her tespit numarası okunabilir olur
   const listEl = document.getElementById('split-heatmap-list');
