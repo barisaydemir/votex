@@ -11,6 +11,12 @@ use std::io::{Read, Write};
 /// İsteği başlık sonu (`\r\n\r\n`) + Content-Length tamamlanana kadar okur.
 /// İstemci erken kapandıysa eldeki baytlarla döner; asla sonsuza dek beklemez.
 pub fn read_request<R: Read>(stream: &mut R) -> Result<Vec<u8>, String> {
+    read_request_with_limit(stream, usize::MAX)
+}
+
+/// Gövde sınırlı okuma: bildirilen `Content-Length` sınırı aşarsa HİÇ
+/// tamponlanmadan hata döner (ağdan gelen büyük gövde belleği şişirmesin).
+pub fn read_request_with_limit<R: Read>(stream: &mut R, max_body: usize) -> Result<Vec<u8>, String> {
     // İstek TCP'de birden çok segmentte gelebilir (başlık + gövde ayrı ayrı);
     // tek read() yarım isteği yakalayıp yanıtsız kapanmaya yol açıyordu.
     let mut buf: Vec<u8> = Vec::with_capacity(65536);
@@ -46,6 +52,9 @@ pub fn read_request<R: Read>(stream: &mut R) -> Result<Vec<u8>, String> {
             }
         })
         .unwrap_or(0);
+    if content_length > max_body {
+        return Err(format!("gövde çok büyük: {content_length} > {max_body}"));
+    }
     while buf.len() < header_end + content_length {
         let n = stream.read(&mut tmp).map_err(|e| e.to_string())?;
         if n == 0 {
@@ -80,7 +89,12 @@ pub fn reason_phrase(status: u16) -> &'static str {
         200 => "OK",
         204 => "No Content",
         400 => "Bad Request",
+        403 => "Forbidden",
         404 => "Not Found",
+        405 => "Method Not Allowed",
+        413 => "Payload Too Large",
+        422 => "Unprocessable Entity",
+        500 => "Internal Server Error",
         _ => "OK",
     }
 }

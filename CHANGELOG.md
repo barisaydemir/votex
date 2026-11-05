@@ -1,3 +1,17 @@
+## 0.4.482 — 5 Kasım 2026
+
+### Tablet hattı uygulama açılışında kendiliğinden
+
+- Köprü (1422) ve tablet sayfası (1421) uygulama açılışında Rust tarafında başlar; ayrı npm run relay/dev:tablet gerekmez. Ölçüm yazması yalnız geri döngüde, ağdan yalnız salt-okuma snapshot ve sabit iki kayıt komutu. Tablet sayfası gömülü arayüzden (asset_resolver) servis edilir, dosya kopyası yok.
+- VOTEX 0.4.482 Windows setup üretildi.
+
+## 0.4.481 — 5 Kasım 2026
+
+### yeraltı
+
+- yeraltı
+- VOTEX 0.4.481 Windows setup üretildi.
+
 ## 0.4.480 — 5 Kasım 2026
 
 ### Canlı 3D: yüzeyden yapıya bağ çizgisi ve yüzey işareti

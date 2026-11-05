@@ -4,6 +4,7 @@
 #![allow(dead_code)] // KullanÄ±lmayan fonksiyonlar API/gelecek kullanÄ±mÄ± iÃ§in korunuyor
 
 mod analysis;
+mod app_identity;
 mod app_settings;
 mod archive;
 mod bt_link;
@@ -12,21 +13,29 @@ mod commands;
 mod csv_import;
 mod dta_bridge;
 mod dta_chat;
+mod field_labels;
+#[cfg(test)]
+mod green_line_audit;
 mod license;
 mod legacy_mag_json;
+mod mag_signal;
 mod magnetic;
 mod preprocess;
 mod prob_client;
 mod hint_store;
+mod identity_export;
 mod session_persist;
 mod sdc_model;
+mod serial_link;
+mod session_record;
 mod sdc_reader_mod;
 mod sensitivity;
 mod shape_templates;
 mod soil_profile;
 mod structures;
 mod surface;
-mod updater;
+mod tablet_link;
+pub mod updater;
 mod vision;
 
 use commands::AppState;
@@ -39,6 +48,10 @@ pub fn run() {
         .manage(crate::dta_chat::new_ring())
         .setup(|app| {
             dta_bridge::start_bridge(app.handle().clone());
+            // Tablet hattı: köprü (1422) + gömülü arayüzü servis eden tablet
+            // sayfası (1421) uygulama açılışında kendiliğinden açılır — ayrı
+            // `npm run relay`/`dev:tablet` gerekmez (0.4.481'de ölçülen eksik).
+            tablet_link::start(app.handle().clone());
             // Son kayÄ±tlÄ± 3D oturum + DTA ipuÃ§larÄ±nÄ± yÃ¼kle
             if let Some(work) = session_persist::load_work() {
                 let state = app.state::<AppState>();
@@ -117,10 +130,34 @@ pub fn run() {
             commands::csv_cmds::analyze_legacy_dik_json,
             commands::csv_cmds::level_legacy_mag_json,
             commands::csv_cmds::pick_legacy_dik_json,
+            commands::csv_cmds::pick_legacy_input,
+            commands::hybrid_cmds::pick_hybrid_inputs,
             commands::bt_cmds::bt_scan,
             commands::bt_cmds::bt_connect,
             commands::bt_cmds::bt_disconnect,
             commands::bt_cmds::bt_link_status,
+            commands::link_cmds::link_ports,
+            commands::link_cmds::link_probe,
+            commands::link_cmds::link_scan_ports,
+            commands::link_cmds::link_connect,
+            commands::link_cmds::link_disconnect,
+            commands::link_cmds::link_status,
+            commands::link_cmds::set_device_link_prefs,
+            commands::link_cmds::set_device_field_roles,
+            commands::link_cmds::set_device_profile,
+            commands::link_cmds::link_record_start,
+            commands::link_cmds::link_record_stop,
+            commands::link_cmds::link_record_status,
+            commands::link_cmds::session_recording_library,
+            commands::link_cmds::session_recording_open_folder,
+            commands::link_cmds::pick_session_recording,
+            commands::link_cmds::load_session_recording,
+            commands::link_cmds::save_field_label,
+            commands::link_cmds::field_labels,
+            commands::link_cmds::field_label_summary,
+            commands::link_cmds::save_identity_windows,
+            commands::mag_cmds::mag_signal_push,
+            commands::mag_cmds::mag_signal_reset,
             commands::get_dta_link_status,
             commands::dta_cmds::get_app_settings,
             commands::dta_cmds::set_dta_launch_path,
@@ -129,6 +166,8 @@ pub fn run() {
             commands::dta_cmds::set_soil_correction_enabled,
             commands::dta_cmds::set_structures_through_red,
             commands::dta_cmds::set_hints_3d_visible,
+            commands::dta_cmds::set_map_scale,
+            commands::dta_cmds::suggest_map_scale,
             commands::dta_cmds::set_legacy_depth_params,
             commands::dta_cmds::set_dta_panel_auto_collapse,
             commands::dta_cmds::request_dta_window,
@@ -144,6 +183,7 @@ pub fn run() {
             commands::dta_cmds::launch_dta,
             commands::dta_cmds::interpret_votex_screen,
             commands::dta_cmds::send_dta_panel_message,
+            commands::dta_cmds::set_dta_device_profile,
             commands::dta_cmds::get_dta_chat_since,
             commands::dta_cmds::get_dta_chat_pending,
             commands::dta_cmds::get_map_dta_hints,
@@ -164,6 +204,10 @@ pub fn run() {
             commands::archive_cmds::save_legacy_archive,
             commands::archive_cmds::load_legacy_archive,
             commands::archive_cmds::attach_field_report,
+            commands::archive_cmds::attach_session_record,
+            commands::archive_cmds::load_archive_recording,
+            commands::archive_cmds::reveal_archive_recording,
+            commands::archive_cmds::set_structure_labels,
             commands::archive_cmds::delete_archive,
             commands::update_cmds::get_app_version,
             commands::update_cmds::get_update_status,

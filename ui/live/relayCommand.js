@@ -49,7 +49,7 @@ export function relayCommandNoteText({ action, ok, reason } = {}) {
   if (ok) {
     return `masaüstüne "${label}" isteği gönderildi — kayıt masaüstünde yazılır, durumu oradan okunur`;
   }
-  return `"${label}" isteği gönderilemedi — ${reason || "köprü yok (masaüstünde npm run relay)"}`;
+  return `"${label}" isteği gönderilemedi — ${reason || "köprü yok (masaüstü uygulaması köprüyü açılışta açar)"}`;
 }
 
 /**

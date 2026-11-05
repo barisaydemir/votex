@@ -82,7 +82,9 @@ export function relayNoteText(state, { now = Date.now(), staleMs = RELAY_STALE_M
   const snapshot = state?.snapshot || null;
   if (!snapshot?.ok) {
     const error = String(state?.error || "").trim();
-    return error ? `tablet yayını yok — ${error}` : "tablet yayını yok — masaüstünde köprü çalışmıyor (port 1422)";
+    return error
+      ? `tablet yayını yok — ${error}`
+      : "tablet yayını yok — köprü kapalı ya da masaüstü uygulaması kapalı (port 1422; uygulama köprüyü açılışta kendisi açar)";
   }
   const age = Number(now) - Number(state?.at ?? now);
   if (!(age <= staleMs)) {

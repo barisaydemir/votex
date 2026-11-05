@@ -67,7 +67,7 @@ describe("relayNoteText", () => {
   });
 
   it("yayın yokken hatayı/sebebi yazar", () => {
-    expect(relayNoteText({ snapshot: null, error: "" }, { now: 0 })).toContain("köprü çalışmıyor");
+    expect(relayNoteText({ snapshot: null, error: "" }, { now: 0 })).toContain("köprü kapalı");
     expect(relayNoteText({ snapshot: null, error: "HTTP 502" }, { now: 0 })).toContain("HTTP 502");
   });
 });

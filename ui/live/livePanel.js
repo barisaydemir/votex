@@ -974,7 +974,7 @@ function renderRecord() {
     if (!local) {
       startBtn.title = _relayReader
         ? "Masaüstünde kaydı başlat (komut köprüye bırakılır)"
-        : "Köprü yok — masaüstünde npm run relay";
+        : "Köprü yok — masaüstü uygulaması köprüyü açılışta açar";
     }
   }
   const stopBtn = $("btn-live-record-stop");
