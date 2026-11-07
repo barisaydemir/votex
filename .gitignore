@@ -80,3 +80,18 @@ votex-android/app/build/
 
 # Artemis ayrı paket staging (derleme çıktısı)
 modules/dft_packager/staging_artemis/
+
+# Setup arşivi: sürüm başına ~600 MB, üç klasöre kopya; kanal hattı setup üretmez
+KURULUM_PAKETLERI/
+
+# Artemis derleme ortamı (yerel makineye özel)
+.env.artemis
+
+# Ajan/araç çalışma dizini (proje kodu değil)
+.superpowers/
+
+# E2E artefaktları (test koşumu üretir)
+public/__e2e_*.png
+
+# Yayının ürettiği kanal okuması (manifest.json izlenir, bu üretilir)
+/OKU.txt
