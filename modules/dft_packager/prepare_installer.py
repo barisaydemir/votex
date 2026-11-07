@@ -29,7 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 VOTEX = HERE.parent.parent  # C:\votex
-DTA_SRC = Path(r"D:\surface-z\Surface-z")
+DTA_SRC = VOTEX / "Derin_Tarama_Asistan"
 OUT = HERE / "dist" / "DFT_Installer"
 BUNDLE_DIR = VOTEX / "src-tauri" / "target" / "release" / "bundle" / "nsis"
 RELEASE_DIR = VOTEX / "src-tauri" / "target" / "release"
@@ -119,17 +119,48 @@ def copy_portable_dta_files(dest: Path) -> None:
         shutil.copy2(src, dst)
 
 
-def prebake_embed_packages(dest: Path) -> None:
-    """Build PC'de paketleri gömülü Python'a kur — saha PC ilk açılışta çökmesin."""
+def require_embedded_python(dest: Path) -> Path:
+    """Paket üretimini, hedef bilgisayara gömülü Python konmadan sürdürme."""
     py = dest / "runtime" / "python312-amd64" / "python.exe"
+    if not py.is_file():
+        raise SystemExit(
+            "DTA paketi üretilemedi: gömülü Python bulunamadı. "
+            f"Beklenen dosya: {py}"
+        )
+    return py
+
+
+def validate_embedded_runtime(dest: Path) -> None:
+    """Build PC'de gömülü Python ve DTA'nın zorunlu modüllerini doğrula."""
+    py = require_embedded_python(dest)
+    probe_code = (
+        "import tkinter, PIL, psutil, google.genai, flask, requests, "
+        "speech_recognition, pyaudio, pyautogui, imageio, imageio_ffmpeg; "
+        "print('DTA_RUNTIME_OK')"
+    )
+    probe = subprocess.run(
+        [str(py), "-c", probe_code],
+        capture_output=True,
+        text=True,
+        timeout=45,
+        cwd=str(py.parent),
+    )
+    if probe.returncode != 0 or "DTA_RUNTIME_OK" not in probe.stdout:
+        raise SystemExit(
+            "DTA paketi üretilemedi: gömülü Python veya zorunlu DTA kütüphaneleri "
+            "çalışmıyor. "
+            + (probe.stderr or probe.stdout)[-500:]
+        )
+    log("Gömülü Python + DTA paketleri doğrulandı: DTA_RUNTIME_OK")
+
+
+def prebake_embed_packages(dest: Path) -> None:
+    """Build PC'de paketleri gömülü Python'a kur ve sahaya hazır olduğunu doğrula."""
+    py = require_embedded_python(dest)
     req = dest / "requirements.txt"
     wheels = dest / "wheels"
-    if not py.is_file():
-        log("UYARI: prebake atlandı — embed python yok")
-        return
     if not req.is_file():
-        log("UYARI: prebake atlandı — requirements.txt yok")
-        return
+        raise SystemExit(f"DTA paketi üretilemedi: requirements.txt yok ({req})")
 
     wheels.mkdir(parents=True, exist_ok=True)
     if not any(wheels.glob("*.whl")):
@@ -155,7 +186,7 @@ def prebake_embed_packages(dest: Path) -> None:
             check=False,
             timeout=600,
         )
-        # pyaudio bazen only-binary ile gelmez — ikinci deneme
+        # PyAudio bazı ortamlarda ilk wheel çözümlemesinde atlanabilir.
         if not any(wheels.glob("PyAudio*.whl")) and not any(wheels.glob("pyaudio*.whl")):
             subprocess.run(
                 [
@@ -179,6 +210,33 @@ def prebake_embed_packages(dest: Path) -> None:
         for junk in list(wheels.glob("*.tar.gz")) + list(wheels.glob("*.zip")):
             junk.unlink(missing_ok=True)
 
+    pip_probe = subprocess.run(
+        [str(py), "-m", "pip", "--version"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        cwd=str(py.parent),
+    )
+    if pip_probe.returncode != 0:
+        get_pip = py.parent / "get-pip.py"
+        if not get_pip.is_file():
+            raise SystemExit(
+                f"DTA paketi üretilemedi: gömülü Python'da pip ve get-pip.py yok ({get_pip})"
+            )
+        log("Gömülü Python'a pip kuruluyor…")
+        pip_install = subprocess.run(
+            [str(py), str(get_pip), "--no-warn-script-location"],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            cwd=str(py.parent),
+        )
+        if pip_install.returncode != 0:
+            raise SystemExit(
+                "DTA paketi üretilemedi: gömülü Python pip kurulumu başarısız: "
+                + (pip_install.stderr or pip_install.stdout)[-500:]
+            )
+
     cmd = [
         str(py),
         "-m",
@@ -195,10 +253,10 @@ def prebake_embed_packages(dest: Path) -> None:
         log("Wheels yok — gömülü pip internetten kuracak")
     cmd += ["-r", str(req)]
     log("DTA paketleri gömülü Python'a kuruluyor…")
-    r = subprocess.run(cmd, cwd=str(dest), timeout=900)
-    if r.returncode != 0 and "--no-index" in cmd:
+    install = subprocess.run(cmd, cwd=str(dest), timeout=900, check=False)
+    if install.returncode != 0 and "--no-index" in cmd:
         log("Offline pip eksik — internet fallback")
-        subprocess.run(
+        install = subprocess.run(
             [
                 str(py),
                 "-m",
@@ -214,17 +272,14 @@ def prebake_embed_packages(dest: Path) -> None:
             timeout=900,
             check=False,
         )
-    probe = subprocess.run(
-        [str(py), "-c", "import tkinter, PIL, psutil; print('UI_OK')"],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        cwd=str(py.parent),
-    )
-    if probe.returncode == 0:
-        log(f"prebake UI: {probe.stdout.strip()}")
-    else:
-        log(f"UYARI: prebake UI test: {(probe.stderr or '')[-240:]}")
+    if install.returncode != 0:
+        raise SystemExit(f"DTA paketleri gömülü Python'a kurulamadı (kod {install.returncode})")
+
+    validate_embedded_runtime(dest)
+
+
+# geriye uyum: çağıran eski paketleme kodlarının adı değişmesin.
+require_embed_python = require_embedded_python
 
 
 def inject_tkinter(rt_dst: Path) -> None:
@@ -433,13 +488,10 @@ def stage_dta(dest: Path) -> None:
         inject_tkinter(rt_dst)
         write_embed_pth(rt_dst)
     else:
-        (dest / "RUNTIME_EKSIK.txt").write_text(
-            "runtime\\python312-amd64 yok.\n"
-            "Build PC'de tablet paketi veya embed Python gerekli.\n"
-            f"Beklenen: {tablet_rt}\n",
-            encoding="utf-8",
+        raise SystemExit(
+            "DTA paketi üretilemedi: gömülü Python runtime kaynağı yok. "
+            f"Beklenen: {tablet_rt}"
         )
-        log("UYARI: gömülü Python bulunamadı — ileri özellikler sahada kırılır")
 
     # Offline wheels
     wheels_src = None

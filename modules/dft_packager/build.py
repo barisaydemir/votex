@@ -21,7 +21,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent  # C:\votex
 DIST = HERE / "dist" / "DFT_Suite_Setup"
 PAYLOAD = DIST / "payload"
-DTA_SRC = Path(r"C:\surface-z\Surface-z")
+DTA_SRC = ROOT / "Derin_Tarama_Asistan"
+
 
 
 def ensure_dirs() -> None:
