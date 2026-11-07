@@ -21,6 +21,8 @@ import time
 import urllib.request
 from typing import Any, Callable
 
+from actions.sensor_validation import normalize_device_profile
+
 VOTEX_BRIDGE = "http://127.0.0.1:18765"
 CHAT_TIMEOUT_S = 4
 POLL_INTERVAL_S = 2.0
@@ -122,44 +124,109 @@ def _send_ack() -> dict[str, Any]:
         return {"ok": False, "message": str(e)}
 
 
-def _poll_loop(on_message: Callable[[str], None]) -> None:
+def _dispatch_panel_message(msg: dict[str, Any], on_message: Callable[..., Any]) -> bool:
+    text = str(msg.get("text") or "").strip()
+    profile = str(msg.get("deviceProfile") or "").strip() or None
+    meta = str(msg.get("meta") or "").strip()
+    device_context = msg.get("deviceContext")
+
+    # Sistem kontrol mesajları sohbet metni olarak modele gönderilmez.
+    if meta == "device-profile":
+        normalized_profile = normalize_device_profile(profile)
+        if normalized_profile is None:
+            return False
+        if device_context is not None:
+            valid_control_context = (
+                isinstance(device_context, dict)
+                and len(device_context) == 1
+                and isinstance(device_context.get("clearCaseContext"), bool)
+                and (
+                    not device_context["clearCaseContext"]
+                    or normalized_profile == "artemis_legacy3dmag"
+                )
+            )
+            if not valid_control_context:
+                return False
+        try:
+            return bool(on_message("", normalized_profile, device_context))
+        except TypeError:
+            if device_context is not None:
+                return False
+            try:
+                return bool(on_message("", normalized_profile))
+            except Exception:
+                return False
+        except Exception:
+            return False
+    if text == "__window_hide__":
+        try:
+            return bool(on_window_hide(text))
+        except Exception:
+            return False
+    if text == "__window_restore__":
+        try:
+            return bool(on_window_restore(text))
+        except Exception:
+            return False
+    if not text:
+        return False
+
+    if profile:
+        normalized_profile = normalize_device_profile(profile)
+        if normalized_profile is None:
+            return False
+        try:
+            return bool(on_message(text, normalized_profile, device_context))
+        except TypeError:
+            # Existing integrations may still accept the original two-argument form;
+            # a non-empty case context cannot be safely consumed by that handler.
+            if device_context is not None:
+                return False
+            try:
+                return bool(on_message(text, normalized_profile))
+            except Exception:
+                return False
+        except Exception:
+            return False
+    try:
+        return bool(on_message(text))
+    except Exception:
+        return False
+
+
+def _handled_prefix_cursor(messages: list[dict[str, Any]], ack_cursor: int, on_message: Callable[..., Any]) -> int:
+    """Dispatch in queue order and advance only through a contiguous handled prefix."""
+    cursor = ack_cursor
+    for msg in sorted(messages, key=lambda item: int(item.get("id") or 0)):
+        msg_id = int(msg.get("id") or 0)
+        if msg_id <= cursor:
+            continue
+        # The shared turn/outbox ID space can contain gaps from DTA transcripts;
+        # ordering is defined by listed pending events, not numeric adjacency.
+        if not _dispatch_panel_message(msg, on_message):
+            break
+        cursor = msg_id
+    return cursor
+
+
+def _poll_loop(on_message: Callable[..., None]) -> None:
     global _ack_cursor
     while not _poll_stop.is_set():
         try:
             messages = fetch_pending_panel_messages()
-            processed = False
-            for msg in messages:
-                text = str(msg.get("text") or "").strip()
-                msg_id = int(msg.get("id") or 0)
-                if text and msg_id > _ack_cursor:
-                    _ack_cursor = msg_id
-                    processed = True
-                    # Pencere istekleri sistem mesajıdır (__window_hide__ / __window_restore__);
-                    # on_message'a ham metinle değil, pencere geri çağrılarıyla iletilir.
-                    if text == "__window_hide__":
-                        try:
-                            on_window_hide(text)
-                        except Exception:
-                            pass
-                    elif text == "__window_restore__":
-                        try:
-                            on_window_restore(text)
-                        except Exception:
-                            pass
-                    else:
-                        try:
-                            on_message(text)
-                        except Exception:
-                            pass
-            if processed and not messages:
-                # ulaşılmaz kol; korunma amaçlı
-                _send_ack()
+            next_cursor = _handled_prefix_cursor(messages, _ack_cursor, on_message)
+            if next_cursor > _ack_cursor:
+                _ack_cursor = next_cursor
+            # Ack is idempotent; retry it even when dispatch cursor did not move,
+            # otherwise a transient HTTP failure leaves already-handled rows stuck.
+            if _ack_cursor > 0:
+                ack_result = _send_ack()
+                if isinstance(ack_result, dict) and ack_result.get("ok") is False:
+                    # Keep local cursor monotonic; remote outbox retains messages until
+                    # a later idempotent ack retry succeeds.
+                    pass
         except Exception:
             pass
-        # İşlenen mesaj varsa ack'i hemen gönder (push beklenmez);
-        # böylece pencere istekleri tek başına da onaylanır.
-        if _ack_cursor > 0:
-            _send_ack()
         _poll_stop.wait(POLL_INTERVAL_S)
 
 
@@ -178,17 +245,21 @@ def set_window_handlers(
     _on_window_restore = on_restore
 
 
-def on_window_hide(text: str) -> None:
-    if _on_window_hide:
-        _on_window_hide(text)
+def on_window_hide(text: str) -> bool:
+    if not _on_window_hide:
+        return False
+    _on_window_hide(text)
+    return True
 
 
-def on_window_restore(text: str) -> None:
-    if _on_window_restore:
-        _on_window_restore(text)
+def on_window_restore(text: str) -> bool:
+    if not _on_window_restore:
+        return False
+    _on_window_restore(text)
+    return True
 
 
-def start_panel_message_poller(on_message: Callable[[str], None]) -> None:
+def start_panel_message_poller(on_message: Callable[..., Any]) -> None:
     """DTA açık kaldığı sürece VOTEX panel mesajlarını çeker (2 sn)."""
     global _poll_thread
     with _poll_lock:

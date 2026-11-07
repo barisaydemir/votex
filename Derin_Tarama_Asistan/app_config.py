@@ -28,6 +28,7 @@ DEFAULT_CONFIG = {
     "ui_profile": "tablet",
     "youtube_api_key": "",
     "youtube_channel_handle": "",
+    "sieve_api_key": "",
 }
 
 

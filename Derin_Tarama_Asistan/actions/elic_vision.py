@@ -12,6 +12,7 @@ from PIL import Image, ImageStat
 
 from app_config import get_app_config_value
 from actions.compass_reader import read_elic_hud
+from actions.respan_tracing import flush_respan_tracing, setup_respan_tracing
 from actions.sensor_validation import (
     set_last_magnetic_analysis,
     should_recommend_thermal,
@@ -209,33 +210,39 @@ def _analyze_with_gemini(query: str, image_path: Path, structured: dict, window_
         return _local_screen_summary(structured, query) + "\n\nGemini API anahtari eksik."
 
     prompt = _build_elic_prompt(query, structured, window_title)
+    # Respan izleme istemciden ONCE kurulur (RESPAN_API_KEY yoksa no-op).
+    setup_respan_tracing()
     client = genai.Client(api_key=api_key)
     image_part = _build_image_part(image_path)
     last_error: Exception | None = None
 
-    for model_name in VISION_MODELS:
-        for attempt, delay in enumerate((0.6, 1.2), start=1):
-            try:
-                _log_vision(f"deneme model={model_name} attempt={attempt}")
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=[prompt, image_part],
-                    config=types.GenerateContentConfig(temperature=0.2),
-                )
-                merged = _extract_response_text(response)
-                if merged:
-                    _log_vision(f"ok model={model_name} chars={len(merged)}")
-                    return merged
-                raise RuntimeError("Gemini gecerli bir ELIC analizi metni dondurmedi.")
-            except Exception as exc:
-                last_error = exc
-                _log_vision(f"hata model={model_name}: {exc}")
-                if _is_model_missing_error(exc):
+    try:
+        for model_name in VISION_MODELS:
+            for attempt, delay in enumerate((0.6, 1.2), start=1):
+                try:
+                    _log_vision(f"deneme model={model_name} attempt={attempt}")
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=[prompt, image_part],
+                        config=types.GenerateContentConfig(temperature=0.2),
+                    )
+                    merged = _extract_response_text(response)
+                    if merged:
+                        _log_vision(f"ok model={model_name} chars={len(merged)}")
+                        return merged
+                    raise RuntimeError("Gemini gecerli bir ELIC analizi metni dondurmedi.")
+                except Exception as exc:
+                    last_error = exc
+                    _log_vision(f"hata model={model_name}: {exc}")
+                    if _is_model_missing_error(exc):
+                        break
+                    if attempt < 2 and _is_transient_vision_error(exc):
+                        time.sleep(delay)
+                        continue
                     break
-                if attempt < 2 and _is_transient_vision_error(exc):
-                    time.sleep(delay)
-                    continue
-                break
+    finally:
+        # Kisa omurlu akis: span'ler surec beklemeden gonderilir.
+        flush_respan_tracing()
 
     assert last_error is not None
     raise RuntimeError(_friendly_vision_error(last_error))

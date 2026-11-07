@@ -28,6 +28,76 @@ def update_memory(data: dict):
     _write_memory(mem)
 
 
+def load_profile_memory(profile: str) -> dict:
+    """Load only memory explicitly saved in one supported device namespace."""
+    profile = str(profile or "").strip()
+    if profile not in {"proton_elic", "artemis_legacy3dmag"}:
+        return {}
+    namespaces = load_memory().get("device_profiles", {})
+    scoped = namespaces.get(profile, {}) if isinstance(namespaces, dict) else {}
+    return scoped if isinstance(scoped, dict) else {}
+
+
+def update_profile_memory(profile: str, data: dict):
+    """Write facts into the selected device namespace without touching legacy data."""
+    profile = str(profile or "").strip()
+    if profile not in {"proton_elic", "artemis_legacy3dmag"}:
+        raise ValueError("Desteklenmeyen cihaz profili")
+    mem = load_memory()
+    namespaces = mem.setdefault("device_profiles", {})
+    if not isinstance(namespaces, dict):
+        namespaces = {}
+        mem["device_profiles"] = namespaces
+    scoped = namespaces.setdefault(profile, {})
+    if not isinstance(scoped, dict):
+        scoped = {}
+        namespaces[profile] = scoped
+    _deep_merge(scoped, data)
+    _write_memory(mem)
+
+
+def delete_profile_memory(profile: str, category: str = "", key: str = "", match_text: str = "") -> str:
+    """Delete only from the active device namespace; preserve all other memory."""
+    profile = str(profile or "").strip()
+    if profile not in {"proton_elic", "artemis_legacy3dmag"}:
+        return "Cihaz profili geçersiz; hafıza silinmedi."
+    mem = load_memory()
+    namespaces = mem.get("device_profiles", {})
+    scoped = namespaces.get(profile, {}) if isinstance(namespaces, dict) else {}
+    if not isinstance(scoped, dict) or not scoped:
+        return "Aktif cihaz profilinde silinecek kayıt yok."
+
+    category = (category or "").strip()
+    key = (key or "").strip()
+    if category and key:
+        bucket = scoped.get(category)
+        if isinstance(bucket, dict) and key in bucket:
+            del bucket[key]
+            if not bucket:
+                scoped.pop(category, None)
+            _write_memory(mem)
+            return f"{profile}/{category}/{key} hafızadan kaldırıldı."
+        return "Bu profil hafıza kaydını bulamadım."
+
+    needle = _normalize_text(match_text or key)
+    if not needle:
+        return "Silmek için category/key veya match_text gerekli."
+    for cat, bucket in list(scoped.items()):
+        if isinstance(bucket, dict):
+            for item_key, item_value in list(bucket.items()):
+                if _entry_matches(needle, cat, item_key, item_value):
+                    del bucket[item_key]
+                    if not bucket:
+                        scoped.pop(cat, None)
+                    _write_memory(mem)
+                    return f"{profile}/{cat}/{item_key} hafızadan kaldırıldı."
+        elif _entry_matches(needle, cat, cat, bucket):
+            scoped.pop(cat, None)
+            _write_memory(mem)
+            return f"{profile}/{cat} hafızadan kaldırıldı."
+    return "Aktif profil hafızasında eşleşen kayıt bulunamadı."
+
+
 def _write_memory(mem: dict):
     MEMORY_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(MEMORY_FILE, "w", encoding="utf-8") as f:

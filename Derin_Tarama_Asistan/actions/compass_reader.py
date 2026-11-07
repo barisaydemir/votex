@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import re
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
 
+from actions import respan_gateway
 from actions.elic_parser import (
     analyze_heatmap,
     extract_physics_signal,
@@ -61,47 +64,39 @@ def _detect_surface_ref_ok(image_path: Path) -> bool:
         return total > 0 and (soil / total) >= 0.28
 
 
-def _detect_active_sensor(stats: dict) -> str:
-    soil = float(stats.get("soil_pct", 0) or 0)
-    void_p = float(stats.get("void_pct", 0) or 0)
-    metal_p = float(stats.get("metal_pct", 0) or 0)
-    if soil >= 25:
-        return "magnetic"
-    if void_p + metal_p >= 15 and soil < 20:
-        return "thermal"
-    return "magnetic"
+def _detect_active_sensor(stats: dict) -> str | None:
+    """Color ratios do not identify a physical sensor mode."""
+    return None
 
 
 def _detect_cardinal_from_top_band(image_path: Path) -> tuple[str | None, float | None]:
-    """Ust bantta parlak piksel kumesi — basit heuristik; OCR yok."""
-    with Image.open(image_path) as img:
-        work = img.convert("RGB")
-        w, h = work.size
-        top = work.crop((0, 0, w, max(8, int(h * 0.12))))
-        tw, th = top.size
-        pixels = top.load()
-        bright_cols: list[int] = []
-        for x in range(tw):
-            bright = 0
-            for y in range(th):
-                r, g, b = pixels[x, y]
-                if r + g + b > 520:
-                    bright += 1
-            if bright >= max(2, th // 4):
-                bright_cols.append(x)
-        if not bright_cols:
-            return None, None
-        center_x = sum(bright_cols) / len(bright_cols)
-        ratio = center_x / max(1, tw - 1)
-        if ratio < 0.35:
-            return "W", 270.0
-        if ratio < 0.45:
-            return "SW", 225.0
-        if ratio < 0.55:
-            return "S", 180.0
-        if ratio < 0.65:
-            return "SE", 135.0
-        return "E", 90.0
+    """Yatay banttaki parlaklik yonu belirlemez; kalibrasyonsuz tahmin yapma."""
+    return None, None
+
+
+# HUD okumasinin tek model adi ve tek istemi (iki yol da bunlari okur).
+HUD_VISION_MODEL = "gemini-2.5-flash"
+HUD_PROMPT = (
+    "Bu Proton ELIC ekran goruntusunden SADECE su alanlari JSON olarak ver:\n"
+    '{"heading_cardinal":"S|SE|E|NW|...", "heading_deg":135, "depth_m":0.22, '
+    '"anomaly_gauge":19, "active_sensor":"magnetic|thermal", '
+    '"depth_label_text":"Depth 0 m 22 cm"}\n'
+    "HUD: ust yatay cizgi=yon; orta daire yani Depth=derinlik; "
+    "yan dikey olcek=anomaly_gauge (isaretli deger).\n"
+    "Bulamazsan null birak. Sadece JSON."
+)
+
+
+def _hud_json_from_text(text: str) -> dict[str, Any]:
+    """Model metninden HUD JSON'unu cikarir (yoksa bos sozluk)."""
+    match = re.search(r"\{[\s\S]*\}", str(text or ""))
+    if not match:
+        return {}
+    try:
+        data = json.loads(match.group(0))
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _read_hud_with_gemini(image_path: Path) -> dict[str, Any]:
@@ -115,35 +110,41 @@ def _read_hud_with_gemini(image_path: Path) -> dict[str, Any]:
         return {}
 
     try:
+        img_bytes = Path(image_path).read_bytes()
+    except Exception:
+        return {}
+
+    # 1) Respan Gateway (surec ici): HUD okumasi saglayicidan tek yerden gecer,
+    #    istek gateway kaydina duser (`gw.requests()`). Anahtar yalniz bellekte.
+    gateway_text: str | None = None
+    try:
+        gateway_text = respan_gateway.generate_image_text(
+            api_key=api_key,
+            model=HUD_VISION_MODEL,
+            prompt=HUD_PROMPT,
+            image_bytes=img_bytes,
+        )
+    except Exception:
+        gateway_text = None
+    gateway_hud = _hud_json_from_text(gateway_text or "")
+    if gateway_hud:
+        return gateway_hud
+
+    # 2) Dogrudan google-genai: gateway yoksa/hata verdiyse ayni cagri (yedek).
+    try:
         from google import genai
         from google.genai import types
 
         client = genai.Client(api_key=api_key)
-        img_bytes = image_path.read_bytes()
-        prompt = (
-            "Bu Proton ELIC ekran goruntusunden SADECE su alanlari JSON olarak ver:\n"
-            '{"heading_cardinal":"S|SE|E|NW|...", "heading_deg":135, "depth_m":0.22, '
-            '"anomaly_gauge":19, "active_sensor":"magnetic|thermal", '
-            '"depth_label_text":"Depth 0 m 22 cm"}\n'
-            "HUD: ust yatay cizgi=yon; orta daire yani Depth=derinlik; "
-            "yan dikey olcek=anomaly_gauge (isaretli deger).\n"
-            "Bulamazsan null birak. Sadece JSON."
-        )
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model=HUD_VISION_MODEL,
             contents=[
-                prompt,
+                HUD_PROMPT,
                 types.Part.from_bytes(data=img_bytes, mime_type="image/png"),
             ],
             config=types.GenerateContentConfig(temperature=0.0),
         )
-        text = str(getattr(response, "text", "") or "").strip()
-        m = re.search(r"\{[\s\S]*\}", text)
-        if not m:
-            return {}
-        import json
-        data = json.loads(m.group(0))
-        return data if isinstance(data, dict) else {}
+        return _hud_json_from_text(str(getattr(response, "text", "") or ""))
     except Exception:
         return {}
 
@@ -153,6 +154,7 @@ def enrich_heatmap_with_hud(
     image_path: Path,
     *,
     use_gemini: bool = True,
+    depth_cap_m: float = 10.0,
 ) -> dict[str, Any]:
     """analyze_heatmap ciktisina HUD alanlarini ekler."""
     path = Path(image_path)
@@ -161,39 +163,60 @@ def enrich_heatmap_with_hud(
     surface_ref_ok = _detect_surface_ref_ok(path)
     active_sensor = _detect_active_sensor(stats)
     depth_m = heatmap.get("depth_label_m")
-    depth_label_text = None
+    depth_source = "local_parser" if depth_m is not None else "unknown"
+    heading_source = "local_parser" if heading_deg is not None else "unknown"
+    sensor_source = "unknown"
+    depth_label_text = heatmap.get("depth_label_text")
     anomaly_gauge = heatmap.get("anomaly_gauge")
+    gauge_source = "local_parser" if anomaly_gauge is not None else "unknown"
 
     if use_gemini and (heading_deg is None or depth_m is None or anomaly_gauge is None):
         gemini_hud = _read_hud_with_gemini(path)
         if gemini_hud.get("heading_cardinal"):
-            cardinal = str(gemini_hud["heading_cardinal"]).upper()
-            heading_deg = cardinal_to_deg(cardinal)
+            candidate_cardinal = str(gemini_hud["heading_cardinal"]).upper()
+            candidate_heading = cardinal_to_deg(candidate_cardinal)
+            if candidate_heading is not None:
+                cardinal = candidate_cardinal
+                heading_deg = candidate_heading
+                heading_source = "gemini_vision"
         if gemini_hud.get("heading_deg") is not None:
             try:
-                heading_deg = float(gemini_hud["heading_deg"])
+                candidate_heading = float(gemini_hud["heading_deg"])
+                if isfinite(candidate_heading) and 0 <= candidate_heading < 360:
+                    heading_deg = candidate_heading
+                    heading_source = "gemini_vision"
             except (TypeError, ValueError):
                 pass
         if gemini_hud.get("depth_m") is not None:
             try:
-                depth_m = float(gemini_hud["depth_m"])
-            except (TypeError, ValueError):
+                candidate_depth = float(gemini_hud["depth_m"])
+                cap = float(depth_cap_m)
+                if isfinite(cap) and cap >= 0 and isfinite(candidate_depth) and 0 <= candidate_depth <= cap:
+                    depth_m = candidate_depth
+                    depth_source = "gemini_vision"
+            except (TypeError, ValueError, OverflowError):
                 pass
         if gemini_hud.get("depth_label_text"):
             depth_label_text = str(gemini_hud["depth_label_text"])
             parsed = parse_depth_label_text(depth_label_text)
-            if parsed is not None:
-                depth_m = parsed
+            try:
+                cap = float(depth_cap_m)
+                if isfinite(cap) and cap >= 0 and parsed is not None and isfinite(parsed) and 0 <= parsed <= cap:
+                    depth_m = parsed
+                    depth_source = "gemini_screen_label"
+            except (TypeError, ValueError, OverflowError):
+                pass
         if gemini_hud.get("active_sensor") in ("magnetic", "thermal"):
             active_sensor = gemini_hud["active_sensor"]
+            sensor_source = "gemini_vision"
         if gemini_hud.get("anomaly_gauge") is not None:
             try:
-                anomaly_gauge = float(gemini_hud["anomaly_gauge"])
+                candidate_gauge = float(gemini_hud["anomaly_gauge"])
+                if isfinite(candidate_gauge) and 0 <= candidate_gauge <= 100:
+                    anomaly_gauge = candidate_gauge
+                    gauge_source = "gemini_vision"
             except (TypeError, ValueError):
                 pass
-
-    if depth_m is None and depth_label_text:
-        depth_m = parse_depth_label_text(depth_label_text)
 
     merged = dict(heatmap)
     merged.update({
@@ -202,11 +225,20 @@ def enrich_heatmap_with_hud(
         "heading_cardinal": cardinal,
         "depth_m": depth_m,
         "depth_label_m": depth_m,
+        "depth_label_text": depth_label_text,
         "surface_ref_ok": surface_ref_ok,
         "active_sensor": active_sensor,
+        "hud_sources": {
+            "heading": heading_source,
+            "depth": depth_source,
+            "active_sensor": sensor_source,
+            "anomaly_gauge": gauge_source,
+        },
     })
     if anomaly_gauge is not None:
         merged["anomaly_gauge"] = anomaly_gauge
+    else:
+        merged.pop("anomaly_gauge", None)
     try:
         from actions.elic_inference import format_inference_summary, infer_scene
         inference = infer_scene(merged)
@@ -230,4 +262,9 @@ def read_elic_hud(
 ) -> dict[str, Any]:
     path = Path(image_path)
     heatmap = heatmap or analyze_heatmap(path, depth_cap_m=depth_cap_m)
-    return enrich_heatmap_with_hud(heatmap, path, use_gemini=use_gemini)
+    return enrich_heatmap_with_hud(
+        heatmap,
+        path,
+        use_gemini=use_gemini,
+        depth_cap_m=depth_cap_m,
+    )

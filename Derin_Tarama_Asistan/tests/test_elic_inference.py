@@ -51,6 +51,12 @@ def test_glow_tunnel_hypothesis():
     assert should_recommend_thermal_from_inference(inf)
 
 
+def test_missing_sensor_mode_is_not_assumed_magnetic():
+    inf = infer_scene({"heatmap_stats": {}, "spatial_relations": []})
+    assert inf["active_sensor"] == "unknown"
+    assert any("doğrulanamadı" in item for item in inf["findings"])
+
+
 def test_metal_in_void_hypothesis():
     analysis = {
         "heatmap_stats": {
@@ -78,5 +84,6 @@ if __name__ == "__main__":
     test_wall_and_glow_types()
     test_filament_is_glow_not_wall()
     test_glow_tunnel_hypothesis()
+    test_missing_sensor_mode_is_not_assumed_magnetic()
     test_metal_in_void_hypothesis()
     print("elic_inference tests OK")

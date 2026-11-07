@@ -94,7 +94,7 @@ def infer_scene(analysis: dict[str, Any]) -> dict[str, Any]:
         depth_m = analysis.get("depth_label_m")
     heading = analysis.get("heading_cardinal") or analysis.get("heading")
     surface_ok = analysis.get("surface_ref_ok")
-    active = analysis.get("active_sensor") or "magnetic"
+    active = analysis.get("active_sensor") or "unknown"
 
     findings: list[str] = []
     hypotheses: list[dict[str, Any]] = []
@@ -223,6 +223,8 @@ def infer_scene(analysis: dict[str, Any]) -> dict[str, Any]:
 
     if active == "thermal":
         findings.append("Aktif sensör: termal (capraz dogrulama modu).")
+    elif active == "unknown":
+        findings.append("Aktif sensör modu bu görüntüden doğrulanamadı.")
 
     if not hypotheses and soil_p >= 60:
         findings.append("Belirgin anomali yok; zemin (yesil) hakim.")

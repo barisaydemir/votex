@@ -1,6 +1,7 @@
-# VOTEX ekran tanımı — DTA yorum kılavuzu
+# VOTEX ekran tanımı — Artemis / Legacy3DMAG yorum kılavuzu
 
-DTA, Proton ELIC’i sahada okur; **VOTEX** ofiste aynı manyetik haritayı 3D yapıya çevirir.
+**VOTEX**, Artemis / Legacy3DMAG JSON dik çekimlerini ve 3D yapıları gösterir.
+Bu akış Proton ELIC ekranını veya ELIC sensör/HUD verisini okumaz.
 Kullanıcı “VOTEX ekranını yorumla” dediğinde `analyze_votex_screen` kullanılır.
 
 ## Pencere tanıma
@@ -23,7 +24,7 @@ Kullanıcı “VOTEX ekranını yorumla” dediğinde `analyze_votex_screen` kul
 
 ## Renk (colormap / zemin)
 
-ELIC ile aynı manyetik skala:
+VOTEX Legacy3DMAG harita renkleri:
 
 | Renk | Anlam |
 |------|--------|
@@ -56,7 +57,7 @@ ELIC ile aynı manyetik skala:
 3. “Tünel içi” / “oda içi” metal → boşluk içi hedef hipotezi.
 4. INTEL sayıları ile sahneyi çaprazla; çelişkide 3D + colormap esas.
 5. İnce çizgi / glow = ipucu; kesin tespit deme.
-6. Kısa saha dili; sonraki adım (ELIC termal / yeni çekim) öner.
+6. Kısa saha dili; sonraki adım olarak Artemis/Legacy3DMAG üzerinde aynı ya da komşu adımı yeniden taramayı öner.
 
 ## DTA yönlendirme (`guide_votex`)
 

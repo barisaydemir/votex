@@ -37,6 +37,7 @@ from actions.survey_nav import get_survey_ui_state
 
 BASE_DIR = Path(__file__).resolve().parent
 BOOT_LOG = BASE_DIR / "logs" / "boot.log"
+DIAGNOSTICS_LOG = BASE_DIR / "logs" / "session-diagnostics.jsonl"
 
 
 def _ui_boot(msg: str) -> None:
@@ -137,9 +138,33 @@ STATE_HEX_COLORS = {
     "LISTENING": C_GREEN,
     "SPEAKING": C_BLUE,
     "THINKING": C_GOLD,
+    "MUTED": C_MUTED,
+    "PAUSED": C_GOLD,
     "INITIALISING": C_RED,
     "ERROR": C_RED,
 }
+
+STATE_LABELS_TR = {
+    "INITIALISING": "BAĞLANIYOR",
+    "LISTENING": "DİNLİYOR",
+    "SPEAKING": "KONUŞUYOR",
+    "THINKING": "DÜŞÜNÜYOR",
+    "MUTED": "MİKROFON KAPALI",
+    "PAUSED": "DURAKLATILDI",
+    "ERROR": "BAĞLANTI HATASI",
+}
+DEVICE_PROFILE_LABELS = {
+    "proton_elic": "PROTON ELIC",
+    "artemis_legacy3dmag": "ARTEMIS / LEGACY3DMAG",
+}
+
+
+def status_label_tr(state: str) -> str:
+    return STATE_LABELS_TR.get(str(state or "").strip().upper(), "DURUM BİLİNMİYOR")
+
+
+def device_profile_label(profile: str | None) -> str:
+    return DEVICE_PROFILE_LABELS.get(str(profile or "").strip().lower(), "CİHAZ SEÇİLMEDİ")
 
 
 # ── SoundManager ─────────────────────────────────────────────────────────────
@@ -586,6 +611,7 @@ class JarvisUI:
         self.pulse_r         = []
         self.status_blink    = True
         self._jarvis_state   = "INITIALISING"
+        self._device_profile = "proton_elic"
         self._user_speaking_until = 0.0
 
         # ── Health overlay ───────────────────────────────────────────────────
@@ -667,6 +693,10 @@ class JarvisUI:
         # ── Typing ───────────────────────────────────────────────────────────
         self.typing_queue = deque()
         self.is_typing    = False
+        self._stream_update_lock = threading.Lock()
+        self._stream_pending_events = []
+        self._stream_update_scheduled = False
+        self._stream_log_active = False
 
         # ── Partiküller (arka plan, az sayıda) ───────────────────────────────
         particle_n = 0 if self._tablet_mode else 24
@@ -1841,9 +1871,23 @@ class JarvisUI:
                 data = json.loads(raw) if raw else {}
                 action = str(data.get("action") or "").lower()
                 query = str(data.get("query") or "VOTEX ekranini yorumla").strip()
+                # VOTEX arayüz belleği dökümü (varsa) sorguya EKLENİR: asistan
+                # "görünüm neden bu sekme/dünya/çerçeveyle açıldı"yı da yanıtlar.
+                # Bağlam yoksa sorgu değişmez (uydurma bağlam üretilmez).
+                has_view_context = False
+                try:
+                    from actions.votex_vision import with_view_context
+
+                    has_view_context = bool(str(data.get("view_context") or "").strip())
+                    query = with_view_context(query, data.get("view_context"))
+                except Exception:
+                    has_view_context = False
                 if action in ("analyze_votex", "votex", "") or "votex" in query.lower():
                     if not self.paused and self.on_text_command:
-                        self.write_log("SYS: VOTEX istegi alindi (Ekrani yorumla)")
+                        self.write_log(
+                            "SYS: VOTEX istegi alindi (Ekrani yorumla)"
+                            + (" + arayüz belleği bağlamı" if has_view_context else "")
+                        )
                         threading.Thread(
                             target=self.on_text_command,
                             args=(query or "VOTEX ekranini yorumla",),
@@ -1966,7 +2010,13 @@ class JarvisUI:
                 threading.Thread(target=self.on_stop_command, daemon=True).start()
             return
         if self.on_text_command:
-            threading.Thread(target=self.on_text_command, args=(text,), daemon=True).start()
+            submitted_at = time.perf_counter()
+            threading.Thread(
+                target=self.on_text_command,
+                args=(text,),
+                kwargs={"submitted_at": submitted_at},
+                daemon=True,
+            ).start()
 
     # ── State & callbacks ────────────────────────────────────────────────────
     def set_state(self, state: str):
@@ -1982,6 +2032,13 @@ class JarvisUI:
 
     def set_user_speaking(self, value: bool):
         self.mark_user_activity(value)
+
+    def set_mic_level(self, value: float):
+        self._mic_level = max(0.0, min(100.0, float(value)))
+        self._last_mic_level_update = time.monotonic()
+        canvas = getattr(self, "_mute_canvas", None)
+        if canvas is not None:
+            self.root.after(0, self._draw_mute_button)
 
     def mark_user_activity(self, active: bool = True):
         self.user_speaking = active
@@ -2010,8 +2067,39 @@ class JarvisUI:
 
         self.root.after(0, _apply)
 
+    def set_device_profile(self, profile: str) -> bool:
+        """Set a badge only for explicitly validated runtime device profiles."""
+        normalized = str(profile or "").strip().lower()
+        if normalized not in DEVICE_PROFILE_LABELS:
+            return False
+        self._device_profile = normalized
+        return True
+
+    def _visible_state(self) -> str:
+        if self.paused:
+            return "PAUSED"
+        if self.muted:
+            return "MUTED"
+        return self._jarvis_state
+
+    def _draw_mute_button(self):
+        canvas = getattr(self, "_mute_canvas", None)
+        if canvas is None:
+            return
+        try:
+            canvas.delete("all")
+            width = int(canvas["width"])
+            height = int(canvas["height"])
+            level = max(0.0, min(100.0, float(getattr(self, "_mic_level", 0.0))))
+            fill = C_MUTED if self.muted else C_GREEN
+            canvas.create_rectangle(3, height - 8, width - 3, height - 3, fill=C_DIM, outline="")
+            if level:
+                canvas.create_rectangle(3, height - 8, 3 + (width - 6) * level / 100.0, height - 3, fill=fill, outline="")
+        except Exception:
+            pass
+
     def _state_color(self, state: str | None = None) -> str:
-        effective = state or self._jarvis_state
+        effective = state or self._visible_state()
         if effective == "PAUSED":
             return C_MID
         return STATE_HEX_COLORS.get(effective, C_PRI)
@@ -2047,8 +2135,112 @@ class JarvisUI:
             self._error_hold_until = time.time() + 8.0
             self.set_state("ERROR")
             self.write_debug(text, level="ERROR")
-        if not self.is_typing:
+        if not self.is_typing and not getattr(self, "_stream_log_active", False) and not getattr(self, "_stream_update_scheduled", False):
             self._start_typing()
+
+    def write_streaming_log(
+        self,
+        text: str = "",
+        *,
+        start: bool = False,
+        finish: bool = False,
+        reset: bool = False,
+        on_first_text=None,
+    ):
+        """Queue assistant transcript events for ordered Tk-thread rendering."""
+        lock = getattr(self, "_stream_update_lock", None)
+        if lock is None:
+            self._stream_update_lock = lock = threading.Lock()
+            self._stream_pending_events = []
+            self._stream_update_scheduled = False
+            self._stream_log_active = False
+
+        should_schedule = False
+        with lock:
+            if reset:
+                self._stream_pending_events = [("reset", "")]
+            else:
+                if start:
+                    self._stream_pending_events.append(("start", ""))
+                if text:
+                    if self._stream_pending_events and self._stream_pending_events[-1][0] == "text":
+                        event, pending = self._stream_pending_events[-1]
+                        self._stream_pending_events[-1] = (event, pending + str(text))
+                    else:
+                        self._stream_pending_events.append(("text", str(text)))
+                    if on_first_text is not None:
+                        self._stream_pending_events.append(("callback", on_first_text))
+                if finish:
+                    self._stream_pending_events.append(("finish", ""))
+            if not self._stream_update_scheduled:
+                self._stream_update_scheduled = True
+                should_schedule = True
+
+        if should_schedule:
+            self.root.after(0, self._drain_streaming_log)
+
+    def _drain_streaming_log(self):
+        # Preserve chat order: queued user/system lines finish before the live line opens.
+        lock = self._stream_update_lock
+        with lock:
+            reset_pending = bool(self._stream_pending_events and self._stream_pending_events[0][0] == "reset")
+        if getattr(self, "is_typing", False) or (getattr(self, "typing_queue", ()) and not reset_pending):
+            self.root.after(20, self._drain_streaming_log)
+            return
+
+        with lock:
+            events = self._stream_pending_events
+            self._stream_pending_events = []
+            self._stream_update_scheduled = False
+
+        wrote_text = False
+        for event, value in events:
+            if event == "reset":
+                if self._stream_log_active:
+                    self.log_text.delete("dta_stream_start", tk.END)
+                    self.log_text.configure(state="disabled")
+                    self._stream_log_active = False
+                if self.typing_queue and not self.is_typing:
+                    self.root.after(20, self._start_typing)
+            elif event == "start":
+                if self._stream_log_active:
+                    self.log_text.insert(tk.END, "\n")
+                else:
+                    self.log_text.configure(state="normal")
+                    self.log_text.mark_set("dta_stream_start", tk.END)
+                    self.log_text.mark_gravity("dta_stream_start", "left")
+                    self.log_text.insert(tk.END, "DTA: ", "ai")
+                self._stream_log_active = True
+            elif event == "text":
+                if not self._stream_log_active:
+                    self.log_text.configure(state="normal")
+                    self.log_text.mark_set("dta_stream_start", tk.END)
+                    self.log_text.mark_gravity("dta_stream_start", "left")
+                    self.log_text.insert(tk.END, "DTA: ", "ai")
+                    self._stream_log_active = True
+                self.log_text.insert(tk.END, value, "ai")
+                wrote_text = True
+            elif event == "callback" and callable(value):
+                value()
+            elif event == "finish" and self._stream_log_active:
+                self.log_text.insert(tk.END, "\n")
+                self.log_text.configure(state="disabled")
+                self._stream_log_active = False
+                if self.typing_queue and not self.is_typing:
+                    self.root.after(20, self._start_typing)
+
+        if wrote_text:
+            self.log_text.see(tk.END)
+
+        # A writer may queue more updates while the widget is being touched.
+        with lock:
+            if self._stream_pending_events and not self._stream_update_scheduled:
+                self._stream_update_scheduled = True
+                should_schedule = True
+            else:
+                should_schedule = False
+        if should_schedule:
+            self.root.after(0, self._drain_streaming_log)
 
     def _start_typing(self):
         if not self.typing_queue:
@@ -2058,11 +2250,13 @@ class JarvisUI:
             if not self.speaking:
                 self.set_state("LISTENING")
             return
+        if getattr(self, "_stream_log_active", False) or getattr(self, "_stream_update_scheduled", False):
+            return
         self.is_typing = True
         text = self.typing_queue.popleft()
         tl   = text.lower()
         if   tl.startswith("siz:") or tl.startswith("you:"):   tag = "you"
-        elif tl.startswith("jarvis:") or tl.startswith("ai:"): tag = "ai"
+        elif tl.startswith("jarvis:") or tl.startswith("ai:") or tl.startswith("dta:"): tag = "ai"
         elif tl.startswith("err:") or "error" in tl:           tag = "err"
         else:                                                    tag = "sys"
         self.log_text.configure(state="normal")

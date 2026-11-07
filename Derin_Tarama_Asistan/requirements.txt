@@ -1,5 +1,9 @@
 # JARVIS Windows - Gerekli paketler
 google-genai
+# Respan Gateway (süreç içi LLM geçidi; HUD okuması Gemini'ye buradan gider). Python 3.10+.
+respan-gateway==0.3.0
+# Respan izleme (opsiyonel; RESPAN_API_KEY yoksa no-op). Python 3.11-3.13 ister.
+respan-ai==4.2.4
 SpeechRecognition
 pyaudio
 psutil
