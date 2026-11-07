@@ -1,0 +1,342 @@
+#!/usr/bin/env node
+/**
+ * publish_update.mjs — sürüm notlarını güncelleme KANALINA yayınlar.
+ *
+ * Kanal sözleşmesi (src-tauri/src/updater.rs):
+ *   UpdatePackage/
+ *     manifest.json    ← sürüm + notlar + dosya adları; uygulamanın
+ *                        "SİSTEM > Güncelleme" ekranı TAM OLARAK buradan okur
+ *     Votex.exe        ← paket binary'si (manifest.files.votex)
+ *     VotexProb.exe    ← opsiyonel (VPE; verilmezse kanaldaki kopya korunur)
+ *
+ * Kullanım:
+ *   node scripts/publish_update.mjs                     # varsayılan kanal klasörü
+ *   node scripts/publish_update.mjs --dry-run           # yalnız manifesti bas, yazma
+ *   node scripts/publish_update.mjs --dir "D:\\USB\\UpdatePackage"
+ *   node scripts/publish_update.mjs --exe target/release/votex-elic.exe
+ *   node scripts/publish_update.mjs --vpe <binary> --vpe-version 0.1.0-D
+ *
+ * Sürüm notları TEK kaynaktan gelir: CHANGELOG.md ilgili sürüm bölümü
+ * (alt başlık + maddeler). Bölüm yoksa ya da not boşsa YAYIN YAPILMAZ —
+ * 0.4.303'te notsuz manifest yayınlandığı için güncelleme ekranı boştu;
+ * kapı bu yüzden burada durur, release betiğine kopyalanmaz.
+ */
+
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const ROOT = join(import.meta.dirname, "..");
+
+/**
+ * Kanal klasörü — TEK kaynak (bu betik + `scripts/release.mjs` okur).
+ * Operatör isteğiyle depo dışına taşındı: yeni güncelleme dosyası
+ * (`manifest.json` + `Votex.exe`) artık `D:\votex_Artemis` klasöründe üretilir,
+ * depo içindeki `modules/dft_packager/dist/UpdatePackage` varsayılan değildir.
+ * Depo içi yol istenirse `--dir` ile açıkça verilir; ikinci bir varsayılan yazma.
+ */
+export const DEFAULT_CHANNEL_DIR = "D:\\votex_Artemis";
+
+/** Sürücü harfli / UNC / POSIX kök → mutlak yol; değilse depo köküne göre. */
+const ABSOLUTE_PATH = /^([A-Za-z]:[\\/]|\\\\|\/)/;
+
+/**
+ * Kanal klasörünün MUTLAK yolu. Mutlak yol OLDUĞU GİBİ döner (yeniden
+ * çözülmez: `path.resolve` platforma bağlıdır ve `D:\…` yolunu POSIX'te
+ * bozar); göreli yol depo köküne eklenir.
+ */
+export function resolveChannelDir(dir = DEFAULT_CHANNEL_DIR, root = ROOT) {
+  const text = String(dir ?? "").trim();
+  if (!text) return root;
+  return ABSOLUTE_PATH.test(text) ? text : resolve(root, text);
+}
+export const DEFAULT_EXE = "target/release/votex-elic.exe";
+export const VOTEX_FILE = "Votex.exe";
+export const VPE_FILE = "VotexProb.exe";
+
+const TR_MONTHS = {
+  ocak: 1,
+  şubat: 2,
+  mart: 3,
+  nisan: 4,
+  mayıs: 5,
+  haziran: 6,
+  temmuz: 7,
+  ağustos: 8,
+  eylül: 9,
+  ekim: 10,
+  kasım: 11,
+  aralık: 12,
+};
+
+/* ── Saf dönüştürücüler (birim testlenirler) ─────────────── */
+
+function escapeRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * CHANGELOG.md içinden sürüm bölümünü çıkarır (bir sonraki `##` başlığına kadar).
+ * @returns {{heading:string, dateText:string, title:string, bullets:string[]}|null}
+ */
+export function parseChangelogSection(content, version) {
+  const lines = String(content ?? "").split(/\r?\n/);
+  const head = new RegExp(`^##\\s+${escapeRe(version)}(\\s|$)`);
+  const start = lines.findIndex((l) => head.test(l.trim()));
+  if (start < 0) return null;
+
+  const heading = lines[start].trim();
+  const dash = heading.indexOf("—");
+  const dateText = dash >= 0 ? heading.slice(dash + 1).trim() : "";
+
+  const title = [];
+  const bullets = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const raw = lines[i];
+    if (/^##\s/.test(raw.trim())) break;
+    const line = raw.trim();
+    if (!line) continue;
+    const bullet = /^[-•]\s+(.*)$/.exec(line);
+    if (bullet) bullets.push(bullet[1].trim());
+    else if (/^###\s+/.test(line)) title.push(line.replace(/^###\s+/, "").trim());
+    else if (bullets.length) bullets[bullets.length - 1] += ` ${line}`;
+    else if (title.length) title[title.length - 1] += ` ${line}`;
+  }
+  return { heading, dateText, title: title.join(" ").trim(), bullets };
+}
+
+/** Manifest notları: alt başlık (varsa) + maddeler, yazıldığı sırayla. */
+export function manifestNotes(section) {
+  if (!section) return [];
+  return [...(section.title ? [section.title] : []), ...section.bullets];
+}
+
+/** "16 Ekim 2026" → "2026-10-16" · okunamıyorsa "" (tarih uydurulmaz). */
+export function releaseDateIso(dateText) {
+  const m = /(\d{1,2})\s+([^\s]+)\s+(\d{4})/.exec(String(dateText ?? "").trim());
+  if (!m) return "";
+  const month = TR_MONTHS[m[2].toLocaleLowerCase("tr")];
+  if (!month) return "";
+  return `${m[3]}-${String(month).padStart(2, "0")}-${String(Number(m[1])).padStart(2, "0")}`;
+}
+
+/**
+ * Kanal manifesti (updater.rs `UpdateManifest` alan adlarıyla birebir).
+ * Not yoksa hata atar: notsuz yayın, ekranı boş bırakır.
+ */
+export function buildUpdateManifest({
+  version,
+  changelog,
+  vpeVersion = "",
+  product = "votex-suite",
+  votexFile = VOTEX_FILE,
+  vpeFile = VPE_FILE,
+  schemaVersion = 1,
+} = {}) {
+  const section = parseChangelogSection(changelog, version);
+  if (!section) throw new Error(`CHANGELOG.md'de ${version} bölümü yok — manifest yayınlanmadı`);
+  const notes = manifestNotes(section);
+  if (!notes.length) {
+    throw new Error(`${version} bölümünde sürüm notu yok — manifest yayınlanmadı (ekran boş kalırdı)`);
+  }
+  return {
+    schemaVersion,
+    product,
+    version,
+    votexVersion: version,
+    vpeVersion: vpeVersion || "",
+    releasedAt: releaseDateIso(section.dateText),
+    notes,
+    files: { votex: votexFile, vpe: vpeFile },
+  };
+}
+
+/** package.json ↔ Cargo.toml ↔ tauri.conf.json sürümü aynı mı? */
+export function assertVersionsAligned({ pkgVersion, cargoToml, tauriConf }) {
+  const cargo = /\[package\][\s\S]*?\nversion = "([^"]+)"/.exec(String(cargoToml ?? ""))?.[1] ?? "";
+  const tauri = /"version":\s*"([^"]+)"/.exec(String(tauriConf ?? ""))?.[1] ?? "";
+  const bad = [];
+  if (cargo !== pkgVersion) bad.push(`src-tauri/Cargo.toml: ${cargo || "(okunamadı)"}`);
+  if (tauri !== pkgVersion) bad.push(`src-tauri/tauri.conf.json: ${tauri || "(okunamadı)"}`);
+  if (bad.length) {
+    throw new Error(`sürüm senkron değil — package.json ${pkgVersion}, ${bad.join(" · ")}`);
+  }
+  return { cargo, tauri };
+}
+
+/**
+ * Kanal okuma notu: sürüm + notlar BİREBİR (notlar CHANGELOG'dan geldiği gibi,
+ * Türkçe karakterler korunur) + nereden seçileceğini söyleyen tek satır.
+ */
+export function channelReadme({ version, notes, dateText = "" }) {
+  const head = `VOTEX Suite UpdatePackage ${version}`;
+  const body = [head, "=".repeat(head.length), ""];
+  if (dateText) body.push(dateText, "");
+  for (const n of notes) body.push(`- ${n}`);
+  body.push("", "Uygulama icinde: SISTEM > Guncelleme (paket klasoru buradan secilir).");
+  return `${body.join("\n")}\n`;
+}
+
+/** Uygulamanın ayarlarında kayıtlı kanal yolu (yoksa ""). */
+export function configuredChannelFromSettings(settingsJson) {
+  try {
+    const m = /"updatePackagePath"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(String(settingsJson ?? ""));
+    if (!m) return "";
+    return JSON.parse(`"${m[1]}"`);
+  } catch {
+    return "";
+  }
+}
+
+/* ── Yayın ───────────────────────────────────────────────── */
+
+function sha256(abs) {
+  return createHash("sha256").update(readFileSync(abs)).digest("hex");
+}
+
+function readPrevManifest(dir) {
+  try {
+    return JSON.parse(readFileSync(join(dir, "manifest.json"), "utf-8"));
+  } catch {
+    return null;
+  }
+}
+
+function printHelp() {
+  console.log(
+    "Kullanım: node scripts/publish_update.mjs [--dir <kanal klasörü>] [--exe <binary>] " +
+      "[--vpe <binary> --vpe-version <v>] [--dry-run]"
+  );
+}
+
+function main() {
+  const argv = process.argv.slice(2);
+  let dir = DEFAULT_CHANNEL_DIR;
+  let exe = DEFAULT_EXE;
+  let vpe = null;
+  let vpeVersion = null;
+  let dryRun = false;
+
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--dir") dir = argv[++i];
+    else if (a === "--exe") exe = argv[++i];
+    else if (a === "--vpe") vpe = argv[++i];
+    else if (a === "--vpe-version") vpeVersion = argv[++i];
+    else if (a === "--dry-run") dryRun = true;
+    else if (a === "-h" || a === "--help") return printHelp();
+    else {
+      console.error(`❌ Bilinmeyen argüman: ${a}`);
+      printHelp();
+      process.exit(1);
+    }
+  }
+  if (!dir || !exe) return printHelp();
+
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"));
+  const version = pkg.version;
+  assertVersionsAligned({
+    pkgVersion: version,
+    cargoToml: readFileSync(join(ROOT, "src-tauri/Cargo.toml"), "utf-8"),
+    tauriConf: readFileSync(join(ROOT, "src-tauri/tauri.conf.json"), "utf-8"),
+  });
+
+  const targetDir = resolveChannelDir(dir);
+  const exeSrc = resolve(ROOT, exe);
+  if (!existsSync(exeSrc)) {
+    console.error(`❌ Paket binary'si yok: ${exe}\n   Önce derleyin: npm run build:installer`);
+    process.exit(1);
+  }
+
+  const prev = readPrevManifest(targetDir);
+  if (vpe && !vpeVersion) {
+    console.error("❌ Yeni VPE binary'si verildi ama --vpe-version yok — sürüm iddiası uydurulmaz.");
+    process.exit(1);
+  }
+  // VPE verilmezse kanaldaki kopya korunur; sürümü de yalnız binary GERÇEKTEN
+  // dururken önceki manifestten devralınır (olmayan binary için iddia yazmayız).
+  const prevVpe = existsSync(join(targetDir, VPE_FILE)) ? prev?.vpeVersion : null;
+  const carriedVpe = typeof prevVpe === "string" ? prevVpe : "";
+  const vpeKept = !vpe && existsSync(join(targetDir, VPE_FILE));
+
+  let manifest;
+  try {
+    manifest = buildUpdateManifest({
+      version,
+      changelog: readFileSync(join(ROOT, "CHANGELOG.md"), "utf-8"),
+      vpeVersion: vpeVersion ?? carriedVpe,
+    });
+  } catch (e) {
+    console.error(`❌ ${e.message}`);
+    process.exit(1);
+  }
+
+  const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf-8");
+  const dateText = parseChangelogSection(changelog, version)?.dateText ?? "";
+
+  console.log("╔══════════════════════════════════════════════════╗");
+  console.log(`║  GÜNCELLEME KANALI — ${version}${" ".repeat(Math.max(0, 27 - version.length))}║`);
+  console.log("╚══════════════════════════════════════════════════╝");
+  console.log(`📂 kanal:     ${targetDir}`);
+  console.log(`📦 binary:    ${exe} (${(statSync(exeSrc).size / 1024 / 1024).toFixed(1)} MB)`);
+  console.log(`🧩 VPE:       ${vpeKept ? "kanaldaki kopya korunuyor" : vpe ? "yenisi kopyalanıyor" : "yok"}`);
+  console.log(`📝 notlar (${manifest.notes.length}):`);
+  for (const n of manifest.notes) console.log(`   - ${n.slice(0, 120)}${n.length > 120 ? "…" : ""}`);
+  console.log("\nmanifest.json:");
+  console.log(JSON.stringify(manifest, null, 2));
+
+  const configured = configuredChannelFromSettings(
+    tryRead(join(process.env.APPDATA || "", "Votex", "settings.json"))
+  );
+  if (configured && resolve(configured).toLowerCase() !== targetDir.toLowerCase()) {
+    console.log(
+      `\n⚠️  Uygulamanın kayıtlı kanalı başka: ${configured}\n` +
+        `   Paket uygulamada görünsün diye aynı komutu oraya da koşun (--dir).`
+    );
+  }
+  if (manifest.version === pkg.version) {
+    console.log(
+      `\nℹ️  Manifest sürümü derleme sürümüyle aynı: bu kurulum "Güncel (${version})" der; ` +
+        `eski (ör. 0.1.x) kurulum aynı pakette "Güncelleme hazır" görür.`
+    );
+  }
+  if (dryRun) {
+    console.log("\n✅ dry-run — hiçbir dosya yazılmadı.");
+    return;
+  }
+
+  mkdirSync(targetDir, { recursive: true });
+  copyFileSync(exeSrc, join(targetDir, VOTEX_FILE));
+  if (vpe) copyFileSync(resolve(ROOT, vpe), join(targetDir, VPE_FILE));
+  writeFileSync(join(targetDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf-8");
+  writeFileSync(
+    join(targetDir, "OKU.txt"),
+    channelReadme({ version, notes: manifest.notes, dateText }),
+    "utf-8"
+  );
+
+  const srcHash = sha256(exeSrc);
+  const dstHash = sha256(join(targetDir, VOTEX_FILE));
+  if (srcHash !== dstHash) {
+    console.error("❌ Kopyalanan binary kaynakla aynı değil — yayın güvenilmez.");
+    process.exit(1);
+  }
+  for (const f of ["manifest.json", VOTEX_FILE, "OKU.txt", ...(vpe || vpeKept ? [VPE_FILE] : [])]) {
+    console.log(`  ✅ ${statSync(join(targetDir, f)).size.toString().padStart(9)} B  ${join(dir, f)}`);
+  }
+  console.log(`\n🔑 ${VOTEX_FILE} sha256: ${dstHash.slice(0, 16)}… (kaynakla birebir)`);
+  console.log(`🎉 ${version} kanalı yayında.`);
+}
+
+function tryRead(abs) {
+  try {
+    return readFileSync(abs, "utf-8");
+  } catch {
+    return "";
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}

@@ -1,7 +1,7 @@
 {
   "name": "votex",
   "private": true,
-  "version": "0.4.508",
+  "version": "0.4.509",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "dev:artemis": "vite --mode artemis --port 1420 --strictPort",
     "dev:tablet": "vite --host 0.0.0.0 --port 1421 --strictPort",
     "relay": "node scripts/liveRelay.mjs",
+    "lan": "node scripts/lanPublish.mjs",
     "build": "vite build",
     "build:elic": "vite build",
     "build:artemis": "vite build --mode artemis",
@@ -25,6 +26,7 @@
     "test:rust": "cargo test --lib",
     "test:e2e:live-note": "node scripts/e2e_live_note.mjs",
     "test:e2e:live-depth": "node scripts/e2e_live_depth_scale.mjs",
+    "test:e2e:field-bearing": "node scripts/e2e_field_bearing.mjs",
     "test:e2e:bridge": "python scripts/e2e_dta_bridge.py",
     "test:e2e:bridge:bridge-only": "python scripts/e2e_dta_bridge.py --bridge-only",
     "installer:scan": "node scripts/installerScan.mjs",
