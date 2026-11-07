@@ -1,0 +1,946 @@
+From cc5017cf66ccecfb3f3104a21d72427092a85e45 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Bar=C4=B1=C5=9F=20Aydemir?=
+ <barisaydemir@users.noreply.github.com>
+Date: Sun, 1 Nov 2026 17:44:40 +0000
+Subject: [PATCH] Surum betigini ve GLOBAL 3D ikili cerceve cozucusunu repoya
+ ekle
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+yeni-surum.bat depoda hic yoktu (git izlemiyordu), bu yuzden operator
+dosyayi kendi kopyasinda bulamiyordu; surum artirma + iki setup uretimi
+tek tikta bu betikten kosuyor.
+
+ui/device/g3dFrames.js cihazin 14 baytlik ikili cercevesini (sayac +
+zaman + K1/K2/A1/A2) cozer: hiza sayac/zaman ilerlemesiyle dogrulanir,
+araya giren kisa mesaj olcum sayilmaz, hiza kayarsa yeniden hizalanir ve
+atlanan bayt raporlanir; kanal adlari olcumsuz iddia edilmez.
+deviceRowAssembler.js bicimi olcumle secer: kanit yoksa metin yolu
+birebir korunur, ikili akis kanitlanirsa metin copu sifirlanir. 11 test.
+
+🤖 Generated with Codebuff
+Co-Authored-By: Codebuff <noreply@codebuff.com>
+---
+ ui/device/deviceRowAssembler.js | 114 ++++++++++
+ ui/device/g3dFrames.js          | 366 ++++++++++++++++++++++++++++++++
+ ui/device/g3dFrames.test.js     | 159 ++++++++++++++
+ yeni-surum.bat                  | 246 +++++++++++++++++++++
+ 4 files changed, 885 insertions(+)
+ create mode 100644 ui/device/deviceRowAssembler.js
+ create mode 100644 ui/device/g3dFrames.js
+ create mode 100644 ui/device/g3dFrames.test.js
+ create mode 100644 yeni-surum.bat
+
+diff --git a/ui/device/deviceRowAssembler.js b/ui/device/deviceRowAssembler.js
+new file mode 100644
+index 0000000..05019e3
+--- /dev/null
++++ b/ui/device/deviceRowAssembler.js
+@@ -0,0 +1,114 @@
++/**
++ * deviceRowAssembler.js — bildirim akışını TEK satır tabanına indirger.
++ *
++ * İki biçim yan yana yaşar:
++ *  - **metin** (eski davranış): `btStream.createBtJsonAssembler` — satır/JSON
++ *    gönderen cihazlar (12 alanlı Legacy çıktısı).
++ *  - **ikili** (`GLOBAL 3D`): `g3dFrames.createG3dAssembler` — 14 baytlık sabit
++ *    çerçeve. Bu biçim metin çözücüsünden geçtiğinde yalnız mojibake üretir.
++ *
++ * Karar ÖLÇÜMDEN gelir: ikili çözücü en az `G3D_MIN_FRAMES` çerçeve kanıtı
++ * bulursa akış ikili kabul edilir ve metin yolu SIFIRLANIR (mojibake satırları
++ * ölçüm gibi görünmesin). Kanıt yoksa metin yolu birebir eskisi gibi koşar —
++ * yeni modül mevcut cihazların davranışını değiştirmez.
++ */
++
++import { createBtJsonAssembler } from './btStream.js';
++import { createG3dAssembler, G3D_COLUMNS } from './g3dFrames.js';
++
++/** Akış biçimleri (panel sözcükleri buradan okur). */
++export const STREAM_FORMAT = Object.freeze({
++  UNKNOWN: 'unknown',
++  TEXT: 'text',
++  G3D: 'g3d',
++});
++
++/** Biçim sözcükleri. */
++export const STREAM_FORMAT_LABELS = Object.freeze({
++  unknown: 'biçim aranıyor',
++  text: 'metin (satır)',
++  g3d: 'ikili 14 bayt (GLOBAL 3D)',
++});
++
++export function createDeviceRowAssembler() {
++  const text = createBtJsonAssembler();
++  const g3d = createG3dAssembler();
++  let format = STREAM_FORMAT.UNKNOWN;
++
++  return {
++    /** base64 bildirim → tamamlanan çerçeveler/satırlar. */
++    pushBase64(b64) {
++      if (format === STREAM_FORMAT.G3D) return g3d.pushBase64(b64);
++      const rows = g3d.pushBase64(b64);
++      if (g3d.active()) {
++        // İkili akış KANITLANDI: metin yolu bugüne kadar yalnız çöp üretti.
++        format = STREAM_FORMAT.G3D;
++        text.reset();
++        return rows;
++      }
++      const out = text.pushBase64(b64);
++      if (format === STREAM_FORMAT.UNKNOWN && out.length) format = STREAM_FORMAT.TEXT;
++      return out;
++    },
++    /** Ham bayt parçası (testler · kayıt oynatma). */
++    pushBytes(input) {
++      if (format === STREAM_FORMAT.G3D) return g3d.pushBytes(input);
++      const rows = g3d.pushBytes(input);
++      if (g3d.active()) {
++        format = STREAM_FORMAT.G3D;
++        text.reset();
++        return rows;
++      }
++      return [];
++    },
++    /** Metin parçası (testler · metin tabanlı cihazlar). */
++    pushText(value) {
++      if (format === STREAM_FORMAT.G3D) return [];
++      format = STREAM_FORMAT.TEXT;
++      return text.pushText(value);
++    },
++    /** Akış bitti: metin kuyruğu kapatılır. */
++    flush() {
++      return format === STREAM_FORMAT.G3D ? [] : text.flush();
++    },
++    /** `collectLegacyRows` girdisi. */
++    values() {
++      return format === STREAM_FORMAT.G3D ? g3d.values() : text.values();
++    },
++    stats() {
++      const base = format === STREAM_FORMAT.G3D
++        ? (() => {
++          const s = g3d.stats();
++          return {
++            messageCount: s.totalRows,
++            pointCount: s.totalRows,
++            byteCount: s.bytesIn,
++            droppedCount: 0,
++            bufferedChars: 0,
++          };
++        })()
++        : text.stats();
++      return {
++        ...base,
++        format,
++        formatLabel: STREAM_FORMAT_LABELS[format] || format,
++        binary: format === STREAM_FORMAT.G3D,
++        columns: format === STREAM_FORMAT.G3D ? G3D_COLUMNS.slice() : [],
++        binarySummary: g3d.summary(),
++        binaryStats: g3d.stats(),
++      };
++    },
++    reset() {
++      text.reset();
++      g3d.reset();
++      format = STREAM_FORMAT.UNKNOWN;
++    },
++    /** Biçim (panel/teşhis). */
++    format() {
++      return format;
++    },
++    formatLabel() {
++      return STREAM_FORMAT_LABELS[format] || format;
++    },
++  };
++}
+diff --git a/ui/device/g3dFrames.js b/ui/device/g3dFrames.js
+new file mode 100644
+index 0000000..470ecbe
+--- /dev/null
++++ b/ui/device/g3dFrames.js
+@@ -0,0 +1,366 @@
++/**
++ * g3dFrames.js — 14 baytlık İKİLİ ölçüm çerçevesini çözer (saf + testli).
++ *
++ * Neden ayrı modül: `frameSplitter`/`frameProfile` metin (satır) akışı için
++ * yazıldı; bu cihaz ASCII göndermiyor. Ölçülen çerçeve (operatörün kendi ham
++ * dökümü, ~457 çerçeve, offset 0xb990–0xd890):
++ *
++ *   00 33 50 00 00 | 40 db 67 04 | f6 00 | 3e | f5 00 | 3e
++ *      └ sayaç ──┘   └── zaman ──┘  └ K1 ─┘ A1  └ K2 ─┘ A2
++ *
++ *  - 0–3  sayaç (u32 LE)  : her çerçevede tam +1 (0x5033 … 0x50FF, 0x5100 …)
++ *  - 4–7  zaman  (u32 LE) : her çerçevede tam +3600 — birim ÖLÇÜLMEDİ
++ *  - 8–9  K1 (u16 LE) · 10 A1 (u8) · 11–12 K2 (u16 LE) · 13 A2 (u8)
++ *
++ * Kurallar:
++ *  - Kanal ADLARI uydurulmaz (`K1/K2/A1/A2`): hangi fiziksel büyüklük olduğu
++ *    etiket (uyaran) ölçümü olmadan bilinmiyor — operatör eşler.
++ *  - Çerçeve SINIRI sayaca+zamana bakılarak doğrulanır; araya giren kısa
++ *    mesajlar (`cd 08 3d 73 0b` gibi) ölçüm satırı sayılmaz, sayılır.
++ *  - Hizalama kayarsa ileriye doğru YENİDEN HİZALANIR ve atlanan bayt sayısı
++ *    raporlanır — sessiz yutma yok.
++ *  - Yeterli kanıt (3 çerçeve) yoksa hiçbir şey iddia edilmez (`detected:false`).
++ *
++ * Satır biçimi `btStream.collectLegacyRows`in beklediği gibidir: bir kez sütun
++ * adları (dizi), sonra her çerçeve için sayı dizisi.
++ */
++
++/** Ölçülen çerçeve boyu (bayt). */
++export const G3D_FRAME_BYTES = 14;
++
++/** Çerçeve kanıtı için gereken en az çerçeve sayısı. */
++export const G3D_MIN_FRAMES = 3;
++
++/** Sütun adları — TEK kaynak (panel/analiz kendi adını yazmaz). */
++export const G3D_COLUMNS = Object.freeze(['adim', 'zaman', 'K1', 'K2', 'A1', 'A2']);
++
++/** Yeniden hizalama için ileriye bakılacak en fazla bayt. */
++export const G3D_RESYNC_WINDOW = 64;
++
++/** Hiza aranırken iki çerçeve yeter (iddia için `G3D_MIN_FRAMES` gerekir). */
++const DETECT_MIN = 2;
++
++const u16 = (b, i) => b[i] | (b[i + 1] << 8);
++const u32 = (b, i) => (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
++
++/**
++ * İki konumun ARDIŞIK çerçeve olup olmadığını ölçer (sayaç +1, zaman ileri).
++ * @returns {number} zaman farkı (geçerli değilse -1)
++ */
++function continuationDelta(bytes, p, q) {
++  if (q + G3D_FRAME_BYTES > bytes.length) return -1;
++  const seqA = u32(bytes, p);
++  const seqB = u32(bytes, q);
++  if (seqB !== ((seqA + 1) >>> 0)) return -1;
++  const dt = u32(bytes, q + 4) - u32(bytes, p + 4);
++  if (!(dt > 0 && dt <= 0x7fffffff)) return -1;
++  return dt;
++}
++
++/**
++ * Akışın başında çerçeve hizasını bulur (saf).
++ *
++ * Her aday başlangıç için 14 bayt aralıkla EN AZ `DETECT_MIN` çerçeve arar;
++ * en uzun hizalı koşuyu veren başlangıcı seçer. Bulunamazsa `-1`.
++ *
++ * @param {Uint8Array} bytes
++ * @returns {number}
++ */
++export function findFrameStart(bytes) {
++  const b = bytes;
++  if (!b || b.length < G3D_FRAME_BYTES * DETECT_MIN) return -1;
++  let best = -1;
++  let bestRun = 0;
++  for (let start = 0; start < G3D_FRAME_BYTES; start += 1) {
++    let p = start;
++    let run = 1;
++    let d = -1;
++    while (p + G3D_FRAME_BYTES * 2 <= b.length) {
++      const step = continuationDelta(b, p, p + G3D_FRAME_BYTES);
++      if (step < 0) break;
++      if (d < 0) d = step;
++      // Zaman adımı SABİT olmalı: sayaç +1 olsa da zaman sıçrarsa çerçeve değil.
++      if (step !== d) break;
++      run += 1;
++      p += G3D_FRAME_BYTES;
++    }
++    if (run > bestRun) {
++      bestRun = run;
++      best = start;
++    }
++  }
++  return bestRun >= DETECT_MIN ? best : -1;
++}
++
++/**
++ * Bir çerçeveyi alanlara ayırır (saf).
++ * @returns {{seq:number,time:number,k1:number,k2:number,a1:number,a2:number}}
++ */
++export function readFrame(bytes, p) {
++  return {
++    seq: u32(bytes, p),
++    time: u32(bytes, p + 4),
++    k1: u16(bytes, p + 8),
++    k2: u16(bytes, p + 11),
++    a1: bytes[p + 10],
++    a2: bytes[p + 13],
++  };
++}
++
++/**
++ * Tampondaki çerçeveleri çözer (saf).
++ *
++ * @param {Uint8Array|number[]} input
++ * @param {{start?:number, expectedDelta?:number}} [options]
++ *   `start`: bilinen hiza (verilmezse aranır). `expectedDelta`: bilinen zaman
++ *   adımı (verilirse yalnız o adım kabul edilir).
++ * @returns {{frames:Array<object>, detected:boolean, start:number,
++ *   nextOffset:number, skippedBytes:number, resyncs:number}}
++ *   `nextOffset`: çözülen çerçevelerden sonraki bayt (kuyruk) — çağıran
++ *   tamponu buradan kırpar.
++ */
++export function decodeG3dFrames(input, options = {}) {
++  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input || []);
++  const start = Number.isInteger(options.start) && options.start >= 0
++    ? Math.min(options.start, bytes.length)
++    : findFrameStart(bytes);
++  if (start < 0) {
++    return { frames: [], detected: false, start: -1, nextOffset: 0, skippedBytes: 0, resyncs: 0 };
++  }
++  const frames = [];
++  let skippedBytes = 0;
++  let resyncs = 0;
++  let delta = Number(options.expectedDelta) > 0 ? Number(options.expectedDelta) : -1;
++  let p = start;
++
++  for (;;) {
++    if (p + G3D_FRAME_BYTES > bytes.length) break;
++    frames.push(readFrame(bytes, p));
++    const next = p + G3D_FRAME_BYTES;
++    if (next + G3D_FRAME_BYTES > bytes.length) {
++      p = next;
++      break; // kuyruk: sonraki push'ta tamamlanır
++    }
++    const step = continuationDelta(bytes, p, next);
++    if (step > 0 && (delta < 0 || step === delta)) {
++      if (delta < 0) delta = step;
++      p = next;
++      continue;
++    }
++    // Hizalama kaydı: ileriye bak, sayaç+zaman tutan ilk konuma atla.
++    let found = -1;
++    const limit = Math.min(next + G3D_RESYNC_WINDOW, bytes.length - G3D_FRAME_BYTES);
++    for (let q = p + 1; q <= limit; q += 1) {
++      const s = continuationDelta(bytes, p, q);
++      if (s > 0 && (delta < 0 || s === delta)) {
++        found = q;
++        break;
++      }
++    }
++    if (found < 0) {
++      p = next;
++      break;
++    }
++    skippedBytes += Math.max(0, found - next);
++    resyncs += 1;
++    p = found;
++  }
++
++  return {
++    frames,
++    detected: frames.length >= G3D_MIN_FRAMES,
++    start,
++    nextOffset: p,
++    skippedBytes,
++    resyncs,
++  };
++}
++
++/**
++ * Çerçeveleri satır tablosuna çevirir (saf).
++ *
++ * `adim` = çerçeve SAYACININ ilk çerçeveye göre farkı + 1: sıra numarası
++ * uydurulmaz, cihazın kendi sayacından gelir (düşen çerçeve olsa da kaymaz).
++ *
++ * @param {Array<object>} frames
++ * @param {{baseSeq?:number}} [options]
++ * @returns {number[][]}
++ */
++export function g3dRows(frames, options = {}) {
++  const list = Array.isArray(frames) ? frames : [];
++  if (!list.length) return [];
++  const base = Number.isFinite(Number(options.baseSeq)) ? Number(options.baseSeq) : Number(list[0].seq);
++  return list.map((f) => [
++    Number(f.seq) - base + 1,
++    Number(f.time),
++    Number(f.k1),
++    Number(f.k2),
++    Number(f.a1),
++    Number(f.a2),
++  ]);
++}
++
++function concatBytes(a, b) {
++  if (!b || b.length === 0) return a;
++  if (!a || a.length === 0) return b;
++  const out = new Uint8Array(a.length + b.length);
++  out.set(a, 0);
++  out.set(b, a.length);
++  return out;
++}
++
++/**
++ * Bildirim akışı için durum tutan çözücü (base64 parçaları → satırlar).
++ *
++ * `values()` çıktısı doğrudan `btStream.collectLegacyRows`e verilebilir:
++ * ilk öğe sütun adları, sonrası sayı satırları. Aynı çerçeve İKİ KEZ sayılmaz
++ * (tüketilen baytlar tampondan kırpılır).
++ */
++export function createG3dAssembler() {
++  let buffer = new Uint8Array(0);
++  let locked = false;
++  let delta = -1;
++  let baseSeq = null;
++  let lastSeq = null;
++  let lastTime = null;
++  let frames = 0;
++  let skippedBytes = 0;
++  let resyncs = 0;
++  let bytesIn = 0;
++  const rows = [];
++
++  /** Son çerçeve boyundan kısa artığı tut (çerçeve iki bildirime bölünebilir). */
++  function keepTail() {
++    const keep = Math.min(buffer.length, G3D_FRAME_BYTES - 1);
++    buffer = buffer.subarray(buffer.length - keep);
++  }
++
++  function emit(list) {
++    if (!list.length) return [];
++    if (baseSeq == null) baseSeq = Number(list[0].seq);
++    if (delta < 0 && list.length >= 2) delta = Number(list[1].time) - Number(list[0].time);
++    const out = g3dRows(list, { baseSeq });
++    rows.push(...out);
++    frames += list.length;
++    const last = list[list.length - 1];
++    lastSeq = Number(last.seq);
++    lastTime = Number(last.time);
++    return out;
++  }
++
++  function absorb(bytes) {
++    buffer = concatBytes(buffer, bytes);
++    const fresh = [];
++
++    // Kilitliyken hiza korunuyor mu? Sayaç+zaman tutmuyorsa yeniden hizala.
++    if (locked && buffer.length >= G3D_FRAME_BYTES) {
++      const head = readFrame(buffer, 0);
++      const continuous = lastSeq == null
++        || (head.seq === ((lastSeq + 1) >>> 0) && (delta < 0 || head.time - lastTime === delta));
++      if (!continuous) {
++        const probe = decodeG3dFrames(buffer, {});
++        const skip = probe.start >= 0 ? probe.start : buffer.length;
++        skippedBytes += skip;
++        resyncs += 1;
++        buffer = buffer.subarray(skip);
++      }
++    }
++
++    if (!locked && buffer.length < G3D_FRAME_BYTES * DETECT_MIN) return fresh;
++
++    const out = decodeG3dFrames(buffer, locked ? { start: 0, expectedDelta: delta } : {});
++    if (out.start < 0 || (!locked && !out.detected)) {
++      if (!locked) {
++        // Hiza BULUNDU ama kanıt eşiği (3 çerçeve) dolmadı: tampon KORUNUR,
++        // sonraki bildirimle birlikte yeniden denenir (kırpılırsa çerçeve
++        // hiçbir zaman birikmezdi).
++        if (out.start >= 0) {
++          if (buffer.length > 8192) buffer = buffer.subarray(buffer.length - 4096);
++          return fresh;
++        }
++        // Hiza yok: yalnız son çerçeve boyundan kısa artığı sakla.
++        if (buffer.length > G3D_FRAME_BYTES * 4) skippedBytes += buffer.length - (G3D_FRAME_BYTES - 1);
++        keepTail();
++      }
++      return fresh;
++    }
++    if (!locked) {
++      if (out.start > 0) skippedBytes += out.start;
++      locked = true;
++      buffer = buffer.subarray(out.start);
++    }
++    skippedBytes += out.skippedBytes;
++    resyncs += out.resyncs;
++    fresh.push(...emit(out.frames));
++    // `nextOffset` ESKİ tampona göredir: hiza kaydırıldıysa o kadar düş.
++    const shift = locked && out.start === 0 ? 0 : out.start;
++    const consumed = Math.max(0, out.nextOffset - shift);
++    buffer = buffer.subarray(Math.min(consumed, buffer.length));
++    return fresh;
++  }
++
++  return {
++    /** base64 bildirim → çözülen YENİ satırlar. */
++    pushBase64(b64) {
++      const clean = String(b64 ?? '').replace(/\s+/g, '');
++      if (!clean) return [];
++      let bin = '';
++      try {
++        bin = atob(clean);
++      } catch (_) {
++        return [];
++      }
++      const bytes = new Uint8Array(bin.length);
++      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
++      bytesIn += bytes.length;
++      return absorb(bytes);
++    },
++    pushBytes(input) {
++      const bytes = input instanceof Uint8Array ? input : new Uint8Array(input || []);
++      if (!bytes.length) return [];
++      bytesIn += bytes.length;
++      return absorb(bytes);
++    },
++    /** Akış bu biçim mi (yeterli çerçeve kanıtı var mı)? */
++    active() {
++      return frames >= G3D_MIN_FRAMES;
++    },
++    /** `collectLegacyRows`in beklediği biçim: [sütunlar, ...satırlar]. */
++    values() {
++      return frames > 0 ? [G3D_COLUMNS.slice(), ...rows] : [];
++    },
++    stats() {
++      return {
++        binary: frames > 0,
++        frameBytes: G3D_FRAME_BYTES,
++        frames,
++        bytesIn,
++        skippedBytes,
++        resyncs,
++        pendingBytes: buffer.length,
++        totalRows: rows.length,
++      };
++    },
++    reset() {
++      buffer = new Uint8Array(0);
++      locked = false;
++      delta = -1;
++      baseSeq = null;
++      lastSeq = null;
++      lastTime = null;
++      frames = 0;
++      skippedBytes = 0;
++      resyncs = 0;
++      bytesIn = 0;
++      rows.length = 0;
++    },
++    /** Künye metni — panel kendi cümlesini kurmaz. */
++    summary() {
++      if (!frames) return 'ikili çerçeve yok';
++      const bits = [`${frames} çerçeve · ${G3D_FRAME_BYTES} bayt`];
++      if (resyncs) bits.push(`${resyncs} yeniden hizalama`);
++      if (skippedBytes) bits.push(`${skippedBytes} bayt mesaj/atık`);
++      return bits.join(' · ');
++    },
++  };
++}
+diff --git a/ui/device/g3dFrames.test.js b/ui/device/g3dFrames.test.js
+new file mode 100644
+index 0000000..67521ca
+--- /dev/null
++++ b/ui/device/g3dFrames.test.js
+@@ -0,0 +1,159 @@
++import { describe, expect, it } from 'vitest';
++
++import {
++  G3D_COLUMNS,
++  G3D_FRAME_BYTES,
++  createG3dAssembler,
++  decodeG3dFrames,
++  findFrameStart,
++  g3dRows,
++  readFrame,
++} from './g3dFrames.js';
++import { createDeviceRowAssembler } from './deviceRowAssembler.js';
++
++/** 14 baytlık çerçeve kurar (ölçülen düzen: sayaç · zaman · K1 A1 K2 A2). */
++function frame(seq, time, k1, a1, k2, a2) {
++  const b = new Uint8Array(G3D_FRAME_BYTES);
++  const put32 = (v, i) => {
++    b[i] = v & 0xff;
++    b[i + 1] = (v >>> 8) & 0xff;
++    b[i + 2] = (v >>> 16) & 0xff;
++    b[i + 3] = (v >>> 24) & 0xff;
++  };
++  put32(seq, 0);
++  put32(time, 4);
++  b[8] = k1 & 0xff;
++  b[9] = (k1 >>> 8) & 0xff;
++  b[10] = a1;
++  b[11] = k2 & 0xff;
++  b[12] = (k2 >>> 8) & 0xff;
++  b[13] = a2;
++  return b;
++}
++
++function build(count, { startSeq = 0x5033, startTime = 1000000, delta = 3600 } = {}) {
++  const out = [];
++  for (let i = 0; i < count; i += 1) {
++    out.push(frame(startSeq + i, startTime + i * delta, 240 + i, 62, 230 + i, 58));
++  }
++  return out;
++}
++
++function concatBytes(list) {
++  const total = list.reduce((sum, b) => sum + b.length, 0);
++  const out = new Uint8Array(total);
++  let at = 0;
++  for (const part of list) {
++    out.set(part, at);
++    at += part.length;
++  }
++  return out;
++}
++
++const AUX = new Uint8Array([0xcd, 0x08, 0x3d, 0x73, 0x0b]);
++
++describe('g3dFrames — çerçeve çözümü', () => {
++  it('çöp önekinden sonra hizayı bulur', () => {
++    const bytes = concatBytes([new Uint8Array([0x01, 0x02, 0x03]), ...build(4)]);
++    expect(findFrameStart(bytes)).toBe(3);
++  });
++
++  it('alanları ölçülen düzenden okur', () => {
++    const bytes = concatBytes(build(3));
++    const frame0 = readFrame(bytes, 0);
++    expect(frame0).toMatchObject({ seq: 0x5033, time: 1000000, k1: 240, a1: 62, k2: 230, a2: 58 });
++  });
++
++  it('bitişik çerçeveleri çözer ve kuyruğu bildirir', () => {
++    const bytes = concatBytes(build(5));
++    const out = decodeG3dFrames(bytes);
++    expect(out.detected).toBe(true);
++    expect(out.frames).toHaveLength(5);
++    expect(out.nextOffset).toBe(5 * G3D_FRAME_BYTES);
++    expect(out.skippedBytes).toBe(0);
++  });
++
++  it('araya giren 5 baytlık mesajı çerçeve saymaz, yeniden hizalanır', () => {
++    const bytes = concatBytes([...build(3), AUX, ...build(3, { startSeq: 0x5036, startTime: 1000000 + 3 * 3600 })]);
++    const out = decodeG3dFrames(bytes);
++    expect(out.frames).toHaveLength(6);
++    expect(out.resyncs).toBe(1);
++    expect(out.skippedBytes).toBe(AUX.length);
++    // Sayaç kesintisiz: araya giren mesaj sıra numarasını kaydırmaz.
++    expect(out.frames.map((f) => f.seq)).toEqual([0x5033, 0x5034, 0x5035, 0x5036, 0x5037, 0x5038]);
++  });
++
++  it('çerçeve kanıtı yoksa iddia etmez', () => {
++    const text = new TextEncoder().encode('93,803,802,536,85\r\n69,759,672,427,373\r\n');
++    const out = decodeG3dFrames(text);
++    expect(out.detected).toBe(false);
++    expect(out.frames).toHaveLength(0);
++  });
++
++  it('adım numarası cihazın sayacından gelir (düşen çerçeve numarayı kaydırmaz)', () => {
++    const rows = g3dRows([
++      { seq: 10, time: 100, k1: 1, k2: 2, a1: 3, a2: 4 },
++      { seq: 11, time: 103, k1: 5, k2: 6, a1: 7, a2: 8 },
++      { seq: 13, time: 109, k1: 9, k2: 10, a1: 11, a2: 12 },
++    ]);
++    expect(rows.map((r) => r[0])).toEqual([1, 2, 4]);
++    expect(rows[2]).toEqual([4, 109, 9, 10, 11, 12]);
++  });
++});
++
++describe('g3dFrames — bildirim birleştiricisi', () => {
++  it('parçalara bölünen akışı çift saymadan toplar', () => {
++    const bytes = concatBytes(build(20));
++    const assembler = createG3dAssembler();
++    for (let i = 0; i < bytes.length; i += 7) {
++      assembler.pushBytes(bytes.subarray(i, Math.min(i + 7, bytes.length)));
++    }
++    const values = assembler.values();
++    expect(values[0]).toEqual([...G3D_COLUMNS]);
++    expect(values).toHaveLength(21); // 1 başlık + 20 satır
++    expect(assembler.stats()).toMatchObject({ binary: true, frames: 20, totalRows: 20 });
++    expect(values.slice(1).map((r) => r[0])).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
++  });
++
++  it('metin akışında çerçeve uydurmaz', () => {
++    const assembler = createG3dAssembler();
++    assembler.pushBytes(new TextEncoder().encode('1,2,3,4,5,6\r\n7,8,9,10,11,12\r\n'));
++    expect(assembler.active()).toBe(false);
++    expect(assembler.values()).toEqual([]);
++    expect(assembler.summary()).toBe('ikili çerçeve yok');
++  });
++});
++
++describe('deviceRowAssembler — biçim seçimi', () => {
++  it('metin cihazında eski satır yolunu korur', () => {
++    const assembler = createDeviceRowAssembler();
++    assembler.pushText('1,2,3,4,5,6\r\n7,8,9,10,11,12\r\n');
++    const stats = assembler.stats();
++    expect(stats.format).toBe('text');
++    expect(stats.binary).toBe(false);
++    expect(assembler.values().length).toBe(2);
++  });
++
++  it('ikili akış kanıtlanınca metin yolunu bırakır', () => {
++    const assembler = createDeviceRowAssembler();
++    assembler.pushText('çöp satır\r\n');
++    assembler.pushBytes(concatBytes(build(8)));
++    const stats = assembler.stats();
++    expect(stats.format).toBe('g3d');
++    expect(stats.binary).toBe(true);
++    expect(stats.formatLabel).toContain('GLOBAL 3D');
++    const values = assembler.values();
++    expect(values[0]).toEqual([...G3D_COLUMNS]);
++    expect(values).toHaveLength(9);
++    // Metin yolundan kalan çöp ölçüm sayılmaz.
++    expect(stats.pointCount).toBe(8);
++  });
++
++  it('sıfırlama biçimi yeniden arar', () => {
++    const assembler = createDeviceRowAssembler();
++    assembler.pushBytes(concatBytes(build(5)));
++    assembler.reset();
++    expect(assembler.format()).toBe('unknown');
++    expect(assembler.values()).toEqual([]);
++  });
++});
+diff --git a/yeni-surum.bat b/yeni-surum.bat
+new file mode 100644
+index 0000000..9069c08
+--- /dev/null
++++ b/yeni-surum.bat
+@@ -0,0 +1,246 @@
++@echo off
++REM ============================================================
++REM  yeni-surum.bat - Votex surum artirma + iki setup uretimi
++REM
++REM  Kullanim:
++REM    yeni-surum.bat                 -> patch artis (0.4.448 -> 0.4.449)
++REM    yeni-surum.bat minor
++REM    yeni-surum.bat major
++REM    yeni-surum.bat 0.5.0           -> dogrudan surum
++REM    yeni-surum.bat patch deneme    -> yalniz PROVA (dry-run):
++REM                                      dosya yazilmaz, derleme yapilmaz
++REM
++REM  Basligi ve notlari betik SORAR; bos birakilirsa calismaz
++REM  (yer tutucu notla paket uretilmiyor - AGENTS.md kurali).
++REM  Not metninde "!" karakteri kullanmayin (cmd gecikmeli acilma).
++REM ============================================================
++setlocal EnableDelayedExpansion
++chcp 65001 >nul
++cd /d "%~dp0"
++title Votex - yeni surum + setup
++
++echo.
++echo  ==========================================================
++echo   VOTEX - YENI SURUM + KURULUM PAKETLERI
++echo   Uretir: KURULUM_PAKETLERI\Votex_^<surum^>_Kurulum.exe
++echo           KURULUM_PAKETLERI\VotexArtemis_^<surum^>_Kurulum.exe
++echo  ==========================================================
++echo.
++
++REM ------------------------------------------------------------
++REM  0) Argumanlar
++REM ------------------------------------------------------------
++set "KIND=%~1"
++if "%KIND%"=="" set "KIND=patch"
++set "DRY="
++if /i "%~2"=="deneme" set "DRY=--dry-run"
++
++REM ------------------------------------------------------------
++REM  1) Gerekli araclar
++REM ------------------------------------------------------------
++set "BROKEN="
++where node >nul 2>&1
++if errorlevel 1 (
++  echo  [HATA] Node.js bulunamadi. https://nodejs.org ^(LTS^) kurup tekrar deneyin.
++  set "BROKEN=1"
++)
++where npm >nul 2>&1
++if errorlevel 1 (
++  echo  [HATA] npm bulunamadi - Node.js kurulumu eksik.
++  set "BROKEN=1"
++)
++where cargo >nul 2>&1
++if errorlevel 1 (
++  echo  [HATA] cargo bulunamadi. Rust kurun: https://rustup.rs
++  set "BROKEN=1"
++)
++where python >nul 2>&1
++if errorlevel 1 (
++  echo  [HATA] python bulunamadi - paketleyici Python ister.
++  set "BROKEN=1"
++)
++
++set "PF=%ProgramFiles%"
++set "PF86=%ProgramFiles(x86)%"
++set "LA=%LOCALAPPDATA%"
++set "ISCC="
++if exist "%LA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LA%\Programs\Inno Setup 6\ISCC.exe"
++if not defined ISCC if exist "%PF86%\Inno Setup 6\ISCC.exe" set "ISCC=%PF86%\Inno Setup 6\ISCC.exe"
++if not defined ISCC if exist "%PF%\Inno Setup 6\ISCC.exe" set "ISCC=%PF%\Inno Setup 6\ISCC.exe"
++if not defined ISCC (
++  for /f "delims=" %%p in ('where ISCC.exe 2^>nul') do if not defined ISCC set "ISCC=%%p"
++)
++if not defined ISCC (
++  echo  [HATA] Inno Setup 6 bulunamadi ^(ISCC.exe^).
++  echo         https://jrsoftware.org/isdl.php adresinden kurun ^(varsayilan yol^).
++  set "BROKEN=1"
++)
++
++if defined BROKEN (
++  echo.
++  echo  Eksik araclar var - betik durdu. Hicbir dosya degistirilmedi.
++  echo.
++  pause
++  endlocal
++  exit /b 1
++)
++echo  [ok] node, npm, cargo, python, Inno Setup bulundu.
++if defined ISCC echo       ISCC: %ISCC%
++
++REM ------------------------------------------------------------
++REM  2) Bagimliliklar (vitest yoksa npm ci)
++REM ------------------------------------------------------------
++if not exist "node_modules\vitest\package.json" (
++  echo  [..] node_modules eksik - bagimliliklar kuruluyor ^(npm ci^)...
++  call npm ci
++  if errorlevel 1 (
++    echo  [HATA] npm ci basarisiz.
++    pause
++    endlocal
++    exit /b 1
++  )
++)
++echo  [ok] bagimliliklar yerinde.
++
++REM ------------------------------------------------------------
++REM  3) Baslik + gercek notlar (bos birakilirsa calismaz)
++REM ------------------------------------------------------------
++echo.
++echo  Surum artisi: !KIND!
++if defined DRY echo  Mod         : PROVA ^(dry-run - hicbir sey yazilmaz^)
++echo.
++
++:ask_title
++set "TITLE="
++set /p "TITLE=Baslik (kisa, ornek: Isi haritasi etiket duzeni): "
++if not defined TITLE (
++  echo   [!] Baslik bos olamaz - CHANGELOG'a ne degistigini yazan gercek bir baslik girin.
++  goto :ask_title
++)
++
++:ask_note1
++set "N1="
++set /p "N1=Not 1 (ne degisti / olculen sonuc - zorunlu): "
++if not defined N1 (
++  echo   [!] Ilk not zorunlu. Yer tutucu notla paket uretilmiyor.
++  goto :ask_note1
++)
++
++set "N2="
++set /p "N2=Not 2 (opsiyonel, bos birakilabilir): "
++set "N3="
++set /p "N3=Not 3 (opsiyonel, bos birakilabilir): "
++
++set "N2ARG="
++if defined N2 set "N2ARG=-m "!N2!""
++set "N3ARG="
++if defined N3 set "N3ARG=-m "!N3!""
++
++echo.
++echo  ----------------------------------------------------------
++echo   Surum artisi : !KIND!
++echo   Baslik       : !TITLE!
++echo   Not 1        : !N1!
++if defined N2 echo   Not 2        : !N2!
++if defined N3 echo   Not 3        : !N3!
++echo   Yapilacak    : 8 dosyada surum senkronu + testler + Votex ve
++echo                  VotexArtemis derlemesi + iki Inno setup + duman testi
++echo  ----------------------------------------------------------
++echo.
++if defined DRY echo  [PROVA] Derleme ve yazma adimlari atlanacak.
++choice /c EH /n /m "Devam edilsin mi? (E/H) "
++if errorlevel 2 goto :cancelled
++
++REM ------------------------------------------------------------
++REM  4) Release
++REM ------------------------------------------------------------
++echo.
++echo  === RELEASE BASLIYOR - uzun surebilir: Rust derlemesi + iki setup ===
++echo      (pencereyi kapatmayin; cikti asagida akar^)
++echo.
++call npm run release -- !KIND! --title "!TITLE!" -m "!N1!" !N2ARG! !N3ARG! !DRY!
++set "RC=!ERRORLEVEL!"
++
++set "VER="
++for /f "usebackq delims=" %%v in (`node -p "require('./package.json').version"`) do set "VER=%%v"
++if not defined VER (
++  echo  [HATA] Surum package.json'dan okunamadi.
++  goto :release_failed
++)
++
++if defined DRY (
++  echo.
++  if not "!RC!"=="0" (
++    echo  [HATA] Prova kosturulamadi - yukaridaki satirlara bakin.
++    pause
++    endlocal
++    exit /b 1
++  )
++  echo  [ok] Prova tamam - dosya yazilmadi, derleme yapilmadi.
++  echo       Gercek uretim icin ayni komutu "deneme" OLMADAN calistirin.
++  echo.
++  pause
++  endlocal
++  exit /b 0
++)
++
++if not "!RC!"=="0" goto :release_failed
++
++REM ------------------------------------------------------------
++REM  5) Cikti dogrulama (surum + iki paket)
++REM ------------------------------------------------------------
++set "VX=KURULUM_PAKETLERI\Votex_!VER!_Kurulum.exe"
++set "AR=KURULUM_PAKETLERI\VotexArtemis_!VER!_Kurulum.exe"
++set "MISSING="
++if not exist "!VX!" set "MISSING=1"
++if not exist "!AR!" set "MISSING=1"
++if defined MISSING (
++  echo.
++  echo  [HATA] Release basarili gorunuyor ama beklenen paket(ler) yok:
++  echo         !VX!
++  echo         !AR!
++  echo         Surum: !VER!
++  goto :release_failed
++)
++
++echo.
++echo  ==========================================================
++echo   TAMAM - SURUM !VER!
++echo  ==========================================================
++for %%f in ("!VX!") do echo   Votex        : !VX!  - %%~zf bayt
++for %%f in ("!AR!") do echo   VotexArtemis : !AR!  - %%~zf bayt
++echo.
++echo   Kullaniciya bu klasorden verin: KURULUM_PAKETLERI
++echo   Kanal yayini ve guncelleme dogrulamasi release icinde yapildi.
++echo.
++if exist "KURULUM_PAKETLERI" start "" explorer "KURULUM_PAKETLERI"
++pause
++endlocal
++exit /b 0
++
++:release_failed
++echo.
++echo  ==========================================================
++echo   [HATA] RELEASE TAMAMLANMADI  ^(surum: !VER!  cikis: !RC!^)
++echo  ==========================================================
++echo   Sirayla bakin:
++echo     1. Yukarida ilk [HATA] satiri - asil sebep orada.
++echo     2. Kurulum duman testi dustuyse: node scripts/installerSmoke.mjs --version !VER!
++echo        ^(makinede paralel kurulum/kaldirma kosuyorsa once onu bitirin^)
++echo     3. Hash uyusmazligi: target\release\votex-elic.exe ile
++echo        modules\dft_packager\staging\VOTEX\Votex.exe ayni mi?
++echo     4. Kanal dogrulamasi dustuyse: npm run release -- --channel-check-only
++echo   Not: surum dosyalari coktan artirilmis olabilir; tekrar denemek icin
++echo        ayni betigi calistirmayin, once yukaridaki sebebi giderin.
++echo.
++pause
++endlocal
++exit /b 1
++
++:cancelled
++echo.
++echo  Iptal edildi - hicbir dosya degistirilmedi.
++echo.
++pause
++endlocal
++exit /b 0
+-- 
+2.43.0
+

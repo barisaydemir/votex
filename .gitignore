@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-artemis/
 src-tauri/target/
 target/
 .DS_Store
@@ -38,6 +39,9 @@ modules/dft_packager/payload/
 # Python önbellekleri
 __pycache__/
 
+# Canlı CDP test kanıtları (fotoğraf/çekim bilgisi içerebilir)
+.live-artifacts/
+
 # Freebuff masaüstü durum dosyaları
 .freebuff/
 
@@ -59,6 +63,12 @@ Derin_Tarama_Asistan/memory/__pycache__/
 Derin_Tarama_Asistan/config/api_keys.json
 Derin_Tarama_Asistan/config/license.dat
 Derin_Tarama_Asistan/memory/memory.json
+
+# Yerel ortam dosyalari (gercek anahtarlar commit edilmez; ornek: .env.example)
+.env
+
+# Yerel Python sanal ortami (respan-ai 3.11-3.13 ister)
+.venv/
 
 # Gradle derleme çıktıları
 votex-android/.gradle/

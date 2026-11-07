@@ -1,0 +1,64 @@
+{
+  "generatedAt": "23 Ekim 2026 14:22",
+  "roots": [
+    "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\archive",
+    "C:\\Users\\cpbar\\AppData\\Roaming\\VotexArtemis\\archive"
+  ],
+  "perRoot": [
+    {
+      "root": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\archive",
+      "cases": 50,
+      "broken": []
+    },
+    {
+      "root": "C:\\Users\\cpbar\\AppData\\Roaming\\VotexArtemis\\archive",
+      "cases": 0,
+      "broken": []
+    }
+  ],
+  "verdict": {
+    "cases": 50,
+    "labels": 1,
+    "bySource": {
+      "image": 1,
+      "csv": 0,
+      "fusion": 0
+    },
+    "counts": {
+      "matched": 1,
+      "lost": 0,
+      "unmeasured": 0,
+      "broken": 0
+    },
+    "detectionLabels": 0,
+    "detectionMeasured": 0,
+    "roundTrip": {
+      "ok": 0,
+      "fail": 0
+    },
+    "claim": {
+      "status": "unmeasured",
+      "text": "ÖLÇÜLEMEDİ — arşivde CSV dilim / füzyon tespiti etiketi yok (0)."
+    },
+    "separation": {
+      "pairs": 390,
+      "withinTolerance": 1,
+      "withinDouble": 1,
+      "minPair": 0.019
+    }
+  },
+  "rows": [
+    {
+      "caseId": "1792714084-fecd92",
+      "focusId": "chamber-1",
+      "kind": "chamber",
+      "status": "rejected",
+      "source": "image",
+      "at": "2026-10-23T00:08:54",
+      "distance": 0,
+      "roundTrip": null,
+      "reason": "en yakın aynı tür yapı 0 ≤ 0.02",
+      "verdict": "matched"
+    }
+  ]
+}

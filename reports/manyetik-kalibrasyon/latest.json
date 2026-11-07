@@ -1,0 +1,342 @@
+{
+  "stamp": "2026-10-28 13:41:14",
+  "triple": [
+    7,
+    8,
+    9
+  ],
+  "entries": [
+    {
+      "file": "cihaz-ble-20261021-145804-380.bin",
+      "rows": 3280,
+      "dropped": 0,
+      "result": {
+        "offset": [
+          -2.815,
+          -8.757,
+          17.74
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 3280,
+        "coverage": {
+          "coveredDeg": 270,
+          "maxGapDeg": 90
+        },
+        "flatness": 0.041,
+        "residual": {
+          "cvBefore": 0.039,
+          "cvAfter": 0.027
+        },
+        "radius": 178.431,
+        "gates": {
+          "samples": true,
+          "rotation": true,
+          "residual": true,
+          "gain": true
+        },
+        "ok": true,
+        "reason": null
+      }
+    },
+    {
+      "file": "cihaz-ble-20261021-150159-582.bin",
+      "rows": 1130,
+      "dropped": 0,
+      "result": {
+        "ok": false,
+        "reason": "kalibrasyon gerekmiyor — |B| düzeltmeden önce de sabit (CV %0,538 ≤ eşik %12); kimlik dönüşümü kullanılır",
+        "offset": null,
+        "scale": null,
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 1130,
+        "coverage": {
+          "coveredDeg": 360,
+          "maxGapDeg": 0
+        },
+        "flatness": 0.058,
+        "residual": {
+          "cvBefore": 0.005,
+          "cvAfter": 0.005
+        },
+        "radius": 40.305,
+        "gates": {
+          "samples": true,
+          "rotation": true,
+          "residual": true,
+          "gain": false
+        }
+      }
+    },
+    {
+      "file": "cihaz-ble-20261024-152710-967.bin",
+      "rows": 225,
+      "dropped": 0,
+      "result": {
+        "offset": [
+          14.794,
+          -17.309,
+          20.327
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 225,
+        "coverage": {
+          "coveredDeg": 360,
+          "maxGapDeg": 0
+        },
+        "flatness": 0.027,
+        "residual": {
+          "cvBefore": 0.02,
+          "cvAfter": 0.009
+        },
+        "radius": 186.188,
+        "gates": {
+          "samples": true,
+          "rotation": true,
+          "residual": true,
+          "gain": true
+        },
+        "ok": true,
+        "reason": null
+      }
+    },
+    {
+      "file": "cihaz-ble-20261024-152740-682.bin",
+      "rows": 273,
+      "dropped": 0,
+      "result": {
+        "ok": false,
+        "reason": "çevirme kanıtı yetersiz — kapsama 180° < 240° · en büyük boşluk 180° > 90°; tam tur çevirip yeniden tarayın",
+        "offset": null,
+        "scale": null,
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 273,
+        "coverage": {
+          "coveredDeg": 180,
+          "maxGapDeg": 180
+        },
+        "flatness": 0.012,
+        "residual": {
+          "cvBefore": 0.022,
+          "cvAfter": 0.01
+        },
+        "radius": 171.926,
+        "gates": {
+          "samples": true,
+          "rotation": false,
+          "residual": true,
+          "gain": true
+        }
+      }
+    },
+    {
+      "file": "cihaz-ble-20261024-152847-251.bin",
+      "rows": 1990,
+      "dropped": 0,
+      "result": {
+        "ok": false,
+        "reason": "kalibrasyon gerekmiyor — |B| düzeltmeden önce de sabit (CV %3,169 ≤ eşik %12); kimlik dönüşümü kullanılır",
+        "offset": null,
+        "scale": null,
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 1990,
+        "coverage": {
+          "coveredDeg": 360,
+          "maxGapDeg": 0
+        },
+        "flatness": 0.068,
+        "residual": {
+          "cvBefore": 0.032,
+          "cvAfter": 0.024
+        },
+        "radius": 189.48,
+        "gates": {
+          "samples": true,
+          "rotation": true,
+          "residual": true,
+          "gain": false
+        }
+      }
+    },
+    {
+      "file": "cihaz-ble-20261025-111538-986.bin",
+      "rows": 1020,
+      "dropped": 0,
+      "result": {
+        "ok": false,
+        "reason": "çevirme kanıtı yetersiz — en büyük boşluk 120° > 90°; tam tur çevirip yeniden tarayın",
+        "offset": null,
+        "scale": null,
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 1020,
+        "coverage": {
+          "coveredDeg": 240,
+          "maxGapDeg": 120
+        },
+        "flatness": 0.142,
+        "residual": {
+          "cvBefore": 0.069,
+          "cvAfter": 0.027
+        },
+        "radius": 204.777,
+        "gates": {
+          "samples": true,
+          "rotation": false,
+          "residual": true,
+          "gain": true
+        }
+      }
+    },
+    {
+      "file": "cihaz-ble-20261025-113624-846.bin",
+      "rows": 5289,
+      "dropped": 0,
+      "result": {
+        "offset": [
+          1.699,
+          -24.35,
+          16.135
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 5289,
+        "coverage": {
+          "coveredDeg": 360,
+          "maxGapDeg": 0
+        },
+        "flatness": 0.087,
+        "residual": {
+          "cvBefore": 0.054,
+          "cvAfter": 0.032
+        },
+        "radius": 177.472,
+        "gates": {
+          "samples": true,
+          "rotation": true,
+          "residual": true,
+          "gain": true
+        },
+        "ok": true,
+        "reason": null
+      }
+    },
+    {
+      "file": "cihaz-ble-20261025-123347-990.bin",
+      "rows": 1398,
+      "dropped": 0,
+      "result": {
+        "ok": false,
+        "reason": "kalibrasyon gerekmiyor — |B| düzeltmeden önce de sabit (CV %8,03 ≤ eşik %12); kimlik dönüşümü kullanılır",
+        "offset": null,
+        "scale": null,
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 1398,
+        "coverage": {
+          "coveredDeg": 360,
+          "maxGapDeg": 0
+        },
+        "flatness": 0.15,
+        "residual": {
+          "cvBefore": 0.08,
+          "cvAfter": 0.075
+        },
+        "radius": 133.851,
+        "gates": {
+          "samples": true,
+          "rotation": true,
+          "residual": true,
+          "gain": false
+        }
+      }
+    },
+    {
+      "file": "cihaz-ble-20261027-103132-021.bin",
+      "rows": 1700,
+      "dropped": 0,
+      "result": {
+        "offset": [
+          -5.493,
+          -34.634,
+          23.551
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 1700,
+        "coverage": {
+          "coveredDeg": 360,
+          "maxGapDeg": 0
+        },
+        "flatness": 0.04,
+        "residual": {
+          "cvBefore": 0.052,
+          "cvAfter": 0.019
+        },
+        "radius": 204.584,
+        "gates": {
+          "samples": true,
+          "rotation": true,
+          "residual": true,
+          "gain": true
+        },
+        "ok": true,
+        "reason": null
+      }
+    },
+    {
+      "file": "cihaz-ble-20261027-105444-442.bin",
+      "rows": 2922,
+      "dropped": 0,
+      "result": {
+        "ok": false,
+        "reason": "kalibrasyon gerekmiyor — |B| düzeltmeden önce de sabit (CV %7,77 ≤ eşik %12); kimlik dönüşümü kullanılır",
+        "offset": null,
+        "scale": null,
+        "softIron": false,
+        "offsetBasis": "plane",
+        "samples": 2922,
+        "coverage": {
+          "coveredDeg": 360,
+          "maxGapDeg": 0
+        },
+        "flatness": 0.048,
+        "residual": {
+          "cvBefore": 0.078,
+          "cvAfter": 0.062
+        },
+        "radius": 154.655,
+        "gates": {
+          "samples": true,
+          "rotation": true,
+          "residual": true,
+          "gain": false
+        }
+      }
+    }
+  ]
+}

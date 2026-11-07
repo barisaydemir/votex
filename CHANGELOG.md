@@ -1,3 +1,10 @@
+## 0.4.509 — 7 Kasım 2026
+
+### boşluk
+
+- boşluk
+- VOTEX 0.4.509 Windows setup üretildi.
+
 ## 0.4.508 — 7 Kasım 2026
 
 ### Canli akis yolunda measured sinamasi

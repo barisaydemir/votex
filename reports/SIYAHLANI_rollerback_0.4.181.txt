@@ -1,0 +1,28 @@
+ROLLBACK 0.4.181 DOSYA SIYAHLANI (KULLANICI BELLEK TAPINABILIR) DOSYA 1 - VIYANISA GOREVLER DOSYA SIYAHLANI:
+
+Bu dosyaya yeni bir kayit ekleyin (KULLANICI TABAN -> GOREV DOSYA SIYAHLANI):
+
+- [ ] Kayit 1: F Yangiline, Yedek (D:\votex_Artemis_backup_220) hazirla ve dogrula
+
+- [ ] Kayit 2: G El inventar ve bagimlilık haritası (mtime + CHANGELOG)
+
+- [ ] Kayit 3: H Plan raporunu reports/ROLLBACK_0.4.181_PLAN.md dosyasina yaz
+
+- [ ] Kayit 4: I Kullanici kararları: 214/216 duzeltme koru + UI geri al; testleri de geri al
+
+- [ ] Kayit 5: J Baseline: npm run test:js (85/788) + cargo check yeşil
+
+- [ ] Kayit 6: K Blok A: manyetik sekil analizi + metal kademeleri (218/219) kaldır — 83/774 yeşil
+
+- [ ] Kayit 7: L Blok B+C: çekim arşivi (198/205/206) + ELIC dogrulama zinciri (192-195) kaldır — 78/729 yeşil, cargo+build+UI health yeşil
+
+- [ ] Kayit 8: M Blok D: olcik denetimi UI (214) geri al, measuredScale duzeltmesini koru
+
+- [ ] Kayit 9: N Blok E: derinlik birim gösterme (210) ve yapı/hint kümesi geri al
+
+- [ ] Kayit 10: O Blok F: DTA katmani (182/183/184/187/188)
+
+- [ ] Kayit 11: P CHANGELOG + 0.4.221 senkron bump
+
+- [ ] Kayit 12: Q npm run release + hash dogrulama + son dogrulama turu
+

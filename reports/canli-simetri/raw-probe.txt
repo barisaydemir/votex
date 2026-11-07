@@ -1,0 +1,150 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.11 [39m[90mD:/votex_Artemis[39m
+
+[90mstdout[2m | ui/live/__tests__/zzSymmetryRealProbe.test.js[2m > [22m[2mgerçek kayıtlarda simetri dökümü[2m > [22m[2moperatör çerçevesi ve taze profil
+[22m[39m
+########## A) operatör çerçevesi HİBRİT 6 × 8 m (kayıt büyükse büyür)
+
+
+=== cihaz-ble-20261021-145804-380.bin · 155688 bayt · 3280 nokta · ble
+çerçeve 12.40 × 14.70 m · ızgara 96 · hücre 836 · %50 analiz 21.6 ms · tespit 24 (metal 24 · düşük 0)
+  -- %50 tespitler:
+  1. metal · 0.26 × 0.31 m · z 4.707 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  2. metal · 0.13 × 0.15 m · z 2.262 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  3. metal · 0.52 × 0.46 m · z 4.125 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  4. metal · 0.26 × 0.15 m · z 3.88 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  5. metal · 0.13 × 0.15 m · z 3.242 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  6. metal · 0.13 × 0.15 m · z 5.393 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  7. metal · 0.13 × 0.15 m · z 2.793 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  8. metal · 0.13 × 0.15 m · z 4.833 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  9. metal · 0.13 × 0.15 m · z 4.794 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  10. metal · 0.13 × 0.15 m · z 2.19 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  11. metal · 0.13 × 0.15 m · z 5.384 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  12. metal · 0.13 × 0.31 m · z 4.687 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  13. metal · 0.13 × 0.15 m · z 5.708 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  14. metal · 0.13 × 0.15 m · z 5.724 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  15. metal · 0.13 × 0.15 m · z 2.208 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  16. metal · 0.26 × 0.31 m · z 4.573 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  17. metal · 0.13 × 0.15 m · z 2.295 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  18. metal · 0.13 × 0.15 m · z 4.601 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  19. metal · 0.13 × 0.15 m · z 2.415 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  20. metal · 0.13 × 0.15 m · z 5.448 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  21. metal · 0.13 × 0.15 m · z 5.536 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  22. metal · 0.13 × 0.15 m · z 3.112 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  23. metal · 0.13 × 0.15 m · z 3.613 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  24. metal · 0.13 × 0.15 m · z 4.712 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  (%50'de düşük bölge YOK — simetri kuralı bu kayıtta sınıf değiştiremez)
+  -- %100: tespit 24 · düşük 1 · 12.3 ms
+  1. void · 0.65 × 0.92 m · z 1.181 · simetri %64 (x %64 · y %83) · güvenilir (5 sütun) · geometrik kural: CHAMBER → SİMETRİ: iki eksen asimetrik (%64 · %83) → BOŞLUK
+
+=== cihaz-ble-20261021-150159-582.bin · 48191 bayt · 1130 nokta · ble
+çerçeve 6.00 × 8.00 m · ızgara 96 · hücre 75 · %50 analiz 0.7 ms · tespit 4 (metal 4 · düşük 0)
+  -- %50 tespitler:
+  1. metal · 0.06 × 0.08 m · z 2.295 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  2. metal · 0.06 × 0.08 m · z 2.723 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  3. metal · 0.06 × 0.08 m · z 2.927 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  4. metal · 0.06 × 0.08 m · z 2.388 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  (%50'de düşük bölge YOK — simetri kuralı bu kayıtta sınıf değiştiremez)
+  -- %100: tespit 4 · düşük 0 · 0.7 ms
+
+=== cihaz-ble-20261024-152710-967.bin · 11210 bayt · 225 nokta · ble
+çerçeve 6.00 × 8.00 m · ızgara 96 · hücre 192 · %50 analiz 1.8 ms · tespit 8 (metal 7 · düşük 1)
+  -- %50 tespitler:
+  1. metal · 0.06 × 0.08 m · z 2.09 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  2. metal · 0.06 × 0.08 m · z 3.535 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  3. metal · 0.06 × 0.08 m · z 2.941 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  4. metal · 0.06 × 0.08 m · z 2.837 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  5. void · 0.06 × 0.08 m · z 2.028 · simetri — · güvenilmez (0 sütun) · geometrik kural: VOID — açıklık 0.06 m < 0.45 m (obje ölçeği altı)
+  6. metal · 0.06 × 0.08 m · z 2.709 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  7. metal · 0.06 × 0.08 m · z 2.69 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  8. metal · 0.06 × 0.08 m · z 2.644 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  -- %100: tespit 8 · düşük 1 · 2.0 ms
+  1. void · 0.06 × 0.08 m · z 2.028 · simetri — · güvenilmez (0 sütun) · geometrik kural: VOID — açıklık 0.06 m < 0.45 m (obje ölçeği altı)
+
+=== cihaz-ble-20261024-152740-682.bin · 12817 bayt · 273 nokta · ble
+çerçeve 6.50 × 9.60 m · ızgara 96 · hücre 151 · %50 analiz 1.2 ms · tespit 8 (metal 8 · düşük 0)
+  -- %50 tespitler:
+  1. metal · 0.07 × 0.10 m · z 2.473 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  2. metal · 0.07 × 0.10 m · z 2.79 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  3. metal · 0.07 × 0.10 m · z 2.714 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  4. metal · 0.07 × 0.10 m · z 2.357 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  5. metal · 0.07 × 0.10 m · z 2.789 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  6. metal · 0.07 × 0.10 m · z 2.597 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  7. metal · 0.07 × 0.10 m · z 2.333 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  8. metal · 0.07 × 0.10 m · z 2.209 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  (%50'de düşük bölge YOK — simetri kuralı bu kayıtta sınıf değiştiremez)
+  -- %100: tespit 9 · düşük 1 · 1.2 ms
+  1. void · 0.54 × 0.40 m · z 1.01 · simetri %86 (x %86 · y %92) · güvenilmez (4 sütun) · geometrik kural: VOID — açıklık 0.40 m < 0.45 m (obje ölçeği altı)
+
+=== cihaz-ble-20261024-152847-251.bin · 98066 bayt · 1990 nokta · ble
+çerçeve 12.10 × 13.20 m · ızgara 96 · hücre 1118 · %50 analiz 10.0 ms · tespit 48 (metal 48 · düşük 0)
+  -- %50 tespitler:
+  1. metal · 0.13 × 0.14 m · z 2.326 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  2. metal · 0.13 × 0.14 m · z 2.612 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  3. metal · 0.13 × 0.14 m · z 2.481 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  4. metal · 0.13 × 0.14 m · z 2.122 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  5. metal · 0.13 × 0.14 m · z 2.694 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  6. metal · 0.25 × 0.28 m · z 2.933 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  7. metal · 0.13 × 0.14 m · z 2.2 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  8. metal · 0.13 × 0.14 m · z 2.334 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  9. metal · 0.13 × 0.14 m · z 2.175 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  10. metal · 0.13 × 0.14 m · z 2.096 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  11. metal · 0.13 × 0.14 m · z 2.499 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  12. metal · 0.25 × 0.14 m · z 2.883 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  13. metal · 0.38 × 0.27 m · z 3.163 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  14. metal · 0.13 × 0.14 m · z 2.523 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  15. metal · 0.25 × 0.14 m · z 2.846 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  16. metal · 0.13 × 0.14 m · z 2.617 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  17. metal · 0.13 × 0.14 m · z 2.685 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  18. metal · 0.13 × 0.14 m · z 2.396 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  19. metal · 0.25 × 0.41 m · z 2.027 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  20. metal · 0.13 × 0.14 m · z 3.731 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  21. metal · 0.13 × 0.14 m · z 2.228 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  22. metal · 0.13 × 0.14 m · z 2.431 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  23. metal · 0.13 × 0.14 m · z 2.658 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  24. metal · 0.25 × 0.14 m · z 2.084 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  25. metal · 0.13 × 0.28 m · z 3.664 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  26. metal · 0.13 × 0.14 m · z 4.094 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  27. metal · 0.25 × 0.28 m · z 3.284 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  28. metal · 0.13 × 0.14 m · z 2.285 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  29. metal · 0.13 × 0.14 m · z 2.891 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  30. metal · 0.13 × 0.14 m · z 2.262 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  31. metal · 0.13 × 0.14 m · z 3.783 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  32. metal · 0.13 × 0.14 m · z 2.383 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  33. metal · 0.25 × 0.14 m · z 2.196 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  34. metal · 0.13 × 0.14 m · z 2.102 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  35. metal · 0.13 × 0.14 m · z 2.358 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  36. metal · 0.13 × 0.14 m · z 2.205 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  37. metal · 0.13 × 0.14 m · z 2.555 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  38. metal · 0.13 × 0.14 m · z 2.494 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  39. metal · 0.25 × 0.27 m · z 2.66 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  40. metal · 0.13 × 0.14 m · z 2.356 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  41. metal · 0.13 × 0.14 m · z 2.259 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  42. metal · 0.13 × 0.14 m · z 2.482 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  43. metal · 0.13 × 0.14 m · z 2.405 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  44. metal · 0.13 × 0.14 m · z 3.574 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  45. metal · 0.13 × 0.14 m · z 2.452 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  46. metal · 0.13 × 0.14 m · z 2.009 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  47. metal · 0.25 × 0.14 m · z 3.513 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  48. metal · 0.13 × 0.14 m · z 2.82 · simetri — · güvenilmez (0 sütun) · pozitif küme → METAL (simetri ölçülmez, sınıf yayılımdan)
+  (%50'de düşük bölge YOK — simetri kuralı bu kayıtta sınıf değiştiremez)
+  -- %100: tespit 48 · düşük 0 · 12.2 ms
+
+TOPLAM (5 kayıt, %50): tespit 92 · düşük 1 · simetrisi güvenilir düşük 0 · sınıfı simetri değiştirdi 0
+
+[90mstdout[2m | ui/live/__tests__/zzSymmetryRealProbe.test.js[2m > [22m[2mgerçek kayıtlarda simetri dökümü[2m > [22m[2mtaze profil: kayıtlı çerçeve yok
+[22m[39m
+########## B) kayıtlı operatör çerçevesi YOK — 30 m varsayılanı
+cihaz-ble-20261021-145804-380.bin · 3280 nokta · çerçeve 30.0 × 30.0 m · hücre 314 · %50 tespit 10/düşük 0 · %100 tespit 10/düşük 0
+cihaz-ble-20261021-150159-582.bin · 1130 nokta · çerçeve 30.0 × 30.0 m · hücre 30 · %50 tespit 1/düşük 0 · %100 tespit 1/düşük 0
+cihaz-ble-20261024-152710-967.bin · 225 nokta · çerçeve 30.0 × 30.0 m · hücre 104 · %50 tespit 5/düşük 2 · %100 tespit 3/düşük 0
+cihaz-ble-20261024-152740-682.bin · 273 nokta · çerçeve 30.0 × 30.0 m · hücre 68 · %50 tespit 3/düşük 0 · %100 tespit 2/düşük 0
+cihaz-ble-20261024-152847-251.bin · 1990 nokta · çerçeve 30.0 × 30.0 m · hücre 433 · %50 tespit 15/düşük 0 · %100 tespit 9/düşük 0
+
+ [32m✓[39m ui/live/__tests__/zzSymmetryRealProbe.test.js [2m([22m[2m2 tests[22m[2m)[22m[32m 244[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m   Start at [22m 13:04:09
+[2m   Duration [22m 1.30s[2m (transform 300ms, setup 0ms, import 857ms, tests 244ms, environment 0ms)[22m
+

@@ -20,20 +20,22 @@ Votex, manyetik anomali haritalarını görselleştiren, maskeleyen ve yorumlaya
 
 `KURULUM_PAKETLERI/` altındaki birleşik kurulumu kullanın:
 
-- `Votex_<sürüm>_Kurulum.exe` — VOTEX + DTA + runtime'lar (önerilen)
-- `VotexArtemis_<sürüm>_Kurulum.exe` — yalnız VOTEX (DTA'sız, ~58 MB)
+- `Votex_<sürüm>_Kurulum.exe` — VOTEX + DTA + runtime'lar (Proton ELIC tarafı; GÖRÜNTÜ · CSV VERİ · HİBRİT · ARAÇLAR · SİSTEM)
+- `VotexArtemis_<sürüm>_Kurulum.exe` — ayrı program **VotexArtemis** (Artemis cihazı / LEGACY3DMAG · ARAÇLAR · SİSTEM; DTA'sız, hesap motoru VotexProb.exe)
 
-Kurulum `{autopf}` altına yerleşir; DTA yapılandırma, log ve raporlar `%APPDATA%\DFT\DerinTaramaAsistan` ağacında tutulur (Program Files yazma gerektirmez).
+Kurulum `{autopf}` altına yerleşir; VOTEX verileri `%APPDATA%\Votex`, VotexArtemis verileri `%APPDATA%\VotexArtemis` altında tutulur, DTA yapılandırma, log ve raporları ise `%APPDATA%\DFT\DerinTaramaAsistan` ağacındadır (Program Files yazma gerektirmez).
 
 ## Geliştirici
 
 ```bash
 npm install            # bağımlılıklar
 npm run dev            # Vite geliştirme sunucusu (Tauri ile)
+npm run build          # Votex (Proton ELIC) ön yüzü → dist/
+npm run build:artemis  # VotexArtemis (Legacy3DMAG) ön yüzü → dist-artemis/
 npm run test:js        # vitest (600+ test)
 npm run check:rust     # cargo check
 npm run test:rust      # cargo test --lib
-npm run release        # sürüm artışı + testler + NSIS + birleşik setup
+npm run release        # sürüm artışı + testler + NSIS + birleşik setup (iki program)
 ```
 
 ### Depo düzeni
@@ -46,6 +48,16 @@ npm run release        # sürüm artışı + testler + NSIS + birleşik setup
 | `modules/dft_packager/` | Inno Setup + NSIS paketleme betikleri |
 | `scripts/` | `release.mjs`, UI sağlık denetimi, CI yardımcıları |
 
+### Respan Gateway (DTA HUD okuması)
+
+DTA'nın ELIC HUD okuması (`Derin_Tarama_Asistan/actions/compass_reader.py` → `_read_hud_with_gemini`) süreç içi **Respan Gateway** üzerinden gider: `Derin_Tarama_Asistan/actions/respan_gateway.py` mevcut `gemini_api_key` değeriyle (konum `config/api_keys.json`, repoda izlenmez) bir Gemini sağlayıcısı kurar ve OpenAI uyumlu `/v1/chat/completions` isteğini Gemini'ye çevirir. Respan hesabı, `RESPAN_API_KEY`, kredi veya izleme ihracatı **gerekmez**; anahtar yalnız bellekteki config sözlüğünde yaşar, dosyaya/log'a/kullanıcıya yazılmaz. Paket kurulu değilse, anahtar boşsa ya da gateway yanıt vermezse kod doğrudan `google-genai` yoluna düşer — davranış değişmez.
+
+- Kurulum: `.venv\Scripts\python.exe -m pip install --only-binary=:all: respan-gateway==0.3.0` (Python 3.10+; tekerlekler macOS x64/arm64, Linux x64/arm64 glibc 2.28+, Windows x64)
+- Odaklı kontrol (yerel sahte sağlayıcı; gerçek anahtar ve dış ağ yok): `.venv\Scripts\python.exe -m pytest Derin_Tarama_Asistan/tests/test_respan_gateway.py -q` → 9 test
+- Ölçülen sonuç (30.10.2026, `Derin_Tarama_Asistan/tests/sample_elic_screen.png`): uygulama yolu gateway üzerinden `POST /v1beta/openai/chat/completions` attı (model `gemini-2.5-flash`, içerik parçaları `text + image_url`), HUD alanları okundu (`heading NE/45°`, `depth 1.5 m`, `anomaly_gauge 19`, `active_sensor magnetic`); uçtan uca 66 ms, gateway'in kendi ek yükü ~3,5 ms ve istek `gw.requests()` kaydına düştü (`provider: gemini`, `status: 200`). **Canlı Gemini isteği doğrulanmadı** — bu ortamda sağlayıcı anahtarı yok; yerel ölçüm kablolamayı doğrular, sağlayıcı yanıtını değil.
+- Normal çalıştırma: `Derin_Tarama_Asistan\baslat.bat` (veya `python Derin_Tarama_Asistan/main.py`); HUD okuması aynı yoldan geçer. Ölçüm/ayna için Gemini sağlayıcısını başka bir uca yönlendirmek isterseniz `RESPAN_GEMINI_OPENAI_CHAT_URL` ayarlayın (dağıtımda boş kalır). Yerel sunucu kiplini (`gw.serve()`) kullanmıyoruz: gateway süreç içinde çalışır ve dinleyici açmaz.
+- Kılavuz: [respan-gateway](https://github.com/respanai/respan-gateway?utm_source=freebuff&utm_medium=paid&utm_campaign=respan-gateway&bfcid=bfc_1.eyJpZCI6ImFiZWFjMmYzLTFiOTctNGJiMC04NmUyLTdiZWIxYzZjZWNlOSIsImMiOiIyMDM2ODZkZS1mMzg0LTQ4NTQtYmViNC1hYzBiYWRmNmM1NTUiLCJrIjoiM2IxMGE4YmUtNzgyOS00MmJhLWFmNmEtYmI0YWUxZTRhY2Y4IiwiaWF0IjoxNzkzMzgyOTMxfQ.PMcqJPJ-xWiJeMMXloNmI0pbsZtuQaSau_Q44yIlQ9E) · [Python paketi v0.3.0](https://github.com/respanai/respan-gateway/blob/v0.3.0/python/README.md)
+
 ### Sürümleme kuralı
 
-Sürüm `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `Cargo.lock`, `src-tauri/tauri.conf.json`, `modules/dft_packager/DFT_Suite.iss`, `VotexArtemis.iss`, `build_single_setup.py` ve `CHANGELOG.md` arasında senkron tutulur; her işlem sonrası `npm run release` ile yeni kurulum paketleri üretilir. Ayrıntılar için [AGENTS.md](AGENTS.md).
+Sürüm `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `Cargo.lock`, `src-tauri/tauri.conf.json`, `modules/dft_packager/DFT_Suite.iss`, `VotexArtemis.iss`, `build_single_setup.py` ve `CHANGELOG.md` arasında senkron tutulur; her işlem sonrası `npm run release` ile yeni kurulum paketleri üretilir. Aynı kaynak ağacı iki program derler: `VITE_APP_MODE=elic` (varsayılan) → `npm run build` + `npm run build:installer` + `build_single_setup.py --skip-tauri` Votex'i, `VITE_APP_MODE=artemis` → `npm run build:artemis` + `npm run build:installer:artemis` + `build_single_setup.py --artemis --skip-tauri` VotexArtemis'i üretir; `npm run release` ikisini birlikte paketler. Ayrıntılar için [AGENTS.md](AGENTS.md).
