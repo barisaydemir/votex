@@ -37,6 +37,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: JavaScript kaynaklarını LF ile yeniden yaz
+        # Runner global core.autocrlf=true ayarı .gitattributes eol=lf
+        # dosyalarını bile CRLF bırakabiliyor. Convert edip tracked JS kaynaklarını
+        # tekrar yazarak hem test hem build için kesin LF çalışma kopyası sağla.
+        shell: bash
+        run: |
+          git ls-files -z '*.js' '*.mjs' '*.cjs' '*.ts' | while IFS= read -r -d '' file; do
+            sed -i 's/\r$//' "$file"
+          done
+
       - name: Runner araç yolları (cargo — self-hosted makineye özel)
         # cargo kullanıcı profilinde kurulu (~/.cargo) ve servisin env
         # anlık görüntüsüne girmemiş olabilir. GITHUB_PATH/GITHUB_ENV

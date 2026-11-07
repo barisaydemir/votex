@@ -38,6 +38,13 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      - name: Git for Windows araçlarını PATH'e ekle
+        # upload-pages-artifact action'ı tar ve bash'i PATH üzerinden çağırır;
+        # Windows runner'ın explicit bash shell ayarı action subprocess'lerine
+        # otomatik taşınmadığından Git'in usr/bin dizinini açıkça bildir.
+        shell: bash
+        run: echo 'C:/Program Files/Git/usr/bin' >> "$GITHUB_PATH"
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
