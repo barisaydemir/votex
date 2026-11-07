@@ -13,6 +13,7 @@
 
 import { state } from '../app/state.js';
 import { invalidate } from './scene.js';
+import { MAG_UNIT_LABEL } from '../device/magUnit.js';
 
 // ── Durum ──
 let _canvas = null;
@@ -244,7 +245,7 @@ export function drawProfile(grid, point, mode = 'horizontal', opts = {}) {
   _ctx.font = '9px monospace';
   _ctx.textAlign = 'right';
   _ctx.fillText(
-    `nT: ${vMin.toFixed(0)}..${vMax.toFixed(0)} | Ort: ${(values.reduce((a, b) => a + b, 0) / values.length).toFixed(0)}`,
+    `${MAG_UNIT_LABEL}: ${vMin.toFixed(0)}..${vMax.toFixed(0)} | Ort: ${(values.reduce((a, b) => a + b, 0) / values.length).toFixed(0)}`,
     W - margin.right, 14
   );
 

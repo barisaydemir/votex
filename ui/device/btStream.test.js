@@ -13,6 +13,8 @@ import {
   isPointMessage,
   legacyRowToHeatPoint,
   legacyRowToMeterPoint,
+  legacyRowsToDeviceAxes,
+  LIVE_MAP_MODE,
   legacyRowsToHeatPoints,
   legacyRowsToMeterPoints,
   resolveLegacyFieldColumns,
@@ -324,6 +326,49 @@ describe("buildLegacyJsonFromMessages", () => {
     expect(metaOnly.pointCount).toBe(0);
   });
 
+  it("KONUM KAYNAĞI reddedilirse belge ÜRETİLMEZ (DİK haritası çizilmez)", () => {
+    // Gerçek cihaz deseni: |#2#3| sabit (yerçekimi), bileşenler yay çiziyor.
+    // Operatörün eşlemesi (`#2/#3` = konum) uygulansa bile çift konum değildir.
+    const rows = [];
+    for (let i = 0; i < 60; i += 1) {
+      const rad = (2 * Math.PI * i) / 60;
+      rows.push([
+        i,
+        Math.round(1035 * Math.cos(rad)),
+        Math.round(1035 * Math.sin(rad)),
+        0, 40, -171, -129, -145, -83, -954, 0, 163,
+      ]);
+    }
+    const r = buildLegacyJsonFromMessages(rows, {
+      fieldRoles: { x_pos: "#2", y_pos: "#3", bx: "#4", by: "#5", bz: "#6" },
+      unit: "cm",
+    });
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("position");
+    expect(r.content).toBeUndefined();
+    expect(r.message).toContain("eğim");
+    expect(r.message).toContain("DİK haritası çizilmedi");
+    // Kısa künye ayrıca taşınır (panel/kart satırı bu biçimi kullanır).
+    expect(r.positionNote).toContain("konum yok — çift eğim/yönelim");
+    expect(r.pointCount).toBe(60);
+  });
+
+  it("gerçek yürüyüşte belge kurulur (aşırı eleme yok)", () => {
+    // İKİ EKSEN de değişir: sabit `y` koordinat değildir (kapı `stuck` der) —
+    // burada amaç eleme yapmadığını göstermek, o yüzden yürüyüş gerçek bir
+    // yürüyüştür (x: 20 cm/adım, y: 5 cm/adım).
+    const rows = [];
+    for (let i = 0; i < 60; i += 1) {
+      rows.push([i, i * 20, i * 5, 0, 40, -171, -129, -145, -83, -954, 0, 163]);
+    }
+    const r = buildLegacyJsonFromMessages(rows, {
+      fieldRoles: { x_pos: "#2", y_pos: "#3", bx: "#4", by: "#5", bz: "#6" },
+      unit: "cm",
+    });
+    expect(r.ok).toBe(true);
+    expect(r.pointCount).toBe(60);
+  });
+
   it("ek satır gelen akışta segment_ranges bilinçli olarak düşer", () => {
     const doc = {
       metadata: { device_code: "Legacy3DMag" },
@@ -340,7 +385,7 @@ describe("buildLegacyJsonFromMessages", () => {
 
 describe("resolveLegacyFieldColumns", () => {
   it("standart Legacy sütunlarını çözer (x/y/z manyetik, *_coords konum)", () => {
-    expect(resolveLegacyFieldColumns(LEGACY_STANDARD_COLUMNS)).toEqual({
+    expect(resolveLegacyFieldColumns(LEGACY_STANDARD_COLUMNS)).toMatchObject({
       bx: 1,
       by: 2,
       bz: 3,
@@ -350,14 +395,14 @@ describe("resolveLegacyFieldColumns", () => {
   });
 
   it("Bx/By/Bz + konum takma adlarını tanır (Rust parse_outer_and_table ile aynı)", () => {
-    expect(resolveLegacyFieldColumns(["time", "bx", "by", "bz", "x_coords", "y_coords"])).toEqual({
+    expect(resolveLegacyFieldColumns(["time", "bx", "by", "bz", "x_coords", "y_coords"])).toMatchObject({
       bx: 1,
       by: 2,
       bz: 3,
       xm: 4,
       ym: 5,
     });
-    expect(resolveLegacyFieldColumns(["mag_x", "mag_y", "mag_z", "pos_x", "pos_y"])).toEqual({
+    expect(resolveLegacyFieldColumns(["mag_x", "mag_y", "mag_z", "pos_x", "pos_y"])).toMatchObject({
       bx: 0,
       by: 1,
       bz: 2,
@@ -367,13 +412,26 @@ describe("resolveLegacyFieldColumns", () => {
   });
 
   it("B bileşenleri varsa konum x/y'ye düşer (bx/by/bz + x/y metre)", () => {
-    expect(resolveLegacyFieldColumns(["bx", "by", "bz", "x", "y"])).toEqual({
+    expect(resolveLegacyFieldColumns(["bx", "by", "bz", "x", "y"])).toMatchObject({
       bx: 0,
       by: 1,
       bz: 2,
       xm: 3,
       ym: 4,
     });
+  });
+
+  it("ivmeölçer YALNIZ adı açıkken çözülür; adsız 12 kanalda TAHMİN edilmez", () => {
+    expect(resolveLegacyFieldColumns(["ax", "ay", "az", "bx", "by", "bz", "x_coords", "y_coords"])).toMatchObject({
+      acc: { ax: 0, ay: 1, az: 2 },
+      bx: 3,
+      by: 4,
+      bz: 5,
+      xm: 6,
+      ym: 7,
+    });
+    // Başlıksız 12 kanallı akış (`#1…#12`): ivme üçlüsü bilinmiyor → `acc` yok.
+    expect(resolveLegacyFieldColumns(LEGACY_STANDARD_COLUMNS).acc).toBeNull();
   });
 
   it("konum veya manyetik sütun eksikse sessiz tahmin üretmez (null)", () => {
@@ -427,9 +485,72 @@ describe("legacyRowToMeterPoint / legacyRowsToMeterPoints (HİBRİT veri köprü
       [0, "bozuk", 0, 0, 1, 1],
     ]);
     expect(points).toEqual([
-      { x: 0, y: 0, magnetic: 5 },
-      { x: 2, y: 3, magnetic: 5 },
+      { x: 0, y: 0, z: null, magnetic: 5, mag: [3, 4, 0], acc: null },
+      { x: 2, y: 3, z: null, magnetic: 5, mag: [0, 0, 5], acc: null },
     ]);
+  });
+
+  it("adlandırılmış akışta ivme üçlüsü noktaya taşınır (baş ölçümünün girdisi)", () => {
+    const cols = ["ax", "ay", "az", "bx", "by", "bz", "x_coords", "y_coords"];
+    const points = legacyRowsToMeterPoints(cols, [[0, 0, 1000, 300, 0, 0, 1, 2]]);
+    expect(points).toHaveLength(1);
+    expect(points[0].acc).toEqual([0, 0, 1000]);
+    expect(points[0].mag).toEqual([300, 0, 0]);
+    // Okunamayan ivme hücresi noktayı düşürmez ama baş da üretilmez.
+    const broken = legacyRowsToMeterPoints(cols, [["", 0, 1000, 300, 0, 0, 1, 2]]);
+    expect(broken[0].acc).toBeNull();
+  });
+
+  it("Z eşlenmişse noktada taşınır, yoksa null kalır (uydurma 0 yok)", () => {
+    const cols = resolveLegacyFieldColumns(["bx", "by", "bz", "x_coords", "y_coords", "z_coords"]);
+    expect(cols.zm).toBe(5);
+    const pts = legacyRowsToMeterPoints(["bx", "by", "bz", "x_coords", "y_coords", "z_coords"], [[3, 4, 0, 1.5, 2.5, -0.75]]);
+    expect(pts).toHaveLength(1);
+    expect(pts[0].z).toBeCloseTo(-0.75);
+    const heat = legacyRowToHeatPoint([3, 4, 0, 1.5, 2.5, -0.75], cols);
+    expect(heat.z).toBeCloseTo(-0.75 * HEAT_PX_PER_M);
+    // Z'siz akışta z null, heat eski davranışla y'ye düşer.
+    const plain = resolveLegacyFieldColumns(LEGACY_STANDARD_COLUMNS);
+    expect(plain.zm).toBe(-1);
+    const p0 = legacyRowToMeterPoint([0, 3, 4, 0, 1.5, 2.5], plain);
+    expect(p0.z).toBeNull();
+  });
+});
+
+/**
+ * HARİTA MODU — kapı noktayı SİLMEZ, iddiayı kapatır (operatör, 2026-10-29).
+ *
+ * Ölçülen kusur: `deviceMeterPoints` "çiz" diyordu (positionDrawPolicy) ama
+ * dönüşüm katmanı kapıyı YENİDEN uyguluyordu; canlı 2B harita ve 3B boşluklar
+ * boş kalıyordu. Bayrak dönüşüme geçtiğinde nokta üretilir — HİBRİT/DİK yolu
+ * ise varsayılanda hâlâ susar (ikinci bir çizim kuralı yok).
+ */
+describe("harita modu — reddedilen konum çifti yine çizilir", () => {
+  /** Sabit büyüklüklü dönen çift (gerçek `#2/#3` gibi: |çift| ≈ 5 m, döner). */
+  const rotatingRows = (n = 120) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (2 * Math.PI * i) / n;
+      return [i, 100, 200, 300, 5 * Math.cos(a), 5 * Math.sin(a)];
+    });
+
+  it("varsayılan yol kapıyı DİNLER (HİBRİT/DİK boş dizi)", () => {
+    expect(legacyRowsToMeterPoints(LEGACY_STANDARD_COLUMNS, rotatingRows())).toEqual([]);
+    expect(legacyRowsToHeatPoints(LEGACY_STANDARD_COLUMNS, rotatingRows())).toEqual([]);
+  });
+
+  it("LIVE_MAP_MODE noktaları çizer ve |B| ölçümden gelir", () => {
+    const points = legacyRowsToMeterPoints(LEGACY_STANDARD_COLUMNS, rotatingRows(), LIVE_MAP_MODE);
+    expect(points).toHaveLength(120);
+    expect(points[0].magnetic).toBeCloseTo(Math.hypot(100, 200, 300));
+    const heat = legacyRowsToHeatPoints(LEGACY_STANDARD_COLUMNS, rotatingRows(), LIVE_MAP_MODE);
+    expect(heat).toHaveLength(120);
+  });
+
+  it("ısı biriktiricisi bayrağı geçirir (2B canlı harita boş kalmaz)", () => {
+    const rows = rotatingRows();
+    expect(createLiveHeatAccumulator().update(rows)).toEqual([]);
+    const acc = createLiveHeatAccumulator(LIVE_MAP_MODE);
+    expect(acc.update(rows)).toHaveLength(rows.length);
   });
 });
 
@@ -599,5 +720,25 @@ describe("koordinat birimi (ölçek + dönüşüm raporu)", () => {
     expect(out.scan.data[0][1]).toBe(2);
     expect(built.conversion.unit).toBe("m");
     expect(out.metadata.coordinate_input_unit).toBeUndefined();
+  });
+});
+
+describe("legacyRowsToDeviceAxes", () => {
+  const cols = ["#1", "#2", "#3", "#4", "#5", "#6", "#7", "#8", "#9", "#10", "#11", "#12"];
+  const row = (lidar, scan) => ["0", "0", "0", "1", "2", "3", "0", "0", "0", String(lidar), "0", String(scan)];
+
+  it("ham #10/#12 dizilerini olduğu gibi okur", () => {
+    const out = legacyRowsToDeviceAxes(cols, [row(100, 5), row(200, 9)]);
+    expect(out).toEqual({ lidar: [100, 200], scan: [5, 9] });
+  });
+
+  it("adlı sütunda kanal yoktur (uydurma eşleme yok)", () => {
+    const out = legacyRowsToDeviceAxes(["bx", "by", "bz"], [[1, 2, 3]]);
+    expect(out).toEqual({ lidar: [], scan: [] });
+  });
+
+  it("okunamayan hücre atlanır (kanallar bağımsız dizidir)", () => {
+    const out = legacyRowsToDeviceAxes(cols, [row("bozuk", 5), row(200, 9)]);
+    expect(out).toEqual({ lidar: [200], scan: [5, 9] });
   });
 });

@@ -8,6 +8,7 @@ import {
   exportSessionJson,
   importSessionJson,
 } from "../sessionManager.js";
+import { getVoidStrokes, setVoidStrokes } from "../../viewer/voidSliceView.js";
 
 // Mock localStorage
 const store = {};
@@ -100,6 +101,31 @@ describe("sessionManager", () => {
   it("importSessionJson geçersiz JSON ile false döner", () => {
     expect(importSessionJson("not json")).toBe(false);
     expect(importSessionJson("{}")).toBe(false);
+  });
+
+  it("boşluk dilimi işaretleri oturuma yazılır ve geri yüklenir", () => {
+    setVoidStrokes([{ gridSize: 48, cells: [0, 1, 2], slice: 2, areaM2: null }]);
+    const snap = saveSession("İşaretli");
+    expect(snap.voidStrokes.length).toBe(1);
+    expect(snap.voidStrokes[0].cells).toEqual([0, 1, 2]);
+
+    setVoidStrokes([]);
+    const json = JSON.stringify({ ...snap, id: "x", timestamp: new Date().toISOString() });
+    expect(importSessionJson(json)).toBe(true);
+    const restored = getVoidStrokes();
+    expect(restored.length).toBe(1);
+    expect(restored[0].slice).toBe(2);
+    // Alan yokluğu 0 m² olarak geri yüklenmez (Number(null) tuzağı).
+    expect(restored[0].areaM2).toBeNull();
+  });
+
+  it("bozuk boşluk kaydı oturumdan yüklenirken düşer", () => {
+    const json = JSON.stringify({
+      timestamp: new Date().toISOString(),
+      voidStrokes: [{ gridSize: 48, cells: [] }, "bozuk", { gridSize: 48, cells: [5], slice: 1 }],
+    });
+    expect(importSessionJson(json)).toBe(true);
+    expect(getVoidStrokes().length).toBe(1);
   });
 
   it("maksimum 20 oturum tutar", () => {

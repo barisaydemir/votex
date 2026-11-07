@@ -226,6 +226,52 @@ export function recordRecentEntries(library) {
 }
 
 /**
+ * "Önceki kaydı oynat" HEDEFİ — boş kayıt seçilmez.
+ *
+ * Ölçüldü (29 Ekim 2026): "↺ Son kaydı yükle" bu oturumun kayıt yolunu okuyordu;
+ * en yeni dosya 0 bayt (kayıt başlatılıp veri gelmeden durdurulmuş) olduğunda
+ * sahne boş kalıyor ve operatör "önceki kayıt oynatılmıyor" görüyordu.
+ *
+ * Kural TEK yerde: (a) bu oturumun kaydı dolu ise o, (b) değilse listede
+ * EN YENİ dolu kayıt. Hiçbiri yoksa yol boş + sebep — uydurma dosya yok.
+ *
+ * @param {{currentPath?:string, rows?:Array<{path:string,label:string,bytes:number}>}} [input]
+ * @returns {{path:string, source:'current'|'recent'|'none', skipped:Array<object>, reason:string}}
+ */
+export function recordReplayTarget({ currentPath = "", rows = [] } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const usable = (row) => Number(row?.bytes) > 0;
+  const path = String(currentPath || "").trim();
+  const currentRow = path ? list.find((row) => row.path === path) || null : null;
+  // Listede bulunmayan (taze taranmamış) yolun boyutu bilinmiyor → engellenemez.
+  if (path && (!currentRow || usable(currentRow))) {
+    return { path, source: "current", skipped: [], reason: "" };
+  }
+  const skipped = [];
+  for (const row of list) {
+    if (usable(row)) {
+      return {
+        path: String(row.path || "").trim(),
+        source: "recent",
+        skipped,
+        reason: skipped.length
+          ? `en yeni kayıt boş (0 bayt) — bir önceki yüklendi: ${row.label || row.path}`
+          : "",
+      };
+    }
+    skipped.push({ path: String(row.path || "").trim(), label: row.label || "" });
+  }
+  return {
+    path: "",
+    source: "none",
+    skipped,
+    reason: list.length
+      ? `son ${list.length} kaydın hepsi boş (0 bayt) — yüklenecek ölçüm yok`
+      : "yüklenecek kayıt yok — önce ⏺ Kaydı başlat ile kayıt oluşturun",
+  };
+}
+
+/**
  * Liste boşken satırın yazdığı sebep (liste doluyken BOŞ metin).
  *
  * "Kayıt yok" demek için kaydın gerçekten olmadığı bilinmeli: köprü yok,

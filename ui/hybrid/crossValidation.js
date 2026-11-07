@@ -11,6 +11,8 @@
  *   - Genel güvenilirlik raporu üret
  */
 
+import { MAG_UNIT_LABEL } from "../device/magUnit.js";
+
 // ── Sabitler ──
 
 /** Eşleme eşiği (metre) — aynı yapı olarak kabul edilen maks mesafe */
@@ -416,7 +418,7 @@ export function generateReport(stats, matches, mismatches) {
     for (const m of mismatches.slice(0, 5)) {
       const reasons = [];
       if (!m.typeMatch) reasons.push('farklı tip');        if (m.depthDiff >= 2) reasons.push(`derinlik: ${m.depthDiff.toFixed(1)} m`);
-      if (m.magneticDiff >= 150) reasons.push(`manyetik: ${m.magneticDiff.toFixed(0)}nT`);
+      if (m.magneticDiff >= 150) reasons.push(`manyetik: ${m.magneticDiff.toFixed(0)} ${MAG_UNIT_LABEL}`);
 
       rows.push(`
         <div class="cv-match-row disagree">

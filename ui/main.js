@@ -52,6 +52,7 @@ import {
 } from "./viewer/structureLabels.js";
 import { bindFreeDrawPanel, renderFreeDrawPanel } from "./ui/freeDrawPanel.js";
 import { bindCsvPanel } from "./ui/csvPanel.js";
+import { refreshVoidSlice, setVoidStrokes } from "./viewer/voidSliceView.js";
 import { exportReport, exportSceneImage } from "./ui/reportExport.js";
 import { exportToKml } from "./ui/kmlExport.js";
 import { undo, redo, canUndo, canRedo, onHistoryChange, pushState } from "./ui/undoRedo.js";
@@ -66,6 +67,17 @@ import { bindModuleRail, setModule } from "./modules/rail.js";
 import { initHeartbeat, heartbeatSet } from "./ui/heartbeat.js";
 import { applyRightPanelFoldMemory, initTreeAnimations } from "./ui/treeAnimate.js";
 import { bindUiMemoryDiagnostics, bindUiMemoryReset } from "./ui/uiMemoryControl.js";
+import { bindTabletCheck } from "./app/tabletCheck.js";
+import { applyFieldMode } from "./app/fieldMode.js";
+// ÜRÜN ANALİTİĞİ (PostHog): rıza kapısı, anonim kimlik ve olay sözlüğü TEK
+// kaynakta (`ui/app/analytics.js`). Burada yalnız olay yazılır; anahtar koda
+// gömülmez (derleme ortamı: `VITE_POSTHOG_KEY`).
+import {
+  ANALYTICS_EVENTS,
+  bindAnalyticsConsentControl,
+  startProductAnalytics,
+  trackEvent,
+} from "./app/analytics.js";
 import { applyDtaLinkStatus, refreshDtaLink, startDtaLinkMonitor } from "./ui/dtaLink.js";
 import { bindDtaChatPanel } from "./ui/dtaChatPanel.js";
 import { logProbFromSurface, startProbEngineMonitor, refreshProbEngine } from "./ui/probEngine.js";
@@ -537,6 +549,16 @@ async function build3D() {
       mapDepthM: mapScaleValue("map-scale-depth"),
     });
     const stats = applySurface(surface, minConfidence, { resetKot: true });
+    // Ürün hunisinin son adımı: açılış → görüntü seçimi → ANALİZ. Sayılar
+    // ölçümden gelir; dosya adı/konum gönderilmez (bkz. analytics.js kural 3).
+    trackEvent(ANALYTICS_EVENTS.analysisCompleted, {
+      tab: "image",
+      accepted: stats.accepted,
+      rooms: stats.nRoom,
+      shafts: stats.nShaft,
+      tunnels: stats.tunnels.length,
+      metals: stats.metals.length,
+    });
     // 🔴 Metal alarm — SADECE image analizinden gelen metallere göre konumlandır
     activateMetalAlarm(surface);
     // Yeni analiz → önceki derin tarama geri-al durumunu temizle
@@ -1167,6 +1189,10 @@ $("btn-shape-pool")?.addEventListener("click", togglePoolFill);
       const xt = $("xray-toggle");
       if (xt) xt.checked = entry.data.enabled;
       setXray(entry.data.enabled);
+    } else if (entry.label === 'void-stroke') {
+      // Boşluk dilimi işareti: yığın TAM listeyi taşır (delta değil), katman
+      // sıfırdan kurulur — ayrı bir geri al yığını yok.
+      setVoidStrokes(isRedo ? entry.data.next : entry.data.prev);
     }
   }
 
@@ -1495,6 +1521,9 @@ window.addEventListener("votex:pending-file-set", () => {
   // Modül henüz yüklenmediyse (kayıt yok) çizilmiş bir HİBRİT sonucu da yoktur.
   if (analysisSurface("hybrid")) clearAnalysisSurface("hybrid");
   suggestScaleForPendingFile();
+  // Huni adımı: iki yükleme yolu (sürükle-bırak + yerel diyalog) bu tek olaydan
+  // geçer. Dosya adı gönderilmez (bkz. `ui/app/analytics.js` kural 3).
+  trackEvent(ANALYTICS_EVENTS.imageSelected, { app_mode: APP_MODE });
 });
 
 /**
@@ -2073,7 +2102,14 @@ setStatus(t("status.readyHint"));
 initHeartbeat();
 heartbeatSet("GÖRÜNTÜ · DTA");
 bindStagePaneControls({ onLayoutChange: () => import("./viewer/scene.js").then(({ onResize }) => onResize()) }); // 3D alanı için sol/sağ/DTA panellerini aç-kapat
-bindModuleRail(); // modül raynı + heartbeat + lazy modül yükleri
+// SAHA KATMANI (K1+K2): yalnız dokunmatik + dar ekranda 3B ilk ekranı alır ve
+// rayda CANLI 3D kalır (`ui/app/fieldMode.js`). Masaüstünde medya eşleşmez →
+// `data-saha` YAZILMAZ, CSS bloğu hiç uygulanmaz. Ray ilk modülü uyguladıktan
+// SONRA CANLI 3D'ye çekilir: sıra belirsizliği bırakma (iki yarışan setModule).
+const sahaMode = applyFieldMode();
+bindModuleRail().then(() => {
+  if (sahaMode) setModule("live");
+});
 // SİSTEM → Arayüz: kayıtlı belleği sil + varsayılan durumu HEMEN uygula
 // (bölümler kapalı, varsayılan sekme). Bellek/durum kuralları tek kaynakta.
 bindUiMemoryReset({
@@ -2092,8 +2128,24 @@ bindUiMemoryDiagnostics({
   defaultModule: defaultModuleFor(),
   defaultLabel: moduleInfo(defaultModuleFor())?.label || "",
 });
+// SİSTEM → Tablet bağlantısı: sahada üç kontrol (sayfa 1421 · köprü 1422 ·
+// güvenlik duvarı kuralı) tek düğmeyle. Ölçüm Rust'tan gelir, hüküm metni tek
+// kaynaktan (`tabletCheckText`) — burada ikinci bir hazırlık kuralı yok.
+bindTabletCheck();
 dismissBootSplash(t("boot.ready"));
 wireLicenseUi();
+// ── ÜRÜN ANALİTİĞİ (PostHog) ──
+// Rıza yüzeyi SİSTEM → Arayüz'dedir; onay yoksa SDK yüklenmez ve hiçbir olay
+// gitmez. Anahtar yoksa modül kapalı kalır ve panel bunu söyler (sahte "açık"
+// durum yazılmaz). Sürüm/yerel ayar yalnız kimlik özelliğidir, kişisel veri
+// değildir.
+const analyticsVersion = await getAppVersion().catch(() => null);
+bindAnalyticsConsentControl({
+  version: analyticsVersion,
+  locale: getLocale(),
+  notify: setStatus,
+});
+await startProductAnalytics({ version: analyticsVersion, locale: getLocale() });
 
 onLocaleChange(() => {
   logLine(t("msg.langSet", { lang: getLocale().toUpperCase() }), "ok");
@@ -2129,6 +2181,8 @@ startAutoSave();
 // Otomatik kaydı yükle (varsa)
 if (loadAutoSave()) {
   logLine("Otomatik kayıt yüklendi", "info");
+  // Oturumdan gelen boşluk işaretleri CSV paneli bağlandıktan SONRA çizilir.
+  refreshVoidSlice();
 }
 
 // Kaydet butonu
@@ -2168,6 +2222,7 @@ function renderSessionList() {
         setStatus("Oturum yüklendi");
         logLine("Oturum yüklendi", "info");
         if (state.surfaceState) applySurface(state.surfaceState);
+        refreshVoidSlice();
       }
     });
   });

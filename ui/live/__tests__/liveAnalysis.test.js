@@ -25,6 +25,7 @@ import {
   liveAnalysisNoteText,
   liveAnalysisText,
   shouldAutoAnalyze,
+  withScanPosition,
 } from "../liveAnalysis.js";
 
 const FRAME = { widthM: 6.6, lengthM: 6.6 };
@@ -36,6 +37,9 @@ const SPAN_M = 6;
  */
 function scan({ hot = null, hollow = null } = {}) {
   const points = [];
+  // Birden çok çukur verilebilir: düzensiz (çentikli) düşük bölgeler tek
+  // simetrik Gauss'la kurulamıyor — boşluk sınıfı biçimden okunur.
+  const hollows = Array.isArray(hollow) ? hollow : hollow ? [hollow] : [];
   const step = 0.25;
   for (let y = -SPAN_M / 2; y <= SPAN_M / 2 + 1e-9; y += step) {
     for (let x = -SPAN_M / 2; x <= SPAN_M / 2 + 1e-9; x += step) {
@@ -44,9 +48,9 @@ function scan({ hot = null, hollow = null } = {}) {
         const d = Math.hypot(x - hot.x, y - hot.y);
         magnetic += hot.peak * Math.exp(-(d * d) / (2 * hot.sigma * hot.sigma));
       }
-      if (hollow) {
-        const d = Math.hypot(x - hollow.x, y - hollow.y);
-        magnetic += hollow.peak * Math.exp(-(d * d) / (2 * hollow.sigma * hollow.sigma));
+      for (const h of hollows) {
+        const d = Math.hypot(x - h.x, y - h.y);
+        magnetic += h.peak * Math.exp(-(d * d) / (2 * h.sigma * h.sigma));
       }
       points.push({ x, y, magnetic });
     }
@@ -61,6 +65,27 @@ function gridOf(options) {
 }
 
 describe("analyzeLiveCells", () => {
+  it("ağır kuyruklu taramada düşük bölge BOŞLUK olarak doğar (mavi) ve ölçüsü 0,5 m üstü", () => {
+    // Gerçek kayıtların dağılımı: güçlü metal tepesi + düzensiz (çentikli) düşük
+    // bölge. Metal tepesi ortalamayı/σ'yı şişirdiği için eskiden düşük bölge hiç
+    // tohumlanmıyordu; sağlam ölçek + ayak izi kapısı bunu düzeltir.
+    const { cells, gridRes } = gridOf({
+      hot: { x: 1.8, y: 1.6, peak: 1600, sigma: 0.35 },
+      hollow: [
+        { x: -1.4, y: -1.1, peak: -620, sigma: 0.85 },
+        { x: -0.5, y: -0.2, peak: -540, sigma: 0.45 },
+      ],
+    });
+    const result = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+    const lows = result.detections.filter((d) => ["void", "chamber", "tunnel"].includes(d.type));
+    expect(lows.length).toBeGreaterThan(0);
+    const voidRow = lows.find((d) => d.type === "void");
+    expect(voidRow).toBeTruthy();
+    // Ölçülen ayak izi `VOID_MIN_SPAN_M` üstünde (tek hücrelik gürültü değil).
+    expect(Math.min(voidRow.widthM, voidRow.lengthM)).toBeGreaterThanOrEqual(0.5);
+    expect(result.text).toContain("boşluk");
+  });
+
   it("boş hücrede tespit uydurmaz, sebebi satıra yazar", () => {
     const result = analyzeLiveCells({ cells: [], frame: FRAME, gridRes: 16 });
     expect(result.cells).toBe(0);
@@ -211,6 +236,47 @@ describe("eş zamanlı analiz kapısı", () => {
         selectionActive: true,
       }),
     ).toEqual({ run: false, reason: "selection" });
+  });
+});
+
+describe("TARAMA KONUMU (sahadaki x/y metre)", () => {
+  it("çerçeve göreli tespiti tarama başlangıcına çevirir", () => {
+    // Tespit koordinatı çerçeve merkezine göre (±en/2); sahada geçerli sayı
+    // çerçevenin cihaz uzayındaki origin'inden başlar.
+    const [placed] = withScanPosition(
+      [{ x: 2, z: 1 }],
+      { frame: { widthM: 12, lengthM: 14 }, origin: { x: 0.9, y: -2.1 } },
+    );
+    expect(placed.scanX).toBe(8.9); // 0,9 + 6 + 2
+    expect(placed.scanY).toBe(5.9); // −2,1 + 7 + 1
+    // Kaynak tespit DEĞİŞMEZ (ikinci bir kopya/hesap yok).
+    expect(placed.x).toBe(2);
+  });
+
+  it("origin yoksa konum YAZILMAZ (çerçeve göreli sayı sahada konum değildir)", () => {
+    const [placed] = withScanPosition([{ x: 2, z: 1 }], { frame: FRAME, origin: null });
+    expect("scanX" in placed).toBe(false);
+    expect("scanY" in placed).toBe(false);
+  });
+
+  it("analiz satırı ve tespit AYNI konumu taşır", () => {
+    const { cells, gridRes } = gridOf({ hot: { x: 0.6, y: 0.4, peak: 900, sigma: 0.6 } });
+    const result = analyzeLiveCells({
+      cells,
+      frame: FRAME,
+      gridRes,
+      origin: { x: -100, y: 40 },
+    });
+    expect(result.detections.length).toBeGreaterThan(0);
+    for (const [i, det] of result.detections.entries()) {
+      expect(Number.isFinite(det.scanX)).toBe(true);
+      expect(Number.isFinite(det.scanY)).toBe(true);
+      // Satır tespitle aynı sayıyı basar (ikinci dönüşüm yok). Satırlar güce
+      // göre sıralanır: eşleşme `row.index` üzerinden kurulur.
+      const row = result.rows.find((r) => r.index === i);
+      expect(row.scanX).toBe(det.scanX);
+      expect(row.scanY).toBe(det.scanY);
+    }
   });
 });
 

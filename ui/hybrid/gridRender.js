@@ -12,6 +12,7 @@
 
 import * as THREE from "three";
 import { normaliseFrame } from "./frameScale.js";
+import { SCALE_HOLE_RGB, divergingColor } from "./signedScale.js";
 import {
   CELL_SOURCE_CSV,
   CELL_SOURCE_DATA,
@@ -26,26 +27,34 @@ import {
 // yolları (testler) bu modülden okumaya devam eder.
 export { supportScaleText };
 
-/** Veri olmayan hücrenin rengi (0..1 RGB) — nötr koyu. */
-export const HOLE_COLOR = Object.freeze([0.16, 0.18, 0.21]);
+/** Veri olmayan hücrenin rengi (0..1 RGB) — nötr koyu. Kaynak: `signedScale`. */
+export const HOLE_COLOR = Object.freeze([...SCALE_HOLE_RGB]);
 
 /** nT aralığı geçersizse kullanılan varsayılan (Proton ELIC ±500 nT). */
 export const DEFAULT_NT_RANGE = 500;
 
 /**
- * Manyetik hücre rengi (0..1 RGB): kırmızı pozitif, mavi negatif, nötr delik.
+ * Manyetik hücre rengi (0..1 RGB) — **SIFIR YEŞİL**: mavi (negatif) → camgöbeği
+ * → yeşil (0) → sarı → kırmızı (pozitif).
+ *
+ * Rampa `signedScale.divergingColor`te TEK yerde durur: ölçüm çubuğu da aynı
+ * fonksiyonu okur (`signedScale().colorFor`), yani "çubukta yeşil, haritada
+ * kırmızı" olamaz. Eski rampa sıfırda kırmızıydı (`rgb(204,0,51)`) ve nötr saha
+ * "her yer kırmızı" okunuyordu — bkz. `reports/olcum-cubugu/latest.md`.
+ *
+ * `ntRange` SİMETRİK yarıçaptır (`±ntRange`); asimetrik ölçek isteyen çağrı
+ * `signedScale(values, {mode:"measured"})` üretip `colorFor`unu kullanır.
+ *
  * @param {number} nT
  * @param {number} [ntRange=500]
  * @returns {[number, number, number]}
  */
 export function magneticCellColor(nT, ntRange = DEFAULT_NT_RANGE) {
   const range = Number.isFinite(ntRange) && ntRange > 0 ? ntRange : DEFAULT_NT_RANGE;
+  if (nT === null || nT === undefined || nT === "") return [...HOLE_COLOR];
   const value = Number(nT);
   if (!Number.isFinite(value)) return [...HOLE_COLOR];
-  const t = Math.max(-1, Math.min(1, value / range));
-  if (t >= 0) return [0.8 + 0.2 * t, 0.2 * t, 0.2];
-  const abs = Math.abs(t);
-  return [0.2, 0.2 * abs, 0.8 + 0.2 * abs];
+  return divergingColor(value, -range, range);
 }
 
 // ── DESTEK ISI KATMANI (2D harita + 3B yüzey) ──
@@ -61,6 +70,42 @@ export function magneticCellColor(nT, ntRange = DEFAULT_NT_RANGE) {
 /** Görünüm adları — dize tek kaynak (panel/lejant bu değerleri kullanır). */
 export const SUPPORT_VIEW_MAGNETIC = 'magnetic';
 export const SUPPORT_VIEW_SUPPORT = 'support';
+
+/**
+ * YÜZEY PALETİ: manyetik rampa (varsayılan) ya da YEŞİL zemin (CANLI 3D).
+ *
+ * Yeşil palet operatör isteğidir (0.4.420): "harita yüzeyi yeşil olsun ve yarı
+ * saydam olsun, altında oluşan yapılar görünür olsun". Renk hâlâ ÖLÇÜLEN
+ * değerden türer (koyu → açık yeşil); değer aralığı yine `robustDisplayRange`den
+ * gelir, sabit bir nT aralığı yazılmaz. Düşük alan mavisi KORUNUR (0.4.35x
+ * operatör kuralı: negatif bölge mavi) — yeşil taban onu örtmez.
+ */
+export const SURFACE_PALETTE_MAGNETIC = 'magnetic';
+export const SURFACE_PALETTE_GREEN = 'green';
+
+/** Yeşil yüzeyin köşe renkleri (koyu → parlak); ölçülen orana göre karışır. */
+export const GREEN_SURFACE_LOW_RGB = [0.09, 0.30, 0.13];
+export const GREEN_SURFACE_HIGH_RGB = [0.36, 0.98, 0.46];
+
+/**
+ * Yeşil yüzeyin saydamlığı ve derinlik yazımı.
+ *
+ * `depthWrite: false` ŞART: yüzey derinlik yazarsa altındaki analiz gövdeleri
+ * görünmez (sahne "boş" okunur). Saydamlık 0,42 — kabartma ve alttaki gövde
+ * birlikte okunur.
+ */
+export const GREEN_SURFACE_OPACITY = 0.42;
+
+/**
+ * Yeşil paletin köşe rengi: ölçülen değer → koyu/açık yeşil.
+ * @param {number} value @param {number} range
+ * @returns {[number,number,number]}
+ */
+function greenSurfaceColor(value, range) {
+  const span = Number.isFinite(range) && range > 0 ? range : 1;
+  const t = Math.max(0, Math.min(1, (Number(value) || 0) / span * 0.5 + 0.5));
+  return GREEN_SURFACE_LOW_RGB.map((low, i) => low + (GREEN_SURFACE_HIGH_RGB[i] - low) * t);
+}
 
 /**
  * Isı görünümünde en yüksek destekli hücrelerin sahne grubu (`targetMarks`
@@ -454,7 +499,8 @@ export function mapLegendLines({ view = null, res = 0, summary = null, sources =
       { color: '#ffffff', text: 'kabartma manyetik yüzeydir · ● CSV nokta' },
     ]
     : [
-      { color: '#ff6a4a', text: '■ nT +kırmızı / −mavi' },
+      // Rampa `signedScale`: sıfır YEŞİL, uçlar kırmızı (+) / mavi (−).
+      { color: '#ff6a4a', text: '■ nT kırmızı + / yeşil 0 / mavi −' },
       { color: '#ffffff', text: '● CSV nokta' },
       { color: '#ffffff', text: '─ izo-nT · → gradyan' },
     ];
@@ -691,13 +737,34 @@ export const SURFACE_RISE_M = 0.8;
  * @param {number|{widthM?:number, lengthM?:number}} [frameLike=30] — kare kenar ya da en/boy (m)
  * @param {number} [ntRange=500]
  * @param {number} [gridRes=0]
+ * @param {{lowThreshold?:number|null, lowColor?:Array<number>|null}} [options]
+ *   `lowThreshold`: ÖLÇÜLEN düşük alan eşiği (nT). Verilirse bu eşiğin altındaki
+ *   hücreler `lowColor` ile boyanır (CANLI 3D'nin mavi alanı —
+ *   `lowField.lowFieldSummary`). VERİLMEZSE renkler değişmez: HİBRİT'in manyetik
+ *   yüzeyi birebir eskisi gibi çizilir (ikinci bir boyama kuralı yok).
  * @returns {THREE.Mesh}
  */
-export function createMagneticSurface(cells = [], frameLike = 30, ntRange = DEFAULT_NT_RANGE, gridRes = 0) {
+export function createMagneticSurface(
+  cells = [],
+  frameLike = 30,
+  ntRange = DEFAULT_NT_RANGE,
+  gridRes = 0,
+  {
+    lowThreshold = null,
+    lowColor = null,
+    palette = SURFACE_PALETTE_MAGNETIC,
+  } = {},
+) {
+  const green = palette === SURFACE_PALETTE_GREEN;
   const { res, values, filled, support, supportMax } = densifyGrid(cells, gridRes);
   const { widthM, lengthM } = normaliseFrame(frameLike, { fallbackM: 30 });
   const range = Number.isFinite(ntRange) && ntRange > 0 ? ntRange : DEFAULT_NT_RANGE;
   const risePerNt = SURFACE_RISE_M / range;
+  // Düşük alan eşiği YALNIZ çağıran verdiyse uygulanır; renk dizisi 3 sayı değilse
+  // eşik de yok sayılır (sayı/boyut uydurulmaz).
+  const lowLimit = Number.isFinite(Number(lowThreshold)) && lowThreshold !== null ? Number(lowThreshold) : null;
+  const lowRgb = Array.isArray(lowColor) && lowColor.length === 3 ? lowColor : null;
+  const lowOn = lowLimit !== null && lowRgb !== null;
 
   const geo = new THREE.PlaneGeometry(widthM, lengthM, res - 1, res - 1);
   const pos = geo.attributes.position.array;
@@ -724,7 +791,13 @@ export function createMagneticSurface(cells = [], frameLike = 30, ntRange = DEFA
       pos[v + 1] = has ? -clamped * risePerNt : 0;
       // Taban renk SAF manyetik değerden gelir: destek oranı buraya GİRMEZ
       // (solgunlaştırma yok) — ısı katmanı ayrı çizilir.
-      const [r, g, b] = surfaceVertexColor(SUPPORT_VIEW_MAGNETIC, { has, value, ratio: support[i] }, range);
+      // DÜŞÜK ALAN: eşik çağırandan geldiyse (CANLI 3D) hücre maviye boyanır;
+      // manyetik rampa bu tonda bir renk ÜRETEMEZ, yani alan ayırt edilir.
+      const [r, g, b] = lowOn && has && Number(value) <= lowLimit
+        ? lowRgb
+        : green && has
+          ? greenSurfaceColor(value, range)
+          : surfaceVertexColor(SUPPORT_VIEW_MAGNETIC, { has, value, ratio: support[i] }, range);
       colors[v] = r;
       colors[v + 1] = g;
       colors[v + 2] = b;
@@ -737,7 +810,10 @@ export function createMagneticSurface(cells = [], frameLike = 30, ntRange = DEFA
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.7,
+    opacity: green ? GREEN_SURFACE_OPACITY : 0.7,
+    // Yeşil (CANLI 3D) yüzey derinlik YAZMAZ: altındaki analiz gövdeleri
+    // görünür kalır (operatör isteği). Manyetik yüzey eski davranışını korur.
+    depthWrite: !green,
     side: THREE.DoubleSide,
   });
 
@@ -753,6 +829,9 @@ export function createMagneticSurface(cells = [], frameLike = 30, ntRange = DEFA
     values,
     filled,
     support,
+    palette: green ? SURFACE_PALETTE_GREEN : SURFACE_PALETTE_MAGNETIC,
+    // Hangi eşikle mavi tarandığı yüzeyde taşınır (ısı katmanı bunu okumaz).
+    lowThreshold: lowOn ? lowLimit : null,
   };
   return mesh;
 }

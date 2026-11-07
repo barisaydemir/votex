@@ -32,10 +32,13 @@
 
 import { buildDataGrid, suggestDataGridRes } from "../hybrid/dataGrid.js";
 import { normaliseFrame } from "../hybrid/frameScale.js";
+import { LOW_FIELD_RGB, lowFieldSummary } from "../hybrid/lowField.js";
+import { noiseFloor } from "./noiseFloor.js";
 import { applyFramingRange } from "../hybrid/viewFit.js";
 import { applyLiveFraming, liveFraming, updateLiveScene } from "./liveScene.js";
 import { lastMeasurementPoint } from "./liveStream.js";
 import { directionForViewAngle } from "./liveViewAngle.js";
+import { headingIndicator } from "./heading.js";
 
 /** Eşitlik payı: pencere ancak GERÇEKTEN büyüdüğünde kadraj tazelenir. */
 const FRAME_GROWTH_EPS_M = 1e-6;
@@ -65,7 +68,7 @@ function glideEase(u) {
  * Ekran kutusunun boş hâli — `source:null` = henüz yüzey çizilmedi.
  * @returns {{frame:object|null, source:string|null, gridRes:number, cells:Array,
  *   stats:object|null, framed:boolean, framedFrame:object|null,
- *   flight:object|null}}
+ *   flight:object|null, lowField:object|null}}
  */
 export function emptySurface() {
   return {
@@ -81,6 +84,17 @@ export function emptySurface() {
     // ÖLÇÜLEN sebep (satır yazar).
     pinSkipped: null,
     fillShort: null,
+    // ÖLÇÜLEN kadraj doluluğu (plan pozu); sabit yükselişte satır "dikey %42"yi
+    // buradan yazar — sayı uydurulmaz, kadraj koşmadıysa `null`.
+    fill: null,
+    // ÖLÇÜLEN düşük alan özeti (eşik + mavi taranan hücre sayısı).
+    lowField: null,
+    // Durgunluk testi (gürültü tabanı) — yeni veri çizilince yazılır.
+    noiseFloor: null,
+    // Son ÇİZİLEN nokta listesi: 2B harita künyesini/okunu buradan okur —
+    // oynatma durdurulduğunda künye kaydın sonunu, ok ise bırakılan kareyi
+    // anlatmaz (tek ölçüm).
+    points: [],
   };
 }
 
@@ -98,6 +112,11 @@ export function reflowSurface(surface) {
   // sebepleri taşınmaz.
   surface.pinSkipped = null;
   surface.fillShort = null;
+  surface.fill = null;
+  // Düşük alan özeti ve gürültü tabanı da eski yüzeye aittir; yenisi çizilince
+  // yazılır.
+  surface.lowField = null;
+  surface.noiseFloor = null;
 }
 
 /**
@@ -238,6 +257,9 @@ export function drawSurface({
   pinnedAzimuth = null,
   viewAngle = null,
   invalidate = null,
+  noise = null,
+  viewMode = null,
+  probeOrientation = null,
 } = {}) {
   const empty = {
     frame: null,
@@ -248,6 +270,14 @@ export function drawSurface({
     planAzimuth: null,
     pinSkipped: null,
     fillShort: null,
+    // Ölçülen kadraj doluluğu (`viewFill`): plan koşmadıysa `null`.
+    fill: null,
+    lowField: null,
+    // Durgunluk testi (gürültü tabanı): sahne yoksa da kutu yazılır.
+    noise: null,
+    facing: null,
+    viewMode: null,
+    probeOrientation: null,
   };
   if (!surface) return empty;
   const list = Array.isArray(points) ? points : [];
@@ -265,11 +295,45 @@ export function drawSurface({
   if (surface.gridRes <= 0) {
     surface.gridRes = Number(gridRes) > 0 ? Number(gridRes) : suggestDataGridRes({ points: list, frame: resolvedFrame });
   }
+  // Noktalar çizildiği gibi kullanılır. SEVİYELEME (geçişleri ortak tabana
+  // oturtma) sahiplerinde yapılır: kayıtta bir kez (`liveRecording` →
+  // `levelOffsets.levelPoints`), canlıda ARTIMLI (`liveFeed` →
+  // `levelOffsets.createLiveLeveler`); burada her karede yeniden çözülseydi
+  // sınırlar kayar ve harita oynatma boyunca renk değiştirirdi.
   const grid = buildDataGrid({ points: list, frame: resolvedFrame, gridRes: surface.gridRes });
   surface.cells = grid.cells;
   surface.stats = grid.stats;
+  // ÖLÇÜLEN DÜŞÜK ALAN: eşik tek kaynaktan (`lowField`, düşük tohumlamasının
+  // sağlam ölçeği) gelir; yüzey bu eşiğin altındaki hücreleri mavi tarar.
+  // Nesne iddiası DEĞİLDİR — liste/3B gövde üretmez, yalnız alanı gösterir.
+  surface.lowField = lowFieldSummary(grid.cells);
+  // DURGUNLUK TESTİ: aynı konumda tekrarlanan okumaların yayılımı (cihaz +
+  // ortam gürültüsü). Kayıtta/canlıda zaman damgası yok — konum tekrarından
+  // okunur (`noiseFloor`); satır sebebi/ölçüyü oradan yazar.
+  // Cihazın gürültüsü SEVİYELEMEDEN önce ölçülür: düzeltme haritanın tabanını
+  // kaydırır, cihazın yayılımını değil. Canlı tur HAM ölçümü geçerse o okunur
+  // (ölçüldü: seviyelenmiş listeden 10,3 → 14,1 nT'ye şişiyordu).
+  surface.noiseFloor = noise || noiseFloor(list);
+  // YÖN OKU = GERÇEK BAŞ (yönelim): yerçekimi + manyetik üçlüden eğim telafili
+  // baş. Karar TEK yerde `ui/live/heading`te; kanıt (pusula alanı, yerçekimi
+  // referansı, tekrarlanabilirlik) ÖLÇÜLÜR ve yoksa ok çizilmez. Burada eşik/açı
+  // formülü YOK; 3B iğne ve 2B ok aynı `facing.ok` bayrağını okur.
+  const lastPoint = lastMeasurementPoint(list);
+  const facing = headingIndicator(list, {
+    referenceM: Math.max(resolvedFrame.widthM, resolvedFrame.lengthM),
+  });
+  // ÇİZİLEN liste kutuda KALIR: iğnenin açısı bu listenin son noktasından
+  // doğduğu için 2B harita künyesini de aynı listenin sonundan yazar. Aksi
+  // hâlde oynatma yarıda durdurulunca künye kaydın son noktasını, ok bırakılan
+  // karenin açısını gösteriyordu (ölçüldü: 0.4.417 kurulu pakette `x 9.9 ·
+  // y 3.1` yazarken ok 28°, doğrusu 17°).
+  surface.points = list;
+  // İğne yüzey kutusunda KALIR: 3B sahne, 3B kart notu ve 2B harita AYNI
+  // ölçümü okur (üç yerde yeniden hesaplanmaz).
   const scene = stage?.scene;
   if (!scene) {
+    // Sahne yokken de kutu tazelenir: 2B harita iğneyi buradan okur.
+    surface.facing = facing;
     return {
       frame: resolvedFrame,
       source: surface.source,
@@ -279,13 +343,22 @@ export function drawSurface({
       planAzimuth: null,
       pinSkipped: surface.pinSkipped || null,
       fillShort: surface.fillShort || null,
+      fill: surface.fill || null,
+      lowField: surface.lowField,
+      noiseFloor: surface.noiseFloor,
+      facing,
     };
   }
   updateLiveScene(scene, {
     cells: grid.cells,
     frame: resolvedFrame,
     gridRes: grid.gridRes || surface.gridRes,
-    lastCell: markCell(lastMeasurementPoint(list), grid.stats, resolvedFrame),
+    lastCell: markCell(lastPoint, grid.stats, resolvedFrame),
+    lowThreshold: surface.lowField?.threshold ?? null,
+    lowColor: LOW_FIELD_RGB,
+    facing,
+    viewMode: viewMode || surface.viewMode || undefined,
+    probeOrientation,
   });
   // Kadraj: yüzey ilk dolduğunda ve pencere BÜYÜDÜĞÜNDE, her zaman YUMUŞAK
   // (kamera hedef poza kare kare yaklaşır). Bakış yönü korunur ki operatörün
@@ -309,6 +382,9 @@ export function drawSurface({
     // Hiçbir aday hedef doluluğa ulaşamadıysa (ör. dar tuval) en dolu bakış
     // seçilir — bant kalır, sebebi ve ÖLÇÜLEN doluluk satıra yazılır.
     surface.fillShort = framing?.planFillShort || null;
+    // ÖLÇÜLEN doluluk her durumda saklanır: sabit yükselişte (yan görünüm)
+    // hedef doluluk ölçüt değildir, satır bu sayıyı "dikey %42" diye yazar.
+    surface.fill = framing?.planFill || null;
     // rAF yoksa (tarayıcı dışı koşum) uçuş kurulamaz → kadraj ANİNDE kurulur.
     reframed = startFramingGlide(surface, framing, { stage, invalidate })
       || applyLiveFraming(scene, stage.camera, stage.controls, framing);
@@ -316,6 +392,7 @@ export function drawSurface({
     surface.framedFrame = { widthM: resolvedFrame.widthM, lengthM: resolvedFrame.lengthM };
   }
   invalidate?.();
+  surface.facing = facing;
   return {
     frame: resolvedFrame,
     source: surface.source,
@@ -325,6 +402,10 @@ export function drawSurface({
     planAzimuth,
     pinSkipped: surface.pinSkipped || null,
     fillShort: surface.fillShort || null,
+    fill: surface.fill || null,
+    lowField: surface.lowField,
+    noiseFloor: surface.noiseFloor,
+    facing,
   };
 }
 
@@ -362,6 +443,7 @@ export function refitSurface({ surface, stage = null, invalidate = null, viewAng
   // tutulamadı / hedef tutmadı" sebepleri artık bu pozun açıklaması DEĞİL.
   surface.pinSkipped = null;
   surface.fillShort = null;
+  surface.fill = null;
   invalidate?.();
   return fitted;
 }

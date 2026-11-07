@@ -7,6 +7,7 @@
  * üretilmez — veri olmayan alanlar açıkça "—" veya notla raporlanır.
  */
 import { calculateSensitivityParameters } from "../hybrid/sensitivity.js";
+import { formatObjectScanPosition } from "../hybrid/objectSummary.js";
 
 /**
  * Hassasiyet altbilgi satırı — analizin yeniden üretilebilmesi için gerekli
@@ -339,6 +340,87 @@ function targetsSectionHtml(targets) {
   );
 }
 
+/** Raporda basılacak en çok saha etiketi (liste uzarsa kuyruk "+N" yazılır). */
+export const REPORT_LABEL_LIMIT = 60;
+
+/** Ölçü alanı: eksik değer SAYIYA çevrilmez (`Number(null)=0` "0.00 m" yazardı). */
+const labelMeasure = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** "0.65 × 0.92 m" · ölçü yoksa "—" (uydurma sayı yok). */
+function labelSizeText(label) {
+  const w = labelMeasure(label?.widthM);
+  const l = labelMeasure(label?.lengthM);
+  if (w === null && l === null) return "—";
+  return `${w === null ? "?" : w.toFixed(2)} × ${l === null ? "?" : l.toFixed(2)} m`;
+}
+
+/** Etiket zaman damgası: "2026-10-25 12:00" (yoksa "—"). */
+function labelDateText(value) {
+  const text = String(value || "").trim();
+  if (!text) return "—";
+  return text.slice(0, 16).replace("T", " ");
+}
+
+/**
+ * SAHA DOĞRULAMALARI — CANLI 3D'de işaretlenen boşluk etiketleri.
+ *
+ * Etiketler `field_labels.json`tan gelir (depo Rust'ta; rapor onları OKUMAZ,
+ * çağıran okur). Konum `formatObjectScanPosition`ten — listedeki sayıyla aynı
+ * biçim (ikinci bir konum biçimleyicisi yazma). Okunamayan depo "etiket yok"
+ * sayılmaz: sebep yazılır.
+ */
+function labelsSectionHtml(labels, labelError) {
+  const head = `<h2>Saha doğrulamaları · boşluk</h2>`;
+  if (labelError) {
+    return (
+      head +
+      `<p class="note warn">Saha etiketleri okunamadı: ${esc(labelError)} — bu bölüm eksik.</p>`
+    );
+  }
+  const list = Array.isArray(labels) ? labels : [];
+  if (list.length === 0) {
+    return (
+      head +
+      `<p class="note">Kayıtlı saha etiketi yok — CANLI 3D'de henüz boşluk doğrulanmadı/reddedilmedi.</p>`
+    );
+  }
+  const confirmed = list.filter((l) => String(l?.verdict || "").toLowerCase() === "confirmed").length;
+  const rejected = list.filter((l) => String(l?.verdict || "").toLowerCase() === "rejected").length;
+  const shown = list.slice(0, REPORT_LABEL_LIMIT);
+  const rows = shown
+    .map((label) => {
+      const verdict = String(label?.verdict || "").toLowerCase();
+      const text = REPORT_STATUS_LABELS[verdict] || verdict || "—";
+      const accent = STATUS_ACCENTS[verdict] || STATUS_ACCENTS.unverified;
+      // Konum zorunludur (etiket konumsuz yazılmaz); yine de boşsa "—".
+      const position = formatObjectScanPosition(label) || "—";
+      const depth = labelMeasure(label?.depthM);
+      return (
+        `<tr>` +
+        `<td style="color:${accent};font-weight:600;">${esc(text)}</td>` +
+        `<td class="mono">${esc(position)}</td>` +
+        `<td>${esc(labelSizeText(label))}</td>` +
+        `<td>${depth === null ? "—" : `${depth.toFixed(2)} m`}</td>` +
+        `<td>${esc(label?.recording || "—")}</td>` +
+        `<td class="mono">${esc(labelDateText(label?.at))}</td>` +
+        `</tr>`
+      );
+    })
+    .join("");
+  const more = list.length > shown.length ? ` · ilk ${shown.length} gösterildi (+${list.length - shown.length})` : "";
+  return (
+    head +
+    `<p class="note">${confirmed} doğrulandı · ${rejected} reddedildi · ${list.length} etiket${more}</p>` +
+    `<table class="targets">` +
+    `<thead><tr><th>Karar</th><th>Konum (tarama başlangıcı)</th><th>Ölçü</th><th>Derinlik</th><th>Kayıt</th><th>Tarih</th></tr></thead>` +
+    `<tbody>${rows}</tbody></table>`
+  );
+}
+
 /**
  * Tek sayfalık saha raporu HTML'i üretir.
  *
@@ -354,6 +436,9 @@ function targetsSectionHtml(targets) {
  * @param {number} [input.sensitivityPercent] %0-100 yapı hassasiyeti — tekrar
  *   üretilebilirlik için altbilgiye yazılır
  * @param {string} [input.generatedAt] ISO tarih
+ * @param {Array} [input.labels] CANLI 3D saha etiketleri (Rust `field_labels`):
+ *   `{verdict, scanX, scanY, widthM, lengthM, depthM, recording, at}`
+ * @param {string} [input.labelError] depo okunamadıysa sebep (bölüm eksik yazılır)
  * @returns {string} yazdırılabilir tek sayfa HTML
  */
 export function buildLegacyFieldReportHtml(input = {}) {
@@ -364,6 +449,8 @@ export function buildLegacyFieldReportHtml(input = {}) {
   const sceneImage = String(input.sceneImage || "");
   const sceneCaption = String(input.sceneCaption || "");
   const trail = Array.isArray(input.trail) ? input.trail : [];
+  const labels = Array.isArray(input.labels) ? input.labels : [];
+  const labelError = String(input.labelError || "");
   const checklist = buildScanChecklist({ coverage, scan, targets, trail });
   const generatedAt = String(input.generatedAt || new Date().toISOString());
   const dateText = generatedAt.slice(0, 19).replace("T", " ");
@@ -438,6 +525,7 @@ export function buildLegacyFieldReportHtml(input = {}) {
   ${checklistSectionHtml(checklist)}
   ${coverageSectionHtml(coverage, scan, trail)}
   ${targetsSectionHtml(targets)}
+  ${labelsSectionHtml(labels, labelError)}
   ${sceneSectionHtml(sceneImage, sceneCaption)}
   <div class="footer">
     ${sensLine ? `<div>Hassasiyet: ${esc(sensLine)}</div>` : ""}

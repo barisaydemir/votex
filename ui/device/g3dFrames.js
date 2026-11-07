@@ -37,6 +37,21 @@ export const G3D_COLUMNS = Object.freeze(['adim', 'zaman', 'K1', 'K2', 'A1', 'A2
 /** Yeniden hizalama için ileriye bakılacak en fazla bayt. */
 export const G3D_RESYNC_WINDOW = 64;
 
+/**
+ * Sayaç atlamasına izin verilen en büyük fark (kaç çerçeve düşmüş olabilir).
+ *
+ * Neden (0.4.455 ölçümü): gerçek kayıtta (`…\recordings\cihaz-ble-*.bin`,
+ * 5 382 bayt) akışa mesajlar giriyor ve çerçeve düşüyor. Eski canlı yol "sayaç
+ * tam +1 değilse hiza yok" diyip TÜM tamponu atıyordu: aynı baytların toplu
+ * çözümü **383 çerçeve** verirken canlı yol **58** çerçeve üretiyor, 4 564
+ * baytı "atık" sayıyordu (326 yeniden hizalama). Çerçeve kaybı veri kaybı
+ * değildir; sıra numarası zaten cihazın sayacından gelir (`g3dRows`).
+ */
+export const G3D_MAX_SEQ_GAP = 4096;
+
+/** Yeniden hizalama taramasının üst sınırı (bayt). */
+export const G3D_RESYNC_SCAN = 8192;
+
 /** Hiza aranırken iki çerçeve yeter (iddia için `G3D_MIN_FRAMES` gerekir). */
 const DETECT_MIN = 2;
 
@@ -90,6 +105,48 @@ export function findFrameStart(bytes) {
     }
   }
   return bestRun >= DETECT_MIN ? best : -1;
+}
+
+/**
+ * Tamponda son çerçevenin DEVAMI olan ilk baytı bulur (saf).
+ *
+ * İki aşama: (1) sayaç tam +1 ve zaman artışı `delta`nın katı, (2) tam +1
+ * bulunamazsa sayaç `G3D_MAX_SEQ_GAP`ten az atlamış ve zaman artışı yine
+ * `delta`nın katı olan konum. Böylece DÜŞEN çerçeve ya da araya giren mesaj
+ * veri kaybına dönüşmez; rastgele eşleşmeye karşı zaman/sayaç birlikte aranır.
+ *
+ * @param {Uint8Array} bytes
+ * @param {{lastSeq:number, lastTime:number, delta?:number, maxScan?:number}} input
+ * @returns {number} bayt konumu (-1 = devam yok / daha fazla bayt gerek)
+ */
+export function findContinuation(bytes, input = {}) {
+  const b = bytes;
+  const lastSeq = Number(input.lastSeq);
+  const lastTime = Number(input.lastTime);
+  if (!b || b.length < G3D_FRAME_BYTES) return -1;
+  if (!Number.isFinite(lastSeq) || !Number.isFinite(lastTime)) return -1;
+  const delta = Number(input.delta) > 0 ? Number(input.delta) : -1;
+  const maxScan = Number(input.maxScan) > 0 ? Number(input.maxScan) : G3D_RESYNC_SCAN;
+  const limit = Math.min(b.length - G3D_FRAME_BYTES, maxScan);
+
+  const fits = (q, gap) => {
+    const dt = (u32(b, q + 4) - lastTime) >>> 0;
+    if (!(dt > 0 && dt <= 0x7fffffff)) return false;
+    if (delta > 0 && dt % delta !== 0) return false;
+    if (gap !== undefined && !(gap >= 1 && gap <= G3D_MAX_SEQ_GAP)) return false;
+    return true;
+  };
+
+  for (let q = 0; q <= limit; q += 1) {
+    if (u32(b, q) !== ((lastSeq + 1) >>> 0)) continue;
+    if (fits(q, 1)) return q;
+  }
+  for (let q = 0; q <= limit; q += 1) {
+    const gap = (u32(b, q) - lastSeq) >>> 0;
+    if (!(gap >= 2 && gap <= G3D_MAX_SEQ_GAP)) continue;
+    if (fits(q, gap)) return q;
+  }
+  return -1;
 }
 
 /**
@@ -248,54 +305,65 @@ export function createG3dAssembler() {
     return out;
   }
 
+  /**
+   * Tamponu çerçevelere boşaltır.
+   *
+   * KİLİTLİYKEN kural: son çerçevenin devamı İLERİ TARANARAK bulunur
+   * (`findContinuation`); bulunamazsa yalnız henüz tamamlanmamış çerçeve
+   * olabilecek kuyruk (`G3D_FRAME_BYTES - 1` bayt) korunur. Bir süreklilik
+   * kopukluğu TÜM tamponu çöpe atamaz — 0.4.455 ölçümünde eski davranış
+   * gerçek kayıtta 4 564 baytı atıyordu (383 çerçevenin 325'i kayıp).
+   */
   function absorb(bytes) {
     buffer = concatBytes(buffer, bytes);
     const fresh = [];
-
-    // Kilitliyken hiza korunuyor mu? Sayaç+zaman tutmuyorsa yeniden hizala.
-    if (locked && buffer.length >= G3D_FRAME_BYTES) {
-      const head = readFrame(buffer, 0);
-      const continuous = lastSeq == null
-        || (head.seq === ((lastSeq + 1) >>> 0) && (delta < 0 || head.time - lastTime === delta));
-      if (!continuous) {
-        const probe = decodeG3dFrames(buffer, {});
-        const skip = probe.start >= 0 ? probe.start : buffer.length;
-        skippedBytes += skip;
-        resyncs += 1;
-        buffer = buffer.subarray(skip);
-      }
-    }
-
-    if (!locked && buffer.length < G3D_FRAME_BYTES * DETECT_MIN) return fresh;
-
-    const out = decodeG3dFrames(buffer, locked ? { start: 0, expectedDelta: delta } : {});
-    if (out.start < 0 || (!locked && !out.detected)) {
+    // Döngü: bir boşaltma turunda hiza bulunup çözüm bittiğinde kalan baytlar
+    // varsa yeniden hiza aranır (tek push'ta birden çok kesinti olabilir).
+    for (let guard = 0; guard < 1024; guard += 1) {
       if (!locked) {
-        // Hiza BULUNDU ama kanıt eşiği (3 çerçeve) dolmadı: tampon KORUNUR,
-        // sonraki bildirimle birlikte yeniden denenir (kırpılırsa çerçeve
-        // hiçbir zaman birikmezdi).
-        if (out.start >= 0) {
-          if (buffer.length > 8192) buffer = buffer.subarray(buffer.length - 4096);
-          return fresh;
+        if (buffer.length < G3D_FRAME_BYTES * DETECT_MIN) break;
+        const probe = decodeG3dFrames(buffer, {});
+        if (probe.start < 0 || !probe.detected) {
+          if (probe.start >= 0) {
+            // Hiza BULUNDU ama kanıt eşiği (3 çerçeve) dolmadı: tampon KORUNUR,
+            // sonraki bildirimle birlikte yeniden denenir.
+            if (buffer.length > 8192) buffer = buffer.subarray(buffer.length - 4096);
+            break;
+          }
+          // Hiza yok: yalnız son çerçeve boyundan kısa artığı sakla.
+          if (buffer.length > G3D_FRAME_BYTES * 4) skippedBytes += buffer.length - (G3D_FRAME_BYTES - 1);
+          keepTail();
+          break;
         }
-        // Hiza yok: yalnız son çerçeve boyundan kısa artığı sakla.
-        if (buffer.length > G3D_FRAME_BYTES * 4) skippedBytes += buffer.length - (G3D_FRAME_BYTES - 1);
-        keepTail();
+        if (probe.start > 0) skippedBytes += probe.start;
+        locked = true;
+        buffer = buffer.subarray(probe.start);
       }
-      return fresh;
+
+      if (lastSeq != null) {
+        const at = findContinuation(buffer, { lastSeq, lastTime, delta });
+        if (at < 0) {
+          // Devam bulunamadı: yalnız yarım çerçeve olabilecek kuyruk kalır,
+          // gerisi "atık/mesaj" olarak SAYILIR (sessiz yutma yok).
+          const keep = Math.min(buffer.length, G3D_FRAME_BYTES - 1);
+          if (buffer.length > keep) skippedBytes += buffer.length - keep;
+          keepTail();
+          break;
+        }
+        if (at > 0) {
+          skippedBytes += at;
+          resyncs += 1;
+          buffer = buffer.subarray(at);
+        }
+      }
+
+      const out = decodeG3dFrames(buffer, { start: 0, expectedDelta: delta });
+      if (out.start < 0 || !out.frames.length) break;
+      skippedBytes += out.skippedBytes;
+      resyncs += out.resyncs;
+      fresh.push(...emit(out.frames));
+      buffer = buffer.subarray(Math.min(out.nextOffset, buffer.length));
     }
-    if (!locked) {
-      if (out.start > 0) skippedBytes += out.start;
-      locked = true;
-      buffer = buffer.subarray(out.start);
-    }
-    skippedBytes += out.skippedBytes;
-    resyncs += out.resyncs;
-    fresh.push(...emit(out.frames));
-    // `nextOffset` ESKİ tampona göredir: hiza kaydırıldıysa o kadar düş.
-    const shift = locked && out.start === 0 ? 0 : out.start;
-    const consumed = Math.max(0, out.nextOffset - shift);
-    buffer = buffer.subarray(Math.min(consumed, buffer.length));
     return fresh;
   }
 

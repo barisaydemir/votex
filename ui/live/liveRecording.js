@@ -18,6 +18,8 @@
  *               tercih yazılmaz — operatörün çerçevesi arayüz belleğinde kalır)
  *   ızgara    → `dataGrid.buildDataGrid` (yerleştirme kuralı TEK yerde)
  *   adımlar   → `liveStream.playbackSteps`
+ *   seviye    → `levelOffsets.levelPoints` (kayıt TEK SEFERDE seviyelenir:
+ *               aynı yerin farklı geçişteki ölçümü 100–1 100 nT kayıyordu)
  *   not       → `liveStream.replayFrameNote` (sayı `buildDataGrid.stats`ten)
  *
  * Zamanlayıcı/kare ilerlemesi de kaydın durumudur (`playback`), ama DOM'a ve
@@ -25,6 +27,7 @@
  */
 
 import { buildDataGrid, dataPointBounds, suggestDataGridRes } from "../hybrid/dataGrid.js";
+import { levelPoints } from "./levelOffsets.js";
 import {
   FRAME_FALLBACK_M,
   fitFrameToBounds,
@@ -55,8 +58,11 @@ export const RECORDING_FALLBACK_FRAME_M = FRAME_FALLBACK_M;
  *   liveFrame:{widthM:number,lengthM:number,square:boolean}|null,
  *   gridRes:number, steps:number[], frameNote:string}}
  */
-export function planRecording({ points = [], liveFrame = null, fallbackM = RECORDING_FALLBACK_FRAME_M } = {}) {
+export function planRecording({ points = [], seriesCount = 0, liveFrame = null, fallbackM = RECORDING_FALLBACK_FRAME_M } = {}) {
   const list = Array.isArray(points) ? points : [];
+  // Nokta YOKSA ama konumsuz seri VARSA adımlar seriden kurulur: oynatma
+  // sayacı (|B| ölçümleri) kare kare akar — konum uydurulmadan. İkisi de
+  // yoksa adım üretilmez (sayı uydurulmaz).
   const bounds = dataPointBounds(list);
   // Çerçevenin SAHİBİ burasıdır (tek karar):
   //   operatör tercihi VAR  → o korunur; kayıt büyükse yalnız BÜYÜR.
@@ -84,7 +90,7 @@ export function planRecording({ points = [], liveFrame = null, fallbackM = RECOR
     // (kayıttan kurulan çerçeve "canlı tercih" diye sunulmaz).
     liveFrame: preferred,
     gridRes: layout.gridRes,
-    steps: playbackSteps(list.length),
+    steps: playbackSteps(list.length > 0 ? list.length : Math.max(0, Math.floor(Number(seriesCount) || 0))),
     frameNote: replayFrameNote({
       stats: layout.stats,
       frame: fit.frame,
@@ -102,6 +108,7 @@ export function planRecording({ points = [], liveFrame = null, fallbackM = RECOR
  * yazılır; modül yalnız alanı taşır.
  *
  * @param {{file?:object|null, path?:string, points?:Array, roles?:object|null,
+ *   series?:object|null, shot?:object|null, axes?:object|null,
  *   liveFrame?:object|null, fallbackM?:number}} [input]
  */
 export function createRecording({
@@ -109,20 +116,53 @@ export function createRecording({
   path = "",
   points = [],
   roles = null,
+  // Konum reddedilen kayıtta ölçülen |B| serisi (`liveSeries`): haritanın
+  // yerine çizilen tek hat. Nokta listesi BOŞ kalır — konum uydurulmaz.
+  series = null,
+  // Tek çekim özeti (`shotCard.shotSummary`): kart buradan yazar.
+  shot = null,
+  // Aday havuz eksenleri (`liveStream` çözümünden: ham #10/#12 dizileri).
+  axes = null,
   liveFrame = null,
   fallbackM = RECORDING_FALLBACK_FRAME_M,
 } = {}) {
   const list = Array.isArray(points) ? points : [];
+  // SEVİYELEME KAYDIN SAHİBİNDE: kayıt TEK SEFERDE seviyelenir, oynatma
+  // dilimleri bu listeden kesilir. Her karede yeniden çözülseydi pencere
+  // sınırları dilimle birlikte kayar ve harita oynatma boyunca renk değiştirirdi
+  // (ölçüldü: pencere ofseti 600 nT'ye kadar çıkıyor). Karar/kapı
+  // `levelOffsets.levelPoints`te; burası yalnız bir kez çağırır.
+  const leveling = levelPoints(list);
   return {
     path: String(file?.path || path || ""),
     fileName: String(file?.fileName || ""),
     bytes: Number(file?.bytes) || 0,
     totalBytes: Number(file?.totalBytes) || 0,
     truncated: !!file?.truncated,
-    points: list,
+    points: leveling.points,
+    // Seviyeleme künyesi: uygulandı mı, hangi ölçüyle (sayılar `summary`de).
+    leveling: { applied: leveling.applied, reason: leveling.reason, summary: leveling.summary },
     // Çözüm künyesi: not hangi eşlemenin uygulandığını BURADAN yazar.
     roles: roles || { applied: false, columnCount: 0 },
-    plan: planRecording({ points: list, liveFrame, fallbackM }),
+  // Konumsuz ölçüm serisi (`liveSeries.magSeries` modeli) — varsa 2B kart
+  // harita yerine |B| hattını çizer.
+  series: series || null,
+  // Tek çekim özeti (`liveStream` çözümünden: |B| istatistiği + tutuş).
+  // Nokta listesi BOŞ kalır — konum uydurulmaz.
+  shot: shot || null,
+  // Aday havuz eksenleri (ham cihaz dizileri — konum uydurulmaz).
+  axes: axes && typeof axes === "object"
+    ? {
+      lidar: Array.isArray(axes.lidar) ? axes.lidar : [],
+      scan: Array.isArray(axes.scan) ? axes.scan : [],
+    }
+    : null,
+    plan: planRecording({
+      points: leveling.points,
+      seriesCount: series?.ok === true ? series.count : 0,
+      liveFrame,
+      fallbackM,
+    }),
     // `speed`: oynatma çarpanı (1× varsayılan). Kare aralığını panel çevirir
     // (`liveStream.playbackIntervalMs`) — modül karar VERMEZ, durumu taşır.
     playback: { mode: LIVE_MODE_LIVE, index: 0, timer: null, speed: 1 },
@@ -147,6 +187,49 @@ export function recordingPlayed(recording) {
   const index = Math.max(0, Math.floor(Number(recording?.playback?.index) || 0));
   const value = Array.isArray(steps) ? Number(steps[index]) : 0;
   return Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Oynatılabilir içerik var mı: harita noktası YA DA konumsuz seri.
+ *
+ * Konum kapısı kaydı reddedince nokta listesi boş kalır ama ölçülen |B|
+ * serisi durur — `▶ Oynat` bu kayıtta da açılır (harita değil, tek hat akar).
+ * İkisi de yoksa oynatılacak şey yoktur.
+ * @param {object|null} recording
+ */
+export function recordingHasPlayable(recording) {
+  if (!recording || typeof recording !== "object") return false;
+  if (Array.isArray(recording.points) && recording.points.length > 0) return true;
+  return recording.series?.ok === true;
+}
+
+/**
+ * Oynatmanın çizdiği seri dilimi: o kareye kadar olan ölçümler.
+ *
+ * Eksenler SABİT kalır (toplam sayı + tüm kaydın uç değerleri taşınır): her
+ * karede yeniden ölçeklenseydi hat oynatma boyunca yatayda/dikeyde kayardı.
+ * Künye kaydın tamamını anlatır (ilerleme satırı karenin sayısını yazar).
+ * @param {object|null} recording
+ */
+export function recordingSeriesSlice(recording, played = recordingPlayed(recording)) {
+  const series = recording?.series;
+  if (!series || series.ok !== true || !Array.isArray(series.samples)) return null;
+  const upto = Math.max(0, Math.floor(Number(played) || 0));
+  if (upto >= series.count) return series;
+  return { ...series, samples: series.samples.slice(0, upto) };
+}
+
+/**
+ * Oynatmanın çizdiği cihaz ekseni dilimi (o kareye kadar olan ölçümler).
+ * @param {object|null} recording
+ * @returns {{lidar:number[], scan:number[]}|null}
+ */
+export function recordingAxesSlice(recording, played = recordingPlayed(recording)) {
+  const axes = recording?.axes;
+  if (!axes || !Array.isArray(axes.lidar) || !Array.isArray(axes.scan)) return null;
+  const upto = Math.max(0, Math.floor(Number(played) || 0));
+  if (upto >= axes.lidar.length && upto >= axes.scan.length) return axes;
+  return { lidar: axes.lidar.slice(0, upto), scan: axes.scan.slice(0, upto) };
 }
 
 /**

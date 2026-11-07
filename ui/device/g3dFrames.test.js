@@ -115,6 +115,41 @@ describe('g3dFrames — bildirim birleştiricisi', () => {
     expect(values.slice(1).map((r) => r[0])).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });
 
+  it('14 baytlık bildirimlerle akan çerçevelerin HİÇBİRİ kaybolmaz', () => {
+    // Regresyon (0.4.455): gerçek kayıtta (5 382 bayt) canlı yol 383 çerçevenin
+    // yalnız 58'ini alıyor, 4 564 baytı atık sayıyordu.
+    const bytes = concatBytes(build(400));
+    const assembler = createG3dAssembler();
+    for (let i = 0; i < bytes.length; i += G3D_FRAME_BYTES) {
+      assembler.pushBytes(bytes.subarray(i, Math.min(i + G3D_FRAME_BYTES, bytes.length)));
+    }
+    const stats = assembler.stats();
+    expect(stats.frames).toBe(400);
+    expect(stats.skippedBytes).toBe(0);
+    expect(stats.resyncs).toBe(0);
+    expect(assembler.values()).toHaveLength(401);
+  });
+
+  it('düşen çerçeve + araya giren mesaj akışı durdurmaz, veri çöpe atılmaz', () => {
+    const all = build(60);
+    // 20. çerçeve DÜŞTÜ (sayaç atlar), 30. çerçeveden sonra 5 baytlık mesaj girdi.
+    const parts = [...all.slice(0, 20), ...all.slice(21, 30), AUX, ...all.slice(30)];
+    const bytes = concatBytes(parts);
+    const assembler = createG3dAssembler();
+    for (let i = 0; i < bytes.length; i += 11) {
+      assembler.pushBytes(bytes.subarray(i, Math.min(i + 11, bytes.length)));
+    }
+    const stats = assembler.stats();
+    expect(stats.frames).toBe(59); // 60 çerçeveden yalnız gerçekten düşen 1 tanesi yok
+    expect(stats.resyncs).toBeGreaterThanOrEqual(1); // mesaj sınırında en az bir hiza
+    expect(stats.skippedBytes).toBe(AUX.length); // yalnız mesaj baytları atık
+    const seqs = assembler.values().slice(1).map((r) => r[0]);
+    expect(seqs[0]).toBe(1);
+    expect(seqs.at(-1)).toBe(60); // numara cihazın sayacından: kayıp çerçeve kaydırmaz
+    expect(seqs).not.toContain(21); // düşen çerçevenin numarası listede YOK (uydurulmaz)
+    expect(seqs).toContain(22);
+  });
+
   it('metin akışında çerçeve uydurmaz', () => {
     const assembler = createG3dAssembler();
     assembler.pushBytes(new TextEncoder().encode('1,2,3,4,5,6\r\n7,8,9,10,11,12\r\n'));

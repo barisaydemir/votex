@@ -40,9 +40,54 @@ export function computeGridStats(cells = []) {
 
 /**
  * Değerin z-skoru (σ cinsinden manyetik genlik — "oranın" ham ölçüsü).
+ *
+ * `{mean, std}` bekler; sağlam istatistik (`robustGridStats`) verildiğinde
+ * `{center, sigma}` alanlarını da okur, böylece TEK z-formülü iki ölçekte koşar.
  */
 export function zScoreOf(value, stats) {
-  return ((value || 0) - stats.mean) / (stats.std || 1);
+  const center = Number.isFinite(stats?.center) ? stats.center : stats?.mean;
+  const scale = Number.isFinite(stats?.sigma) ? stats.sigma : stats?.std;
+  return ((value || 0) - (center || 0)) / (scale || 1);
+}
+
+/**
+ * Sağlam (robust) grid istatistikleri — DÜŞÜK bölgelerin ölçeği: medyan +
+ * 1.4826·MAD (normal dağılımda σ'ya eşdeğer).
+ *
+ * NEDEN AYRI ÖLÇEK (ölçüldü, gerçek 6 cihaz kaydı): manyetik genlik dağılımı
+ * ağır kuyrukludur — metal tepeleri (2000 nT) ortalamayı ve σ'yı şişirir:
+ * ortalama-bazlı σ 96–324 nT iken sağlam σ 37–235 nT. Bu yüzden `mean − 1,75σ`
+ * eşiği düşük bölgeleri hiç yakalamıyordu (bkz. `HET`): kayıtların 843 hücresinde
+ * eşiğin altında 0 hücre; aynı kayıtlarda sağlam ölçekte 0,65–0,92 m'lik tutarlı
+ * düşük bölgeler tohumlanıyor. Pozitif (metal) tohumlama DEĞİŞMEZ: tepe,
+ * ortalamanın üstünde anlamlıdır ve eşiği orada doğrudur.
+ *
+ * @param {Array<{magnetic?: number}>} cells
+ * @returns {{center:number, sigma:number, median:number, mad:number}} —
+ *   `sigma` 0 ise düşük tohumlaması YAPILMAZ (ölçek yok, karar yok).
+ */
+export function robustGridStats(cells = []) {
+  const vals = cells.map((c) => c.magnetic || 0).sort((a, b) => a - b);
+  if (!vals.length) return { center: 0, sigma: 0, median: 0, mad: 0 };
+  const mid = Math.floor(vals.length / 2);
+  const median = vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+  const devs = vals.map((v) => Math.abs(v - median)).sort((a, b) => a - b);
+  const mad = devs.length % 2 ? devs[mid] : (devs[mid - 1] + devs[mid]) / 2;
+  // MAD 0 OLABİLİR: değerlerin yarısından fazlası AYNI sayıysa (nicemlenmiş
+  // veri) sapmaların medyanı sıfır çıkar ve ölçek kaybolur. O durumda çeyreklik
+  // açıklığı ölçeğe çevir (IQR / 1.349 — normal dağılımda σ'ya eşdeğer). İkisi de
+  // sıfırsa veri gerçekten sabittir: `sigma` 0 kalır, düşük tohumlaması YAPILMAZ.
+  const iqrSigma = () => {
+    const q = (p) => {
+      const pos = p * (vals.length - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(vals.length - 1, lo + 1);
+      return vals[lo] + (vals[hi] - vals[lo]) * (pos - lo);
+    };
+    return (q(0.75) - q(0.25)) / 1.349;
+  };
+  const scale = 1.4826 * mad || iqrSigma();
+  return { center: median, sigma: scale, median, mad };
 }
 
 function cellGx(cell, gridRes) {
@@ -56,20 +101,33 @@ function cellGy(cell, gridRes) {
 }
 
 /**
- * |z| ≥ seedZ hücrelerini işaretine göre 8-bağlantılı kümelere birleştir.
+ * Tohumlanma: YÜKSEK hücreler ortalamaya göre (`stats`), DÜŞÜK hücreler
+ * sağlam ölçeğe göre (`lowStats`, `robustGridStats`) — ağır kuyruklu dağılımda
+ * tek bir σ iki tarafa birden hizmet edemez (gerekçe: `robustGridStats`).
+ * `lowStats` verilmezse eski davranış: iki taraf da `stats` (|z| ≥ seedZ).
+ *
  * @param {Array} cells — {x, y, gx?, gy?, magnetic, confidence?}
- * @param {{mean: number, std: number}} stats
+ * @param {{mean: number, std: number}} stats — pozitif (tepe) ölçeği
  * @param {number} seedZ — keşif tohumu (σ)
  * @param {number} [gridRes=64]
+ * @param {{center:number, sigma:number}|null} [lowStats] — düşük (boşluk) ölçeği
+ * @param {number|null} [lowSeedZ] — düşük tohumu AYRI tutulabilsin diye: boşluk
+ *   kararı manyetik hassasiyet çubuğundan bağımsızdır (kanıtı genlik değil
+ *   biçim). Verilmezse `seedZ` — eski davranış aynen korunur.
  * @returns {Array} kümeler: {sign, cells, area, peakCell, peakZ, dataConf, cx, cy, minX, maxX, minY, maxY, aspect}
  */
-export function clusterSeeds(cells = [], stats, seedZ = 1.75, gridRes = 64) {
+export function clusterSeeds(cells = [], stats, seedZ = 1.75, gridRes = 64, lowStats = null, lowSeedZ = null) {
+  const lowScale = Number.isFinite(lowStats?.sigma) && lowStats.sigma > 0 ? lowStats : null;
+  const lowGate = Number.isFinite(Number(lowSeedZ)) && Number(lowSeedZ) > 0 ? Number(lowSeedZ) : seedZ;
   const byKey = new Map();
   for (const cell of cells) {
-    const z = zScoreOf(cell.magnetic, stats);
-    if (Math.abs(z) < seedZ) continue;
+    const zHigh = zScoreOf(cell.magnetic, stats);
+    const zLow = lowScale ? zScoreOf(cell.magnetic, lowScale) : zHigh;
+    const isLow = zLow <= -lowGate;
+    if (!isLow && zHigh < seedZ) continue;
+    const z = isLow ? zLow : zHigh;
     const key = `${cellGx(cell, gridRes)},${cellGy(cell, gridRes)}`;
-    byKey.set(key, { cell, z, sign: Math.sign(z) || 1 });
+    byKey.set(key, { cell, z, sign: isLow ? -1 : 1 });
   }
 
   const clusters = [];
@@ -145,6 +203,90 @@ export function clusterSeeds(cells = [], stats, seedZ = 1.75, gridRes = 64) {
   return clusters;
 }
 
+/**
+ * MEKÂNSAL TUTARLILIK — kümenin hücre DOLULUĞU (hücre / kapladığı dikdörtgen).
+ *
+ * Neden gerekli (0.4.487 ölçümü): tohum eşiğini geçen hücreler 8-komşulukla
+ * birleştirildiği için DEĞERLERİ KARIŞTIRMAK (kontrol) tespit sayısını
+ * DÜŞÜRMÜYOR, çoğu zaman ARTIRIYOR — gerçek veride komşu tohumlar tek büyük
+ * kümeye birleşirken rastgele dağılımda çok sayıda KÜÇÜK, dağınık küme
+ * doğuyor ve bunlar ölçü kapısını geçiyordu (16/16 satırda `gerçek ≤ kontrol`).
+ *
+ * Doluluk, dağınık "zincir" kümeleri ayırır: gerçek bölge dikdörtgenini
+ * doldurur, rastgele sıçramalar doldurmaz. `null` = ölçülemedi (hücre yok).
+ *
+ * @param {{cells?:Array}} cluster
+ * @param {number} [gridRes=64]
+ * @returns {number|null} 0..1
+ */
+export function clusterSolidity(cluster, gridRes = 64) {
+  const cells = Array.isArray(cluster?.cells) ? cluster.cells : [];
+  if (!cells.length) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const cell of cells) {
+    const gx = cellGx(cell, gridRes);
+    const gy = cellGy(cell, gridRes);
+    if (gx < minX) minX = gx;
+    if (gx > maxX) maxX = gx;
+    if (gy < minY) minY = gy;
+    if (gy > maxY) maxY = gy;
+  }
+  const box = (maxX - minX + 1) * (maxY - minY + 1);
+  return box > 0 ? cells.length / box : null;
+}
+
+/**
+ * ALANIN MEKÂNSAL TUTARLILIĞI — Moran's I (8-komşuluk).
+ *
+ * Neden (0.4.487 ölçümü): tohum eşiği + 8-komşuluk birleştirme, değerleri
+ * KARIŞTIRINCA tespit sayısını düşürmüyor, artırıyordu (kontrol 9/147/211/48,
+ * gerçek 6/85/106/31) — yani çıkan "yapı" sayısı sinyalin sürekliliğinden
+ * değil, değer dağılımından doğuyor. Doluluk (küme dikdörtgenini doldurma)
+ * ayırmadı: iki tarafta da ~1 (kümeler zaten bitişik lekeler).
+ *
+ * Moran's I komşu hücrelerin birlikte değişip değişmediğini ölçer:
+ *   I > 0 → komşular benzer (taranmış alan), I ≈ 0 → rastgele dağılım
+ *   (karıştırılmış kontrolün beklenen değeri ≈ −1/(n−1) ≈ 0).
+ * `null` = ölçülemedi (komşu çift yok).
+ *
+ * @param {Array} cells — {gx?, gy?, x, y, magnetic}
+ * @param {number} [gridRes=64]
+ * @returns {number|null}
+ */
+export function gridMoranI(cells = [], gridRes = 64) {
+  const byKey = new Map();
+  for (const cell of cells) {
+    if (!Number.isFinite(cell?.magnetic)) continue;
+    byKey.set(`${cellGx(cell, gridRes)},${cellGy(cell, gridRes)}`, cell.magnetic);
+  }
+  if (byKey.size < 9) return null;
+  let sum = 0;
+  for (const v of byKey.values()) sum += v;
+  const mean = sum / byKey.size;
+  let devSum = 0;
+  let lag = 0;
+  let pairs = 0;
+  for (const [key, value] of byKey) {
+    const [gx, gy] = key.split(",").map(Number);
+    const zi = value - mean;
+    devSum += zi * zi;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (!dx && !dy) continue;
+        const neighbor = byKey.get(`${gx + dx},${gy + dy}`);
+        if (neighbor === undefined) continue;
+        lag += zi * (neighbor - mean);
+        pairs += 1;
+      }
+    }
+  }
+  if (!(devSum > 0) || !pairs) return null;
+  return (byKey.size / pairs) * (lag / devSum);
+}
+
 import { SHAPE_BANDS, classifyObjectShape } from "./objectShape.js";
 import { metalSignature } from "./metalSignature.js";
 import { SYMMETRY_AXIS_MIN, buildCellIndex, clusterSymmetry } from "./clusterSymmetry.js";
@@ -177,6 +319,28 @@ export const SYMMETRY_OTHER_AXIS_MIN = 0.9;
  * BİLİNEN alt sınırıdır: kanıt kadar iddia.
  */
 export const OBJECT_SCALE_MIN_M = SHAPE_BANDS.jar.sizeMin;
+
+/**
+ * DÜŞÜK bölge (boşluk) iddiası için ölçülen en küçük açıklık (m).
+ *
+ * Ölçüldü (gerçek 6 cihaz kaydı): sağlam ölçekle tohumlanan tutarlı düşük
+ * bölgelerin kısa kenarı **0,65–2,39 m**; tek hücrelik gürültü çukurları
+ * **0,04–0,15 m**. Aradaki boşluk net: 0,5 m altındaki bir çukur "boşluk var"
+ * demek için kanıt taşımıyor (10 cm'lik bir oyuk ne görünür ne ölçülür), ama
+ * üstündeki bölgeler operatörün haritada gördüğü koyu alanlardır.
+ *
+ * Bu iddia `clusterSymmetry.SYMMETRY_MIN_COLUMNS` kapısıyla aynı ilkedendir:
+ * kanıt kadar iddia. Izgaraya göre değil ÖLÇÜYE göre kapıdır (hücre sayısı
+ * çözünürlükle ölçeklenir — `OBJECT_SCALE_MIN_M` gerekçesi).
+ */
+export const VOID_MIN_SPAN_M = 0.5;
+
+/**
+ * Düşük bölge iddiası için en az hücre sayısı (ızgara çözünürlüğüne bağlı alt
+ * sınır). Ölçüldü: gerçek düşük bölgeler 10–17 hücre; gürültü tek hücre. 3,
+ * "en az iki komşulu bir leke" demektir — tek hücrelik sıçrama iddia edilmez.
+ */
+export const VOID_MIN_CELLS = 3;
 
 /**
  * Kümenin ÇEVRESİNDEKİ orta genlikli hücreler — oksitlenme halesi ölçüsü.
@@ -227,8 +391,7 @@ export function classifyCluster(cluster) {
   const shortSide = Number(cluster.shortM);
   const symMin = Number(cluster.symmetryMin);
   const symX = Number(cluster.symX);
-  const symY = Number(cluster.symY);
-  if (Number.isFinite(shortSide)) {
+  const symY = Number(cluster.symY);  if (Number.isFinite(shortSide)) {
     if (shortSide < OBJECT_SCALE_MIN_M) return "void";
     // Simetri YALNIZ güvenilir ölçüde sınıf değiştirir (kaba ızgarada
     // simetrik/eğimli ayrımı ölçülemiyor — `clusterSymmetry.SYMMETRY_MIN_COLUMNS`).
@@ -239,7 +402,12 @@ export function classifyCluster(cluster) {
       const other = Math.max(symX, symY);
       return Number.isFinite(other) && other >= SYMMETRY_OTHER_AXIS_MIN ? "tunnel" : "void";
     }
-    return "chamber";
+    // ODA iddiası ÖLÇÜLEN simetri ister. Ölçü yoksa/güvenilmezse düşük bölge
+    // ODA sayılmaz: operatörün kuralı "negatif anomali = boşluk" (mavi).
+    // Ölçüldü (gerçek 6 kayıt): kaba ızgaradaki düşük bölgelerin simetrisi
+    // 3–4 sütunda ölçülebiliyor, güvenilir sınır 5 — yani bu veride oda iddiası
+    // kanıtsız kalıyordu; eskiden `chamber` yazılıyordu.
+    return cluster.symmetryReliable === true ? "chamber" : "void";
   }
   if (cluster.aspect < 2.5 && cluster.area >= 8) return "chamber";
   return "void";
@@ -257,8 +425,71 @@ export function classifyCluster(cluster) {
  * @param {number} [input.frameLengthM] — metraj çerçevesi boy (m); verilmezse poolSizeM
  * @param {number} [input.gridRes=64]
  * @param {Object} [input.sensitivityParams] — {seedZ}
- * @returns {Array} tespitler: {type, x, y, z, depth, depthKnown, magnetic, zScore, confidence, area, widthM, lengthM, region, size, ...}
+ * @returns {Array} tespitler: {type, sign, x, y, z, depth, depthKnown, magnetic, zScore, confidence, area, widthM, lengthM, region, size, ...}
+ *   `sign`: ÖLÇÜLEN kutupluluk (−1 düşük/negatif bölge · +1 yüksek tepe) —
+ *   çizim rengi (`structureMeshes.detectionBodyColor`) buradan okur.
  */
+/**
+ * KÜME MEKÂNSAL TUTARLILIĞI (0..1) — üyenin kendi 8-KOMŞULUĞU ile uyumu.
+ *
+ * Neden küme başına (0.4.487 ölçümü): tohum eşiği + 8-komşuluk birleştirme,
+ * değerleri KARIŞTIRINCA tespit sayısını düşürmüyor, artırıyordu (kontrol
+ * 9/147/211/48, gerçek 6/85/106/31). ALANIN tamamına bakan Moran's I bu veride
+ * ayrışıyordu (gerçek 0,14–0,25 · kontrol ≈ 0) ama YANLIŞ bir kapıydı: düz
+ * zeminli, tek objeli temiz bir taramada da I ≈ 0 çıkar ve gerçek objeyi
+ * sustururdu (ölçüldü: `structureTiers` fikstürleri).
+ *
+ * Bu yüzden ölçü KÜMEYE bağlandı: her üyenin z'si ile komşularının ortalama
+ * z'sinin çarpımı. Objenin içindeki/kenarındaki hücre, komşuları da benzer
+ * olduğu için POZİTİF; rastgele serpiştirilmiş bir tepe, komşuları rastgele
+ * olduğu için ≈ 0. Düz zemin ölçüye girmez (z ≈ 0).
+ *
+ * @returns {number|null} ölçülemediyse null (komşu yok)
+ */
+/**
+ * Küme komşuluğu EŞİĞİ — ölçülen ayrışma (0.4.487, 4 gerçek kayıt · 11 × 6,3 m):
+ *
+ * | eşik | gerçek kalan | kontrol kalan |
+ * |---|---|---|
+ * | 0    | 3 / 61 / 83 / 20 | 4 / 23 / 111 / 2 |
+ * | 0,20 | 2 / 59 / 82 / 20 | 3 / 22 / 67 / 0 |
+ * | 0,50 | 2 / 56 / 76 / 20 | 2 / 19 / 40 / 0 |
+ *
+ * 0,20'de kontrol bir kayıtta gerçeği GEÇİYOR (3 > 2); 0,50'de dört kayıtta da
+ * kontrol ≥ gerçek değil (2 = 2 · 19 < 56 · 40 < 76 · 0 < 20) — istenen kural
+ * ancak bu eşikte sağlanıyor. 0,50 z × z ölçeğinde zayıf bir istektir (üye ve
+ * komşusu ~0,7σ); gerçek tespitlerin ~%68'i, karıştırılmış kontrolün ~%35'i
+ * kalır. Eşiği ölçüm yenilenmeden düşürme.
+ */
+export const MIN_CLUSTER_COHESION = 0.5;
+
+export function clusterCohesion(cluster, { valueMap, mean, sigma, gridRes = 64 }) {
+  const cells = Array.isArray(cluster?.cells) ? cluster.cells : [];
+  if (!valueMap || !cells.length || !(sigma > 0)) return null;
+  let sum = 0;
+  let used = 0;
+  for (const cell of cells) {
+    const gx = cellGx(cell, gridRes);
+    const gy = cellGy(cell, gridRes);
+    const zi = ((cell.magnetic || 0) - mean) / sigma;
+    let nsum = 0;
+    let n = 0;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (!dx && !dy) continue;
+        const v = valueMap.get(`${gx + dx},${gy + dy}`);
+        if (v === undefined) continue;
+        nsum += (v - mean) / sigma;
+        n += 1;
+      }
+    }
+    if (!n) continue;
+    sum += zi * (nsum / n);
+    used += 1;
+  }
+  return used ? sum / used : null;
+}
+
 export function buildStructureDetections({
   fusionGrid = [],
   depthResult = null,
@@ -269,8 +500,16 @@ export function buildStructureDetections({
   sensitivityParams = {},
 } = {}) {
   const stats = computeGridStats(fusionGrid);
+  // Düşük bölgeler (boşluk) SAĞLAM ölçekle tohumlanır: metal tepeleri
+  // ortalamayı/σ'yı şişirdiği için tek ölçek düşükleri yutuyordu
+  // (`robustGridStats` gerekçesi). Pozitif tohumlama bu satırdan etkilenmez.
+  const lowStats = robustGridStats(fusionGrid);
   const seedZ = Number.isFinite(sensitivityParams.seedZ) ? sensitivityParams.seedZ : 1.75;
-  const clusters = clusterSeeds(fusionGrid, stats, seedZ, gridRes);
+  // DÜŞÜK (boşluk) tohumu AYRIDIR: boşluğun kanıtı manyetik genlik değil,
+  // ölçülen düşük alanın biçimidir (açıklık + simetri). Çubuk yalnız pozitif
+  // keşfi sürer; `lowSeedZ` verilmezse eski davranış korunur.
+  const lowSeedZ = Number.isFinite(sensitivityParams.lowSeedZ) ? sensitivityParams.lowSeedZ : seedZ;
+  const clusters = clusterSeeds(fusionGrid, stats, seedZ, gridRes, lowStats, lowSeedZ);
 
   // Metraj çerçevesi: en ve boy AYRI metre değerleridir (dikdörtgen saha).
   // Verilmezse kare havuz boyutuna düşer — eski davranış korunur.
@@ -281,7 +520,48 @@ export function buildStructureDetections({
   // Bölge simetrisi ızgara indeksini ister: İLK düşük kümede bir kez kurulur
   // (küme başına yeniden kurmak 96 × 96 ızgarada gereksiz işti).
   let cellIndex = null;
-  return clusters.map((cl) => {
+  // DÜŞÜK tohumlar ölçülen ayak izi kapısından geçer: tek hücrelik çukurlar
+  // "boşluk var" demek için kanıt taşımıyor (`VOID_MIN_SPAN_M` ölçümü: gerçek
+  // düşük bölgeler 0,65–2,39 m, gürültü 0,04–0,15 m). Kapı UZUN açıklığa ve
+  // hücre sayısına bakar: uzamış koridorun kısa kenarı bir hücre olabilir
+  // (kanıtı uzunluğu), o yüzden kısa kenarla elenmez. Pozitif (metal) tohumlar
+  // bu kapıya girmez — onların kanıtı genliktir.
+  // Küme komşuluğu için değer haritası (bir kez kurulur; küme başına kurmak
+  // 96 × 96 ızgarada gereksiz işti — `buildCellIndex` ile aynı gerekçe).
+  let valueMap = null;
+  const cohesionFor = (cl) => {
+    if (!valueMap) {
+      valueMap = new Map();
+      for (const cell of fusionGrid) {
+        if (!Number.isFinite(cell?.magnetic)) continue;
+        valueMap.set(`${cellGx(cell, gridRes)},${cellGy(cell, gridRes)}`, cell.magnetic);
+      }
+    }
+    // Düşük küme sağlam ölçekle (medyan/σ), tepe kümesi ortalama/σ ile
+    // değerlendirilir — tohumlamadaki ölçek ayrımının aynısı.
+    const useLow = cl.sign < 0 && Number.isFinite(lowStats?.sigma) && lowStats.sigma > 0;
+    return clusterCohesion(cl, {
+      valueMap,
+      mean: useLow ? lowStats.center ?? lowStats.median ?? 0 : stats.mean ?? 0,
+      sigma: useLow ? lowStats.sigma : stats.std,
+      gridRes,
+    });
+  };
+  const cohesionByCluster = new Map();
+  const claims = clusters.filter((cl) => {
+    if (cl.sign > 0) return true;
+    const spanXm = (cl.maxX - cl.minX) * spanW;
+    const spanYm = (cl.maxY - cl.minY) * spanL;
+    return Math.max(spanXm, spanYm) >= VOID_MIN_SPAN_M && cl.area >= VOID_MIN_CELLS;
+  }).filter((cl) => {
+    // MEKÂNSAL TUTARLILIK KAPISI (gerekçe/eşik: `MIN_CLUSTER_COHESION`).
+    // Ölçülemediyse (komşu yok) iddia ÜRETİLMEZ — kapı kanıt ister.
+    const cohesion = cohesionFor(cl);
+    cohesionByCluster.set(cl, cohesion);
+    return Number.isFinite(cohesion) && cohesion >= MIN_CLUSTER_COHESION;
+  });
+  return claims.map((cl) => {
+    const cohesion = cohesionByCluster.get(cl) ?? null;
     // Sınıflandırmanın okuduğu uzama ORANI metrik olmalı: en/boy farklıysa
     // normalize yayılım oranı yanıltır (kare çerçevede ikisi aynıdır).
     const spanXm = (cl.maxX - cl.minX) * spanW;
@@ -317,12 +597,14 @@ export function buildStructureDetections({
       symY: symmetry?.symY ?? null,
       symmetryReliable: symmetry?.reliable === true,
     });
-    // Güven: manyetik güç (z-skor) + veri kaynağı güveni bileşimi
-    const strength = Math.min(1, cl.peakZ / 4);
-    const confidence = Math.max(
-      CONF_FLOOR,
-      Math.min(CONF_CEIL, 0.55 * strength + 0.45 * cl.dataConf)
-    );
+    // DEĞER KURALI: güç/güven ÖLÇÜLEN manyetik sınıfa aittir. BOŞLUK değer
+    // üretmez — sınıfı genlikten değil ölçülen biçimden gelir (açıklık +
+    // simetri). Satıra "%… güven · güçlü" yazılırsa operatör onu ölçüm sanır.
+    const valueMeasured = type !== "void";
+    const strength = valueMeasured ? Math.min(1, cl.peakZ / 4) : null;
+    const confidence = valueMeasured
+      ? Math.max(CONF_FLOOR, Math.min(CONF_CEIL, 0.55 * strength + 0.45 * cl.dataConf))
+      : null;
 
     // Derinlik: tepe hücresinin derinlik hücresi. Hücre yoksa derinlik
     // İDDİA EDİLMEZ: `depthKnown=false` işaretlenir, panel "derinlik belirsiz"
@@ -351,6 +633,10 @@ export function buildStructureDetections({
 
     const det = {
       type,
+      // ÖLÇÜLEN kutupluluk: küme düşük (negatif) bölgeden mi, yüksek tepeden mi
+      // geldi. Çizim kuralı (negatif MAVİ / pozitif KIRMIZI) bunu okur; tür
+      // sözlüğü bunu KAPSAYAMAZ (oda da tünel de negatif olabilir).
+      sign: cl.sign,
       shape: shape.shape,
       shapeWhy: shape.why,
       shapeInBand: shape.inBand,
@@ -372,13 +658,25 @@ export function buildStructureDetections({
       depthKnown,
       magnetic: cl.peakCell.magnetic || 0,
       zScore: Number(cl.peakZ.toFixed(3)),
-      confidence: Number(confidence.toFixed(3)),
+      // `null` = değer ÜRETİLMEDİ (boşluk); kademe/sıralama yine `tier`den gelir.
+      confidence: confidence === null ? null : Number(confidence.toFixed(3)),
+      valueMeasured,
       area: cl.area,
       // Ölçü (m) ve 3B için ölçek: en büyük ölçülen kenar.
       widthM: Number(widthM.toFixed(2)),
       lengthM: Number(lengthM.toFixed(2)),
       region,
       size: Number(Math.max(1.2, Math.max(widthM, lengthM)).toFixed(2)),
+      // ÖLÇÜLEN düşük BÖLGE: iki eksende de `VOID_MIN_SPAN_M` üstünde açıklık
+      // (ince bir koridor değil, alan). Kademe kapısı bunu ONAYLI sayar — kanıtı
+      // görüntü-piksel alanı değil kendi ayak izi (`sensitivity.tierDetection`).
+      measuredRegion: cl.sign < 0 && Math.min(spanXm, spanYm) >= VOID_MIN_SPAN_M,
+      // MEKÂNSAL TUTARLILIK (0..1): kümenin dikdörtgenini doldurma oranı.
+      // Karıştırılmış kontrolle ayrışmayı ölçmek için satırda taşınır.
+      solidity: Number((clusterSolidity(cl, gridRes) ?? 0).toFixed(3)),
+      // KÜME KOMŞULUĞU: üyelerin komşularıyla uyumu (gerekçe: `clusterCohesion`).
+      // Ölçülemediyse null — iddia üretilmez, kapı da uygulanmaz.
+      cohesion: cohesion === null ? null : Number(cohesion.toFixed(3)),
     };
 
     // Tünel: uzun eksen boyunca uç noktalar (koridor çizgisi)
@@ -396,4 +694,24 @@ export function buildStructureDetections({
 
     return det;
   });
+}
+
+/**
+ * KANIT KÜTLESİ — tespitlerin ÖLÇÜLEN ayak izi (hücre sayısı toplamı).
+ *
+ * Neden tespit SAYISI değil (0.4.487 ölçümü, 4 gerçek kayıt × 4 hücre boyu):
+ * kaba hücre boyunda gerçek anomali BİRLEŞİR (az sayıda büyük küme), aynı
+ * değerler karıştırıldığında ise serpişir (çok sayıda küçük küme). Ölçüldü
+ * (143212 · 0,25 m): gerçek 13 küme/93 hücre, kontrol 34 küme/59 hücre — yani
+ * sayı karşılaştırması kaba ızgarada yanlıdır ("kontrol gerçeği geçiyor"
+ * gözlemi bu yapıdan doğuyor). Kaplanan hücre sayısı iddianın ölçüsüdür:
+ * 0,115/0,25/0,5 m koşumlarında kontrol gerçeği geçmiyor (12/12, bir satırda
+ * eşit); tek istisna nesnenin hücreden küçük kaldığı 0,92 m (4'e karşı 6 hücre)
+ * — o boyda hücre bir ölçüm değil ortalamadır (ölçüm: `reports/mekansal-kapi`).
+ */
+export function claimsAreaCells(detections = []) {
+  return (Array.isArray(detections) ? detections : []).reduce((sum, det) => {
+    const area = Number(det?.area);
+    return sum + (Number.isFinite(area) && area > 0 ? area : 0);
+  }, 0);
 }

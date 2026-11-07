@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   objectRow,
   objectRows,
+  objectSceneLabel,
   formatObjectSize,
   formatObjectDepth,
   formatDepthRange,
@@ -21,6 +22,42 @@ import {
   STRENGTH_RANK,
   MEASURED_STRENGTH_RANK,
 } from "../objectSummary.js";
+
+/**
+ * 3B SAHNE ETİKETİ — CANLI 3D gövdelerinin üstünde okunan kısa ad.
+ *
+ * Operatör isteği (0.4.420): "bulunan yapılarda etiket olsun". Kilitlenen
+ * iddialar: sözcükler `objectRow`/`tunnelSupport`/bağımsız kırmızı kurallarından
+ * gelir (ikinci bir sözlük yok) ve derinlik YALNIZ ölçülmüşse yazılır.
+ */
+describe("objectSceneLabel", () => {
+  it("tür + ÖLÇÜLEN derinlik yazar", () => {
+    const label = objectSceneLabel({ type: "chamber", depth: 2.6, depthKnown: true, widthM: 2.4, lengthM: 2.0 });
+    expect(label.ok).toBe(true);
+    expect(label.label).toBe("ODA");
+    expect(label.depthM).toBe(2.6);
+    expect(label.text).toBe("ODA · 2.6 m");
+  });
+
+  it("derinlik ÖLÇÜLMEMİŞSE yazmaz (uydurma metre yok)", () => {
+    // depthKnown yok: `depth` alanı 5 olsa bile satır derinliği iddia etmez.
+    const label = objectSceneLabel({ type: "metal", depth: 5, widthM: 0.9, lengthM: 0.6 });
+    expect(label.depthM).toBeNull();
+    expect(label.text).toBe("METAL");
+  });
+
+  it("kanıtı yetmeyen tünel KORİDOR ADAYI yazar (TÜNEL değil)", () => {
+    const label = objectSceneLabel({ type: "tunnel", widthM: 2, lengthM: 8, evidence: { wallSupport: 0 } });
+    expect(label.text.startsWith("KORİDOR ADAYI")).toBe(true);
+    expect(label.text).not.toContain("TÜNEL");
+  });
+
+  it("host'suz kırmızı kendi etiketini taşır; sıra/numara yazılmaz", () => {
+    const label = objectSceneLabel({ type: "metal", independent: true, widthM: 1.2, lengthM: 0.9 });
+    expect(label.label).toBe(INDEPENDENT_METAL_LABEL);
+    expect(label.text).toBe(INDEPENDENT_METAL_LABEL);
+  });
+});
 
 const det = (over = {}) => ({
   type: "chamber",
@@ -45,6 +82,32 @@ describe("objectSummary — operatör obje satırları", () => {
     expect(formatObjectRow(row, 1)).toBe(
       "1 · ODA · 4.2 × 3.1 m · 2.6 m derinlik · oda-mezar · %78 güven · güçlü",
     );
+  });
+
+  it("BOŞLUK satırı değer taşımaz: güven yüzdesi ve güç sözcüğü yazılmaz", () => {
+    const row = objectRow({
+      type: "void",
+      widthM: 1.6,
+      lengthM: 1.4,
+      depth: 3.1,
+      depthKnown: true,
+      confidence: 0.82,
+      tier: "confirmed",
+      zScore: 3.4,
+    }, 0);
+    expect(row.label).toBe("BOŞLUK");
+    expect(row.confidencePct).toBe(null);
+    expect(row.strengthWord).toBe(null);
+    const text = formatObjectRow(row, 1);
+    expect(text).not.toContain("güven");
+    expect(text).not.toContain("güçlü");
+    expect(text).toContain("1.6 × 1.4 m");
+  });
+
+  it("değer ÖLÇÜLEN sınıflarda kalır (metal/oda satırı değişmedi)", () => {
+    const row = objectRow(det({ type: "chamber", valueMeasured: true }), 0);
+    expect(row.confidencePct).toBe(78);
+    expect(row.strengthWord).toBe("güçlü");
   });
 
   it("band dışı ölçüde şekil sözcüğü satıra EKLENMEZ", () => {
@@ -376,6 +439,26 @@ describe("objectSummary — ölçülü ELIC/CSV modellerinden obje satırı", ()
   });
 });
 
+describe("objectSummary — TARAMA KONUMU (CANLI 3D, sahadaki x/y)", () => {
+  it("ölçülen konumu satıra ve karta yazar", () => {
+    const row = objectRow(det({ scanX: 10.31, scanY: 1.66 }), 0);
+    // Satır: "… konum x 10.3 · y 1.7 m …" — sayı ölçülmüş tespitten gelir.
+    expect(formatObjectRow(row, 1)).toContain("konum x 10.3 · y 1.7 m");
+    expect(objectCardFields(row).find((field) => field.label === "Konum")?.value).toBe(
+      "x 10.3 · y 1.7 m (tarama başlangıcına göre)",
+    );
+  });
+
+  it("konum ölçülmediyse satır ve kart susar (çerçeve göreli sayı yazılmaz)", () => {
+    const row = objectRow(det(), 0);
+    expect(formatObjectRow(row, 1)).not.toContain("konum");
+    expect(objectCardFields(row).some((field) => field.label === "Konum")).toBe(false);
+    // Tek ekseni eksik konum da iddia edilmez.
+    const half = objectRow(det({ scanX: 4.2 }), 0);
+    expect(formatObjectRow(half, 1)).not.toContain("konum");
+  });
+});
+
 describe("objectSummary — 3B odak referansı ve obje kartı", () => {
   it("ELIC satırı kaynak yapıya ve odak türüne referans taşır", () => {
     const shaft = { kind: "shaft", widthM: 1.7, lengthM: 1.7, topFromSurfaceM: 0.1, confidence: 0.6 };
@@ -618,5 +701,16 @@ describe("objectSummary — ölçülen biçim simetrisi (oda ↔ eğimli tünel)
     expect(row.label).toBe("TÜNEL");
     expect(row.symmetryPct).toBe(78);
     expect(formatObjectRow(row, 1)).toContain("simetri %78");
+  });
+});
+describe("kanıt kütlesi satırda görünür", () => {
+  it("ölçülen ayak izi satırda yazılır, ölçüsüz satırda yazılmaz", async () => {
+    const { objectRow, formatObjectRow } = await import("../objectSummary.js");
+    const withArea = objectRow({ type: "metal", widthM: 1.2, lengthM: 0.8, area: 7, depthKnown: true, depth: 0.6, confidence: 0.6 }, 0);
+    expect(formatObjectRow(withArea, 1)).toContain("kanıt 7 hücre");
+    const noArea = objectRow({ type: "metal", widthM: 1.2, lengthM: 0.8, depthKnown: true, depth: 0.6, confidence: 0.6 }, 0);
+    expect(formatObjectRow(noArea, 1)).not.toContain("hücre");
+    const zero = objectRow({ type: "metal", area: 0 }, 0);
+    expect(formatObjectRow(zero, 1)).not.toContain("hücre");
   });
 });

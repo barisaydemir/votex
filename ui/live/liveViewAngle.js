@@ -30,6 +30,16 @@ export const LIVE_VIEW_ANGLES = Object.freeze([
   Object.freeze({ id: "side", label: "Yan", elevationDeg: 22 }),
 ]);
 
+/**
+ * YAN görünümün yükselişi (derece) — CANLI 3D'nin AÇILIŞ açısı.
+ *
+ * Tek kaynak ön ayar listesidir (ikinci bir 22 yazma): açılış "yan görünümde"
+ * kurulmalı ki derinlik/kesit okunabilsin (operatör isteği). Kadraj kuralı bu
+ * açıyı `liveScene.LIVE_PLAN.elevationDeg` olarak geçirir; plan yalnız AZİMUTU
+ * seçer, yükseliş sabit kalır.
+ */
+export const SIDE_VIEW_ELEVATION_DEG = LIVE_VIEW_ANGLES.find((angle) => angle.id === "side").elevationDeg;
+
 /** Ön ayarı kimliğiyle bul (bilinmeyen kimlik `null` — uydurma açı yok). */
 export function viewAngle(id) {
   const key = String(id ?? "").trim();

@@ -23,7 +23,7 @@ import {
 import { ensureViewer } from "../viewer/scene.js";
 import { removeCsvOverlay } from "../viewer/csvOverlay.js";
 import { formatLegacyMatrixProductStatus } from "../viewer/legacyMatrixValidate.js";
-import { applyScanPassesToContent, buildLegacyScanFromMeasurements } from "../viewer/legacyMeasurementImport.js";
+import { applyScanPassesToContent, buildLegacyScanFromMeasurements, ensureSegmentSteps } from "../viewer/legacyMeasurementImport.js";
 import { deriveScanMatrix, passesFromSegments } from "../viewer/legacyScanPasses.js";
 import {
   mergePassBoundary,
@@ -1992,6 +1992,10 @@ export async function analyzeLegacyContent(content, fileName = "scan.json", opti
     // ESKİ dosyaya ait yarım bir görünüm kalıyordu. Tek yol sözleşme
     // (`clearAnalysisSurface("legacy")` → "Temizle"nin okuduğu `clearLegacyDikPanel`)
     // — ikinci bir temizlik kuralı yazma.
+    // Cihaz JSON'u geçişleri (`segment_ranges`) verip adım sayılarını
+    // (`segment_steps`) vermeyebilir; o zaman motor 776 satırı 8 adıma çöker.
+    // Eksik sayı TEK kuralda yazılır (`legacyMeasurementImport.ensureSegmentSteps`).
+    const prepared = ensureSegmentSteps(content);
     clearAnalysisSurface("legacy");
     const pendingStatus = $("legacy-dik-status");
     if (pendingStatus) {
@@ -2000,18 +2004,18 @@ export async function analyzeLegacyContent(content, fileName = "scan.json", opti
     const { matrix, effectiveStepSpacingM } = readLegacyAnalyzeInputs();
     const depthParams = readDepthParamsFromUi();
     const result = await analyzeLegacyDikJson(
-      content,
+      prepared.content,
       fileName,
       matrix.scanStepCount,
       effectiveStepSpacingM,
       depthParams
     );
     const normalized = normalizeLegacyResult(result, matrix.hint);
-    state.legacyDikRawContent = content;
+    state.legacyDikRawContent = prepared.content;
     state.legacyCase = createLegacyCase({
       result: normalized,
       fileName,
-      content,
+      content: prepared.content,
       observations: {},
     });
     state.legacyDepthCalibSuggestion = null;
@@ -2034,7 +2038,7 @@ export async function analyzeLegacyContent(content, fileName = "scan.json", opti
     }
     renderLegacyDikPanel(normalized, { fileName });
     try {
-      const savedEntry = await saveLegacyArchive(fileName, content, normalized, state.legacyCasePackage);
+      const savedEntry = await saveLegacyArchive(fileName, prepared.content, normalized, state.legacyCasePackage);
       state.legacyArchiveEntryId = savedEntry?.id || null;
       await refreshArchives();
     } catch (archiveError) {
@@ -2042,7 +2046,10 @@ export async function analyzeLegacyContent(content, fileName = "scan.json", opti
     }
     const progressNote = sessionProgressStatusText();
     const importNote = String(options?.note || "").trim();
-    setStatus(`${normalized.message || "Dik çekim hazır"}${progressNote ? ` — ${progressNote.replace(/^ · önceki oturum: /, "")} geri yüklendi` : ""}${importNote ? ` · ${importNote}` : ""}`);
+    const stepNote = prepared.added
+      ? ` · adım sayıları geçişlerden yazıldı (${prepared.steps.length} geçiş)`
+      : "";
+    setStatus(`${normalized.message || "Dik çekim hazır"}${progressNote ? ` — ${progressNote.replace(/^ · önceki oturum: /, "")} geri yüklendi` : ""}${importNote ? ` · ${importNote}` : ""}${stepNote}`);
   } catch (e) {
     console.warn("[legacy-dik]", e);
     const message = e instanceof Error ? e.message : String(e);

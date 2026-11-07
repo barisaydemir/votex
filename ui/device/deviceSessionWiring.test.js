@@ -61,7 +61,10 @@ describe('kopmada otomatik yeniden bağlanma', () => {
     expect(deviceSrc).toContain('function scheduleReconnect(reason)');
     expect(deviceSrc).toContain('async function runReconnect()');
     expect(deviceSrc).toContain('reconnectDelayMs(');
-    expect(deviceSrc).toContain('RECONNECT_MAX_ATTEMPTS');
+    // Deneme SAYI SINIRI YOK (operatör kararı, 2026-10-30): bırakma kapısı
+    // ve sayacı geri getirme.
+    expect(deviceSrc).not.toContain('RECONNECT_MAX_ATTEMPTS');
+    expect(deviceSrc).not.toContain('bırakıldı');
   });
 
   it('elle kesme / Bitir yeniden bağlanmaz (hedef önce silinir)', () => {

@@ -69,6 +69,12 @@ const NAME_HINTS = Object.freeze({
     strong: ['value', 'val', 'data', 'nt', 'total', 'magnitude', 'mag'],
     weak: ['b', 'field'],
   }),
+  z_pos: Object.freeze({
+    strong: ['zpos', 'posz', 'zcoord', 'zcoords', 'depth', 'derinlik', 'zm'],
+    // `z` tek başına ZAYIF ipucudur: birçok akışta `z` manyetik bileşendir,
+    // manyetik önerisi önce koştuğu için çalınmaz (ROLE_ORDER sırası).
+    weak: ['z'],
+  }),
 });
 
 /** Adı normalize et (`x_coords` → `xcoords`). */

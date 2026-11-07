@@ -92,6 +92,41 @@ export function normaliseLivePlanAzimuth(value) {
   return { x: x / length, z: z / length };
 }
 
+/**
+ * CANLI 3D 3B önizlemesinin tur süresi kaydı (`liveMiniTurnSeconds`).
+ *
+ * Burada yalnız SAKLAMA BİÇİMİ doğrulanır (pozitif sonlu sayı — saniye);
+ * 8…120 sn aralığı/kırpma kararı `ui/live/liveMiniView.js` → `clampTurnSeconds`
+ * içindedir (ikinci bir eşik yazma). Bozuk kayıt `null` sayılır: tur süresi
+ * uydurulmaz, varsayılan tur uygulanır.
+ */
+export function normaliseLiveMiniTurnSec(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n;
+}
+
+/**
+ * CANLI 3D kartlarının katlanma durumu (`liveFolds`) ve SON DURUM satırı
+ * (`liveCards`).
+ *
+ * Neden: kartlar kapalı başlıyor; uygulama yeniden açıldığında operatörün
+ * açtığı kart yine açık olmalı ve kart kapalıyken "en son ne olmuştu" (kayıt
+ * sürüyordu / analiz hazırdı) okunabilmeli. Durum metni CANLI İDDİA DEĞİLDİR:
+ * geri yüklenirken "son durum (SS:DD) · …" diye yazılır — panel, kopmuş bir
+ * kaydı "sürüyor" gibi gösteremez. Bu yüzden kayıt ZAMAN DAMGASI taşır.
+ */
+export const LIVE_FOLD_KEYS = Object.freeze([
+  "record",
+  "frame",
+  "replay",
+  "identity",
+  "detections",
+]);
+
+/** Kart durumu metninin üst sınırı (dar özette kırpılır, depoda şişmez). */
+export const LIVE_CARD_MAX_CHARS = 200;
+
 /** Sağ panel bölümünün kalıcı anahtarı (markup işareti). */
 export const INTEL_FOLD_ATTR = "data-panel-fold";
 
@@ -116,7 +151,7 @@ export function normalizeUiMemory(value) {
     if (Object.keys(folds).length >= UI_MEMORY_MAX_FOLDS) break;
   }
   const rawWorld = typeof source.hybridWorld === "string" ? source.hybridWorld.trim().toLowerCase() : "";
-  return {
+  const normalized = {
     module: rawModule || null,
     intelFolds: folds,
     // HİBRİT görünüm belleği: son seçilen 3B dünya + metraj çerçevesi.
@@ -130,7 +165,48 @@ export function normalizeUiMemory(value) {
     hybridHeatOpacity: normaliseHybridHeatOpacity(source.hybridHeatOpacity),
     // CANLI 3D harita yönü (birim yatay vektör); kayıt yok/bozuksa `null`.
     livePlanAzimuth: normaliseLivePlanAzimuth(source.livePlanAzimuth),
+    // CANLI 3D 3B önizleme tur süresi (sn); kayıt yok/bozuksa `null`.
+    liveMiniTurnSeconds: normaliseLiveMiniTurnSec(source.liveMiniTurnSeconds),
   };
+  // CANLI 3D kartları (açık/kapalı + son durum): kayıt YOKSA alan da yazılmaz —
+  // eski kayıtların biçimi birebir korunur (boş alan uydurulmaz).
+  const liveFolds = normaliseLiveFolds(source.liveFolds);
+  if (Object.keys(liveFolds).length) normalized.liveFolds = liveFolds;
+  const liveCards = normaliseLiveCards(source.liveCards);
+  if (Object.keys(liveCards).length) normalized.liveCards = liveCards;
+  return normalized;
+}
+
+/**
+ * Kart katlanma kaydı: yalnız BİLİNEN anahtarlar + boolean; tanınmayan anahtar
+ * yok sayılır (eski sürümün bıraktığı çöp geri yüklenmez).
+ */
+export function normaliseLiveFolds(value) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const out = {};
+  for (const key of LIVE_FOLD_KEYS) {
+    if (typeof source[key] === "boolean") out[key] = source[key];
+  }
+  return out;
+}
+
+/**
+ * Kart son durumu: metin + zaman damgası. Metin kırpılır (depo şişmesin),
+ * damga geçerli bir zaman değilse kayıt TAMAMEN düşer — "ne zaman?" bilgisi
+ * olmayan durum satırı, canlı durumla karıştırılabilir.
+ */
+export function normaliseLiveCards(value) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const out = {};
+  for (const key of LIVE_FOLD_KEYS) {
+    const card = source[key];
+    if (!card || typeof card !== "object") continue;
+    const at = Number(card.at);
+    const state = typeof card.state === "string" ? card.state.trim() : "";
+    if (!Number.isFinite(at) || at <= 0 || !state) continue;
+    out[key] = { state: state.slice(0, LIVE_CARD_MAX_CHARS), at };
+  }
+  return out;
 }
 
 /** Depodan oku; depo yok/bozuksa geçerli bellek döner. */
@@ -236,6 +312,55 @@ export function rememberLivePlanAzimuth(azimuth, storage = globalThis.localStora
   );
 }
 
+/**
+ * CANLI 3D 3B önizlemesinin tur süresini hatırla (`liveMiniTurnSeconds`).
+ *
+ * Yazma TEK yoldan gider: hız çubuğu (`livePanel.setMiniTurnSeconds`) → burası.
+ * Geçersiz değer kaydı TEMİZLER: bozuk tercih saklanmaz, varsayılan tur açılır.
+ */
+export function rememberLiveMiniTurnSeconds(seconds, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, liveMiniTurnSeconds: normaliseLiveMiniTurnSec(seconds) },
+    storage
+  );
+}
+
+/**
+ * CANLI 3D kartını aç/kapat olarak hatırla (tek yazma yolu: kartın kendisi).
+ * Anahtar tanınmıyorsa kayıt değişmez — tanınmayan kart saklanmaz.
+ */
+export function rememberLiveFold(key, open, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  const name = String(key ?? "").trim();
+  if (!LIVE_FOLD_KEYS.includes(name)) return current;
+  return writeUiMemory(
+    { ...current, liveFolds: { ...current.liveFolds, [name]: !!open } },
+    storage
+  );
+}
+
+/**
+ * Kartın SON DURUM satırını hatırla (`state` boşsa kayıt SİLİNİR).
+ * Yazma tek yoldan: kartın kendi çizimi (`livePanel`).
+ */
+export function rememberLiveCard(key, state, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  const name = String(key ?? "").trim();
+  if (!LIVE_FOLD_KEYS.includes(name)) return current;
+  const text = typeof state === "string" ? state.trim().slice(0, LIVE_CARD_MAX_CHARS) : "";
+  const cards = { ...current.liveCards };
+  if (!text) delete cards[name];
+  else cards[name] = { state: text, at: Date.now() };
+  return writeUiMemory({ ...current, liveCards: cards }, storage);
+}
+
+/** Kayıtlı kart durumu (yoksa `null`) — geri yükleyen metin "son durum" der. */
+export function rememberedLiveCard(memory, key) {
+  const card = memory?.liveCards?.[String(key ?? "")];
+  return card && typeof card.state === "string" ? card : null;
+}
+
 /** Sağ panel bölümünün açık/kapalı durumunu hatırla. */
 export function rememberIntelFold(key, open, storage = globalThis.localStorage) {
   const current = readUiMemory(storage);
@@ -264,6 +389,11 @@ export function resolveStartModule(savedModule, { isAllowed = () => false, fallb
  * Kayıtlı katlanma durumu: `true` açık · `false` kapalı · `null` kayıt yok
  * (çağıran bugünkü varsayılanı uygular).
  */
+export function rememberedLiveFoldOpen(memory, key) {
+  const open = memory?.liveFolds?.[String(key ?? "")];
+  return typeof open === "boolean" ? open : null;
+}
+
 export function rememberedFoldOpen(memory, key) {
   const open = memory?.intelFolds?.[String(key ?? "")];
   return typeof open === "boolean" ? open : null;

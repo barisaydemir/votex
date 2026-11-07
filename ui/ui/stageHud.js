@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { $, state } from "../app/state.js";
 import { depthRangeOf } from "../viewer/coords.js";
 import { formatDepthUnit } from "../viewer/depthDisplay.js";
-import { clusterDepthTicks } from "../live/liveDepthScale.js";
+import { clusterDepthTicks, depthRailTicks } from "../live/liveDepthScale.js";
 
 /** Çubuk yüksekliği okunamazsa (birim testi/başsız DOM) çizim yüksekliği. */
 const NOMINAL_RAIL_PX = 480;
@@ -131,22 +131,33 @@ function buildCompassTape() {
 }
 
 function rebuildDepthScale(rangeValue, calibrated) {
-  const ticks = $("stage-depth-ticks");
-  if (!ticks) return;
+  const rail = $("stage-depth-ticks");
+  if (!rail) return;
   const range = Math.max(1, Number(rangeValue) || 20);
-  const steps = Math.min(12, Math.max(4, Math.round(range)));
+  // 1 m KESİT (operatör isteği): çentik ve sayı her metrede, 5 m'de kalın.
+  // Adım kararı `liveDepthScale.depthRailTicks`te (menzil büyükse 2/5/10 m'ye
+  // çıkar; sayı yine ÖLÇÜLEN menzilden).
+  const { ticks } = depthRailTicks(range);
+  // Yazı, ÇENTİK SAYISI değişmeden seyreltilebilir: 30 m'lik menzilde 31 sayı
+  // çubuğa sığmaz (0,55 rem yazı ≈ 9 px, menzil 20 m'de aralık 16 px). 40 m'ye
+  // kadar her metrede yazılır; sonrasında 5 m — çentikler 1 m kalır.
+  const labelEvery = range <= 40 ? 1 : 5;
   const parts = [];
-  for (let i = 0; i <= steps; i++) {
-    const value = (range * i) / steps;
-    const pct = (i / steps) * 100;
-    const label = formatDepthUnit(value, state.surfaceState, value >= 10 ? 0 : 1);
+  for (const tick of ticks) {
+    const pct = (tick.valueM / range) * 100;
+    const labelled = Math.abs(tick.valueM / labelEvery - Math.round(tick.valueM / labelEvery)) < 1e-9;
+    const cls = tick.major ? "depth-tick major" : "depth-tick";
     parts.push(
-      `<span class="depth-tick" style="top:${pct}%"><em></em><b>${label}</b></span>`
+      `<span class="${cls}" style="top:${pct}%"><em></em>${
+        labelled
+          ? `<b>${formatDepthUnit(tick.valueM, state.surfaceState, tick.valueM >= 10 ? 0 : 1)}</b>`
+          : ""
+      }</span>`
     );
   }
-  ticks.innerHTML = parts.join("");
+  rail.innerHTML = parts.join("");
   _builtScale = true;
-  ticks.dataset.range = `${range}:${calibrated}`;
+  rail.dataset.range = `${range}:${calibrated}`;
 }
 
 export function setStageHudVisible(on) {

@@ -50,12 +50,15 @@ export function makeBadgeSprite(num, accentHex = "#7ec8e8") {
   ctx.closePath();
   ctx.fill();
 
-  // Numara — büyük ve okunabilir
+  // Numara — büyük ve okunabilir. Rozet artık tür önekini de taşıyor
+  // (`M14`, `★T2`); üç karakter dairenin içine sığsın diye punto ölçülüyor.
+  const text = String(num);
+  const size = fitText(ctx, text, r * 1.9, 34, 16);
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 34px Segoe UI, sans-serif";
+  ctx.font = `bold ${size}px Segoe UI, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(String(num), cx, cy + 1);
+  ctx.fillText(text, cx, cy + 1);
 
   const tex = new THREE.CanvasTexture(canvas);
   const mat = new THREE.SpriteMaterial({

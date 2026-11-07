@@ -18,6 +18,9 @@ import {
   HEAT_LAYER_LIFT_M,
   SURFACE_RISE_M,
   DEFAULT_NT_RANGE,
+  SURFACE_PALETTE_GREEN,
+  SURFACE_PALETTE_MAGNETIC,
+  GREEN_SURFACE_OPACITY,
   HOLE_COLOR,
   SUPPORT_HEAT_LAYER,
   SUPPORT_HEAT_OPACITY_DEFAULT,
@@ -179,6 +182,51 @@ describe('gridRender', () => {
       const mesh = createMagneticSurface([], poolSizeM, ntRange, gridRes);
       expect(mesh.geometry.attributes.position.count).toBe(gridRes * gridRes);
     });
+
+    // CANLI 3D operatör isteği: "harita yüzeyi yeşil olsun ve yarı saydam olsun
+    // altında oluşan yapılar görünür olsun".
+    it('yeşil palet: yarı saydam, DERİNLİK YAZMAZ, renk ölçülen değerden yeşile gider', () => {
+      const mesh = createMagneticSurface(cells, poolSizeM, ntRange, gridRes, {
+        palette: SURFACE_PALETTE_GREEN,
+      });
+      const mat = mesh.material;
+      expect(mat.opacity).toBe(GREEN_SURFACE_OPACITY);
+      expect(mat.opacity).toBeLessThan(0.7);
+      // depthWrite KAPALI olmalı: yüzey yazarsa altındaki gövdeler görünmez.
+      expect(mat.depthWrite).toBe(false);
+      expect(mat.transparent).toBe(true);
+      // Dolu vertexlerde yeşil baskın (r,g,b) — koyu uçtan parlak uca.
+      const colors = mesh.geometry.attributes.color.array;
+      for (const index of [0, 15]) {
+        const r = colors[index * 3];
+        const g = colors[index * 3 + 1];
+        const b = colors[index * 3 + 2];
+        expect(g).toBeGreaterThan(r);
+        expect(g).toBeGreaterThan(b);
+      }
+      // Değer büyüdükçe parlaklık artar (+500 nT vertexi −500'den açık).
+      expect(colors[1]).toBeGreaterThan(colors[15 * 3 + 1]);
+      expect(mesh.userData.surfaceView.palette).toBe(SURFACE_PALETTE_GREEN);
+    });
+
+    it('yeşil palet DÜŞÜK ALAN mavisini korur (negatif bölge kuralı)', () => {
+      const mesh = createMagneticSurface(cells, poolSizeM, ntRange, gridRes, {
+        palette: SURFACE_PALETTE_GREEN,
+        lowThreshold: -400,
+        lowColor: [0.2, 0.4, 1],
+      });
+      const colors = mesh.geometry.attributes.color.array;
+      // (3,3) = −500 nT → eşiğin altında: mavi.
+      expect(colors[15 * 3 + 2]).toBeCloseTo(1, 6);
+      expect(colors[15 * 3 + 2]).toBeGreaterThan(colors[15 * 3 + 1]);
+    });
+
+    it('varsayılan palet DEĞİŞMEDİ (manyetik rampa · eski saydamlık)', () => {
+      const mesh = createMagneticSurface(cells, poolSizeM, ntRange, gridRes);
+      expect(mesh.material.opacity).toBe(0.7);
+      expect(mesh.material.depthWrite).toBe(true);
+      expect(mesh.userData.surfaceView.palette).toBe(SURFACE_PALETTE_MAGNETIC);
+    });
   });
 
   describe('robustDisplayRange', () => {
@@ -318,6 +366,47 @@ describe('ısı katmanı saydamlığı', () => {
     // Rampa bozulmadan yalnız opaklık değişti: ilk hücre ısı rengi hâlâ aynı.
     expect(Array.from(layer.geometry.attributes.color.array).slice(0, 3))
       .toEqual([...supportHeatColor(1)].map((c) => expect.closeTo(c, 6)));
+  });
+
+  // ── DÜŞÜK ALAN (CANLI 3D mavi tarama) ──
+  describe('düşük alan boyaması', () => {
+    const cells = [
+      { gx: 0, gy: 0, nT: 300 },
+      { gx: 1, gy: 0, nT: 300 },
+      { gx: 2, gy: 0, nT: 20 },
+      { gx: 0, gy: 1, nT: 300 },
+      { gx: 1, gy: 1, nT: 25 },
+      { gx: 2, gy: 1, nT: 300 },
+    ];
+    const LOW = [0.18, 0.48, 1];
+
+    it('eşik VERİLMEZSE renkler değişmez (HİBRİT yüzeyi birebir aynı)', () => {
+      const plain = createMagneticSurface(cells, 6, 400, 3);
+      const explicitNull = createMagneticSurface(cells, 6, 400, 3, { lowThreshold: null, lowColor: LOW });
+      expect(Array.from(explicitNull.geometry.attributes.color.array))
+        .toEqual(Array.from(plain.geometry.attributes.color.array));
+      expect(plain.userData.surfaceView.lowThreshold).toBeNull();
+    });
+
+    it('eşiğin altındaki hücreler maviye boyanır, üstündekiler rampada kalır', () => {
+      const mesh = createMagneticSurface(cells, 6, 400, 3, { lowThreshold: 100, lowColor: LOW });
+      const colors = Array.from(mesh.geometry.attributes.color.array);
+      const res = mesh.userData.surfaceView.res;
+      const at = (gx, gy) => colors.slice((gy * res + gx) * 3, (gy * res + gx) * 3 + 3);
+      expect(at(2, 0)).toEqual([expect.closeTo(LOW[0], 6), expect.closeTo(LOW[1], 6), expect.closeTo(LOW[2], 6)]);
+      expect(at(1, 1)).toEqual([expect.closeTo(LOW[0], 6), expect.closeTo(LOW[1], 6), expect.closeTo(LOW[2], 6)]);
+      // Yüksek hücre manyetik rampada: mavi tondan FARKLI.
+      expect(at(0, 0)).not.toEqual([expect.closeTo(LOW[0], 6), expect.closeTo(LOW[1], 6), expect.closeTo(LOW[2], 6)]);
+      expect(mesh.userData.surfaceView.lowThreshold).toBe(100);
+    });
+
+    it('renk dizisi bozuksa eşik yok sayılır (uydurma boyama yok)', () => {
+      const plain = createMagneticSurface(cells, 6, 400, 3);
+      const broken = createMagneticSurface(cells, 6, 400, 3, { lowThreshold: 100, lowColor: [1, 0] });
+      expect(Array.from(broken.geometry.attributes.color.array))
+        .toEqual(Array.from(plain.geometry.attributes.color.array));
+      expect(broken.userData.surfaceView.lowThreshold).toBeNull();
+    });
   });
 });
 });

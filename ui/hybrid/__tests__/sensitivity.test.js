@@ -15,6 +15,18 @@ import {
 import spec from "../../../shared/sensitivity.json";
 
 describe("sensitivity.js — Yapı Hassasiyeti Birim Testleri", () => {
+  it("ÖLÇÜLEN düşük bölge ayak iziyle ONAYLI olur (görüntü-piksel alanı ölçeği değil)", () => {
+    const params = calculateSensitivityParameters(50);
+    // 0,13 m'lik nokta ızgarasında gerçek bir boşluk (17 hücre ≈ 0,65 × 0,92 m):
+    // z < confirmedZ ve alan < minArea (133) — eski kurala göre "gürültü".
+    const region = { type: "void", zScore: 1.81, area: 17, confidence: 0.5, measuredRegion: true };
+    expect(tierDetection(region, params)).toBe("confirmed");
+    // Aynı satır işaretsizse eski davranış korunur (kanıt yok → kademe düşer).
+    expect(tierDetection({ ...region, measuredRegion: false }, params)).toBe("noise");
+    // Metal satırları bu kapıdan geçmez (işaret onlara yazılmaz).
+    expect(tierDetection({ type: "metal", zScore: 1.2, area: 2, confidence: 0.5 }, params)).toBe("noise");
+  });
+
   it("0% hassasiyet için katı eşikleri doğru hesaplar", () => {
     const p = calculateSensitivityParameters(0);
     expect(p.matchThreshold).toBe(0.15);

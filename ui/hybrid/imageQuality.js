@@ -26,6 +26,7 @@
  */
 
 import { DEFAULT_STRIP_WIDTH, detectImageFrame } from "./imageFrame.js";
+import { MAG_UNIT_LABEL } from "../device/magUnit.js";
 import { buildLut } from "./imageProcessor.js";
 import { rejectedClusters } from "./sourceMask.js";
 
@@ -366,7 +367,7 @@ function captureProblems(m, content) {
     out.push(problem(
       "palette-flat",
       CAPTURE_VERDICTS.UNUSABLE,
-      `palet düz bölümü ${p.maxFlatRun} satır (%${Math.round(p.flatRatio * 100)}, ~${Math.round(p.flatSpanNT)} nT okunamıyor)`,
+      `palet düz bölümü ${p.maxFlatRun} satır (%${Math.round(p.flatRatio * 100)}, ~${Math.round(p.flatSpanNT)} ${MAG_UNIT_LABEL} okunamıyor)`,
       "parlaklığı kısıp (doygunluğu önleyip) tekrar çek",
       1,
     ));
@@ -374,7 +375,7 @@ function captureProblems(m, content) {
     out.push(problem(
       "palette-flat",
       CAPTURE_VERDICTS.LIMITED,
-      `palet düz bölümü ${p.maxFlatRun} satır (%${Math.round(p.flatRatio * 100)}, ~${Math.round(p.flatSpanNT)} nT okunamıyor)`,
+      `palet düz bölümü ${p.maxFlatRun} satır (%${Math.round(p.flatRatio * 100)}, ~${Math.round(p.flatSpanNT)} ${MAG_UNIT_LABEL} okunamıyor)`,
       "parlaklığı kısıp (doygunluğu önleyip) tekrar çek",
       4,
     ));
@@ -577,7 +578,7 @@ export function captureQualityDetailText(assessment) {
   const f = assessment.facts || {};
   const lines = [];
   lines.push(`çerçeve: ${m.frame?.source || "?"} · şerit ${m.frame?.stripWidth ?? "?"} px · harita ${m.frame?.mapWidth ?? "?"} px`);
-  lines.push(`palet: ${f.paletteRows} satır · ${f.paletteSteps} basamak · en uzun düz ${f.maxFlatRun} satır (~${Math.round(f.flatSpanNT)} nT)`);
+  lines.push(`palet: ${f.paletteRows} satır · ${f.paletteSteps} basamak · en uzun düz ${f.maxFlatRun} satır (~${Math.round(f.flatSpanNT)} ${MAG_UNIT_LABEL})`);
   lines.push(`çözünürlük: ${formatPx(f.pxPerCell)} px/hücre (grid ${f.gridRes}) · kırpılmış %${((f.clippedRatio || 0) * 100).toFixed(1)}`);
   if (finiteOrNull(f.matchPercent) !== null) {
     const rejected = finiteOrNull(f.rejectedCount);

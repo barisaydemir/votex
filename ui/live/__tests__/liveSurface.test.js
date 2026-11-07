@@ -14,6 +14,9 @@ import {
   liveSceneGroup,
 } from "../liveScene.js";
 import { FRAME_FALLBACK_M } from "../../hybrid/frameScale.js";
+import { buildDataGrid } from "../../hybrid/dataGrid.js";
+import { LOW_FIELD_RGB } from "../../hybrid/lowField.js";
+import { createRecording, recordingSlice } from "../liveRecording.js";
 import {
   clearHybridStage,
   flushFrames,
@@ -42,6 +45,21 @@ afterEach(() => {
 });
 
 describe("drawSurface", () => {
+  it("gürültü tabanı VERİLİRSE o okunur (ham ölçüm), verilmezse listeden ölçülür", () => {
+    const surface = emptySurface();
+    const raw = [...Array(8).keys()].map((i) => point(1, 1, 100 + (i % 2 ? 3 : -3)));
+    // Canlı tur HAM ölçümün özetini geçer: seviyelenmiş değerler cihaz
+    // gürültüsünü temsil etmez (ölçüldü: 10,3 → 14,1 nT'ye şişiyordu).
+    const noise = { measured: true, floor: 7.5, runs: 1, readings: 8 };
+    const out = drawSurface({ surface, points: raw.map((p) => ({ ...p, magnetic: p.magnetic + 500 })), noise });
+    expect(out.noiseFloor).toBe(noise);
+    expect(surface.noiseFloor).toBe(noise);
+    // Verilmezse liste ölçülür (kayıt yolu böyle davranıyor).
+    const fallback = drawSurface({ surface, points: raw });
+    expect(fallback.noiseFloor).not.toBe(noise);
+    expect(fallback.noiseFloor.measured).toBe(true);
+  });
+
   it("CANLI yol: ölçülen pencere çizilir, kaynağı kutuya yazılır", () => {
     const { scene, camera, controls } = makeHybridStage();
     const surface = emptySurface();
@@ -255,12 +273,13 @@ describe("drawSurface", () => {
     expect(surface.pinSkipped).toBeNull();
   });
 
-  it("sabit yön hedefi tutturamazsa sebebi kutuya yazılır, yeni kadrajda silinir", () => {
+  it("sabit yön yan görünümde KORUNUR: 'düştü' sebebi yazılmaz, doluluk ÖLÇÜLÜR", () => {
     const { scene, camera, controls } = makeHybridStage({ width: 513, height: 363 });
     const surface = emptySurface();
     const stage = { scene, camera, controls };
-    // 40 × 8 m ince harita + uzun eksene bakan sabit: dikeyde hedef tutmaz
-    // (ölçüldü: %25 < %75) — yön yeniden seçilir, sebep satır için saklanır.
+    // 40 × 8 m ince harita + uzun eksene bakan sabit yön. Eski kural bu yönde
+    // düşük doluluk görüp haritayı DÖNDÜRÜYORDU; 22° yan görünümde yön
+    // bağlayıcıdır — harita dönmez, ölçü yazılır.
     const out = drawSurface({
       surface,
       stage,
@@ -269,20 +288,19 @@ describe("drawSurface", () => {
       source: "recording",
       pinnedAzimuth: { x: 0, z: 1 },
     });
-    expect(out.pinSkipped).toBeTruthy();
-    expect(out.pinSkipped.azimuth).toEqual({ x: 0, z: 1 });
-    expect(out.pinSkipped.fill.height).toBeLessThan(0.75);
-    expect(out.pinSkipped.targetFill).toBeCloseTo(0.75, 6);
-    expect(surface.pinSkipped).toBe(out.pinSkipped);
-    expect(out.planAzimuth).not.toEqual({ x: 0, z: 1 });
-    // 🎯 operatörün yönüyle kuruldu: eski "sabit düştü" sebebi yeni pozun
-    // açıklaması değil, temizlenir.
-    expect(refitSurface({ surface, stage })).toBe(true);
+    expect(out.planAzimuth).toEqual({ x: 0, z: 1 });
+    expect(out.pinSkipped).toBeNull();
     expect(surface.pinSkipped).toBeNull();
-    // Sahne baştan kurulacaksa da eski sebep taşınmaz: ızgara/kadraj sıfırlanır,
-    // yeni kadrajda sabit yine düşerse sebep YENİDEN yazılır, sonra silinir.
+    // Sabit açıda hedef bir ölçüt değil: kalıcı "hedef altı" iddiası kurulmaz...
+    expect(out.fillShort).toBeNull();
+    // ...ama ÖLÇÜLEN doluluk taşınır (kadraj satırı "dikey %…" yazar).
+    expect(out.fill.height).toBeGreaterThan(0);
+    expect(out.fill.height).toBeLessThan(0.75);
+    expect(surface.fill).toEqual(out.fill);
+    // Sahne yeniden kurulsa da sabit yön korunur (kayıtlar arasında dönmez).
     reflowSurface(surface);
     expect(surface.pinSkipped).toBeNull();
+    expect(surface.fillShort).toBeNull();
     const again = drawSurface({
       surface,
       stage,
@@ -291,14 +309,17 @@ describe("drawSurface", () => {
       source: "recording",
       pinnedAzimuth: { x: 0, z: 1 },
     });
-    expect(again.pinSkipped).toBeTruthy();
-    reflowSurface(surface);
+    expect(again.planAzimuth).toEqual({ x: 0, z: 1 });
+    expect(again.pinSkipped).toBeNull();
+    // 🎯 operatörün yönüyle kuruldu: eski kipte kalan sebep YOK.
+    expect(refitSurface({ surface, stage })).toBe(true);
     expect(surface.pinSkipped).toBeNull();
+    expect(surface.fillShort).toBeNull();
   });
 
-  it("hiçbir aday hedef doluluğa ulaşamazsa ölçülen en dolu kutuya yazılır", () => {
-    // İnce tuval (300 × 700 → oran ~0,43): 75% dikey doluluk HİÇBİR yönde
-    // tutmuyor — en dolu açı seçilir, bant kalır ve sebebi saklanır.
+  it("ince tuvalde de hedef iddiası kurulmaz, ÖLÇÜLEN doluluk kutuya yazılır", () => {
+    // İnce tuval (300 × 700 → oran ~0,43): 22° yan görünümde dikey doluluk
+    // hedefin altında kalır ama hedef bu kipte ölçüt değildir — sayı saklanır.
     const { scene, camera, controls } = makeHybridStage({ width: 300, height: 700 });
     const surface = emptySurface();
     const stage = { scene, camera, controls };
@@ -310,14 +331,13 @@ describe("drawSurface", () => {
       source: "recording",
       pinnedAzimuth: { x: 1, z: 0 },
     });
-    expect(out.fillShort).toBeTruthy();
-    expect(out.fillShort.fill.height).toBeLessThan(0.75);
-    expect(out.fillShort.targetFill).toBeCloseTo(0.75, 6);
-    expect(surface.fillShort).toBe(out.fillShort);
-    // Sabit de düşmüş olabilir: iki sebep AYRI alanda durur (biri diğerini ezmez).
-    expect(out.pinSkipped).toBeTruthy();
-    expect(out.pinSkipped.fill.height).toBeLessThan(out.fillShort.fill.height);
-    // 🎯 operatörün yönüyle kurar: iki sebep de temizlenir.
+    expect(out.fillShort).toBeNull();
+    expect(out.pinSkipped).toBeNull();
+    expect(out.planAzimuth).toEqual({ x: 1, z: 0 });
+    expect(out.fill.height).toBeLessThan(0.75);
+    expect(out.fill.height).toBeGreaterThan(0);
+    expect(surface.fill).toEqual(out.fill);
+    // 🎯 operatörün yönüyle kurar: kutu yine temiz kalır.
     refitSurface({ surface, stage });
     expect(surface.fillShort).toBeNull();
     expect(surface.pinSkipped).toBeNull();
@@ -437,6 +457,49 @@ describe("drawSurface", () => {
   });
 });
 
+describe("seviyeleme (kaydın sahibinde, sahneye dilimle gelir)", () => {
+  /**
+   * Üç zaman dilimi, aynı konumlar: bloklar 0 / +400 / +150 nT kaymış.
+   * `windows` = 30 → her blok 10 pencere; aynı hücre üç blokta da ölçülür.
+   */
+  const drifted = (shifts = [0, 400, 150]) => {
+    const points = [];
+    for (const shift of shifts) {
+      for (let i = 0; i < 160; i += 1) {
+        const pos = i % 40;
+        const x = (pos % 8) * 0.6;
+        const y = Math.floor(pos / 8) * 0.6;
+        const field = 250 + 40 * Math.sin(pos * 0.9);
+        points.push(point(x, y, field + shift));
+      }
+    }
+    return points;
+  };
+
+  it("kayıt seviyelenir, oynatma dilimi sahneye düzeltilmiş değerlerle gider", () => {
+    const points = drifted();
+    const frame = { widthM: 5, lengthM: 5 };
+    const recording = createRecording({ points, liveFrame: frame });
+    expect(recording.leveling.applied).toBe(true);
+    const slice = recordingSlice(recording, points.length);
+    const drawn = drawSurface({ surface: emptySurface(), stage: null, points: slice, frame, source: "recording" });
+    const leveled = buildDataGrid({ points: recording.points, frame });
+    const raw = buildDataGrid({ points, frame });
+    // Sahne DÜZELTİLMİŞ değerleri alır; hücre kümesi/konum değişmez.
+    expect(drawn.cells.map((cell) => cell.nT)).toEqual(leveled.cells.map((cell) => cell.nT));
+    expect(drawn.cells.map((cell) => `${cell.gx}|${cell.gy}`)).toEqual(raw.cells.map((cell) => `${cell.gx}|${cell.gy}`));
+    expect(drawn.cells.map((cell) => cell.nT)).not.toEqual(raw.cells.map((cell) => cell.nT));
+  });
+
+  it("canlı çizim seviyeleme YAPMAZ (pencere sınırı her karede kayar)", () => {
+    const points = drifted();
+    const frame = { widthM: 5, lengthM: 5 };
+    const live = drawSurface({ surface: emptySurface(), stage: null, points, frame, source: "measured" });
+    const raw = buildDataGrid({ points, frame });
+    expect(live.cells.map((cell) => cell.nT)).toEqual(raw.cells.map((cell) => cell.nT));
+  });
+});
+
 describe("reflowSurface", () => {
   it("ızgara ve kadrajı sıfırlar: sonraki çizim ikisini de yeniden çözer", () => {
     const { scene, camera, controls } = makeHybridStage();
@@ -485,5 +548,62 @@ describe("refitSurface", () => {
 
   it("sahne yoksa false döner (uydurma kadraj yok)", () => {
     expect(refitSurface({ surface: emptySurface(), stage: null })).toBe(false);
+  });
+});
+
+describe("düşük alan (mavi tarama)", () => {
+  /** 9×9 düz zemin + üç düşük hücre: eşiğin altındakiler mavi taranmalı. */
+  const field = () => {
+    const points = [];
+    for (let ix = 0; ix < 9; ix += 1) {
+      for (let iy = 0; iy < 9; iy += 1) {
+        points.push(point(ix * 0.8, iy * 0.8, 300 + ((ix * 7 + iy * 3) % 11) * 4));
+      }
+    }
+    points.push(point(2.4, 3.2, 40), point(2.4, 4.0, 45), point(3.2, 3.2, 30));
+    return points;
+  };
+
+  it("kutu ölçülen eşiği ve mavi hücre sayısını taşır (sahne olmasa da)", () => {
+    const surface = emptySurface();
+    const out = drawSurface({ surface, stage: null, points: field(), frame: { widthM: 8, lengthM: 8 }, source: "measured" });
+    expect(out.lowField.measured).toBe(true);
+    expect(out.lowField.sigma).toBeGreaterThan(0);
+    expect(out.lowField.cells).toBeGreaterThanOrEqual(3);
+    expect(out.lowField.cells).toBeLessThan(out.lowField.total);
+    expect(surface.lowField).toEqual(out.lowField);
+    expect(out.lowField.threshold).toBeCloseTo(out.lowField.median - 1.75 * out.lowField.sigma, 6);
+  });
+
+  it("3B yüzeyde tam olarak o hücreler mavi boyanır", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    const out = drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: field(),
+      frame: { widthM: 8, lengthM: 8 },
+      source: "measured",
+    });
+    const mesh = liveSceneGroup(scene).getObjectByName(LIVE_SURFACE_NAME);
+    expect(mesh).toBeTruthy();
+    expect(mesh.userData.surfaceView.lowThreshold).toBeCloseTo(out.lowField.threshold, 6);
+    const colors = mesh.geometry.attributes.color.array;
+    let blue = 0;
+    for (let i = 0; i < colors.length; i += 3) {
+      if (Math.abs(colors[i] - LOW_FIELD_RGB[0]) < 1e-6
+        && Math.abs(colors[i + 1] - LOW_FIELD_RGB[1]) < 1e-6
+        && Math.abs(colors[i + 2] - LOW_FIELD_RGB[2]) < 1e-6) blue += 1;
+    }
+    expect(blue).toBe(out.lowField.cells);
+    expect(blue).toBeGreaterThanOrEqual(3);
+  });
+
+  it("temizlik düşük alan özetini de sıfırlar", () => {
+    const surface = emptySurface();
+    drawSurface({ surface, stage: null, points: field(), frame: { widthM: 8, lengthM: 8 }, source: "measured" });
+    expect(surface.lowField).not.toBeNull();
+    reflowSurface(surface);
+    expect(surface.lowField).toBeNull();
   });
 });

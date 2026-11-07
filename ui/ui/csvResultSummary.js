@@ -7,12 +7,57 @@
  * ölçüm UYDURULMAZ: bulgu yoksa "belirgin yapı bulunamadı" denir.
  */
 
+import { zText } from "../viewer/csvDensityNorm.js";
+
 /** Yapı koleksiyonu → kullanıcıya gösterilen ad. */
 const STRUCTURE_KINDS = [
   ["chambers", "oda"],
   ["tunnels", "tünel"],
   ["metals", "metal"],
 ];
+
+/** Tek ondalık, Türkçe virgül (zText ile aynı biçim; rozet ikinci kural yazmaz). */
+const fmt1 = (v) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "—";
+  return String(Math.round(n * 10) / 10).replace(".", ",");
+};
+
+/**
+ * Vekil z-skoru rozeti — ham "kaç yapı" yerine "şansın kaç sapma üstünde".
+ *
+ * Neden ayrı: metin saf veridir (DOM yok), panel yalnız basar. Kaynak TEK:
+ * `csvDensityNorm.surrogateExcess` çıktısı (`{ measured, reason, samples,
+ * total: { z, excess, mean } }`). HÜKÜM YOK: eşik ("güvenilir", "anlamlı",
+ * "iyi/kötü") yazılmaz — yalnız ölçülmüş sayı ve vekil sayısı basılır.
+ * Yorum denetimde/raporlarda, o da sayılarla.
+ *
+ * @param {Object|null} [norm] - `surrogateExcess` çıktısı ya da `{ pending: true }`
+ * @returns {{text:string, title:string}} `text` boşsa rozet gizlenir.
+ */
+export function formatSurrogateBadge(norm = null) {
+  if (!norm) return { text: "", title: "" };
+  if (norm.pending) return { text: "z ölçülüyor…", title: "Vekil koşumlar çalışıyor" };
+  if (!norm.measured) {
+    return {
+      text: `z ölçülmedi — ${norm.reason || "vekil koşum yetersiz"}`,
+      title: "Vekil dağılımı kurulamadı; ham sayı geometriye duyarlı kalır",
+    };
+  }
+  const total = norm.total || {};
+  const samples = Number(norm.samples) || 0;
+  const text =
+    `dilim taraması sinyal fazlası: ${zText(total.z)}` +
+    ` · fazla ${fmt1(total.excess)} yapı` +
+    ` (vekil ort. ${fmt1(total.mean)}, K=${samples})`;
+  const kinds = (STRUCTURE_KINDS || [])
+    .map(([key, label]) => `${label} ${zText(norm.z?.[key])}`)
+    .join(" · ");
+  return {
+    text,
+    title: `Aynı koordinatlar, Data karışık ${samples} koşum — ${kinds}. Eşik içermez, yalnız aşım ölçer.`,
+  };
+}
 
 /**
  * Saf CSV sonuç özeti.

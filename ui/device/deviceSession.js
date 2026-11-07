@@ -17,7 +17,7 @@
  */
 
 import { createLinkMeter, linkHealthStatus } from "./linkHealth.js";
-import { RECONNECT_MAX_ATTEMPTS, reconnectText } from "./reconnectPolicy.js";
+import { reconnectText } from "./reconnectPolicy.js";
 
 /** Oturum olayları — paneller bu adlara abone olur (ikinci bir kanal yok). */
 export const SESSION_EVENTS = Object.freeze({
@@ -43,7 +43,6 @@ const EMPTY_LINK = Object.freeze({
 const EMPTY_RECONNECT = Object.freeze({
   active: false,
   attempt: 0,
-  max: RECONNECT_MAX_ATTEMPTS,
   nextAt: null,
   lastError: null,
 });
@@ -173,16 +172,17 @@ export function createDeviceSession({ now = () => Date.now(), meter = createLink
         meter,
       });
       if (!linkState.connected && reconnect.active) {
+        // Deneme SAYI SINIRI YOK (operatör kararı, 2026-10-30): düzey hep
+        // "waiting" — "bırakıldı" yazılmaz, yalnız elle kesme durdurur.
         const nextInMs = reconnect.nextAt ? Math.max(0, Number(reconnect.nextAt) - now()) : 0;
         const text = reconnectText({
           attempt: reconnect.attempt,
-          max: reconnect.max,
           nextInMs,
           error: reconnect.lastError,
         });
         return {
           ...base,
-          level: reconnect.attempt >= reconnect.max ? "offline" : "waiting",
+          level: "waiting",
           text,
           clause: text,
           reconnect: { ...reconnect, nextInMs },

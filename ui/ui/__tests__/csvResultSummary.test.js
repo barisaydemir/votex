@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatCsvResultSummary } from "../csvResultSummary.js";
+import { formatCsvResultSummary, formatSurrogateBadge } from "../csvResultSummary.js";
 
 describe("formatCsvResultSummary — CSV sonucunun sade özeti", () => {
   it("veri yokken kullanıcıyı yönlendirir, sayı uydurmaz", () => {
@@ -42,5 +42,63 @@ describe("formatCsvResultSummary — CSV sonucunun sade özeti", () => {
     const s = formatCsvResultSummary({ pointCount: 0, structures: { chambers: [{}] } });
     expect(s.headline).toBe("Henüz veri yok");
     expect(s.detail).not.toContain("oda");
+  });
+});
+
+describe("formatSurrogateBadge — vekil z-skoru rozeti", () => {
+  // Panel kendi eşiğini uydurmaz: rozet metninde hüküm sözcüğü geçmez.
+  // "yetersiz/yeterli" koşu SAYISI gerekçesinde geçer (csvDensityNorm'un
+  // ölçülmedi sebebi) — yasaklı olan, sinyale dair hüküm sözcüğüdür.
+  const VERDICTS = ["güvenilir", "güvenilmez", "anlamlı", "anlamsız", "iyi sinyal", "kötü", "başarılı", "başarısız", "kesin"]
+
+  it("norm yoksa rozet gizlenir (boş metin)", () => {
+    expect(formatSurrogateBadge(null)).toEqual({ text: "", title: "" });
+    expect(formatSurrogateBadge(undefined)).toEqual({ text: "", title: "" });
+  });
+
+  it("koşu sürerken bekleme satırı basar, hüküm kurmaz", () => {
+    const b = formatSurrogateBadge({ pending: true });
+    expect(b.text).toContain("ölçülüyor");
+    for (const w of VERDICTS) expect(b.text).not.toContain(w);
+  });
+
+  it("ölçülemeyince sebebi yazar, sayı uydurmaz", () => {
+    const b = formatSurrogateBadge({ measured: false, reason: "vekil koşum yetersiz (0 < 3) — aşım ölçülmedi" });
+    expect(b.text).toContain("z ölçülmedi");
+    expect(b.text).toContain("vekil koşum yetersiz");
+    for (const w of VERDICTS) expect(b.text).not.toContain(w);
+  });
+
+  it("ölçülmüş z + fazla + K basar, tür kırılımını açıklamaya koyar", () => {
+    const b = formatSurrogateBadge({
+      measured: true,
+      samples: 3,
+      total: { real: 12, mean: 2.4, excess: 9.6, z: 6.44 },
+      z: { chambers: 5.1, tunnels: 1.2, metals: -0.4 },
+      mean: { chambers: 1, tunnels: 1, metals: 0.4 },
+      excess: { chambers: 4, tunnels: 2, metals: -0.4 },
+    });
+    expect(b.text).toContain("z 6,4");
+    expect(b.text).toContain("fazla 9,6 yapı");
+    expect(b.text).toContain("vekil ort. 2,4");
+    expect(b.text).toContain("K=3");
+    expect(b.text).toContain("dilim taraması");
+    expect(b.title).toContain("oda z 5,1");
+    expect(b.title).toContain("Eşik içermez");
+    for (const w of VERDICTS) {
+      expect(b.text).not.toContain(w);
+      expect(b.title).not.toContain(w);
+    }
+  });
+
+  it("z ölçülmediyse (sd 0) sonsuz z yazmaz", () => {
+    const b = formatSurrogateBadge({
+      measured: true,
+      samples: 3,
+      total: { real: 5, mean: 1, excess: 4, z: null },
+      z: { chambers: null, tunnels: null, metals: null },
+    });
+    expect(b.text).toContain("z ölçülmedi");
+    expect(b.text).not.toContain("Infinity");
   });
 });

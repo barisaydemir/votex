@@ -27,7 +27,8 @@
 import { normaliseFrame } from "../hybrid/frameScale.js";
 import { robustDisplayRange } from "../hybrid/gridRender.js";
 import { analyzeDepth } from "../hybrid/depthAnalysis.js";
-import { buildStructureDetections } from "../hybrid/structureTiers.js";
+import { buildStructureDetections, claimsAreaCells } from "../hybrid/structureTiers.js";
+import { LOW_FIELD_K } from "../hybrid/lowField.js";
 import { calculateSensitivityParameters, tieredStructureSets } from "../hybrid/sensitivity.js";
 import { depthSpanM, formatObjectCounts, objectRows, objectSceneLabel } from "../hybrid/objectSummary.js";
 import { nearestTarget, targetRange } from "../hybrid/targetRange.js";
@@ -125,6 +126,7 @@ export function liveAnalysisText({
   rows = [],
   parameters = null,
   sensitivity = LIVE_ANALYSIS_SENSITIVITY,
+  claimedArea = 0,
 } = {}) {
   const total = Math.max(0, Math.floor(Number(cells) || 0));
   if (total === 0) {
@@ -136,12 +138,17 @@ export function liveAnalysisText({
   const head = `analiz: ${count(total)} hücre · ${[percent, threshold].filter(Boolean).join(" · ")}`;
   const list = Array.isArray(rows) ? rows : [];
   const counts = formatObjectCounts(list);
+  // KANIT KÜTLESİ künyede görünür: kaba ızgarada tespit SAYISI yanlı ölçüdür
+  // (gerçek birleşir, karıştırılmış değer serpişir) — künye kaplanan hücreyi
+  // söyler, ikinci bir toplam panelde hesaplanmaz (`claimsAreaCells`).
+  const mass = Math.max(0, Math.floor(Number(claimedArea) || 0));
+  const massText = mass >= 1 ? ` · kanıt ${mass} hücre` : "";
   if (!counts) return `${head} — eşiği geçen yapı yok (ölçülen alan)`;
   const span = depthSpanM(list);
   const range = span
     ? ` · derinlik ${metres(span.min)}–${metres(span.max)} m (birim modeli)`
     : "";
-  return `${head} · ${counts}${range}`;
+  return `${head} · ${counts}${massText}${range}`;
 }
 
 /**
@@ -340,6 +347,9 @@ export function analyzeLiveCells({
     detections: [],
     rows: [],
     total: 0,
+    // Kanıt kütlesi (kaplanan hücre): tespit SAYISI kaba ızgarada yanlı
+    // (`claimsAreaCells` gerekçesi) — künye karşılaştırmayı buradan okur.
+    claimedArea: 0,
     depth: null,
     text: liveAnalysisText({ cells: list.length, parameters, sensitivity: percent }),
     rangeNote: liveRangeNoteText({ from, detections: [], unit, scale }),
@@ -355,7 +365,9 @@ export function analyzeLiveCells({
     frameWidthM: resolvedFrame.widthM,
     frameLengthM: resolvedFrame.lengthM,
     gridRes: res,
-    sensitivityParams: { seedZ: parameters.seedZ },
+    // Düşük tohumu çubuktan bağımsız: boşluk kararı ölçülen düşük alanın
+    // biçimine dayanır (`lowField.LOW_FIELD_K` — tek kaynak).
+    sensitivityParams: { seedZ: parameters.seedZ, lowSeedZ: LOW_FIELD_K },
   });
   // TEK kesim noktası: hassasiyet yüzdesi adayları süzer (ONAYLI muaf).
   const { kept } = tieredStructureSets(detections, percent);
@@ -365,6 +377,7 @@ export function analyzeLiveCells({
   // (`scanX/scanY`). Kural `hybrid/targetRange`te; burada ikinci hesap yok.
   const ranged = withTargetRange(placed, { from, unit, scale });
   const { rows, total } = objectRows(ranged);
+  const claimedArea = claimsAreaCells(ranged);
   return {
     cells: list.length,
     gridRes: res,
@@ -376,8 +389,15 @@ export function analyzeLiveCells({
     detections: ranged,
     rows,
     total,
+    claimedArea,
     depth,
-    text: liveAnalysisText({ cells: list.length, rows, parameters, sensitivity: percent }),
+    text: liveAnalysisText({
+      cells: list.length,
+      rows,
+      parameters,
+      sensitivity: percent,
+      claimedArea,
+    }),
     // Hedef menzili satırı (referans + en yakın hedef) — panel kendi cümlesini kurmaz.
     rangeNote: liveRangeNoteText({ from, detections: ranged, unit, scale }),
   };

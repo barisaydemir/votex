@@ -14,6 +14,7 @@
 
 import * as THREE from 'three';
 import { crossValidate, findConsensusDetections } from './crossValidation.js';
+import { MAG_UNIT_LABEL } from '../device/magUnit.js';
 import { invalidate } from '../viewer/scene.js';
 import { applyLayerVisibility } from '../modules/rail.js';
 
@@ -87,7 +88,7 @@ export function generateHints(crossValResult, options = {}) {
         magnetic: det.magnetic || 0,
         confidence: (det.confidence || 0.5) * 0.8, // Güven düşür
         source: 'image-only',
-        label: `${HINT_TYPES.imageStrong.label} · ${(det.magnetic || 0).toFixed(0)}nT`,
+        label: `${HINT_TYPES.imageStrong.label} · ${(det.magnetic || 0).toFixed(0)} ${MAG_UNIT_LABEL}`,
         data: det,
       });
     }
@@ -104,7 +105,7 @@ export function generateHints(crossValResult, options = {}) {
         magnetic: det.magnetic || 0,
         confidence: (det.confidence || 0.5) * 0.85,
         source: 'csv-only',
-        label: `${HINT_TYPES.csvStrong.label} · ${(det.magnetic || 0).toFixed(0)}nT`,
+        label: `${HINT_TYPES.csvStrong.label} · ${(det.magnetic || 0).toFixed(0)} ${MAG_UNIT_LABEL}`,
         data: det,
       });
     }

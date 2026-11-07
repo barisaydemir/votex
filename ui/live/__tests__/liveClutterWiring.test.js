@@ -1,0 +1,102 @@
+/**
+ * liveClutterWiring.test.js — CANLI 3D sol kolonun KALABALIK kapısı.
+ *
+ * Ölçülen istek (operatör, ekran görüntüsüyle): "şu gereksiz kalabalık kalksın" —
+ * oturum kaydı · kare kaydı · oynatma kartları uzun yol/not satırlarıyla üst
+ * üste açıktı. Çözüm: kartlar KATLANIR, durum tek satır ÖZETTE kalır; hiçbir
+ * işlev kaldırılmadı ve durum metni İKİNCİ kez yazılmadı (özete kopyalanır).
+ */
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const html = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
+const panelSrc = readFileSync(new URL("../livePanel.js", import.meta.url), "utf8");
+
+const FOLDS = [
+  { id: "live-record-fold", state: "live-record-fold-state", source: "live-record-status" },
+  { id: "live-frame-fold", state: "live-frame-fold-state", source: "live-frame-record-status" },
+  { id: "live-replay-fold", state: "live-replay-fold-state", source: "live-replay-status" },
+];
+
+describe("kayıt kartları katlanır — varsayılan KAPALI", () => {
+  for (const fold of FOLDS) {
+    it(`${fold.id}: kapalı açılır, özet yuvası vardır, içerik korunur`, () => {
+      const start = html.indexOf(`id="${fold.id}"`);
+      expect(start, `${fold.id} markup'ta yok`).toBeGreaterThan(-1);
+      // `open` yok: kalabalık ilk bakışta görünmez.
+      expect(html.slice(start - 120, start)).not.toContain(" open");
+      const end = html.indexOf("</details>", start);
+      const block = html.slice(start, end);
+      expect(block).toContain(`id="${fold.state}"`);
+      // Durum yuvası ve asıl içerik kartın İÇİNDE kalır (işlev gizlenmedi).
+      expect(block).toContain(`id="${fold.source}"`);
+      expect(block).toContain('class="dta-settings"');
+    });
+  }
+
+  it("kimlik testi de kapalı kalır (önceki kural bozulmadı)", () => {
+    const start = html.indexOf('id="live-identity-fold"');
+    expect(html.slice(start - 120, start)).not.toContain(" open");
+  });
+});
+
+describe("özet metni TEK kaynaktan kopyalanır", () => {
+  it("üç kart da durum metnini kendi yuvasına yazar (ikinci cümle yok)", () => {
+    for (const fold of FOLDS) {
+      expect(panelSrc).toContain(`$("${fold.state}")`);
+    }
+    expect(panelSrc).toContain("String(statusEl?.textContent");
+  });
+});
+
+describe("Tespitler kartı aynı dilde katlanır", () => {
+  it("kapalı açılır, sayı ÖZETTE (tek yuva), liste gövdede", () => {
+    const start = html.indexOf('id="live-detections-fold"');
+    expect(start).toBeGreaterThan(-1);
+    expect(html.slice(start - 120, start)).not.toContain(" open");
+    const end = html.indexOf("</details>", start);
+    const block = html.slice(start, end);
+    const summary = block.slice(0, block.indexOf("</summary>"));
+    // Sayaç özette: ikinci bir "N satır · N tespit" yuvası yok.
+    expect(summary).toContain('id="live-detections-sub"');
+    expect(block.split('id="live-detections-sub"').length - 1).toBe(1);
+    expect(block).toContain('id="live-structure-list"');
+    expect(block).toContain('id="live-range-note"');
+  });
+
+  it("satırlar ilk gelince açılır, operatörün kapatması ezilmez", () => {
+    expect(panelSrc).toContain('$("live-detections-fold")');
+    expect(panelSrc).toContain("panel.detectionRowsShown");
+    // Geçiş kuralı: yalnız 0 → N açar, boşalınca kapanır.
+    expect(panelSrc).toContain("rowCount > 0 && previousCount === 0");
+    expect(panelSrc).toContain("rowCount === 0");
+  });
+});
+
+describe("kart durumu oturumlar arası kalır", () => {
+  it("kayıtlı durum 'son durum (SS:DD)' diye yazılır, canlı iddia olarak sunulmaz", () => {
+    expect(panelSrc).toContain("rememberedLiveCard");
+    expect(panelSrc).toContain("son durum");
+    // Saat damgası zorunlu: damgasız durum canlı sanılır.
+    expect(panelSrc).toContain("cardClockText(saved.at)");
+  });
+
+  it("boş durum kaydı SİLMEZ (geri yükleme bir sonraki turda yok olmaz)", () => {
+    // Ölçülen kusur (0.4.496): boş metin `rememberLiveCard(key, "")` çağırıp
+    // kaydı siliyordu.
+    expect(panelSrc).not.toMatch(/rememberLiveCard\(\s*key\s*,\s*""\s*\)/);
+    expect(panelSrc).toContain("if (!text || isCardEmptyText(key, text)) return;");
+  });
+});
+
+describe("kare notu yalnız gerçek sınırları yazar", () => {
+  it("sabit açıklama satırı kaldı, sınır/atlama sayıları korunur", async () => {
+    const { createFrameRecording, startFrameRecording, appendFrame, frameRecordNoteText } =
+      await import("../frameRecord.js");
+    const rec = createFrameRecording();
+    startFrameRecording(rec, { now: 1 });
+    appendFrame(rec, { now: 1, points: [{ x: 0, y: 0, magnetic: 1 }] });
+    // Sağlıklı kayıtta not BOŞ: duvar metni yok.
+    expect(frameRecordNoteText(rec)).toBe("");
+  });
+});

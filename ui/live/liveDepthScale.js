@@ -56,6 +56,54 @@ const HIDDEN = Object.freeze({
 });
 
 /**
+ * DERİNLİK CETVELİNİN 1 m KESİTİ (operatör isteği, 0.4.401).
+ *
+ * Cetvel bugüne kadar menzili 4–12 eşit parçaya bölüyordu; operatör "1 metre
+ * kesitli" istedi, yani her metrede çentik + sayı. Çok büyük menzilde (500 m)
+ * 500 yazı okunamaz olurdu, bu yüzden adım ÖLÇÜLEN menzilden seçilir ve çentik
+ * sayısı `maxTicks`i aşmaz (1 · 2 · 5 · 10 · 20 · 50 · 100 m). Sayı yine
+ * menzilden gelir — uydurma derinlik yok.
+ */
+export const DEPTH_RAIL_STEP_M = 1;
+
+/** Cetvelde en fazla kaç aralık çizilir (100 → 1 m'de 100 m menzile kadar). */
+export const DEPTH_RAIL_MAX_TICKS = 100;
+
+/** Kalın (major) çentik aralığı: her 5 m. */
+export const DEPTH_RAIL_MAJOR_M = 5;
+
+/**
+ * Cetvel çentikleri — 1 m kesit, 5 m'de major.
+ *
+ * @param {number} rangeM — ölçülen derinlik menzili (m)
+ * @param {{maxTicks?:number, majorM?:number}} [options]
+ * @returns {{stepM:number, rangeM:number,
+ *   ticks:Array<{valueM:number, major:boolean}>}} boş menzilde `ticks:[]`
+ */
+export function depthRailTicks(rangeM, {
+  maxTicks = DEPTH_RAIL_MAX_TICKS,
+  majorM = DEPTH_RAIL_MAJOR_M,
+} = {}) {
+  const range = Number(rangeM);
+  if (!Number.isFinite(range) || !(range > 0)) return { stepM: DEPTH_RAIL_STEP_M, rangeM: 0, ticks: [] };
+  const limit = Math.max(1, Math.floor(Number(maxTicks) || DEPTH_RAIL_MAX_TICKS));
+  const major = Number(majorM) > 0 ? Number(majorM) : DEPTH_RAIL_MAJOR_M;
+  let stepM = DEPTH_RAIL_STEP_M;
+  for (const candidate of [1, 2, 5, 10, 20, 50, 100]) {
+    stepM = candidate;
+    if (range / candidate <= limit) break;
+  }
+  const ticks = [];
+  for (let value = 0; value <= range + 1e-9; value += stepM) {
+    // Kayan nokta artığı major eşleşmesini kaçırmasın (5,000000001).
+    const valueM = Number(value.toFixed(3));
+    const majorHit = Math.abs(valueM - Math.round(valueM / major) * major) < 1e-9;
+    ticks.push({ valueM, major: valueM > 0 && majorHit });
+  }
+  return { stepM, rangeM: range, ticks };
+}
+
+/**
  * Seçimin derinlik ölçeği.
  *
  * @param {{min?:number|null, max?:number|null, mid?:number|null, spanM?:number}} [focus]

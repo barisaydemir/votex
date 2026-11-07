@@ -16,6 +16,7 @@ import {
   recordRecentEntries,
   recordRecentLabel,
   recordRecentNote,
+  recordReplayTarget,
   recordStatusText,
   recordingBadgeText,
   recordingPanelLines,
@@ -393,6 +394,41 @@ describe('son kayıtlar listesi', () => {
     modifiedMs: localStamp,
     complete: true,
     ...over,
+  });
+
+  it('oynatma hedefi: bu oturumun kaydı DOLUysa onu seçer', () => {
+    const rows = recordRecentEntries({ recent: [entry('a.bin'), entry('b.bin')] });
+    const target = recordReplayTarget({ currentPath: rows[1].path, rows });
+    expect(target).toMatchObject({ path: rows[1].path, source: 'current', reason: '' });
+  });
+
+  it('bu oturumun kaydı BOŞsa (0 bayt) en yeni dolu kayda düşer ve sebebi yazar', () => {
+    const rows = recordRecentEntries({
+      recent: [entry('bos.bin', { bytes: 0 }), entry('dolu.bin')],
+    });
+    const target = recordReplayTarget({ currentPath: rows[0].path, rows });
+    expect(target.path).toBe(rows[1].path);
+    expect(target.source).toBe('recent');
+    expect(target.skipped.map((r) => r.path)).toEqual([rows[0].path]);
+    expect(target.reason).toContain('boş');
+    expect(target.reason).toContain('dolu.bin');
+  });
+
+  it('tüm kayıtlar boşsa yol vermez (uydurma dosya yok)', () => {
+    const rows = recordRecentEntries({
+      recent: [entry('a.bin', { bytes: 0 }), entry('b.bin', { bytes: 0 })],
+    });
+    const target = recordReplayTarget({ currentPath: '', rows });
+    expect(target.path).toBe('');
+    expect(target.source).toBe('none');
+    expect(target.reason).toContain('hepsi boş');
+    expect(recordReplayTarget({ rows: [] }).reason).toContain('önce');
+  });
+
+  it('listede olmayan yolun boyutu bilinmez → engellenmez', () => {
+    const rows = recordRecentEntries({ recent: [entry('a.bin')] });
+    const target = recordReplayTarget({ currentPath: 'C:/baska/kayit.bin', rows });
+    expect(target).toMatchObject({ path: 'C:/baska/kayit.bin', source: 'current' });
   });
 
   it('satırı zaman · dosya · boyut olarak yazar', () => {

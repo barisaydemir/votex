@@ -15,7 +15,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   STEP_COLUMN_MIN_SAMPLES,
+  STEP_GRID_MAX_CELLS,
   STEP_GRID_NOTE,
+  STEP_GRID_SEQUENCE_NOTE,
   findStepColumn,
   pickSignalIndex,
   stepGridPoints,
@@ -104,9 +106,21 @@ describe("stepGridPoints", () => {
     expect(grid.shortNote).toContain("adım ızgarası");
   });
 
-  it("sayaç sütunu yoksa nokta üretmez", () => {
+  it("sayaç sütunu yoksa SIRADAN kurar (uydurma sayaç yazmaz)", () => {
+    // 12 alanlı akışta +1 ilerleyen sütun YOK (ölçüldü); ızgara yine kurulur
+    // çünkü ölçüm SIRASI ölçülmüş bir olgudur — not bunu söyler.
     const rows = Array.from({ length: 10 }, () => [4, 4, 4]);
     const grid = stepGridPoints({ rows });
+    expect(grid.ok).toBe(true);
+    expect(grid.sequenceMode).toBe(true);
+    expect(grid.steps).toBe(10);
+    expect(grid.note).toContain(STEP_GRID_SEQUENCE_NOTE);
+    // Hiçbir sütun değişmiyorsa değer UYDURULMAZ.
+    expect(grid.points.every((p) => p.magnetic === null)).toBe(true);
+  });
+
+  it("satır yoksa ızgara kurmaz (boş ızgara uydurmaz)", () => {
+    const grid = stepGridPoints({ rows: [] });
     expect(grid.ok).toBe(false);
     expect(grid.points).toEqual([]);
     expect(grid.note).toBe("");
@@ -147,6 +161,69 @@ describe("stepGridPoints", () => {
   });
 });
 
+describe("stepGridPoints — operatör metrajı", () => {
+  const rows = rowsOf(600, (i) => 240 + Math.sin(i / 5));
+
+  it("EN/BOY oranını hücrelere geçirir (kare kök kuralı metrajı yamultmaz)", () => {
+    const grid = stepGridPoints({ rows, frame: { widthM: 11, lengthM: 6.3 } });
+    expect(grid.ok).toBe(true);
+    expect(grid.frameUsed).toBe(true);
+    const aspect = grid.colCount / grid.rowCount;
+    expect(aspect).toBeGreaterThan((11 / 6.3) * 0.7);
+    expect(aspect).toBeLessThan((11 / 6.3) * 1.4);
+    // Hücre metreleri metrajdan gelir: hücre × sayı = metraj.
+    expect(grid.cellWidthM * grid.colCount).toBeCloseTo(11, 5);
+    expect(grid.cellLengthM * grid.rowCount).toBeCloseTo(6.3, 5);
+    // Noktalar çerçevenin İÇİNDE kalır.
+    expect(Math.min(...grid.points.map((p) => p.x))).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...grid.points.map((p) => p.x))).toBeLessThanOrEqual(11);
+    expect(Math.max(...grid.points.map((p) => p.y))).toBeLessThanOrEqual(6.3);
+  });
+
+  it("not metrajı OPERATÖRE atfeder, ölçüm demez", () => {
+    const grid = stepGridPoints({ rows, frame: { widthM: 11, lengthM: 6.3 } });
+    expect(grid.note).toContain("OPERATÖR METRAJINDAN");
+    expect(grid.note).toContain("11 × 6,3 m");
+    expect(grid.note).toContain("ölçülmüş konum değil");
+  });
+
+  it("hücre sayısı dataGrid tavanını aşmaz; tavan dolunca SON adımlar gösterilir", () => {
+    // Ölçülen kusur (0.4.495): tavan dolduğunda yeni adımlar `byStep`te
+    // bulunamıyordu → operatör "ızgara doldu, yeni ölçüm gelmiyor, programı
+    // yeniden başlatmak gerekiyor" diyordu. Artık pencere SON adımlardadır.
+    const many = rowsOf(20000, (i) => 240 + (i % 7));
+    const grid = stepGridPoints({ rows: many, frame: { widthM: 11, lengthM: 6.3 } });
+    expect(grid.ok).toBe(true);
+    expect(grid.colCount * grid.rowCount).toBeLessThanOrEqual(STEP_GRID_MAX_CELLS);
+    expect(grid.colCount).toBeGreaterThan(1);
+    expect(grid.windowed).toBe(true);
+    expect(grid.droppedSteps).toBeGreaterThan(0);
+    // Yeni ölçüm KAYBOLMAZ: pencerenin son noktası en yeni adımdır.
+    expect(grid.points.length).toBeGreaterThan(0);
+    expect(Math.max(...grid.points.map((p) => p.step))).toBe(20000);
+    expect(grid.note).toContain("son");
+    expect(grid.note).toContain("eski adım pencerede değil");
+    expect(grid.note).not.toContain("ızgara dışında");
+  });
+
+  it("tavanın altındaki taramada pencere yok (tüm adımlar görünür)", () => {
+    const grid = stepGridPoints({ rows: rowsOf(60), frame: { widthM: 11, lengthM: 6.3 } });
+    expect(grid.ok).toBe(true);
+    expect(grid.windowed).toBe(false);
+    expect(grid.droppedSteps).toBe(0);
+    expect(grid.points.length).toBe(60);
+    expect(grid.note).not.toContain("pencerede değil");
+  });
+
+  it("metraj yoksa davranış DEĞİŞMEZ (kare kök, 1 hücre = 1 birim)", () => {
+    const grid = stepGridPoints({ rows: rowsOf(16) });
+    expect(grid.frameUsed).toBe(false);
+    expect(grid.colCount).toBe(4);
+    expect(grid.cellWidthM).toBe(1);
+    expect(grid.note).toContain(STEP_GRID_NOTE);
+  });
+});
+
 describe("CANLI hat bağlantısı", () => {
   const src = fs.readFileSync(
     path.join(process.cwd(), "ui", "ui", "deviceLink.js"),
@@ -155,7 +232,7 @@ describe("CANLI hat bağlantısı", () => {
 
   it("konum kapısı reddedince sıra ızgarasını kullanır", () => {
     expect(src).toContain('from "../live/stepGrid.js"');
-    const body = src.slice(src.indexOf("export function deviceMeterPoints()"));
+    const body = src.slice(src.indexOf("export function deviceMeterPoints("));
     expect(body).toContain("evidence?.ok === false");
     expect(body).toContain("findStepColumn(rows)");
     expect(body).toContain("stepGridPoints({");

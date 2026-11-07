@@ -13,6 +13,8 @@
  * Geri dönüşümlü: enable(false) ile pasif.
  */
 
+import { MAG_UNIT_LABEL } from "../device/magUnit.js";
+
 // ── Sabitler ──
 
 const DEPTH_TOLERANCE_M = 2.0;      // Derinlik toleransı (m)
@@ -126,7 +128,7 @@ export function compareGeometric(imageDet, csvDet) {
   else if (metrics.size.score < 0.4) weaknesses.push(`boyut farkı %${(metrics.size.ratio * 100).toFixed(0)}`);
 
   if (metrics.magnetic.score >= 0.7) strengths.push("manyetik tutarlı");
-  else if (metrics.magnetic.score < 0.4) weaknesses.push(`manyetik farkı ${metrics.magnetic.diff.toFixed(0)}nT`);
+  else if (metrics.magnetic.score < 0.4) weaknesses.push(`manyetik farkı ${metrics.magnetic.diff.toFixed(0)} ${MAG_UNIT_LABEL}`);
 
   if (metrics.type.match) strengths.push("tip uyumlu");
   else weaknesses.push("tip uyuşmazlığı");

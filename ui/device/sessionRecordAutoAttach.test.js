@@ -46,7 +46,7 @@ describe('tarama bitince otomatik iliştirme bağlantısı', () => {
   });
 
   it('analiz yolu yalnız YENİ oluşan vaka kaydına iliştirir (eski vakaya kayıt düşmez)', () => {
-    const body = fnBody(deviceSrc, 'async function handleAnalyze()', 2500);
+    const body = fnBody(deviceSrc, 'async function handleAnalyze()', 3800);
     expect(body).toContain('const previousCaseId = state.legacyArchiveEntryId;');
     expect(body).toContain('state.legacyArchiveEntryId !== previousCaseId');
     expect(body).toContain('await autoAttachRecordingToCase({ caseId: createdId })');

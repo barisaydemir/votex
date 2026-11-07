@@ -2,7 +2,7 @@
  * filterPanel.js — Veri filtreleme paneli.
  *
  * CSV verisi yüklendiğinde:
- *   • Manyetik yoğunluk aralığı (nT)
+ *   • Manyetik yoğunluk aralığı (birim — nT ölçeği kanıtlanmadı)
  *   • Derinlik aralığı (m)
  *   • Koordinat bounding box
  *   • Yapı türü filtresi (Oda / Tünel / Metal)
@@ -11,6 +11,7 @@
  * harmedisi eklenir ve sahne yeniden oluşturulur.
  */
 import { state } from "../app/state.js";
+import { MAG_UNIT_LABEL } from "../device/magUnit.js";
 
 /** Aktif filtre durumu */
 export const filterState = {
@@ -169,7 +170,7 @@ function applyFilters() {
   if (status) {
     const parts = [];
     if (filterState.magMin !== -Infinity || filterState.magMax !== Infinity)
-      parts.push(`Mag: ${filterState.magMin === -Infinity ? "—" : filterState.magMin}..${filterState.magMax === Infinity ? "—" : filterState.magMax} nT`);
+      parts.push(`Mag: ${filterState.magMin === -Infinity ? "—" : filterState.magMin}..${filterState.magMax === Infinity ? "—" : filterState.magMax} ${MAG_UNIT_LABEL}`);
     if (filterState.depthMin !== -Infinity || filterState.depthMax !== Infinity) {
       const calibrated = !!(state.surfaceState?.depthScaleCalibrated ?? state.surfaceState?.depth_scale_calibrated);
       parts.push(`${calibrated ? "Derinlik" : "Düşey render unit"}: ${filterState.depthMin === -Infinity ? "—" : filterState.depthMin}..${filterState.depthMax === Infinity ? "—" : filterState.depthMax} ${calibrated ? "m" : "unit"}`);

@@ -154,6 +154,7 @@ import {
   worldForModule,
 } from '../app/worldLayers.js';
 import { boxExtendsOutside, contentBoxForWorld, frameHybridContent } from './viewFit.js';
+import { MAG_UNIT_LABEL } from '../device/magUnit.js';
 import { readUiMemory, rememberHybridFrame, rememberHybridWorld, rememberHeatOpacity, rememberTierFilter, normaliseHybridFrame } from '../app/uiMemory.js';
 // Arayüz belleği SIFIRLANDIĞINDA canlı kademe süzgeci de varsayılana döner:
 // olay adı tek kaynaktan okunur (ikinci bir "sıfırla" yolu/kuralı yok).
@@ -3222,7 +3223,7 @@ function bindThresholdSliders() {
   const sliders = [
     { id: 'cv-match-dist', label: 'cv-match-dist-label', unit: 'm' },
     { id: 'cv-depth-diff', label: 'cv-depth-diff-label', unit: 'm' },
-    { id: 'cv-magnetic-diff', label: 'cv-magnetic-diff-label', unit: 'nT' },
+    { id: 'cv-magnetic-diff', label: 'cv-magnetic-diff-label', unit: ` ${MAG_UNIT_LABEL}` },
   ];
 
   for (const s of sliders) {
@@ -3252,7 +3253,7 @@ function updateThresholdInfo() {
     const strictness = dist <= 2 && depth <= 1.5 && mag <= 100
       ? '🔴 Katı' : dist >= 5 && depth >= 3 && mag >= 300
         ? '🟢 Gevşek' : '🟡 Dengeli';
-    infoEl.textContent = `${strictness} — ${dist} m mesafe, ${depth} m derinlik, ${mag}nT manyetik`;
+    infoEl.textContent = `${strictness} — ${dist} m mesafe, ${depth} m derinlik, ${mag} ${MAG_UNIT_LABEL} manyetik`;
   }
 }
 

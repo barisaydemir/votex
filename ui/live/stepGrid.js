@@ -22,6 +22,7 @@
 
 import { buildLegacyGridTemplate } from "../viewer/legacyGridTemplate.js";
 import { cellNumber } from "../device/deviceUnits.js";
+import { DATA_GRID_MAX_RES } from "../hybrid/dataGrid.js";
 
 /** Sahne birimi: bir hücre = 1 birim (metre iddiası DEĞİL). */
 export const STEP_GRID_CELL_M = 1;
@@ -44,6 +45,28 @@ export const STEP_GRID_NOTE =
 
 /** Kısa künye (dar satırlar). */
 export const STEP_GRID_SHORT_NOTE = "adım ızgarası (konum değil)";
+
+/**
+ * Sıra ızgarasının hücre TAVANI — veri-yerelisi ızgara ile AYNI sınır
+ * (`dataGrid.DATA_GRID_MAX_RES`²). İkinci bir sayı yazma: 54 480 örnekli bir
+ * kayıtta kareköģ kuralı 233×234 = 54 530 hücre üretiyordu (her örnek kendi
+ * hücresi → ızgara bilgi taşımıyordu).
+ */
+export const STEP_GRID_MAX_CELLS = DATA_GRID_MAX_RES * DATA_GRID_MAX_RES;
+
+/** Not: sayaç sütunu yokken adım numarası SIRADAN gelir (uydurma sayaç yok). */
+export const STEP_GRID_SEQUENCE_NOTE = "adım numarası ölçüm SIRASINDAN (kayıtta sayaç sütunu yok)";
+
+const round2Text = (v) => String(Math.round(Number(v) * 100) / 100).replace(".", ",");
+
+/**
+ * Not: yerleşim OPERATÖR METRAJINDAN gelir — ölçülmüş konum iddiası DEĞİLDİR.
+ * Metreler operatörün beyanıdır (`hybridFrame`), hücreler hâlâ tarama sırasıdır.
+ */
+export const stepGridFrameNote = (frame) =>
+  `adım ızgarası — hücreler tarama SIRASIDIR; yerleşim OPERATÖR METRAJINDAN (${round2Text(
+    frame.widthM,
+  )} × ${round2Text(frame.lengthM)} m, ölçülmüş konum değil)`;
 
 /**
  * Satırlarda SAYAN sütunu bulur (çerçeve sayacı gibi): ardışık satırlarda tam
@@ -148,9 +171,15 @@ export function stepGridPoints({
   valueIndex = -1,
   cols = null,
   cellM = STEP_GRID_CELL_M,
+  frame = null,
 } = {}) {
   const list = Array.isArray(rows) ? rows : [];
-  const index = Number.isInteger(stepIndex) && stepIndex >= 0 ? stepIndex : findStepColumn(list);
+  const detected = Number.isInteger(stepIndex) && stepIndex >= 0 ? stepIndex : findStepColumn(list);
+  // Sayaç sütunu YOKSA sıra kullanılır: ölçüm sırası ölçülmüş bir olgudur,
+  // uydurulmuş bir sayaç değil (12 alanlı akışta +1 ilerleyen sütun yok —
+  // ölçüldü: 54 480 satırda hiçbir alan sayaç imzası taşımıyor).
+  const sequenceMode = detected === null;
+  const index = sequenceMode ? -1 : detected;
   const empty = {
     ok: false,
     points: [],
@@ -160,38 +189,84 @@ export function stepGridPoints({
     skipped: 0,
     note: "",
     shortNote: "",
+    sequenceMode,
+    windowed: false,
+    droppedSteps: 0,
+    frameUsed: false,
+    cellWidthM: null,
+    cellLengthM: null,
   };
-  if (index === null) return empty;
 
   const signal = Number.isInteger(valueIndex) && valueIndex >= 0 ? valueIndex : pickSignalIndex(list, index);
   const measured = [];
+  let seq = 0;
   for (const row of list) {
-    const step = cellNumber(Array.isArray(row) ? row[index] : null);
-    if (step === null) continue;
+    let step;
+    if (sequenceMode) {
+      seq += 1;
+      step = seq;
+    } else {
+      step = cellNumber(Array.isArray(row) ? row[index] : null);
+      if (step === null) continue;
+    }
     const value = signal >= 0 && Array.isArray(row) ? cellNumber(row[signal]) : null;
     measured.push({ step, value });
   }
   if (measured.length < STEP_GRID_MIN_STEPS) return empty;
 
   const cell = Number.isFinite(Number(cellM)) && Number(cellM) > 0 ? Number(cellM) : STEP_GRID_CELL_M;
+  // OPERATÖR METRAJI: EN/BOY verilmişse ızgara oranı ONA uyar (kare kök kuralı
+  // 11 × 6,3 m'lik bir taramayı kare haritaya çeviriyordu) ve hücreler metrajın
+  // içine yerleşir. Metre operatörün beyanıdır — ölçüm değildir.
+  const frameW = frame && Number(frame.widthM) > 0 ? Number(frame.widthM) : 0;
+  const frameL = frame && Number(frame.lengthM) > 0 ? Number(frame.lengthM) : 0;
+  const useFrame = frameW > 0 && frameL > 0;
   const wanted = Number.isFinite(Number(cols)) && Number(cols) > 0 ? Math.floor(Number(cols)) : 0;
-  const colCount = wanted || Math.max(1, Math.round(Math.sqrt(measured.length)));
-  const rowCount = Math.max(1, Math.ceil(measured.length / colCount));
+  let colCount;
+  let rowCount;
+  if (wanted) {
+    colCount = wanted;
+    rowCount = Math.max(1, Math.ceil(measured.length / colCount));
+  } else if (useFrame) {
+    // Hücre tavanı `dataGrid` ile AYNI: örnek başına bir hücre ızgara değildir.
+    // Hedef = min(örnek, tavan); sığmayan adımlar SAYILARAK atlanır.
+    const target = Math.min(measured.length, STEP_GRID_MAX_CELLS);
+    const aspect = frameW / frameL;
+    colCount = Math.max(1, Math.min(target, Math.round(Math.sqrt(target * aspect))));
+    rowCount = Math.max(
+      1,
+      Math.min(Math.ceil(target / colCount), Math.floor(STEP_GRID_MAX_CELLS / colCount)),
+    );
+  } else {
+    colCount = Math.max(1, Math.round(Math.sqrt(measured.length)));
+    rowCount = Math.max(1, Math.ceil(measured.length / colCount));
+  }
   const template = buildLegacyGridTemplate({
     rows: rowCount,
     cols: colCount,
-    widthM: colCount * cell,
-    depthM: rowCount * cell,
+    widthM: useFrame ? frameW : colCount * cell,
+    depthM: useFrame ? frameL : rowCount * cell,
   });
   if (!template) return empty;
 
   const byStep = new Map();
   for (const item of template.cells) byStep.set(item.stepIndex, item);
 
+  // PENCERE: adım sayısı ızgaranın hücre tavanını aşarsa ESKİ adımlar değil
+  // SON adımlar gösterilir. Ölçülen kusur (0.4.495): tavan dolduğunda yeni
+  // adımlar `byStep`te bulunamıyordu (`skipped`) — yani operatör "ızgara
+  // doldu, sahne silindi ve yeni ölçüm gelmiyor" görüyordu, programı yeniden
+  // başlatmadan düzelmiyordu. Pencere, hücre numarasının tek kaynağını
+  // (`legacyGridTemplate`) DEĞİŞTİRMEZ: sıra korunur, yalnız pencerenin ilk
+  // ölçümü 1. hücreye oturur ve nota yazılır.
+  const capacity = rowCount * colCount;
+  const windowed = measured.length > capacity;
+  const ordered = windowed ? measured.slice(-capacity) : measured;
+
   const points = [];
   let skipped = 0;
-  for (const item of measured) {
-    const cellItem = byStep.get(item.step);
+  for (const [index, item] of ordered.entries()) {
+    const cellItem = byStep.get(windowed ? index + 1 : item.step);
     if (!cellItem) {
       skipped += 1;
       continue;
@@ -204,9 +279,14 @@ export function stepGridPoints({
       step: item.step,
     });
   }
+  const droppedSteps = measured.length - ordered.length;
   if (points.length < STEP_GRID_MIN_STEPS) return { ...empty, skipped };
 
   const size = `${colCount}×${rowCount} hücre`;
+  const head = useFrame
+    ? stepGridFrameNote({ widthM: frameW, lengthM: frameL })
+    : STEP_GRID_NOTE;
+  const sequence = sequenceMode ? ` · ${STEP_GRID_SEQUENCE_NOTE}` : "";
   return {
     ok: true,
     points,
@@ -214,9 +294,15 @@ export function stepGridPoints({
     colCount,
     steps: measured.length,
     skipped,
-    note: `${STEP_GRID_NOTE} · ${points.length} nokta · ${size}${
-      skipped ? ` · ${skipped} adım ızgara dışında` : ""
-    }`,
+    sequenceMode,
+    frameUsed: useFrame,
+    cellWidthM: template.cells[0]?.widthM ?? null,
+    cellLengthM: template.cells[0]?.heightM ?? null,
+    note: `${head}${sequence} · ${points.length} nokta · ${size}${
+      windowed ? ` · son ${ordered.length} adım gösteriliyor (${droppedSteps} eski adım pencerede değil)` : ""
+    }${skipped ? ` · ${skipped} adım ızgara dışında` : ""}`,
+    windowed,
+    droppedSteps,
     shortNote: `${STEP_GRID_SHORT_NOTE} · ${size}`,
   };
 }

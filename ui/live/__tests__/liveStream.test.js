@@ -3,9 +3,12 @@ import { describe, it, expect } from "vitest";
 import {
   LIVE_MODE_LIVE,
   LIVE_MODE_REPLAY,
-  PLAYBACK_SPEEDS,
+  PLAYBACK_SPEED_MAX,
+  PLAYBACK_SPEED_MIN,
+  PLAYBACK_SPEED_STEP,
   PLAYBACK_TICKS_DEFAULT,
   PLAYBACK_TICKS_MAX,
+  normalisePlaybackSpeed,
   playbackIntervalMs,
   playbackSpeedText,
   lastMeasurementPoint,
@@ -122,6 +125,8 @@ describe("liveStatsText", () => {
 describe("playbackProgressText", () => {
   it("yüzdeyi ölçülen ilerlemeden yazar", () => {
     expect(playbackProgressText({ played: 103, total: 412 })).toBe("oynatma: 103/412 nokta (%25)");
+    // Konumsuz seri aynı sayaçtan okunur, birimi ölçüm yazar (harita noktası yok).
+    expect(playbackProgressText({ played: 3, total: 60, unit: "ölçüm" })).toBe("oynatma: 3/60 ölçüm (%5)");
   });
 
   it("ölçüm yoksa uydurma yüzde yazmaz", () => {
@@ -152,6 +157,24 @@ describe("replayFileText", () => {
       .toBe("bos.bin · ölçüm noktası okunamadı");
     expect(replayFileText({})).toBe("bilinmiyor · ölçüm noktası okunamadı");
   });
+
+  it("konum kaynağı reddedildiyse \"okunamadı\" DEMEZ, sebebi yazar", () => {
+    // Ölçüldü (kurulu 0.4.425, 5 gerçek kayıt): dosya okunuyor, noktalar konum
+    // olmadığı için düşüyor; durum satırı "okunamadı" deyince altındaki künye
+    // ("konum çifti … eğim") ile çelişiyordu.
+    const short = "konum yok — çift eğim/yönelim (CV %5,42 · salınım 13,05 m)";
+    const text = replayFileText({
+      fileName: "cihaz-ble.bin",
+      bytes: 138359,
+      pointCount: 0,
+      positionNote: short,
+    });
+    expect(text).toBe(`cihaz-ble.bin · 135 KB · ${short}`);
+    expect(text).not.toContain("okunamadı");
+    // Sebep boşsa eski (tek doğru) cümle kalır: dosya gerçekten okunamadı.
+    expect(replayFileText({ fileName: "bos.bin", bytes: 0, pointCount: 0, positionNote: "  " }))
+      .toBe("bos.bin · ölçüm noktası okunamadı");
+  });
 });
 
 describe("liveFrameNoteText / liveLinkText / replayModeNoteText", () => {
@@ -160,6 +183,17 @@ describe("liveFrameNoteText / liveLinkText / replayModeNoteText", () => {
       .toBe("Çerçeve 30.0 × 22.0 m · HİBRİT metraj çerçevesi");
     expect(liveFrameNoteText({ widthM: 30, lengthM: 30, source: "fallback" }))
       .toContain("varsayılan");
+  });
+
+  it("konum kaynağı reddedildiyse ÇERÇEVE iddiası yazmaz, sebebi yazar", () => {
+    // Hiç nokta haritaya girmemişken "Çerçeve 4.0 × 3.0 m" demek çizilmiş bir
+    // harita varmış gibi okunurdu (ölçüldü: çift yerçekimi, salınım 14,57 m).
+    const reason = "konum yok — konum çifti sabit büyüklüklü vektör (|çift| CV %4,1 ≤ %20 · salınım 14,57 m) — dönen çift eğim/yönelimdir (yerçekimi bileşenleri), konum değil";
+    expect(liveFrameNoteText({ widthM: 4, lengthM: 3, source: "hybrid", positionNote: reason }))
+      .toBe(reason);
+    // Sebep yoksa çerçeve satırı aynen kalır (ikinci bir varsayılan yazılmaz).
+    expect(liveFrameNoteText({ widthM: 4, lengthM: 3, source: "hybrid", positionNote: "  " }))
+      .toContain("Çerçeve 4.0 × 3.0 m");
   });
 
   it("sabit yön bu haritada tutturamadıysa sebebini ÖLÇÜLEN dolulukla yazar", () => {
@@ -272,7 +306,7 @@ describe("liveFrameNoteText / liveLinkText / replayModeNoteText", () => {
   it("bağlantı satırı taşımayı yazar, bağlı değilken yönlendirir", () => {
     expect(liveLinkText({ connected: false })).toContain("CİHAZ BAĞLANTISI");
     // Kopmada otomatik deneme sürüyorsa satır bunu söyler (sessiz bekleme yok).
-    expect(liveLinkText({ connected: false }, { clause: "yeniden bağlanılıyor (1/5) · 1.5 sn sonra" }))
+    expect(liveLinkText({ connected: false }, { clause: "yeniden bağlanılıyor · deneme 1 · 1.5 sn sonra" }))
       .toContain("yeniden bağlanılıyor");
     expect(liveLinkText({ connected: true, transport: "serial", port: "COM5", baud: 38400, messageCount: 12 }))
       .toBe("Bağlı: seri COM5 · 38400 · 12 paket");
@@ -311,8 +345,8 @@ describe("pointsFromRecordingBase64", () => {
       [1, 0, 0, 5, 4, 2],
     ]));
     expect(out.points).toEqual([
-      { x: 1.5, y: 2.5, magnetic: 5 },
-      { x: 4, y: 2, magnetic: 5 },
+      { x: 1.5, y: 2.5, z: null, magnetic: 5, mag: [3, 4, 0], acc: null },
+      { x: 4, y: 2, z: null, magnetic: 5, mag: [0, 0, 5], acc: null },
     ]);
     expect(out.messageCount).toBe(1);
   });
@@ -321,6 +355,7 @@ describe("pointsFromRecordingBase64", () => {
     expect(pointsFromRecordingBase64("").points).toEqual([]);
     expect(pointsFromRecordingBase64(null).points).toEqual([]);
     expect(pointsFromRecordingBase64(b64("bu json degil")).points).toEqual([]);
+    expect(pointsFromRecordingBase64("").deviceAxes).toEqual({ lidar: [], scan: [] });
   });
 
   it("konum sütunu yoksa boş dizi (ızgara uydurulmaz)", () => {
@@ -340,7 +375,7 @@ describe("pointsFromRecordingBase64", () => {
     }));
     const roles = { x_pos: "px", y_pos: "py", bx: "bx", by: "by", bz: "bz" };
     const out = pointsFromRecordingBase64(raw, { fieldRoles: roles });
-    expect(out.points).toEqual([{ x: 1.5, y: 2.5, magnetic: 5 }]);
+    expect(out.points).toEqual([{ x: 1.5, y: 2.5, z: null, magnetic: 5, mag: [3, 4, 0], acc: null }]);
     expect(out.rolesApplied).toBe(true);
     // Eşlemesiz aynı dosya okunamaz: yanlış sütundan nokta üretilmez.
     const bare = pointsFromRecordingBase64(raw);
@@ -362,11 +397,85 @@ describe("pointsFromRecordingBase64", () => {
     const out = pointsFromRecordingBase64(raw, { fieldRoles: roles });
     expect(out.rolesApplied).toBe(true);
     expect(out.points).toHaveLength(2);
-    expect(out.points[0]).toEqual({ x: 811, y: 772, magnetic: Math.hypot(40, -171, -145) });
+    // Nokta artık manyetik ÜÇLÜYÜ de taşır (baş ölçümünün girdisi).
+    expect(out.points[0]).toEqual({
+      x: 811,
+      y: 772,
+      z: null,
+      magnetic: Math.hypot(40, -171, -145),
+      mag: [40, -171, -145],
+      acc: null,
+    });
+  });
+});
+
+describe("oynatma: konum çifti eğim çıkarsa nokta üretilmez", () => {
+  it("dönen çift (gerçek #2/#3) reddedilir, sebep künyeye gider", () => {
+    // 60 satır: |çift| sabit 1 035 sayaç birimi, bileşenler yay çiziyor —
+    // arşivdeki 10 kaydın davranışı (cm → 10,35 m yarıçap).
+    const rows = [];
+    for (let i = 0; i < 60; i += 1) {
+      const rad = (2 * Math.PI * i) / 60;
+      const x = Math.round(1035 * Math.cos(rad));
+      const y = Math.round(1035 * Math.sin(rad));
+      rows.push(`1,${x},${y},0,40,-171,-129,-145,-83,-954,0,163`);
+    }
+    const out = pointsFromRecordingBase64(b64(`${rows.join("\r\n")}\r\n`), {
+      fieldRoles: { x_pos: "#2", y_pos: "#3", bx: "#4", by: "#5", bz: "#8" },
+      unit: "cm",
+    });
+    expect(out.points).toEqual([]);
+    expect(out.positionNote).toContain("konum yok — ");
+    expect(out.positionNote).toContain("eğim");
+    // Veri YOK SAYILMAZ: ölçülen |B| seri olarak taşınır (konum uydurulmadan).
+    // Manyetik kolonlar #4/#5/#8 → satırdaki 0, 40, -145; |B| tek formülden.
+    expect(out.series?.ok).toBe(true);
+    expect(out.series.count).toBe(60);
+    expect(out.series.samples[0].value).toBeCloseTo(Math.hypot(0, 40, -145), 6);
+    // Tek çekim özeti AYNI dalda kurulur: 60 ölçüm + tutuş açıları.
+    expect(out.shot).not.toBeNull();
+    expect(out.shot.count).toBe(60);
+    expect(out.series.note).toContain("|B| tek hat");
+    expect(out.series.note).toContain("ölçüm sırası");
+    // Kısa biçim DURUM SATIRIna gider (uzun cümle künyede durur) — ikisi de
+    // aynı ölçümden (`positionSource`), uydurma yok.
+    expect(out.positionShort).toContain("konum yok — çift eğim/yönelim");
+    expect(out.positionShort.length).toBeLessThan(out.positionNote.length);
+    // Aday havuz eksenleri AYNI çözümde taşınır: #10 (lidar) + #12 (sayaç).
+    expect(out.deviceAxes.lidar).toHaveLength(60);
+    expect(out.deviceAxes.lidar[0]).toBe(-954);
+    expect(out.deviceAxes.scan).toEqual(new Array(60).fill(163));
+  });
+
+  it("gerçek yürüyüşte kapı açık kalır (aşırı eleme yok)", () => {
+    // İKİ EKSEN de değişir: sabit `y` koordinat değildir (kapı `stuck` der).
+    const rows = [];
+    for (let i = 0; i < 60; i += 1) {
+      rows.push(`1,${i * 20},${i * 5},0,40,-171,-129,-145,-83,-954,0,163`);
+    }
+    const out = pointsFromRecordingBase64(b64(`${rows.join("\r\n")}\r\n`), {
+      fieldRoles: { x_pos: "#2", y_pos: "#3", bx: "#4", by: "#5", bz: "#8" },
+      unit: "cm",
+    });
+    expect(out.points).toHaveLength(60);
+    expect(out.positionNote).toBe("");
+    // Kapı açıkken seri üretilmez: harita çizilir, tek hatta düşülmez.
+    expect(out.series).toBeNull();
+    // Kapı açıkken açılar konum yönüdür, tutuş değil: özet kurulmaz.
+    expect(out.shot).toBeNull();
+    // Kapı açıkken kısa sebep de YOK (durum satırı "okunamadı" demez, sayı yazar).
+    expect(out.positionShort).toBe("");
   });
 });
 
 describe("replayRolesNote — oynatma çözümünün tek metni", () => {
+  it("konum çifti eğim çıktıysa SEBEBİ yazar (\"nokta yok\" demez)", () => {
+    const reason = "konum yok — konum çifti sabit büyüklüklü vektör (|çift| CV %4,1 ≤ %20 · salınım 14,57 m) — dönen çift eğim/yönelimdir (yerçekimi bileşenleri), konum değil";
+    expect(replayRolesNote({ pointCount: 0, positionNote: reason })).toBe(reason);
+    // Nokta varsa oynatma cümlesi kazanır (sebep yalnız reddedilen kaynakta).
+    expect(replayRolesNote({ pointCount: 4, positionNote: reason })).toContain("kayıt yüklendi");
+  });
+
   it("nokta varsa oynatma cümlesi; taşıma eşlemesi kullanıldıysa gerekçe eklenir", () => {
     expect(replayRolesNote({ pointCount: 4, resolution: { source: "recording" } })).toBe(
       "kayıt yüklendi — ▶ Oynat: noktalar kare kare sahneye akar (kamera kıpırdamaz)",
@@ -411,26 +520,54 @@ describe("oynatma hızı", () => {
     expect(playbackIntervalMs(0)).toBe(120);
     expect(playbackIntervalMs("abc")).toBe(120);
     expect(playbackIntervalMs(undefined)).toBe(120);
-    // Çok yavaşta bile kare aralığı üst sınırı aşmaz (donuk ekran yok).
-    expect(playbackIntervalMs(0.25)).toBe(400);
+    // YAVAŞ ÇEKİM gerçek çarpanıyla koşar: 0,25× = 480 ms, en yavaş çubuk
+    // değeri 0,1× = 1200 ms (kırpılmış "0,25× ama 0,3× gibi akıyor" yok).
+    expect(playbackIntervalMs(0.25)).toBe(480);
+    expect(playbackIntervalMs(PLAYBACK_SPEED_MIN)).toBe(1200);
+    expect(playbackIntervalMs(0.3)).toBe(400);
+    // Üst sınır yine var: çubuk dışı absürt yavaş girdi donuk ekrana dönmez.
+    expect(playbackIntervalMs(0.05)).toBe(1200);
+  });
+
+  it("çubuk değeri TEK normalizasyondan geçer: 0,1 … 4 aralığı, 0,1 adımı", () => {
+    expect(normalisePlaybackSpeed(1)).toBe(1);
+    expect(normalisePlaybackSpeed("0.3")).toBe(0.3);
+    expect(normalisePlaybackSpeed(1.7000000000000002)).toBe(1.7);
+    expect(normalisePlaybackSpeed(0.04)).toBe(PLAYBACK_SPEED_MIN);
+    expect(normalisePlaybackSpeed(99)).toBe(PLAYBACK_SPEED_MAX);
+    // Okunamayan/0 değer uydurma hız üretmez: verilen yedek (yoksa 1×).
+    expect(normalisePlaybackSpeed("abc")).toBe(1);
+    expect(normalisePlaybackSpeed(0, 0.5)).toBe(0.5);
+    expect(normalisePlaybackSpeed(null, 2)).toBe(2);
   });
 
   it("çarpan 1 ms'den küçük aralık üretmez", () => {
     expect(playbackIntervalMs(1000)).toBe(1);
   });
 
-  it("hız sözcüğü tek yerden: 1× · 0,5×", () => {
+  it("hız sözcüğü tek yerden: 1× · 0,5× · 0,1×", () => {
     expect(playbackSpeedText(1)).toBe("1×");
     expect(playbackSpeedText(4)).toBe("4×");
     expect(playbackSpeedText(0.5)).toBe("0,5×");
+    expect(playbackSpeedText(0.1)).toBe("0,1×");
+    expect(playbackSpeedText(1.7000000000000002)).toBe("1,7×");
     expect(playbackSpeedText(0)).toBe("1×");
   });
 
-  it("paneldeki hız seçenekleri PLAYBACK_SPEEDS listesiyle birebir (ikinci liste yok)", () => {
+  it("paneldeki hız ÇUBUĞU aralığı JS sabitleriyle birebir (ikinci aralık yok)", () => {
     const html = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
-    const select = html.match(/<select id="live-replay-speed"[\s\S]*?<\/select>/);
-    expect(select).not.toBeNull();
-    const values = [...select[0].matchAll(/value="([^"]+)"/g)].map((m) => Number(m[1]));
-    expect(values).toEqual([...PLAYBACK_SPEEDS]);
+    const input = html.match(/<input[^>]*id="live-replay-speed"[^>]*>/);
+    expect(input).not.toBeNull();
+    const attr = (name) => Number(input[0].match(new RegExp(`${name}="([^"]+)"`))?.[1]);
+    expect(input[0]).toContain("type=\"range\"");
+    expect(attr("min")).toBe(PLAYBACK_SPEED_MIN);
+    expect(attr("max")).toBe(PLAYBACK_SPEED_MAX);
+    expect(attr("step")).toBe(PLAYBACK_SPEED_STEP);
+    expect(attr("value")).toBe(1);
+    // Okunan değer aynı satırda yazılır (ikinci biçim yok).
+    expect(html).toContain('id="live-replay-speed-value"');
+    // Kare kare ilerleme düğmeleri panelde durur.
+    expect(html).toContain('id="btn-live-replay-prev"');
+    expect(html).toContain('id="btn-live-replay-next"');
   });
 });

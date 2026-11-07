@@ -56,6 +56,15 @@ export const FRAME_PROFILE_MAX_UNIQUE = 512;
 /** Örnek/özet metinlerinde tutulan en fazla karakter. */
 export const FRAME_PROFILE_SAMPLE_CHARS = 40;
 
+/**
+ * Alan imzası ölçümü için tutulan son SAYISAL satır sayısı.
+ *
+ * Neden: hücre içi gürültü ve anomali tepkisi yalnız EŞLEŞMİŞ satırlardan
+ * ölçülebilir (aynı anda gelen X/Y + manyetik). Tek alan toplamları (min/max)
+ * bu ölçümü vermez. Sınır bellektir: 1200 satır × 12 alan ≈ 14 bin sayı.
+ */
+export const FRAME_PROFILE_MAX_ROWS = 1200;
+
 /** Sayı gösterimi: tam sayı olduğu gibi, ondalık en çok 3 hane. */
 export function formatProfileNumber(value) {
   const n = Number(value);
@@ -95,6 +104,7 @@ export function createFrameProfiler(options = {}) {
   // Çerçeveleme artık `frameSplitter`ta: satır sonu olmayan cihazda JSON/sabit
   // boy/pencere kipi kendi öğrenilir — burada ikinci bir bölme kuralı YOK.
   const splitter = createFrameSplitter(options.splitter);
+  const maxRows = Math.max(1, Math.floor(Number(options.maxRows) || FRAME_PROFILE_MAX_ROWS));
   let bytes = 0;
   let frames = 0;
   let binaryFrames = 0;
@@ -115,6 +125,40 @@ export function createFrameProfiler(options = {}) {
   let shapes = new Map();
   /** Gövdesiz sayı dizilerinde arite → alan adları (`#1`, `#2`…) ya da başlık. */
   const arityNames = new Map();
+  /** Son sayısal satırlar (alan imzası ölçümü; adlar değişince sıfırlanır). */
+  let rowBuffer = [];
+  let rowNames = [];
+  let rowKey = '';
+  /**
+   * Satır muslukları — kimlik testi gibi AKIŞI satır satır izleyen tüketiciler
+   * için (panel yalnız bağlar). Halka tampondan OKUMAZ: tampon kırpılır, musluk
+   * her satırı bir kez görür. Tüketici hatası akışı durdurmaz.
+   */
+  const rowSinks = new Set();
+
+  /**
+   * EŞLEŞMİŞ sayısal satırı sakla. Alan kümesi değişirse tampon SIFIRLANIR:
+   * farklı genişlikteki satırlar aynı matriste hizasız olurdu (uydurma sütun
+   * yok). Tampon `maxRows` ile sınırlı; taşma blok hâlinde atılır.
+   */
+  function recordNumericRow(names, values) {
+    if (!values.length) return;
+    const key = names.join('\u0000');
+    if (key !== rowKey) {
+      rowKey = key;
+      rowNames = names.slice();
+      rowBuffer = [];
+    }
+    rowBuffer.push(values.slice());
+    if (rowBuffer.length >= maxRows * 2) rowBuffer.splice(0, rowBuffer.length - maxRows);
+    for (const sink of rowSinks) {
+      try {
+        sink(names.slice(), values.slice());
+      } catch (_) {
+        // Tüketici hatası akışı/ölçümü durdurmaz; sayaç tutulmaz (gürültü olurdu).
+      }
+    }
+  }
 
   function fieldFor(name) {
     let f = fields.get(name);
@@ -245,6 +289,12 @@ export function createFrameProfiler(options = {}) {
     const names = header && header.length === tokens.length ? header : namesForArity(tokens.length);
     if (d) delimiter = delimiter || d;
     tokens.forEach((token, i) => recordValue(names[i] || `#${i + 1}`, token));
+    // Alan imzası ölçümü için EŞLEŞMİŞ satır: yalnız tamamen sayısal satırlar
+    // (metin/boş alan satırı ortalamaya sokulmaz).
+    const nums = tokens.map(numericValue);
+    if (nums.every((v) => v !== null)) {
+      recordNumericRow(tokens.map((_, i) => names[i] || `#${i + 1}`), nums);
+    }
   }
 
   function absorbLine(rawLine) {
@@ -280,8 +330,13 @@ export function createFrameProfiler(options = {}) {
         if (Array.isArray(value)) {
           const names = namesForArity(value.length);
           value.forEach((v, i) => recordValue(names[i] || `#${i + 1}`, v));
+          const nums = value.map(numericValue);
+          if (nums.every((v) => v !== null)) recordNumericRow(names, nums);
         } else {
           for (const [key, v] of Object.entries(value)) recordValue(key, v);
+          const entries = Object.entries(value);
+          const nums = entries.map(([, v]) => numericValue(v));
+          if (nums.every((v) => v !== null)) recordNumericRow(entries.map(([k]) => k), nums);
         }
         return;
       }
@@ -365,6 +420,18 @@ export function createFrameProfiler(options = {}) {
     pushBase64(b64) {
       return this.pushBytes(base64ToBytes(b64));
     },
+    /**
+     * Satır musluğu: her EŞLEŞMİŞ sayısal satır (`names`, `values`) tüketiciye
+     * gider. Dönen fonksiyon aboneliği bırakır. `reset()` muslukları SİLMEZ
+     * (abone panel yaşamı boyunca kalır).
+     * @param {(names:string[], values:number[]) => void} fn
+     * @returns {() => void}
+     */
+    onRow(fn) {
+      if (typeof fn !== 'function') return () => {};
+      rowSinks.add(fn);
+      return () => rowSinks.delete(fn);
+    },
     /** Metin parçası (testler, metin tabanlı cihazlar). */
     pushText(text) {
       const s = String(text ?? '');
@@ -422,6 +489,9 @@ export function createFrameProfiler(options = {}) {
           .map(([size, count]) => ({ size, count })),
         header: header ? [...header] : null,
         pendingHeader: pendingHeader ? [...pendingHeader.tokens] : null,
+        // Alan imzası ölçümü: son sayısal satırlar + o satırların alan adları.
+        rows: rowBuffer.slice(-maxRows).map((r) => r.slice()),
+        rowsNames: rowNames.slice(),
         delimiter,
         delimiterName: delimiter ? DELIMITER_NAMES[delimiter] || delimiter : null,
         fields: fieldRows,
@@ -449,6 +519,9 @@ export function createFrameProfiler(options = {}) {
       fields = new Map();
       shapes = new Map();
       arityNames.clear();
+      rowBuffer = [];
+      rowNames = [];
+      rowKey = '';
     },
   };
 }

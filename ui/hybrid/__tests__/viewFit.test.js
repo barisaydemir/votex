@@ -299,6 +299,33 @@ describe("viewFit", () => {
       expect(fixed.fill).toBeNull();
       expect(fixed.position.distanceTo(planned.position)).toBeGreaterThan(0);
     });
+
+    it("SABİT YÜKSELİŞ: açı sabit, 'hedef altı' iddiası YOK, doluluk yine ÖLÇÜLÜ", () => {
+      const scene = new THREE.Scene();
+      const group = new THREE.Group();
+      group.userData.votexLayer = "hybrid";
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(12.39, 14.67));
+      ground.rotation.x = -Math.PI / 2;
+      group.add(ground);
+      scene.add(group);
+      const camera = new THREE.PerspectiveCamera(45, 0.4, 0.1, 500);
+      const side = contentFraming({
+        camera, root: scene, world: "hybrid", perPart: true,
+        plan: { elevationDeg: 22, pinnedAzimuth: { x: 1, z: 0 } },
+      });
+      expect(side.fitted).toBe(true);
+      expect(side.planFixedElevation).toBe(true);
+      expect(side.elevationDeg).toBeCloseTo(22, 6);
+      // Sabit yön AYNEN kullanılır (harita dönmez) ve "düşürüldü" sebebi yok.
+      expect(side.planPinned).toBe(true);
+      expect(side.azimuth).toEqual({ x: 1, z: 0 });
+      expect(side.planPin).toBeNull();
+      // Hedef doluluk bu açıda bir ÖLÇÜT DEĞİL: kalıcı "hedef altı" alarmı
+      // kurulmaz, ölçülen doluluk yine taşınır (sayı uydurulmaz).
+      expect(side.planReached).toBe(false);
+      expect(side.planFillShort).toBeNull();
+      expect(side.fill.height).toBeGreaterThan(0);
+    });
   });
 
   describe("sis zarfı (fog) kadraja bağlıdır", () => {

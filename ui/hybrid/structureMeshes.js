@@ -39,6 +39,40 @@ export const STRUCTURE_COLORS = Object.freeze({
   hint_csv: 0x3b82f6,       // Mavi (sadece CSV)
 });
 
+/**
+ * ÖLÇÜLEN kutupluluk renkleri — operatör kuralı: negatif veri MAVİ, pozitif KIRMIZI.
+ *
+ * Kaynak: tespitin geldiği kümenin z-skor işareti (`structureTiers` → `det.sign`:
+ * `-1` = düşük/negatif bölge, `+1` = yüksek/pozitif tepe). Tür renkleri
+ * (`STRUCTURE_COLORS`) sınıfın dilidir (boşluk/tünel/oda/metal); bu iki renk ise
+ * "alan aşağı mı yukarı mı saptı" sorusunun cevabıdır ve tür ne olursa olsun
+ * aynı kalır.
+ */
+export const ANOMALY_SIGN_COLORS = Object.freeze({
+  negative: STRUCTURE_COLORS.void,  // 0x1f5eff — doygun MAVİ
+  positive: STRUCTURE_COLORS.metal, // 0xff4444 — KIRMIZI
+});
+
+/**
+ * Gövde rengi TEK kural: kutupluluk varsa o, yoksa tür rengi.
+ *
+ * `sign` ÖLÇÜLMÜŞ bir alandır; eski/elle kurulmuş kayıtta yoktur ve o zaman renk
+ * UYDURULMAZ — kaydın tür rengi kalır. `Number(null) = 0` tuzağı: imzasız kayıt
+ * "0" sayılıp negatif/pozitif diye boyanmaz (0 hiçbir dala girmez, tür rengine
+ * düşer).
+ *
+ * @param {{sign?:number, type?:string}} [det]
+ * @returns {number} three.js renk (hex)
+ */
+export function detectionBodyColor(det) {
+  const sign = Number(det?.sign);
+  if (Number.isFinite(sign)) {
+    if (sign < 0) return ANOMALY_SIGN_COLORS.negative;
+    if (sign > 0) return ANOMALY_SIGN_COLORS.positive;
+  }
+  return STRUCTURE_COLORS[det?.type] || 0xffffff;
+}
+
 /** Türe göre GÖSTERİM yüksekliği (m) — ölçüm değil. */
 export const NOMINAL_HEIGHT_M = {
   grave: 0.5,

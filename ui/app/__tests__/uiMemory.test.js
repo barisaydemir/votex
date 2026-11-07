@@ -31,7 +31,9 @@ import {
   rememberHeatOpacity,
   rememberHybridFrame,
   rememberHybridWorld,
+  normaliseLiveMiniTurnSec,
   rememberIntelFold,
+  rememberLiveMiniTurnSeconds,
   rememberLivePlanAzimuth,
   rememberTierFilter,
   rememberModule,
@@ -39,6 +41,15 @@ import {
   UI_MEMORY_MAX_FOLDS,
   UI_MEMORY_STORAGE_KEY,
   writeUiMemory,
+} from "../uiMemory.js";
+import {
+  normaliseLiveCards,
+  normaliseLiveFolds,
+  readUiMemory,
+  rememberedLiveCard,
+  rememberedLiveFoldOpen,
+  rememberLiveCard,
+  rememberLiveFold,
 } from "../uiMemory.js";
 
 /** Geçerli (boş) bellek — HİBRİT görünüm alanlarıyla birlikte. */
@@ -50,6 +61,7 @@ const EMPTY_MEMORY = Object.freeze({
   hybridTierFilter: null,
   hybridHeatOpacity: null,
   livePlanAzimuth: null,
+  liveMiniTurnSeconds: null,
 });
 
 const memoryOf = (patch = {}) => ({ ...EMPTY_MEMORY, ...patch });
@@ -297,6 +309,68 @@ describe("uiMemory — HİBRİT görünüm belleği (3B dünya + metraj çerçev
     expect(readUiMemory(storage).livePlanAzimuth).toEqual({ x: 0, z: 1 });
     // Bozuk yazma yönü TEMİZLER: donmuş yanlış yön, dönen haritadan kötüdür.
     expect(rememberLivePlanAzimuth({ x: 0, z: 0 }, storage).livePlanAzimuth).toBe(null);
+  });
+
+  it("CANLI 3B tur süresi pozitif sayı olarak saklanır; bozuk kayıt tur uydurmaz", () => {
+    // Burada yalnız BİÇİM kapısı: 8–120 sn kırpması `liveMiniView.clampTurnSeconds`te.
+    expect(normaliseLiveMiniTurnSec(45)).toBe(45);
+    expect(normaliseLiveMiniTurnSec("12")).toBe(12);
+    expect(normaliseLiveMiniTurnSec(0)).toBe(null);
+    expect(normaliseLiveMiniTurnSec(-30)).toBe(null);
+    expect(normaliseLiveMiniTurnSec("abc")).toBe(null);
+    expect(normaliseLiveMiniTurnSec(null)).toBe(null);
+    // Aralık dışı değer biçim olarak geçerlidir; kırpma görünümde yapılır.
+    expect(normaliseLiveMiniTurnSec(999)).toBe(999);
+    expect(normalizeUiMemory({ liveMiniTurnSeconds: 20 }).liveMiniTurnSeconds).toBe(20);
+    expect(normalizeUiMemory({ liveMiniTurnSeconds: "x" }).liveMiniTurnSeconds).toBe(null);
+
+    const storage = fakeStorage();
+    expect(rememberLiveMiniTurnSeconds(8, storage).liveMiniTurnSeconds).toBe(8);
+    expect(readUiMemory(storage).liveMiniTurnSeconds).toBe(8);
+    // Bozuk yazma kaydı TEMİZLER: varsayılan tur açılır.
+    expect(rememberLiveMiniTurnSeconds(0, storage).liveMiniTurnSeconds).toBe(null);
+    expect(readUiMemory(storage).liveMiniTurnSeconds).toBe(null);
+  });
+
+  it("CANLI kart katlanma durumu yalnız BİLİNEN anahtarlarla saklanır", () => {
+    expect(normaliseLiveFolds({ record: true, frame: false, uydurma: true })).toEqual({
+      record: true,
+      frame: false,
+    });
+    expect(normaliseLiveFolds({ record: "evet" })).toEqual({});
+    expect(normaliseLiveFolds(null)).toEqual({});
+    // Kayıt yoksa alan da yazılmaz: eski bellek biçimi birebir korunur.
+    expect("liveFolds" in normalizeUiMemory(null)).toBe(false);
+
+    const storage = fakeStorage();
+    expect(rememberedLiveFoldOpen(readUiMemory(storage), "record")).toBe(null);
+    rememberLiveFold("record", true, storage);
+    rememberLiveFold("frame", false, storage);
+    expect(rememberedLiveFoldOpen(readUiMemory(storage), "record")).toBe(true);
+    expect(rememberedLiveFoldOpen(readUiMemory(storage), "frame")).toBe(false);
+    // Tanınmayan kart yazılmaz (çöp anahtar birikmez).
+    rememberLiveFold("uydurma", true, storage);
+    expect(Object.keys(readUiMemory(storage).liveFolds).sort()).toEqual(["frame", "record"]);
+  });
+
+  it("CANLI kartın SON DURUMU zaman damgasıyla saklanır; damgasız kayıt düşer", () => {
+    expect(normaliseLiveCards({ record: { state: "  kayıt sürüyor  ", at: 1700 } })).toEqual({
+      record: { state: "kayıt sürüyor", at: 1700 },
+    });
+    // Zaman damgası yok/bozuksa kayıt TAMAMEN düşer: "ne zaman?" bilinmeyen
+    // durum satırı canlı durumla karıştırılabilir.
+    expect(normaliseLiveCards({ record: { state: "kayıt sürüyor" } })).toEqual({});
+    expect(normaliseLiveCards({ record: { state: "", at: 5 } })).toEqual({});
+    expect(normaliseLiveCards({ record: "kayıt sürüyor" })).toEqual({});
+
+    const storage = fakeStorage();
+    rememberLiveCard("record", "kayıt durdu · 1,2 MB", storage);
+    const saved = rememberedLiveCard(readUiMemory(storage), "record");
+    expect(saved.state).toBe("kayıt durdu · 1,2 MB");
+    expect(saved.at).toBeGreaterThan(0);
+    // Boş metin kaydı TEMİZLER (kart "son durum" göstermez).
+    rememberLiveCard("record", "  ", storage);
+    expect(rememberedLiveCard(readUiMemory(storage), "record")).toBe(null);
   });
 
   it("ısı saydamlığı yalnız 0–1 kesir olarak saklanır; bozuk kayıt uygulanmaz", () => {

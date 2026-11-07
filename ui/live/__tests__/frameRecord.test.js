@@ -15,10 +15,14 @@ import {
   appendFrame,
   createFrameRecording,
   frameDue,
+  FRAME_POSITION_NOTE,
+  frameLibraryText,
   frameRecordFileName,
   frameRecordNoteText,
   frameRecordPayload,
+  frameRecordPoints,
   frameRecordStatusText,
+  parseFrameRecord,
   startFrameRecording,
   stopFrameRecording,
 } from "../frameRecord.js";
@@ -149,5 +153,71 @@ describe("dışa aktarım", () => {
   it("dosya adı zaman damgası ve .json taşır", () => {
     const name = frameRecordFileName(new Date(2026, 10, 4, 9, 5, 7).getTime());
     expect(name).toBe("votex-kare-20261104-090507.json");
+  });
+});
+
+describe("geri yükleme (senaryo: kaydet → tekrar oynat)", () => {
+  const payload = (frames, extra = {}) => JSON.stringify({
+    version: FRAME_RECORD_VERSION,
+    kind: "votex-live-frames",
+    intervalMs: 1000,
+    frames,
+    ...extra,
+  });
+
+  it("geçerli gövde çözülür: kare sayısı + EN YENİ dolu karenin noktaları", () => {
+    const parsed = parseFrameRecord(payload([
+      { t: 1, points: pts(3) },
+      { t: 2, points: pts(5) },
+    ]));
+    expect(parsed.ok).toBe(true);
+    expect(parsed.count).toBe(2);
+    // Kareler büyüyen ekran görüntüsüdür: son dolu kare taramanın tamamıdır.
+    expect(parsed.points).toHaveLength(5);
+    expect(parsed.points[0]).toEqual({ x: 0, y: 0, magnetic: 100 });
+  });
+
+  it("boş kareye düşerse GERİYE yürür; nokta uydurmaz", () => {
+    const parsed = parseFrameRecord(payload([
+      { t: 1, points: pts(4) },
+      { t: 2, points: [] },
+    ]));
+    expect(parsed.ok).toBe(true);
+    expect(parsed.points).toHaveLength(4);
+    expect(frameRecordPoints([{ points: [] }, { points: [] }])).toEqual([]);
+  });
+
+  it("birim `m` değilse kayıt `m` iddia etmez", () => {
+    const nullUnit = parseFrameRecord(payload([{ t: 1, points: pts(2), unit: null }]));
+    expect(nullUnit.unit).toBe(null);
+    expect(FRAME_POSITION_NOTE).toContain("metre iddiası yok");
+    const meter = parseFrameRecord(payload([{ t: 1, points: pts(2), unit: "m" }]));
+    expect(meter.unit).toBe("m");
+  });
+
+  it("boş / JSON olmayan / yabancı kind / karesiz / noktasız gövde REDDEDİLİR (sebep yazılır)", () => {
+    expect(parseFrameRecord("").reason).toContain("dosya boş");
+    expect(parseFrameRecord("değil").reason).toContain("JSON değil");
+    expect(parseFrameRecord(JSON.stringify({ kind: "baska", frames: [{}] })).reason)
+      .toContain("kare kaydı değil");
+    expect(parseFrameRecord(JSON.stringify({ kind: "votex-live-frames", frames: [] })).reason)
+      .toContain("kare listesi boş");
+    const noPoints = parseFrameRecord(payload([{ t: 1, points: [] }]));
+    expect(noPoints.ok).toBe(false);
+    expect(noPoints.reason).toContain("ölçüm noktası yok");
+  });
+});
+
+describe("kare dosyası listesi künyesi", () => {
+  it("tarayıcı / hata / boş / dolu durumları AYRILIR", () => {
+    expect(frameLibraryText({ bridge: false })).toContain("masaüstü uygulamasında");
+    expect(frameLibraryText({ error: "izin yok" })).toContain("okunamadı: izin yok");
+    expect(frameLibraryText({ recent: [], count: 0 })).toContain("kayıtlı kare dosyası yok");
+    const text = frameLibraryText({
+      count: 3,
+      recent: [{ path: "C:\\k\\kare-1.json", fileName: "kare-1.json", bytes: 10 }],
+    });
+    expect(text).toContain("3 kare dosyası");
+    expect(text).toContain("kare-1.json");
   });
 });

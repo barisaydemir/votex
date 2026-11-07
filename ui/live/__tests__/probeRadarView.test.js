@@ -15,6 +15,7 @@ import {
   clearRadarDisk,
   probeBeamDepthM,
   setProbeBeamDepth,
+  gravitySceneVector,
 } from "../probeRadarView.js";
 
 describe("probeRadarView", () => {
@@ -29,31 +30,64 @@ describe("probeRadarView", () => {
     expect(probe.getObjectByName("probeBeam")).toBeDefined();
   });
 
-  it("updateVirtualProbe açıyı ve anomali LED rengini günceller", () => {
+  it("duruş ÖLÇÜLEN yerçekiminden kurulur: eksen ve işaret ölçümle gelir", () => {
     const probe = createVirtualProbeGroup();
     const led = probe.getObjectByName("probeLed");
     const beam = probe.getObjectByName("probeBeam");
+    // Sensör ucunun prob merkezine göre dünya yönü.
+    const headDirection = () => {
+      probe.updateMatrixWorld(true);
+      const head = probe.getObjectByName("probeHead");
+      const headPos = head.getWorldPosition(new THREE.Vector3());
+      const base = probe.getWorldPosition(new THREE.Vector3());
+      return headPos.sub(base).normalize();
+    };
 
-    // 1. Normal manyetik (küçük değer)
-    updateVirtualProbe(probe, {
-      pitchDeg: 30,
-      rollDeg: 15,
-      headingDeg: 90,
-      magneticNorm: 20,
-    });
-    expect(probe.rotation.x).toBeCloseTo((30 * Math.PI) / 180, 2);
-    expect(probe.rotation.y).toBeCloseTo((-90 * Math.PI) / 180, 2);
+    // Cihaz düz tutuluyor (yerçekimi cihaz z ekseninde): sonda dümdüz aşağı.
+    updateVirtualProbe(probe, { gravity: [0, 0, 1040], magneticNorm: 20 });
+    expect(headDirection().y).toBeCloseTo(-1, 5);
+    expect(probe.userData.stance).toEqual({ measured: true, direction: [0, -1, 0] });
     expect(led.material.color.getHex()).toBe(0x3edc8c);
 
-    // 2. Şiddetli manyetik anomali (300+)
-    updateVirtualProbe(probe, {
-      pitchDeg: 45,
-      rollDeg: 0,
-      headingDeg: 180,
-      magneticNorm: 450,
-    });
-    expect(led.material.color.getHex()).toBe(0xff5c35); // Kırmızı
+    // Cihaz +x'e eğilirse uç +x'e gider — eski yol bu eksende HİÇ eğmiyordu.
+    updateVirtualProbe(probe, { gravity: [1040, 0, 0] });
+    expect(headDirection().x).toBeCloseTo(1, 5);
+
+    // Cihaz +y'ye eğilirse uç harita aşağısına (+z) gider — eksen kaymaz.
+    updateVirtualProbe(probe, { gravity: [0, 1040, 0] });
+    expect(headDirection().z).toBeCloseTo(1, 5);
+
+    // İŞARET ölçümden gelir: ters eğim ters yöne bakar ("ters duruş" kilidi).
+    updateVirtualProbe(probe, { gravity: [-1040, 0, 0] });
+    expect(headDirection().x).toBeCloseTo(-1, 5);
+
+    // Renk duruştan bağımsız: şiddetli manyetik anomali kırmızı + kalın huzme.
+    updateVirtualProbe(probe, { gravity: [0, 0, 1040], magneticNorm: 450 });
+    expect(led.material.color.getHex()).toBe(0xff5c35);
     expect(beam.material.opacity).toBe(0.65);
+  });
+
+  it("yerçekimi sahneye TEK eşlemeyle çevrilir; ölçüm yoksa duruş uydurulmaz", () => {
+    // Cihaz x→sahne x · y→sahne z · z→sahne −y.
+    expect(gravitySceneVector([0, 0, 1040])).toEqual([0, -1, 0]);
+    expect(gravitySceneVector([1040, 0, 0])).toEqual([1, 0, 0]);
+    expect(gravitySceneVector([0, 1040, 0])).toEqual([0, 0, 1]);
+    const diag = gravitySceneVector([-500, 0, 500]);
+    expect(diag[0]).toBeCloseTo(-Math.SQRT1_2, 6);
+    expect(diag[1]).toBeCloseTo(-Math.SQRT1_2, 6);
+    expect(diag[2]).toBeCloseTo(0, 6);
+
+    // Ölçüm yok/bozuk: yön yok (sıfır uydurulmaz).
+    expect(gravitySceneVector(null)).toBeNull();
+    expect(gravitySceneVector([0, 0, 0])).toBeNull();
+    expect(gravitySceneVector([1, Number.NaN, 0])).toBeNull();
+    expect(gravitySceneVector([null, 2, 3])).toBeNull();
+
+    // Eski Euler yolu KAPALI: açı verilse bile duruş yazılmaz, prob düz kalır.
+    const probe = createVirtualProbeGroup();
+    updateVirtualProbe(probe, { pitchDeg: 90, rollDeg: 45, headingDeg: 90 });
+    expect(probe.userData.stance).toEqual({ measured: false, direction: null });
+    expect(probe.quaternion.equals(new THREE.Quaternion())).toBe(true);
   });
 
   it("createRadarDiskGroup zemin diskini ve halkalarını kurar", () => {
@@ -140,7 +174,7 @@ describe("probeRadarView", () => {
     const beam = probe.getObjectByName("probeBeam");
     const shell = probe.getObjectByName("probeBeamShell");
 
-    updateVirtualProbe(probe, { pitchDeg: 0, headingDeg: 90, magneticNorm: 450, depthM: 3.5 });
+    updateVirtualProbe(probe, { gravity: [0, 0, 1040], headingDeg: 90, magneticNorm: 450, depthM: 3.5 });
     expect(beam.material.color.getHex()).toBe(0xff5c35);
     expect(shell.material.color.getHex()).toBe(0xff5c35);
     expect(beam.scale.y).toBeCloseTo(3.5 / PROBE_BEAM_BASE_DEPTH_M, 5);

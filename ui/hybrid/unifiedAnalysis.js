@@ -26,7 +26,7 @@ import { calculateSensitivityParameters, tieredStructureSets, summarizeTiers } f
 import { buildStructureDetections } from './structureTiers.js';
 import { classifyObjectShape } from './objectShape.js';
 // Gövde kurucusu + palet: HİBRİT dünyasının tek kaynağı (`structureMeshes`).
-import { STRUCTURE_COLORS, buildStructureMesh } from './structureMeshes.js';
+import { detectionBodyColor, buildStructureMesh } from './structureMeshes.js';
 import { normaliseFrame, framePointFromBounds, resolveHybridDepth, deepestDepthMeter, boundsSpan } from './frameScale.js';
 // Zayıf (gürültü) nokta stili TEK kaynaktan: sayıya göre kademelenir (yarıçap +
 // saydamlık). Sahne HEPSİNİ çizer; sınır yalnız `targetMarks`taki NUMARALI
@@ -793,7 +793,9 @@ export function drawStructures(group, structures, poolSizeM) {
   const weakGeometry = weakCount > 0 ? new THREE.SphereGeometry(weakStyle.radiusM, 6, 6) : null;
 
   for (const s of sorted) {
-    const color = STRUCTURE_COLORS[s.type] || 0xffffff;
+    // Renk TEK kuraldan: ölçülen kutupluluk (negatif MAVİ / pozitif KIRMIZI),
+    // yoksa tür rengi — HİBRİT 3B'si ile CANLI 3D aynı kuralı okur.
+    const color = detectionBodyColor(s);
     const st = TIER_STYLES[s.tier] || TIER_STYLES.candidate;
     const fp = objectFootprint(s);
     // Host'u geri çekilen kırmızı: gövdesi açık tel kabuk + kesikli halkadır
@@ -1117,6 +1119,9 @@ export function createUnified2DMap(cells, csvPoints, canvasW, canvasH, ntRange =
   const layout = unifiedMapLayout(cells, canvasW, canvasH, options.gridRes);
   const { res, size, ox, oy, step, values, filled, support, sources } = layout;
   const range = Number.isFinite(ntRange) && ntRange > 0 ? ntRange : DEFAULT_NT_RANGE;
+  // ÖLÇEK: verilirse hücre rengi `signedScale.colorFor`dan gelir (sıfır yeşil,
+  // asimetrik min..max). Ölçüm çubuğu da AYNI nesneyi okur — ikinci rampa yok.
+  const scale = options.scale && options.scale.ok === true ? options.scale : null;
   // Görünüm: verilmezse KAYITLI tercih (`gridRender.isSupportHeatView`).
   const view = normaliseSurfaceView(options.view ?? null);
 
@@ -1136,7 +1141,9 @@ export function createUnified2DMap(cells, csvPoints, canvasW, canvasH, ntRange =
       if (filled[i] !== 1) continue;
       // TABAN her zaman SAF manyetik renk: destek oranı buraya GİRMEZ
       // (solgunlaştırma yok). Isı açıksa aşağıdaki katman geçişi üstüne çizilir.
-      const [r, g, b] = mapCellColor(SUPPORT_VIEW_MAGNETIC, { has: true, value: values[i], ratio: support[i] }, range);
+      const [r, g, b] = scale
+        ? scale.colorFor(values[i])
+        : mapCellColor(SUPPORT_VIEW_MAGNETIC, { has: true, value: values[i], ratio: support[i] }, range);
       ctx.fillStyle = `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
       ctx.fillRect(ox + gx * step, oy + gy * step, step + 1, step + 1);
     }

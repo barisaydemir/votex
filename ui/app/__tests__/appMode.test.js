@@ -80,7 +80,7 @@ describe("modül sahiplik kaydı — tek kaynak", () => {
       "tools",
       "sys",
     ]);
-    expect(modulesForMode(APP_MODE_ARTEMIS)).toEqual(["legacy", "tools", "sys"]);
+    expect(modulesForMode(APP_MODE_ARTEMIS)).toEqual(["live", "legacy", "tools", "sys"]);
     for (const mode of [APP_MODE_ELIC, APP_MODE_ARTEMIS]) {
       expect(modulesForMode(mode)).toEqual(
         MODULE_NAMES.filter((name) => isModuleAllowed(name, mode))
@@ -89,8 +89,10 @@ describe("modül sahiplik kaydı — tek kaynak", () => {
   });
 
   it("moda özel modüller yalnız tek programda görünür, ortak modüller ikisinde", () => {
-    expect(modulesOwnedBy(MODULE_OWNER_SHARED)).toEqual(["tools", "sys"]);
-    expect(modulesOwnedBy(APP_MODE_ELIC)).toEqual(["image", "csv", "hybrid", "live"]);
+    // CANLI 3D paylaşılan modüldür (0.4.456): Artemis operatörü bağlı cihazı
+    // canlı 3B'de görür — sahip değişti, hat değişmedi.
+    expect(modulesOwnedBy(MODULE_OWNER_SHARED)).toEqual(["live", "tools", "sys"]);
+    expect(modulesOwnedBy(APP_MODE_ELIC)).toEqual(["image", "csv", "hybrid"]);
     expect(modulesOwnedBy(APP_MODE_ARTEMIS)).toEqual(["legacy"]);
     for (const name of modulesOwnedBy(APP_MODE_ELIC)) {
       expect(isModuleAllowed(name, APP_MODE_ARTEMIS), name).toBe(false);
@@ -199,13 +201,20 @@ describe("paketleme aynası — build_single_setup.py appMode.js ile kilitli", (
 
   it("zorunlu dosya listesi kayıttan türetilebilir (modül + ortak çekirdek)", () => {
     const entries = pyDict("MODE_REQUIRED_ENTRIES");
-    const elicExpected = modulesOwnedBy(APP_MODE_ELIC)
+    // PAYLAŞILAN modüllerin giriş dosyası İKİ modda da zorunludur (CANLI 3D
+    // 0.4.456'da paylaşıldı): yalnız moda özel listeyi türetmek onu kaçırırdı.
+    const sharedEntries = modulesOwnedBy(MODULE_OWNER_SHARED)
       .map((name) => moduleEntry(name))
       .filter(Boolean);
+    const elicExpected = [
+      ...modulesOwnedBy(APP_MODE_ELIC).map((name) => moduleEntry(name)).filter(Boolean),
+      ...sharedEntries,
+    ];
     expect(sorted(pyModeTuple(entries, "APP_MODE_ELIC"))).toEqual(sorted(elicExpected));
 
     const artemisExpected = [
       moduleEntry("legacy"),
+      ...sharedEntries,
       ...SHARED_CORE.legacy,
     ];
     expect(sorted(pyModeTuple(entries, "APP_MODE_ARTEMIS"))).toEqual(

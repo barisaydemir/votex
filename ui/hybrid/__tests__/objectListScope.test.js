@@ -201,17 +201,24 @@ describe("HİBRİT obje listesi — kapsam ve güç sırası", () => {
   it("en güçlüden en zayıfa sıralar — zayıf kademe %95 güvende bile sonda", () => {
     const { objects } = runAnalysis();
     const rows = rowTexts(objects);
-    expect(rows.map(strengthOf)).toEqual(["güçlü", "orta", "orta", "zayıf", "zayıf", "zayıf", "zayıf"]);
+    // BOŞLUK satırı DEĞER taşımaz (structureTiers.valueMeasured): güç sözcüğü ve
+    // güven yüzdesi yazılmaz, sıralamada en sonda durur — "ölçülü" bunu söyler.
+    expect(rows.map(strengthOf)).toEqual(["güçlü", "orta", "orta", "zayıf", "zayıf", "zayıf", "ölçülü"]);
     // Numaralar listeyi izler (işaret/kart aynı dili konuşur).
     expect(rows[0].startsWith("1 · ODA")).toBe(true);
     expect(rows[0]).toContain("güçlü · füzyon");
     // Ölçülü ELIC satırı kendi ölçümünden türeyen kademeyi taşır (güven 0.5 → orta)
     expect(rows[2]).toContain("%50 güven · orta · ELIC");
-    expect(rows[5].startsWith("6 · SU")).toBe(true);
-    expect(rows[5]).toContain("%50 güven · zayıf · füzyon");
+    expect(rows[4].startsWith("5 · SU")).toBe(true);
+    expect(rows[4]).toContain("%50 güven · zayıf · füzyon");
     // CSV satırı da ölçülen dilim şiddetinden: 0.9 / confirmedZ(2) → %45 → zayıf
-    expect(rows[6].startsWith("7 · ODA")).toBe(true);
-    expect(rows[6]).toContain("%45 güven · zayıf · CSV");
+    expect(rows[5].startsWith("6 · ODA")).toBe(true);
+    expect(rows[5]).toContain("%45 güven · zayıf · CSV");
+    // BOŞLUK: ölçü + derinlik yazılır, DEĞER (güven yüzdesi / güç sözcüğü) yazılmaz.
+    expect(rows[6].startsWith("7 · BOŞLUK")).toBe(true);
+    expect(rows[6]).toContain("1.0 × 1.0 m");
+    expect(rows[6]).not.toContain("güven");
+    expect(rows[6]).not.toMatch(/· (güçlü|orta|zayıf)/);
     // En zayıf satırlar en yüksek güvenli olandan sonra gelir: sıra kademeye göre.
     expect(rows.findIndex((r) => r.includes("%95 güven"))).toBeGreaterThan(rows.findIndex((r) => r.includes("%40 güven")));
   });

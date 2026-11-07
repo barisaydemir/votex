@@ -19,10 +19,16 @@
 
 import {
   collectLegacyRows,
-  createBtJsonAssembler,
+  legacyPositionEvidence,
+  legacyRowsToDeviceAxes,
+  legacyRowsToMagSeries,
   legacyRowsToMeterPoints,
 } from "../device/btStream.js";
+import { positionSourceShortText, positionSourceText } from "../device/positionSource.js";
+import { magSeries } from "./liveSeries.js";
+import { shotSummary } from "./shotCard.js";
 import { applyFieldRoles } from "../device/fieldRoles.js";
+import { createDeviceRowAssembler } from "../device/deviceRowAssembler.js";
 import { formatRecordBytes } from "../device/sessionRecord.js";
 
 /** Akış modu kimlikleri (panel ve metinler aynı sözcükleri okur). */
@@ -40,12 +46,19 @@ export const PLAYBACK_TICKS_DEFAULT = 48;
 /** Kare aralığı (ms) — sahne her karede bir kez tazelenir. */
 export const PLAYBACK_TICK_MS = 120;
 /**
- * Oynatma hızları (çarpan) — operatörün seçebileceği TEK liste.
- * 0,5× = yavaş (kaydı inceleyerek izleme), 1× = varsayılan akış, 2×/4× = hızlı.
+ * Oynatma hızı ARALIĞI (çarpan) — arayüzdeki ayarlanabilir çubuk bu uçları
+ * kullanır: 0,1× yavaş çekim (1200 ms/kare) … 4× hızlı akış. Varsayılan 1×.
+ * Adım 0,1: çubuk ondalık hızları da seçebilir (0,3× · 1,7×).
  */
-export const PLAYBACK_SPEEDS = Object.freeze([0.5, 1, 2, 4]);
-/** Yavaşlatmada bile kare aralığının üst sınırı (ms): "çok yavaş" donuk görünmesin. */
-export const PLAYBACK_MAX_INTERVAL_MS = 400;
+export const PLAYBACK_SPEED_MIN = 0.1;
+export const PLAYBACK_SPEED_MAX = 4;
+export const PLAYBACK_SPEED_STEP = 0.1;
+/**
+ * Kare aralığının üst sınırı (ms). En yavaş çubuk değeri KENDİ çarpanıyla
+ * koşar (0,1× = 1200 ms) — "0,25× yazıyor ama 0,3× gibi akıyor" olmaz. Sınır
+ * yalnız çubuk dışı absürt girdileri (0,01×) donuk ekrana çevirmemek için durur.
+ */
+export const PLAYBACK_MAX_INTERVAL_MS = 1200;
 /** Kare sayısı sınırları: 1 kare = tek seferde bas, çok kare = gereksiz yük. */
 export const PLAYBACK_TICKS_MIN = 2;
 export const PLAYBACK_TICKS_MAX = 600;
@@ -56,7 +69,7 @@ export const PLAYBACK_TICKS_MAX = 600;
  * TEK kural: hız = 1/aralık. Bilinmeyen/geçersiz çarpan 1× sayılır (uydurma
  * hız yok) ve alt sınır 1 ms'dir (setInterval(0) sonsuz döngü olurdu).
  *
- * @param {number} speed — `PLAYBACK_SPEEDS` içindeki çarpan
+ * @param {number} speed — hız çarpanı (`normalisePlaybackSpeed`ten geçmiş)
  * @param {number} [baseMs=PLAYBACK_TICK_MS] — 1× aralığı
  * @returns {number} ms
  */
@@ -67,11 +80,34 @@ export function playbackIntervalMs(speed = 1, baseMs = PLAYBACK_TICK_MS) {
   return Math.max(1, Math.min(PLAYBACK_MAX_INTERVAL_MS, Math.round(base / factor)));
 }
 
-/** Hız çarpanının satır sözcüğü: "1×" · "0.5×" (panel kendi biçimini yazmaz). */
+/**
+ * Çubuk değerini geçerli hıza indirge (TEK normalizasyon).
+ *
+ * Okunamayan/0 çarpan varsayılana düşer (uydurma hız yok) ve değer çubuk
+ * aralığına kırpılır. Kayan nokta artığı (1.7000000000000002) hız diye
+ * yazılmaz: 0,1 adımına yuvarlanır.
+ *
+ * @param {number|string} value — çubuk değeri
+ * @param {number} [fallback=1] — okunamayan değerde kullanılacak hız
+ * @returns {number} 0,1 … 4 arası çarpan
+ */
+export function normalisePlaybackSpeed(value, fallback = 1) {
+  const raw = Number(value);
+  const base = Number(fallback) > 0 ? Number(fallback) : 1;
+  if (!Number.isFinite(raw) || raw <= 0) return base;
+  const clamped = Math.min(PLAYBACK_SPEED_MAX, Math.max(PLAYBACK_SPEED_MIN, raw));
+  return Math.round(clamped * 10) / 10;
+}
+
+/**
+ * Hız çarpanının satır sözcüğü: "1×" · "0,5×" · "0,1×" (panel kendi biçimini
+ * yazmaz; ondalık Türkçe yazımla basılır).
+ */
 export function playbackSpeedText(speed = 1) {
   const raw = Number(speed);
   const factor = Number.isFinite(raw) && raw > 0 ? raw : 1;
-  const text = Number.isInteger(factor) ? String(factor) : String(factor).replace(".", ",");
+  const rounded = Math.round(factor * 10) / 10;
+  const text = Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(".", ",");
   return `${text}×`;
 }
 
@@ -114,24 +150,81 @@ export function playbackSteps(pointCount, { ticks = PLAYBACK_TICKS_DEFAULT } = {
  * @param {{fieldRoles?:Object|null, unit?:string}} [options] — cihaz başına alan
  *   eşlemesi + koordinat birimi (`deviceUnits`). Birim canlı yoluyla AYNI
  *   dönüşümden geçer: verilmezse "m" (mevcut davranış).
+ * `positionNote`: konum çifti KONUM değilse (sabit büyüklüklü dönen vektör =
+ * eğim) nokta üretilmez ve sebep buraya yazılır — oynatma künyesi bunu basar
+ * (`positionSource` tek kaynak), "kayıtta nokta yok" demek veriyi yok saymak olurdu.
+ *
  * @returns {{points:Array<{x:number,y:number,magnetic:number}>, messageCount:number,
- *   droppedCount:number, columns:string[], rolesApplied:boolean}}
+ *   droppedCount:number, columns:string[], rolesApplied:boolean,
+ *   positionNote:string, positionShort:string,
+ *   series:object|null, shot:object|null, deviceAxes:{lidar:number[],scan:number[]}}
  */
 export function pointsFromRecordingBase64(base64, { fieldRoles = null, unit = "" } = {}) {
   const text = String(base64 ?? "").trim();
   if (!text) {
-    return { points: [], messageCount: 0, droppedCount: 0, columns: [], rolesApplied: false };
+    return {
+      points: [], messageCount: 0, droppedCount: 0, columns: [], rolesApplied: false,
+      positionNote: "", positionShort: "", series: null, shot: null,
+      deviceAxes: { lidar: [], scan: [] },
+    };
   }
-  const assembler = createBtJsonAssembler();
+  const assembler = createDeviceRowAssembler();
   assembler.pushBase64(text);
   const values = assembler.values();
   const stats = assembler.stats();
   const { columns, rows } = collectLegacyRows(values);
   const roles = fieldRoles && typeof fieldRoles === "object" ? fieldRoles : null;
   const mapped = roles ? applyFieldRoles(columns, roles) : null;
-  const points = legacyRowsToMeterPoints(mapped?.ok ? mapped.columns : columns, rows, { unit });
+  const shown = mapped?.ok ? mapped.columns : columns;
+  // Dönüşüm TEK yerde (`btStream.legacyRowsToMeterPoints` — nokta `mag`/`acc`
+  // taşır, baş ölçümü ona bağlıdır); burada ikinci bir satır dönüşümü YAZMA.
+  const points = legacyRowsToMeterPoints(shown, rows, { unit });
+  // Nokta çıkmadıysa SEBEP ölçülür: kapı da aynı dönüşümden geçer
+  // (`legacyPositionEvidence`), ama yalnız bu dalda çağrılır — boş liste
+  // "konum reddedildi" ile "satır okunamadı"yı ayırt etmek zorundadır.
+  const probe = points.length ? null : legacyPositionEvidence(shown, rows, { unit });
+  const evidence = probe?.evidence || null;
+  // Yalnız REDDEDİLEN kaynak notu yazılır; "konum: ölçüldü" gibi durum satırı
+  // buraya düşmez (nokta yoksa sebep başkadır, onu `replayRolesNote` söyler).
+  const positionNote = evidence?.ok === false ? positionSourceText(evidence) : "";
+  // Kısa biçim DURUM SATIRI için (dosya adı · boyut · sebep): künyedeki uzun
+  // cümle altta zaten duruyor, durum satırı onu tekrar etmez ama "okunamadı"
+  // da demez — sebep aynı ölçümden (`positionSource`) gelir.
+  const positionShort = evidence?.ok === false ? positionSourceShortText(evidence) : "";
+  // Konum reddedildiyse veri YOK SAYILMAZ: ölçülen |B| ölçüm sırasıyla seri
+  // olarak taşınır (`liveSeries`) — harita yerine tek hat, konum uydurmadan.
+  // Aynı dalda TEK ÇEKİM özeti de kurulur (`shotCard`): |B| istatistiği +
+  // tutuş (eğim yayılımı). Kapı açıkken açılar konum yönüdür, tutuş değil —
+  // o dalda özet kurulmaz (ikinci ölçüm yok).
+  const magValues = evidence?.ok === false
+    ? legacyRowsToMagSeries(shown, rows, { unit }).values
+    : [];
+  const series = evidence?.ok === false
+    ? magSeries(magValues, { positionNote })
+    : null;
+  let shot = null;
+  if (evidence?.ok === false && probe?.cols && Array.isArray(probe?.converted?.rows)) {
+    const { cols, converted } = probe;
+    const anglesDeg = [];
+    for (const row of converted.rows || []) {
+      if (!Array.isArray(row)) continue;
+      const x = Number(row[cols.xm]);
+      const y = Number(row[cols.ym]);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        anglesDeg.push((Math.atan2(y, x) * 180) / Math.PI);
+      }
+    }
+    shot = shotSummary({ values: magValues, anglesDeg });
+  }
+  // Aday havuz eksenleri: ham #10/#12 dizileri (eşlemeden bağımsız adlar).
+  const deviceAxes = legacyRowsToDeviceAxes(columns, rows);
   return {
     points,
+    positionNote,
+    positionShort,
+    series,
+    shot,
+    deviceAxes,
     messageCount: Number(stats?.messageCount) || 0,
     droppedCount: Number(stats?.droppedCount) || 0,
     columns: Array.isArray(columns) ? columns : [],
@@ -158,7 +251,12 @@ export function replayRolesNote({
   resolution = null,
   rolesApplied = false,
   columnCount = 0,
+  positionNote = "",
 } = {}) {
+  // Konum kaynağı reddedildiyse "nokta yok" yanlış olur: kayıt ÇÖZÜLDÜ, çift
+  // konum değil (eğim). Sebep ölçülen sayılarıyla yazılır.
+  const blocked = String(positionNote || "").trim();
+  if (blocked && pointCount <= 0) return blocked;
   const base = "kayıt yüklendi — ▶ Oynat: noktalar kare kare sahneye akar (kamera kıpırdamaz)";
   const count = Math.max(0, Math.floor(Number(pointCount) || 0));
   const key = String(resolution?.key || "").trim();
@@ -205,11 +303,12 @@ export function liveStatsText({
   cells = 0,
   gridRes = 0,
   fillRatio = 0,
-  last = null,
+  positionNote = "", last = null,
 } = {}) {
   const word = LIVE_MODE_WORDS[mode] || LIVE_MODE_WORDS[LIVE_MODE_LIVE];
   const count = Math.max(0, Math.floor(Number(points) || 0));
-  if (count <= 0) return `${word}: ölçüm noktası yok`;
+  // Konum kaynağı reddedildiyse SEBEP yazılır (0 nokta tek başına "veri yok" derdi).
+  if (count <= 0) { const note = String(positionNote || "").trim(); return note ? `${word}: ${note}` : `${word}: ölçüm noktası yok`; }
   const filled = Math.max(0, Math.floor(Number(cells) || 0));
   const res = Math.max(0, Math.floor(Number(gridRes) || 0));
   const total = res > 0 ? res * res : 0;
@@ -226,14 +325,18 @@ export function liveStatsText({
 
 /**
  * Oynatmanın gösterdiği ilerleme: "oynatma: 60/412 nokta (%15)".
- * @param {{played?:number, total?:number}} [input]
+ *
+ * Konumsuz seride birim "ölçüm"dür (harita noktası yok, |B| ölçümleri akar) —
+ * panel hangi yolun oynadığını buradan yazar, ikinci bir metin yok.
+ * @param {{played?:number, total?:number, unit?:string}} [input]
  */
-export function playbackProgressText({ played = 0, total = 0 } = {}) {
+export function playbackProgressText({ played = 0, total = 0, unit = "nokta" } = {}) {
   const done = Math.max(0, Math.floor(Number(played) || 0));
   const all = Math.max(0, Math.floor(Number(total) || 0));
   if (all <= 0) return "oynatma: kayıtta ölçüm noktası yok";
+  const word = String(unit || "nokta").trim() || "nokta";
   const percent = Math.round((done / all) * 100);
-  return `oynatma: ${done}/${all} nokta (%${percent})`;
+  return `oynatma: ${done}/${all} ${word} (%${percent})`;
 }
 
 /**
@@ -243,7 +346,10 @@ export function playbackProgressText({ played = 0, total = 0 } = {}) {
  * "kayıt bu kadarmış" yanılgısı üretirdi.
  *
  * @param {{fileName?:string, bytes?:number, totalBytes?:number, truncated?:boolean,
- *   pointCount?:number}} [input]
+ *   pointCount?:number, positionNote?:string}} [input]
+ *   `positionNote`: konum kapısının KISA sebebi (`positionSourceShortText`).
+ *   Doluysa satır "ölçüm noktası okunamadı" DEMEZ — dosya okundu, noktalar
+ *   konum olmadığı için düşürüldü; aksi hâlde altındaki künye ile çelişiyordu.
  */
 export function replayFileText({
   fileName = "",
@@ -251,10 +357,18 @@ export function replayFileText({
   totalBytes = 0,
   truncated = false,
   pointCount = 0,
+  positionNote = "",
 } = {}) {
   const name = String(fileName ?? "").trim() || "bilinmiyor";
   const points = Math.max(0, Math.floor(Number(pointCount) || 0));
-  if (points <= 0) return `${name} · ölçüm noktası okunamadı`;
+  if (points <= 0) {
+    const reason = String(positionNote || "").trim();
+    if (reason) {
+      const size = Number(bytes) > 0 ? ` · ${formatRecordBytes(bytes)}` : "";
+      return `${name}${size} · ${reason}`;
+    }
+    return `${name} · ölçüm noktası okunamadı`;
+  }
   const parts = [name, formatRecordBytes(bytes)];
   if (truncated) {
     parts.push(`⚠ yalnız ilk ${formatRecordBytes(bytes)} okundu (dosya ${formatRecordBytes(totalBytes)})`);
@@ -277,6 +391,12 @@ export function replayFileText({
  *   kaldıysa `viewFit.planDirectionFor`nun ölçtüğü sebep.
  *   `fillShort`: hiçbir aday hedef doluluğa ulaşamadıysa ölçülen en dolu + hedef
  *   (dar tuvalde bant kalır).
+ *   `viewFill`: kadrajın ÖLÇÜLEN doluluğu (`liveSurface` → `surface.fill`).
+ *   Sabit yükselişte (açılış yan görünüm) hedef doluluk bir ölçüt değildir:
+ *   `viewFit.contentFraming` bu kipte `planFillShort` YAZMAZ (karar tek yerde),
+ *   satır yalnız ÖLÇÜLEN sayıyı yazar (" · dikey %42") — kalıcı "hedef altı"
+ *   alarmı kurulmaz. Teşhis eki varsa sayı orada zaten geçtiği için tekrar
+ *   edilmez.
  *
  *   İki sebep AYNI satırda tek kısa ekte toplanır (`framingClause`): satır en
  *   fazla iki satır kalsın diye ayrı ayrı cümle kurulmaz. Ölçü TEK sözcükle
@@ -357,8 +477,19 @@ export function liveFrameNoteText({
   measuredLengthM = 0,
   pinSkipped = null,
   fillShort = null,
+  viewFill = null,
+  positionNote = "",
 } = {}) {
+  // KONUM KAYNAĞI reddedildiyse satır ÇERÇEVE iddiası yazmaz: haritaya hiç
+  // nokta girmediği hâlde "Çerçeve 4 × 3 m" demek çizilmiş bir harita varmış
+  // gibi okunurdu. Sebep ÖLÇÜLENDEN gelir (`positionSource`), panel kurmaz.
+  const noPosition = String(positionNote || "").trim();
+  if (noPosition) return noPosition;
   const pin = framingClause({ pinSkipped, fillShort });
+  // ÖLÇÜLEN doluluk: teşhis eki yokken satıra sayı olarak yazılır (sabit
+  // yükselişte "hedef tutmadı" denmez, dikey doluluk yine okunur).
+  const viewPercent = fillPercent(viewFill);
+  const fillClause = !pin && viewPercent !== null ? ` · dikey %${viewPercent}` : "";
   // Çerçeve kenarı POZİTİF olmalı: 0 ya da negatif değer "ölçüldü" sayılmaz
   // (aksi hâlde "0.0 × 0.0 m" gibi okunamaz bir çerçeve iddiası çıkardı).
   const positive = (value) => (Number(value) > 0 ? metre(value, 1) : null);
@@ -372,7 +503,7 @@ export function liveFrameNoteText({
     const ml = positive(measuredLengthM);
     const measured = mw !== null && ml !== null ? ` (ölçülen ${mw} × ${ml} m)` : "";
     // "cihazdan": kaynak cihaz verisidir; parantez ölçülen açıklığı zaten yazar.
-    return `Çerçeve ${w} × ${l} m · cihazdan${measured}${pin}`;
+    return `Çerçeve ${w} × ${l} m · cihazdan${measured}${pin}${fillClause}`;
   }
   if (source === "recording") {
     // Hangi çerçevenin çizildiği ve operatörün canlı tercihinin DEĞİŞMEDİĞİ
@@ -383,14 +514,14 @@ export function liveFrameNoteText({
     const live = lw !== null && ll !== null ? ` (canlı tercih ${lw} × ${ll} m)` : "";
     // "kayıttan": çerçevenin kaydın ÖLÇÜLEN sınırından kurulduğu sayılarla
     // zaten görünüyor; uzun sözcük dar panelde satırı üçe bölüyordu.
-    return `Çerçeve ${w} × ${l} m · kayıttan${live}${pin}`;
+    return `Çerçeve ${w} × ${l} m · kayıttan${live}${pin}${fillClause}`;
   }
   // "HİBRİT en × boy": ölçünün girileceği yer kalır, buyruk cümlesi ("girin")
   // satırı 262 px panelde üçe böldüğü için düşüldü.
   const sourceText = source === "fallback"
     ? "varsayılan (HİBRİT en × boy)"
     : "HİBRİT metraj çerçevesi";
-  return `Çerçeve ${w} × ${l} m · ${sourceText}${pin}`;
+  return `Çerçeve ${w} × ${l} m · ${sourceText}${pin}${fillClause}`;
 }
 
 /**

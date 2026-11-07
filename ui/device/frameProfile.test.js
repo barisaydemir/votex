@@ -48,6 +48,47 @@ describe('satır/ayırıcı çözümü', () => {
   });
 });
 
+describe('satır musluğu (kimlik testi tüketicisi)', () => {
+  it('her eşleşmiş sayısal satırı bir kez tüketiciye verir', () => {
+    const p = createFrameProfiler();
+    const seen = [];
+    p.onRow((names, values) => seen.push({ names, values }));
+    p.pushText('1,2,3\n4,5,6\n');
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toEqual({ names: ['#1', '#2', '#3'], values: [4, 5, 6] });
+  });
+
+  it('metin/boş alanlı satır musluğa GİTMEZ (yalnız sayısal satır)', () => {
+    const p = createFrameProfiler();
+    const seen = [];
+    p.onRow((names, values) => seen.push(values));
+    p.pushText('1,abc,3\n1,2,3\n');
+    expect(seen).toEqual([[1, 2, 3]]);
+  });
+
+  it('abonelik bırakılır ve tüketici hatası akışı durdurmaz', () => {
+    const p = createFrameProfiler();
+    const seen = [];
+    const off = p.onRow(() => { throw new Error('tüketici patladı'); });
+    p.onRow((names, values) => seen.push(values));
+    p.pushText('1,2,3\n');
+    expect(seen).toHaveLength(1);
+    off();
+    p.pushText('4,5,6\n');
+    expect(seen).toHaveLength(2);
+  });
+
+  it('reset() muslukları silmez (abone yaşamı panel yaşamıdır)', () => {
+    const p = createFrameProfiler();
+    const seen = [];
+    p.onRow((names, values) => seen.push(values));
+    p.pushText('1,2,3\n');
+    p.reset();
+    p.pushText('7,8,9\n');
+    expect(seen).toEqual([[1, 2, 3], [7, 8, 9]]);
+  });
+});
+
 describe('alan envanteri', () => {
   it('JSON satırlarında x/y/z/data DIŞINDAKİ alanları da gösterir', () => {
     const p = createFrameProfiler();
@@ -330,5 +371,48 @@ describe('çerçeveleme (satır sonu olmayan cihaz)', () => {
     expect(s.binaryFrames).toBe(0);
     expect(s.frameSizes).toEqual([]);
     expect(s.binarySample).toBe('');
+  });
+});
+
+describe('alan imzası için eşleşmiş satırlar', () => {
+  const send = (p, lines) => p.pushText(lines.map((l) => `${l}\n`).join(''));
+
+  it('sayısal satırları alan adlarıyla birlikte saklar', () => {
+    const p = createFrameProfiler();
+    send(p, ['1,2,3,4,5,6,7,8,9,10,11,12', '2,3,4,5,6,7,8,9,10,11,12,13']);
+    const s = p.snapshot();
+    expect(s.rowsNames).toEqual(Array.from({ length: 12 }, (_, i) => `#${i + 1}`));
+    expect(s.rows).toEqual([
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+    ]);
+  });
+
+  it('metin/boş alan taşıyan satır imza tamponuna GİRMEZ', () => {
+    const p = createFrameProfiler();
+    send(p, ['1,2,3,4,5,6,7,8,9,10,11,12', '1,2,3,4,5,6,7,8,9,10,11,hazır']);
+    const s = p.snapshot();
+    expect(s.rows).toHaveLength(1);
+    expect(s.rows[0][0]).toBe(1);
+  });
+
+  it('alan kümesi değişince tampon sıfırlanır (hizasız satır birikmez)', () => {
+    const p = createFrameProfiler();
+    send(p, ['1,2,3,4,5,6,7,8,9,10,11,12', '1,2,3,4,5,6']);
+    const s = p.snapshot();
+    expect(s.rowsNames).toHaveLength(6);
+    expect(s.rows).toHaveLength(1);
+    expect(s.rows[0]).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('satır sayısı sınırlıdır ve sıfırlama tamponu temizler', () => {
+    const p = createFrameProfiler({ maxRows: 5 });
+    const lines = Array.from({ length: 30 }, (_, i) => `1,2,3,4,5,6,7,8,9,10,11,${i}`);
+    send(p, lines);
+    expect(p.snapshot().rows.length).toBeLessThanOrEqual(5);
+    expect(p.snapshot().rows.at(-1)[11]).toBe(29);
+    p.reset();
+    expect(p.snapshot().rows).toEqual([]);
+    expect(p.snapshot().rowsNames).toEqual([]);
   });
 });

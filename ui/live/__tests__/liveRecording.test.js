@@ -3,10 +3,14 @@ import {
   RECORDING_FALLBACK_FRAME_M,
   createRecording,
   planRecording,
+  recordingAxesSlice,
+  recordingHasPlayable,
   recordingMode,
   recordingPlayed,
+  recordingSeriesSlice,
   recordingSlice,
 } from "../liveRecording.js";
+import { magSeries } from "../liveSeries.js";
 import { LIVE_MODE_LIVE, LIVE_MODE_REPLAY } from "../liveStream.js";
 
 /** Metre uzayında nokta (manyetik değer yüzeyi besler). */
@@ -76,6 +80,50 @@ describe("planRecording", () => {
     expect(plan.steps).toEqual([]);
     expect(plan.frameNote).toBe("");
   });
+
+  it("nokta yok ama seri varsa adımlar seriden kurulur (oynatma sayacı akar)", () => {
+    const plan = planRecording({ points: [], seriesCount: 60 });
+    expect(plan.steps.length).toBeGreaterThan(0);
+    expect(plan.steps.at(-1)).toBe(60);
+    // Çerçeve yine varsayılan (konum yok — uydurma sınır yok).
+    expect(plan.basis).toBe("fallback");
+  });
+});
+
+describe("konumsuz seri kaydı", () => {
+  // Konum kapısı reddetti: nokta YOK, ölçülen |B| serisi VAR (60 ölçüm).
+  const series = magSeries(Array.from({ length: 60 }, (_, i) => 100 + 10 * Math.sin(i)));
+  const rec = () => createRecording({ path: "C:/kayit/egim.bin", points: [], series });
+
+  it("seri varken kayıt oynatılabilir sayılır (nokta şartı yok)", () => {
+    expect(series.ok).toBe(true);
+    expect(recordingHasPlayable(rec())).toBe(true);
+    expect(recordingHasPlayable(createRecording({ points: [] }))).toBe(false);
+    expect(recordingHasPlayable(null)).toBe(false);
+  });
+
+  it("plan adımları serinin sayısında biter", () => {
+    const r = rec();
+    expect(r.plan.steps.length).toBeGreaterThan(0);
+    expect(r.plan.steps.at(-1)).toBe(60);
+  });
+
+  it("seri dilimi o kareye kadardır, eksenler kaydın tamamından kalır", () => {
+    const r = rec();
+    r.playback.mode = LIVE_MODE_REPLAY;
+    const slice = recordingSeriesSlice(r, 10);
+    expect(slice.samples).toHaveLength(10);
+    // Eksen SABİT: sayı ve uçlar kaydın tamamını taşır (karede kaymaz).
+    expect(slice.count).toBe(60);
+    expect(slice.min).toBe(series.min);
+    expect(slice.max).toBe(series.max);
+    // Son karede dilim kaydın kendisidir (kopya yok).
+    expect(recordingSeriesSlice(r, 60)).toBe(series);
+  });
+
+  it("seri yoksa dilim yoktur", () => {
+    expect(recordingSeriesSlice(createRecording({ points: [] }), 10)).toBeNull();
+  });
 });
 
 describe("createRecording", () => {
@@ -103,11 +151,99 @@ describe("createRecording", () => {
     expect(rec.playback).toEqual({ mode: LIVE_MODE_LIVE, index: 0, timer: null, speed: 1 });
   });
 
+  it("tek çekim özeti kayıtta taşınır (kart buradan yazar)", () => {
+    const shot = { count: 60, min: 1, mean: 300, max: 940, spreadDeg: 8.2 };
+    const rec = createRecording({ path: "C:/x.bin", points: [], shot });
+    expect(rec.shot).toBe(shot);
+    expect(createRecording({ path: "C:/x.bin", points: [] }).shot).toBeNull();
+  });
+
+  it("aday havuz eksenleri kayıtta taşınır ve dilimlenir", () => {
+    const axes = { lidar: [10, 20, 30], scan: [1, 2, 3] };
+    const rec = createRecording({ path: "C:/x.bin", points: [], axes });
+    expect(rec.axes).toEqual(axes);
+    expect(createRecording({ path: "C:/x.bin", points: [] }).axes).toBeNull();
+    // Oynatma dilimi o kareye kadar olan ölçümlerdir.
+    expect(recordingAxesSlice(rec, 2)).toEqual({ lidar: [10, 20], scan: [1, 2] });
+    expect(recordingAxesSlice(rec, 99)).toBe(rec.axes);
+    expect(recordingAxesSlice(null)).toBeNull();
+  });
+
   it("dosya yoksa yol parametresinden kurulur, çözüm künyesi boş kalır", () => {
     const rec = createRecording({ path: "C:/x.bin", points: [] });
     expect(rec.path).toBe("C:/x.bin");
     expect(rec.bytes).toBe(0);
     expect(rec.roles).toEqual({ applied: false, columnCount: 0 });
+  });
+});
+
+/**
+ * SEVİYELEME KAYDIN SAHİBİNDE: üç zaman dilimi, aynı konumlar, bloklar
+ * 0 / +400 / +150 nT kaymış. Pencere = 30 → aynı hücre üç blokta da ölçülür.
+ */
+const drifted = (shifts = [0, 400, 150]) => {
+  const points = [];
+  for (const shift of shifts) {
+    for (let i = 0; i < 160; i += 1) {
+      const pos = i % 40;
+      points.push({
+        x: (pos % 8) * 0.6,
+        y: Math.floor(pos / 8) * 0.6,
+        magnetic: 250 + 40 * Math.sin(pos * 0.9) + shift,
+      });
+    }
+  }
+  return points;
+};
+
+describe("kaydın seviyelenmesi", () => {
+  it("geçişleri ortak tabana oturtur: kayıt DÜZELTİLMİŞ noktaları taşır", () => {
+    const points = drifted();
+    const rec = createRecording({ points, liveFrame: { widthM: 5, lengthM: 5 } });
+    expect(rec.leveling.applied).toBe(true);
+    expect(rec.leveling.summary.gain).toBeGreaterThanOrEqual(0.3);
+    expect(rec.points).toHaveLength(points.length);
+    // Aynı hücrenin ilk ve son okuması artık yakın (ham veride 550 nT).
+    const cells = new Map();
+    rec.points.forEach((p) => {
+      const key = `${Math.round(p.x * 100)}|${Math.round(p.y * 100)}`;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(p.magnetic);
+    });
+    const spreads = [...cells.values()].map((list) => Math.max(...list) - Math.min(...list));
+    const rawSpreads = (() => {
+      const map = new Map();
+      points.forEach((p) => {
+        const key = `${Math.round(p.x * 100)}|${Math.round(p.y * 100)}`;
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(p.magnetic);
+      });
+      return [...map.values()].map((list) => Math.max(...list) - Math.min(...list));
+    })();
+    expect(Math.max(...spreads)).toBeLessThan(Math.max(...rawSpreads) / 2);
+    // Konumlar DEĞİŞMEZ (yalnız değer kayar).
+    expect(rec.points.map((p) => `${p.x}|${p.y}`)).toEqual(points.map((p) => `${p.x}|${p.y}`));
+  });
+
+  it("kaymasız kayıtta noktalar bit-bit aynı kalır (sebep taşınır)", () => {
+    // Küçük okuma gürültüsü var, geçiş kayması YOK: düzeltme kazandırmamalı.
+    const points = drifted([0, 0, 0]).map((p, i) => ({ ...p, magnetic: p.magnetic + ((i % 3) - 1) }));
+    const rec = createRecording({ points });
+    expect(rec.leveling.applied).toBe(false);
+    expect(rec.leveling.reason).toContain("kazandırmıyor");
+    expect(rec.points).toBe(points);
+  });
+
+  it("oynatma dilimi seviyelenmiş listenin başıdır (her karede yeniden çözmez)", () => {
+    const points = drifted();
+    const rec = createRecording({ points });
+    expect(rec.leveling.applied).toBe(true);
+    const slice = recordingSlice(rec, 10);
+    expect(slice).toHaveLength(10);
+    expect(slice[0]).toBe(rec.points[0]);
+    // Dilim, kaydın seviyelenmiş listesinden kesilir: ham listeden değil.
+    expect(slice.map((p) => p.magnetic)).toEqual(rec.points.slice(0, 10).map((p) => p.magnetic));
+    expect(slice[0].magnetic).not.toBe(points[0].magnetic);
   });
 });
 

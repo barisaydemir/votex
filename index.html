@@ -254,8 +254,11 @@
           <button type="button" class="vr-btn" data-mod="live" title="Canlı 3D: cihaz akışını kaydet ve tekrar oynat">⚡ <span>CANLI 3D</span></button>
           <button type="button" class="vr-btn" data-mod="sys" data-i18n-title="rail.sys" title="Sistem (lisans, DTA/VPE, arşiv)">⚙ <span>SİSTEM</span></button>
         </div>
-        <div class="heartbeat-box" id="heartbeat-box" title="Sistem nabzı">
-          <span class="hb-dot" aria-hidden="true"></span>
+        <!-- SAHA ÇİPİ: yalnız dokunmatik + dar ekranda görünür (CSS + `ui/app/fieldMode.js`).
+             Masaüstünde `display:none` — yerleşimi etkilemez; "hangi sekmeler açık"
+             sorusunu ölü düğme göstermeden yanıtlar. -->
+        <span id="saha-chip" title="Bu ekran saha (dokunmatik) görünümü: yalnız CANLI 3D açık — GÖRÜNTÜ/CSV/HİBRİT/ARAÇLAR/SİSTEM masaüstünde">SAHA · CANLI 3D</span>
+        <div class="heartbeat-box" id="heartbeat-box" title="Sistem nabzı">          <span class="hb-dot" aria-hidden="true"></span>
           <canvas id="heartbeat-canvas" width="96" height="26" aria-hidden="true"></canvas>
           <span class="hb-label" id="heartbeat-label">HAZIR</span>
         </div>
@@ -626,6 +629,25 @@
                 <button type="button" id="btn-update-refresh" class="mil compact" data-i18n="upd.refresh">Yenile</button>
                 <button type="button" id="btn-update-apply" class="mil accent" disabled data-i18n="upd.apply">Güncelle ve yeniden başlat</button>
               </div>
+            </div>
+          </details>
+
+          <!-- Tablet bağlantısı: sahada üç kontrol (sayfa 1421 · köprü 1422 ·
+               güvenlik duvarı kuralı) komut satırı gerekmeden. Hükmün tek
+               kaynağı ui/app/tabletCheck.js — panel kendi kuralını yazmaz. -->
+          <details class="dta-settings-fold" id="tablet-fold" data-fold="sys">
+            <summary>
+              <span class="panel-tag">LAN</span>
+              <span>Tablet bağlantısı</span>
+            </summary>
+            <div class="dta-settings" id="tablet-panel">
+              <p class="hint compact">
+                Sahada tabletle canlı yayın için üç kontrol: sayfa servisi (1421), köprü (1422) ve Windows güvenlik duvarı kuralı. Aynı kontrolü komut satırında: <span class="mono">npm run lan</span>.
+              </p>
+              <div class="btn-row">
+                <button type="button" id="btn-tablet-check" class="mil compact" title="Sayfa (1421) ve köprü (1422) portlarını gerçek bağlantıyla dener, güvenlik duvarı kuralını sorar">📶 Tablet bağlantısını denetle</button>
+              </div>
+              <pre class="hint compact mono" id="tablet-check-note" aria-live="polite"></pre>
             </div>
           </details>
 
@@ -1700,13 +1722,30 @@
                   <div id="live-channel-rows"></div>
                   <div id="live-channel-note" class="hint compact"></div>
                   <div id="live-channel-status" class="hint compact"></div>
+                  <!-- KİMLİK İZLEME: pencere başına kanal sınıfı ÖLÇÜLÜR (konum /
+                       sinyal / sabit). "Otomatik izle" kapalıyken yalnız yazılır,
+                       eşleme DEĞİŞMEZ; açıkken öneri 3 pencere üst üste aynıysa
+                       tek yazma yolundan (`deviceLink.saveDeviceFieldRoles`) gider. -->
+                  <div id="live-channel-follow" class="hint compact"></div>
+                  <label class="bt-role-row" style="gap:0.35rem;align-items:center;margin-top:0.15rem;">
+                    <input type="checkbox" id="live-channel-follow-auto" />
+                    <span style="font-size:0.62rem;color:var(--muted);">Kanal kimliğini otomatik izle (3 pencerede aynıysa eşlemeyi günceller)</span>
+                  </label>
                 </div>
               </details>
 
               <!-- Kayıt: ham baytlar Rust tarafında (session_record) diske yazılır;
-                   durum metni tek kaynaktan (sessionRecord.recordStatusText). -->
-              <div style="margin-top:0.45rem;padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
-                <div style="font-size:0.68rem;font-weight:600;color:var(--text);">⏺ Oturum kaydı</div>
+                   durum metni tek kaynaktan (sessionRecord.recordStatusText).
+                   KATLANIR (operatör: "gereksiz kalabalık kalksın"): durum ÖZETTE
+                   tek satır kalır, düğmeler/uzun notlar açınca görünür — hiçbir
+                   işlev kaldırılmadı. -->
+              <details class="dta-settings-fold" id="live-record-fold" style="margin-top:0.45rem;">
+                <summary>
+                  <span class="panel-tag">⏺</span>
+                  <span>Oturum kaydı</span>
+                  <span id="live-record-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">kayıt yok</span>
+                </summary>
+                <div class="dta-settings">
                 <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
                   <button type="button" id="btn-live-record-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ham baytları eksiksiz .bin dosyasına yaz">▶ Kaydı başlat</button>
                   <button type="button" id="btn-live-record-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kaydı kapat (.meta.json künyesi yazılır)">⏹ Durdur</button>
@@ -1720,27 +1759,50 @@
                 </div>
                 <div id="live-record-folder-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <div id="live-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-              </div>
+                </div>
+              </details>
               <!-- KARE KARE KAYIT: `.bin` HAM BAYT kaydıdır (masaüstü). Operatörün
                    istediği kare kaydı ÖLÇÜMÜN kendisidir: her aralıkta ekrandaki
                    noktalar + teşhis satırı + prob yönelimi tek kare olarak yazılır
                    ve JSON olarak dışa aktarılır. Model `ui/live/frameRecord.js`;
                    tablette noktalar köprüden geldiği için orada da doludur. -->
-              <div style="margin-top:0.4rem;padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
-                <div style="font-size:0.68rem;font-weight:600;color:var(--text);">🎞 Kare kaydı</div>
+              <details class="dta-settings-fold" id="live-frame-fold" style="margin-top:0.4rem;">
+                <summary>
+                  <span class="panel-tag">🎞</span>
+                  <span>Kare kaydı</span>
+                  <span id="live-frame-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">kare kaydı yok</span>
+                </summary>
+                <div class="dta-settings">
                 <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
                   <button type="button" id="btn-live-frame-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Saniyede bir o anki ölçümü kare olarak yazar (ham bayt değil)">▶ Kare kaydını başlat</button>
                   <button type="button" id="btn-live-frame-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kare kaydını durdur — kareler elde kalır">⏹ Durdur</button>
                   <button type="button" id="btn-live-frame-export" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kareleri JSON olarak yaz (masaüstü: dosya, tablet: indirme)" disabled>💾 Kareleri yaz</button>
                 </div>
+                <!-- KAYITLI KARE DOSYALARI: sabit klasöre yazılan dosyalar burada
+                     listelenir ve seçilen GERİ YÜKLENİR — ▶ Oynat aynı motordan
+                     oynatır (ayrı oynatıcı yok). Klasör/ad kuralı Rust'ta
+                     (`live_frames`), panel yol kurmaz. -->
+                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
+                  <select id="live-frame-recent" class="legacy-select" style="flex:1;min-width:0;font-size:0.58rem;" title="Yazılmış kare dosyaları (yeniden eskiye)" disabled>
+                    <option value="">kare dosyaları okunuyor…</option>
+                  </select>
+                  <button type="button" id="btn-live-frame-load" class="mil" style="flex:none;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Seçili kare dosyasını yükle — ▶ Oynat ile tekrar oynatılır" disabled>↧ Kareyi yükle</button>
+                </div>
+                <div id="live-frame-library-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <div id="live-frame-record-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kare kaydı yok — başlatınca ölçüm kare kare yazılır</div>
                 <div id="live-frame-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-              </div>
+                </div>
+              </details>
 
               <!-- Oynatma: kaydın ham baytları aynı çözümleyiciye yeniden verilir
                    (ikinci bir okuma yolu yok); noktalar kare kare sahneye akar. -->
-              <div style="margin-top:0.4rem;padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
-                <div style="font-size:0.68rem;font-weight:600;color:var(--text);">▶ Oynatma</div>
+              <details class="dta-settings-fold" id="live-replay-fold" style="margin-top:0.4rem;">
+                <summary>
+                  <span class="panel-tag">▶</span>
+                  <span>Oynatma</span>
+                  <span id="live-replay-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">oynatılacak kayıt yok</span>
+                </summary>
+                <div class="dta-settings">
                 <!-- Son kayıtlar: liste Rust taramasından gelir (yeniden eskiye);
                      seçip yükle dosya seçiciyi açmaz. Sıra/limit JS'te YAZILMAZ. -->
                 <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
@@ -1783,7 +1845,8 @@
                 </div>
                 <div id="live-replay-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">oynatılacak kayıt yüklü değil</div>
                 <div id="live-replay-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-              </div>
+                </div>
+              </details>
 
               <!-- KİMLİK TESTİ (5 ADIM): cihazın ham sütunlarını UYARAN altında
                    ölçer — duruş (gürültü tabanı) · 90° çevirme (yönle dönen) ·
@@ -1792,8 +1855,16 @@
                    ui/live/identityRun.js; panel YALNIZ bağlar ve basar. Satırlar
                    akış musluğundan gelir (frameProfile → deviceLink), ikinci bir
                    ayrıştırma yolu yoktur. -->
-              <div style="margin-top:0.4rem;padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
-                <div style="font-size:0.68rem;font-weight:600;color:var(--text);">🧪 Kimlik testi (8 adım)</div>
+              <!-- KATLANIR (operatör isteği): kimlik testi varsayılan KAPALI açılır,
+                   gerekince başlığa tıklanıp açılır. Ölçüm/koşu kuralı DEĞİŞMEDİ:
+                   yalnız kart görünürlüğü katlanır; yuvalar aynı id'leri taşır. -->
+              <details class="dta-settings-fold" id="live-identity-fold" style="margin-top:0.4rem;">
+                <summary>
+                  <span class="panel-tag" style="background:#a78bfa;">KİMLİK</span>
+                  <span>🧪 Kimlik testi (8 adım)</span>
+                </summary>
+                <div class="dta-settings">
+              <div style="padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
                 <div id="live-identity-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kimlik testi hazır — başlatın</div>
                 <div id="live-identity-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <div id="live-identity-steps" style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;" role="group" aria-label="Koşulacak adımlar"></div>
@@ -1810,6 +1881,8 @@
                 <div id="live-identity-result" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;white-space:pre-line;" hidden></div>
                 <div id="live-identity-limit" style="font-size:0.56rem;color:var(--muted);margin-top:0.2rem;"></div>
               </div>
+                </div>
+              </details>
               <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.4rem;">
                 <button type="button" id="btn-live-clear" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Canlı ölçüm yüzeyini sahneden kaldır">🧹 Sahneyi temizle</button>
                 <button type="button" id="btn-live-refit" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kamerayı çizilen içeriğe göre yeniden kur">🎯 Kadrajı kur</button>
@@ -1878,16 +1951,15 @@
                   <label class="live-auto-check" title="Veri büyüdükçe analizi kendiliğinden tazeler (bir satır seçiliyken bekler)"><input type="checkbox" id="live-auto-analyze" checked /> 🔁 eş zamanlı</label>
                 </div>
                 <div id="live-analysis-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;"></div>
-                <!-- HEDEF MENZİLİ: "bana 12,4 m · 37°" — referans probun SON ölçüm
-                     noktasıdır. Cümle `liveAnalysis.liveRangeNoteText`ten gelir;
-                     panel kendi mesafe/açı metnini yazmaz. -->
-                <div id="live-range-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- HEDEF MENZİLİ sağ panele taşındı (tespit listesinin altına):
+                     cümle yine `liveAnalysis.liveRangeNoteText`ten gelir — ikinci
+                     bir menzil metni yazılmaz. -->
                 <div id="live-leveling-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <!-- DURGUNLUK TESTİ: cihaz aynı noktada beklerken okumaların
                      yayılımı. Cümle `noiseFloor.noiseFloorText`ten gelir; burada
                      sayı YOK — ölçüm yoksa sebebi yazılır ("0 nT" iddiası yok). -->
                 <div id="live-noise-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <ol id="live-structure-list" role="listbox" aria-multiselectable="true" aria-label="Analiz edilen objeler (ok tuşları gezinir, Enter seçer, Shift aralık, Ctrl ekler/çıkarır)"></ol>
+                <div style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;">🎯 Tespit listesi sağ panelde — <strong>Tespitler</strong> kartı en üstte.</div>
                 <!-- BOŞLUK ÇİZME (CANLI 3D): operatörün ELİYLE işaretlediği boşluk
                      cep(ler)i. Tespit DEĞİLDİR — analiz listesine ve sayaçlara
                      girmez; derinlik operatör girdisidir (cihaz derinlik ölçmez). -->
@@ -2315,6 +2387,17 @@
               <button type="button" id="view-camera-side" class="mil compact" title="Yandan görünüm">Yan</button>
               <button type="button" id="view-camera-3d" class="mil compact" title="Perspektif görünüm">3D</button>
             </div>
+          </div>
+          <!-- K4 (saha): seçili tespitin kerteriz + menzil şeridi, 3B'nin üstünde.
+               Metin panelden gelir (`livePanel` → `fieldBearing`, tespitin
+               `range.text`i); ok açısı yalnız veri çerçevesindeki kerterizdir —
+               kamera döndükçe ok dönmez, pusula kuzeyi iddiası yoktur. -->
+          <div class="saha-bearing" id="saha-bearing" hidden>
+            <span class="saha-bearing-label">KERTERİZ</span>
+            <span class="saha-bearing-dial" aria-hidden="true">
+              <span class="saha-bearing-needle" id="saha-bearing-needle"></span>
+            </span>
+            <span class="saha-bearing-text" id="saha-bearing-text"></span>
           </div>
           <div class="frame-wrap viewer-3d hud-frame" id="viewer">
             <div class="viewer-depth-ruler" id="viewer-depth-ruler" hidden></div>
@@ -2755,6 +2838,30 @@
               yapı tespiti HİBRİT motorunda koşar; CANLI 3D aynı motoru çağırır
               (🔎 elle ya da 🔁 eş zamanlı).
             </p>
+            <!-- 🎯 TESPİTLER — SAĞ MENÜDE EN ÜSTTE (operatör isteği). Liste ve satır
+                 biçimi DEĞİŞMEDİ: `livePanel.renderAnalysis` basıyor
+                 (`objectSummary.formatObjectRow`); burada ikinci bir liste/satır
+                 kuralı yok. Boş liste CSS'te gizlidir (`#live-structure-list:empty`).
+                 KATLANIR (operatör: "aynı katlanır tek satır durum dili"): sayı
+                 `#live-detections-sub` ÖZETTE durur (tek yuva, ikinci sayaç yok),
+                 liste gövdede. Panel satırlar İLK geldiğinde kartı açar; operatör
+                 kapattıysa sonraki tazelemeler dokunmaz. -->
+            <details class="dta-settings-fold" id="live-detections-fold" style="margin-bottom:0.45rem;">
+              <summary>
+                <span class="panel-tag">🎯</span>
+                <span class="live-plan-title">Tespitler</span>
+                <span id="live-detections-sub" class="live-plan-sub" style="margin-left:auto;min-width:0;max-width:62%;font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">analiz çalışınca listelenir</span>
+                <!-- SAHA (K3): şerit alt şeride sabitlenince dokunma ipucu.
+                     Masaüstünde gizli (`styles.css` → `#saha-cards-hint`). -->
+                <span id="saha-cards-hint" aria-hidden="true">dokun → odak</span>
+              </summary>
+              <div class="dta-settings">
+                <ol id="live-structure-list" role="listbox" aria-multiselectable="true" aria-label="Analiz edilen objeler (ok tuşları gezinir, Enter seçer, Shift aralık, Ctrl ekler/çıkarır)"></ol>
+                <!-- HEDEF MENZİLİ: "bana 12,4 m · 37°" — referans probun SON ölçüm
+                     noktasıdır; cümle `liveAnalysis.liveRangeNoteText`ten gelir. -->
+                <div id="live-range-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+              </div>
+            </details>
             <!-- 2B HARİTA + HAREKET İMLECİ: 3B sahneyi döndürmeden "neredeyim"
                  sorusunu yanıtlar. Hücreler EKRANDAKİ yüzeyin kendisidir
                  (`panel.scene.cells`); imleç son ölçüm, iz son 3 m. Künye

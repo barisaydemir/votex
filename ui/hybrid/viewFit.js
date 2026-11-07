@@ -375,18 +375,27 @@ function scanElevation({
  * @param {{boxes:THREE.Box3[], center?:Object|null, fovDeg?:number, aspect?:number,
  *   margin?:number, minDist?:number, azimuth?:Object, azimuths?:Object[],
  *   pinnedAzimuth?:Object|null, minElevationDeg?:number,
- *   maxElevationDeg?:number, stepDeg?:number, targetFill?:number}} params
+ *   maxElevationDeg?:number, stepDeg?:number, targetFill?:number,
+ *   elevationDeg?:number|null}} params
  *   `azimuth` = varsayılan/tek yön; `azimuths` verilirse aday listesi olarak
  *   okunur (ilk aday eşitlikte kazanır); `pinnedAzimuth` hedefi tutuyorsa
  *   doğrudan o yön kullanılır.
+ *   `elevationDeg` verilirse yükseliş TARANMAZ: plan yalnız AZİMUTU seçer ve
+ *   kamera o açıda kalır (operatörün "yan görünüm" kararı). Bu kipte %75 hedefi
+ *   ÖLÇÜT DEĞİLDİR (o açıda ulaşılamaz): sabitlenmiş yön AYNEN korunur (harita
+ *   dönmez), doluluk ölçülüp geri yazılır — "hedef altı" iddiası kurulmaz.
  * @returns {{direction:{x:number,y:number,z:number}, azimuth:{x:number,z:number}|null,
  *   distance:number, elevationDeg:number,
  *   fill:{width:number,height:number}|null, reached:boolean, pinned:boolean,
+ *   fixedElevation:boolean,
  *   pinSkipped:{azimuth:{x:number,z:number}, elevationDeg:number|null,
- *   fill:{width:number,height:number}|null, targetFill:number}|null,
+ *   fill:{width:number,height:number}|null, targetFill:number,
+ *   bestFill?:{width:number,height:number}}|null,
  *   reason:string|null}}
- *   `pinSkipped` YALNIZ sabit bir yön verilip de o yön hedef doluluğu tutturamadığında
- *   doludur (ölçülen doluluk + hedef): satır "neden yön değişti"yi buradan yazar.
+ *   `pinSkipped` YALNIZ serbest yükselişte, sabit bir yön verilip de o yön hedef
+ *   doluluğu tutturamadığında doludur (ölçülen doluluk + hedef): satır "neden yön
+ *   değişti"yi buradan yazar. Sabit yükselişte pin hiç düşürülmez (null).
+ *   `fixedElevation` = yükseliş sabit istendi; hedef doluluk bir ölçüt değildir.
  */
 export function planDirectionFor({
   boxes = [],
@@ -402,6 +411,7 @@ export function planDirectionFor({
   maxElevationDeg = PLAN_MAX_ELEVATION_DEG,
   stepDeg = PLAN_ELEVATION_STEP_DEG,
   targetFill = PLAN_TARGET_FILL,
+  elevationDeg = null,
 } = {}) {
   const list = (Array.isArray(boxes) ? boxes : [boxes])
     .filter((b) => b && typeof b.isEmpty === "function" && !b.isEmpty());
@@ -412,8 +422,19 @@ export function planDirectionFor({
     if (!Number.isFinite(n)) return fallback;
     return Math.min(PLAN_MAX_ELEVATION_DEG, Math.max(0, n));
   };
-  const lo = clampDeg(minElevationDeg, PLAN_MIN_ELEVATION_DEG);
-  const hi = Math.max(lo, clampDeg(maxElevationDeg, PLAN_MAX_ELEVATION_DEG));
+  // SABİT YÜKSELİŞ: tarama tek açıya iner (operatörün "yan görünüm" kararı).
+  // `Number(null) === 0` tuzağı: yokluk 0° demek DEĞİLDİR (o zaman her kadraj
+  // ufuk çizgisinde kurulurdu) — yoksa tarama normal aralıkta koşar.
+  const fixedRaw = elevationDeg === null || elevationDeg === undefined || elevationDeg === ""
+    ? Number.NaN
+    : Number(elevationDeg);
+  const fixedElevation = Number.isFinite(fixedRaw);
+  const lo = fixedElevation
+    ? Math.min(PLAN_MAX_ELEVATION_DEG, Math.max(0, fixedRaw))
+    : clampDeg(minElevationDeg, PLAN_MIN_ELEVATION_DEG);
+  const hi = fixedElevation
+    ? lo
+    : Math.max(lo, clampDeg(maxElevationDeg, PLAN_MAX_ELEVATION_DEG));
   const stepRaw = Number(stepDeg);
   const step = Number.isFinite(stepRaw) && stepRaw > 0 ? stepRaw : PLAN_ELEVATION_STEP_DEG;
   const wanted = Number(targetFill);
@@ -427,6 +448,7 @@ export function planDirectionFor({
       fill: null,
       reached: false,
       pinned: false,
+      fixedElevation,
       pinSkipped: null,
       targetFill: target,
       reason: "kadraj kuracak içerik yok",
@@ -435,11 +457,14 @@ export function planDirectionFor({
   // SABİTLENMİŞ yön önce denenir: hedefi tutuyorsa seçim yapılmaz (harita
   // kayıtlar arasında dönmesin). Tutamıyorsa aşağıdaki seçime düşer ve NEDEN
   // düştüğü `pinSkipped`te taşınır ("harita kendiliğinden döndü" sessiz kalmasın).
+  // SABİT YÜKSELİŞTE pin yarışa girmez: yön bağlayıcıdır, karar aşağıda verilir.
   let pinSkipped = null;
   const pinnedX = Number(pinnedAzimuth?.x);
   const pinnedZ = Number(pinnedAzimuth?.z);
-  if (Number.isFinite(pinnedX) && Number.isFinite(pinnedZ) && Math.hypot(pinnedX, pinnedZ) > 1e-9) {
-    const pinnedScan = scanElevation({
+  const hasPin = Number.isFinite(pinnedX) && Number.isFinite(pinnedZ) && Math.hypot(pinnedX, pinnedZ) > 1e-9;
+  let pinnedScan = null;
+  if (hasPin) {
+    pinnedScan = scanElevation({
       boxes: list,
       center,
       fovDeg,
@@ -452,18 +477,9 @@ export function planDirectionFor({
       step,
       target,
     });
-    if (pinnedScan?.reached) {
+    if (!fixedElevation && pinnedScan?.reached) {
       return {
-        ...pinnedScan, pinned: true, pinSkipped: null, targetFill: target, reason: null,
-      };
-    }
-    // Hedefi tutturamadı: sebep KORUNUR (kadraj satırı yazar), seçim serbest kalır.
-    if (pinnedScan) {
-      pinSkipped = {
-        azimuth: { x: pinnedX, z: pinnedZ },
-        elevationDeg: pinnedScan.elevationDeg,
-        fill: pinnedScan.fill,
-        targetFill: target,
+        ...pinnedScan, pinned: true, fixedElevation: false, pinSkipped: null, targetFill: target, reason: null,
       };
     }
   }
@@ -487,6 +503,10 @@ export function planDirectionFor({
     if (scan.reached) {
       // Yan bantları azaltan kazanan: yatay doluluk (eşitlikte İLK aday kalır).
       if (!bestReached || scan.fill.width > bestReached.fill.width + 1e-9) bestReached = scan;
+    } else if (fixedElevation) {
+      // SABİT YÜKSELİŞTE hedef tutmaz; kazanan YATAY doluluktur (yan görünümde
+      // dikey doluluk açıdan gelir, yönün onu değiştirmesi beklenmez).
+      if (!bestFallback || scan.fill.width > bestFallback.fill.width + 1e-9) bestFallback = scan;
     } else if (!bestFallback || scan.fill.height > bestFallback.fill.height + 1e-9) {
       bestFallback = scan;
     }
@@ -501,13 +521,32 @@ export function planDirectionFor({
       fill: null,
       reached: false,
       pinned: false,
+      fixedElevation,
       pinSkipped,
       targetFill: target,
       reason: "doluluk ölçülemedi",
     };
   }
+  // SABİT YÜKSELİŞ: dönme dikey doluluğu düzeltemez (açı sabit), bu yüzden
+  // sabitlenmiş yön AYNEN kullanılır — yön sabitliği bu kipte bağlayıcıdır.
+  // Doluluk yine ÖLÇÜLÜR (`fill`): `reached` hedefin tutmadığını söyler ama
+  // "hedef altı" iddiası yazılmaz (hedef bu kipte ölçüt değil).
+  if (fixedElevation && pinnedScan) {
+    return {
+      ...pinnedScan, pinned: true, fixedElevation: true, pinSkipped: null, targetFill: target, reason: null,
+    };
+  }
+  if (!fixedElevation && pinnedScan) {
+    // Hedefi tutturamadı: sebep KORUNUR (kadraj satırı yazar), seçim serbest kalır.
+    pinSkipped = {
+      azimuth: { x: pinnedX, z: pinnedZ },
+      elevationDeg: pinnedScan.elevationDeg,
+      fill: pinnedScan.fill,
+      targetFill: target,
+    };
+  }
   return {
-    ...chosen, pinned: false, pinSkipped, targetFill: target, reason: null,
+    ...chosen, pinned: false, fixedElevation, pinSkipped, targetFill: target, reason: null,
   };
 }
 
@@ -766,9 +805,18 @@ export function contentFraming({
     fill: planned ? planned.fill : null,
     planReached: planned ? planned.reached : false,
     planPinned: planned ? !!planned.pinned : false,
+    // ÖLÇÜLEN doluluk her durumda taşınır (sabit yükselişte kadraj satırı
+    // "dikey %42"yi buradan yazar; sayı uydurulmaz).
+    planFill: planned ? (planned.fill || null) : null,
+    // Sabit yükseliş istendiyse ("yan görünüm") hedef doluluk bir ölçüt
+    // DEĞİLDİR — o açıda %75'e ulaşılamaz, bu yüzden "hedef tutmadı" yazılmaz.
+    planFixedElevation: planned ? !!planned.fixedElevation : false,
     // Hiçbir aday hedef doluluğa ulaşamadıysa ÖLÇÜLEN en dolu ve hedef
     // (kadraj satırı "bant neden kaldı"yı bundan yazar); ulaştıysa null.
-    planFillShort: planned && !planned.reached
+    // SABİT YÜKSELİŞTE hedef bir ölçüt DEĞİLDİR (o açıda %75 tanım gereği
+    // tutmaz): sebep alanı boş kalır, ölçülen doluluk `planFill`/`fill`te
+    // taşınır ve satır yalnız sayıyı yazar — kalıcı "hedef altı" alarmı yok.
+    planFillShort: planned && !planned.reached && !planned.fixedElevation
       ? { fill: planned.fill, targetFill: planned.targetFill ?? null, elevationDeg: planned.elevationDeg }
       : null,
     // Sabit yön hedefi tutturamadıysa ölçülen sebep (kadraj satırı yazar);

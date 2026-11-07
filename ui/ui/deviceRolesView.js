@@ -15,17 +15,78 @@ import {
   rolesStatusText,
 } from '../device/fieldRoles.js';
 import { profileSummaryText } from '../device/deviceProfile.js';
+import { NO_SIGNATURE_TEXT } from '../device/fieldSignatures.js';
 import { CONFIDENCE_WORDS, suggestionButtonText } from '../device/fieldRoleSuggest.js';
 
 /** Paneldeki yuva kimlikleri (markup aynı sabiti okur). */
 export const ROLES_VIEW_IDS = Object.freeze({
   device: 'bt-roles-device',
   rows: 'bt-roles-rows',
+  fields: 'bt-roles-fields',
   status: 'bt-roles-status',
   suggest: 'bt-roles-suggest',
   suggestNote: 'bt-roles-suggest-note',
   suggestBtn: 'btn-bt-roles-suggest',
 });
+
+/** İmza satırının özniteliği (panel/test sözcük aramaz, veriyi okur). */
+export const SIGNATURE_ROW_ATTR = 'data-signature';
+
+/**
+ * Alan imzalarını bas: her alanın yanında ÖLÇÜLEN imza.
+ *
+ * KURAL: ölçüm yoksa alan ADI yazılmaz — `measureStreamSignatures` o durumda
+ * `label` alanına "ölçüm yok" koyar ve sebebi `reason`da söyler. Burada ikinci
+ * bir adlandırma kuralı yok; sözcükler modülden gelir.
+ *
+ * @param {Document} doc
+ * @param {{measured?:boolean, reason?:string, rows?:number,
+ *   fields?:Array<{name:string, label:string, note:string, signature:string|null}>}|null} [signatures]
+ */
+export function renderFieldSignatures(doc, signatures = null) {
+  const el = doc?.getElementById ? doc.getElementById(ROLES_VIEW_IDS.fields) : null;
+  if (!el) return;
+  const fields = Array.isArray(signatures?.fields) ? signatures.fields : [];
+  if (!fields.length) {
+    if (typeof el.replaceChildren === 'function') el.replaceChildren();
+    el.textContent = '';
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  if (typeof el.replaceChildren === 'function') el.replaceChildren();
+  if (signatures?.measured !== true) {
+    // Ölçüm yok: tek satır, SEBEBİYLE. Alan başına uydurma etiket basılmaz.
+    const reason = String(signatures?.reason || '').trim();
+    el.textContent = reason ? `Alan imzaları: ${NO_SIGNATURE_TEXT} — ${reason}` : `Alan imzaları: ${NO_SIGNATURE_TEXT}`;
+    return;
+  }
+  el.textContent = '';
+  for (const field of fields) {
+    const row = doc.createElement('div');
+    row.className = 'bt-sig-row';
+    if (typeof row.setAttribute === 'function') {
+      row.setAttribute(SIGNATURE_ROW_ATTR, String(field.signature ?? ''));
+    }
+    const name = doc.createElement('span');
+    name.className = 'bt-sig-name';
+    name.textContent = String(field.name ?? '');
+
+    const label = doc.createElement('span');
+    label.className = 'bt-sig-label';
+    label.textContent = String(field.label ?? '');
+
+    const note = doc.createElement('span');
+    note.className = 'bt-sig-note';
+    note.textContent = String(field.note ?? '');
+    if (typeof note.setAttribute === 'function') note.setAttribute('title', String(field.note ?? ''));
+
+    row.appendChild(name);
+    row.appendChild(label);
+    row.appendChild(note);
+    el.appendChild(row);
+  }
+}
 
 /** Seçicide rol kimliğini taşıyan öznitelik (panel delegasyonu bunu okur). */
 export const ROLE_SELECT_ATTR = 'data-role';
@@ -38,12 +99,13 @@ export const NO_ROLE_OPTION = '— yok —';
  *
  * @param {Document} doc
  * @param {{deviceKey?:string, profile?:object|null, roles?:Record<string,string>,
- *   inventoryNames?:string[],
+ *   inventoryNames?:string[], signatures?:object|null,
  *   suggestion?:ReturnType<import('../device/fieldRoleSuggest.js').suggestFieldRoles>}} [state]
  */
 export function renderRolesView(doc, state = {}) {
   if (!doc || typeof doc.getElementById !== 'function') return;
-  const { deviceKey = '', profile = null, roles = {}, inventoryNames = [], suggestion = null } = state;
+  const { deviceKey = '', profile = null, roles = {}, inventoryNames = [], signatures = null, suggestion = null } = state;
+  renderFieldSignatures(doc, signatures);
   const clean = normaliseFieldRoles(roles).roles;
   const suggestedByRole = new Map(
     (Array.isArray(suggestion?.rows) ? suggestion.rows : []).map((row) => [row.role, row]),

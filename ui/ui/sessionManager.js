@@ -11,6 +11,7 @@
  */
 import { state } from "../app/state.js";
 import { normalizeScaleFlags } from "../viewer/coords.js";
+import { getVoidStrokes, setVoidStrokes } from "../viewer/voidSliceView.js";
 
 const STORAGE_KEY = "votex_sessions";
 const AUTO_SAVE_KEY = "votex_autosave";
@@ -63,6 +64,8 @@ function serializeState() {
     detectionNotes: state.detectionNotes
       ? JSON.parse(JSON.stringify(state.detectionNotes))
       : {},
+    // Boşluk dilimi işaretleri (operatör notu — tespit değil)
+    voidStrokes: getVoidStrokes(),
     // Very verisi
     pendingFile: state.pendingFile
       ? { name: state.pendingFile.name, base64: state.pendingFile.base64 }
@@ -80,6 +83,9 @@ function deserializeState(snap) {
   if (snap.csvFileName) state.csvFileName = snap.csvFileName;
   if (snap.csvAlignment) state.csvAlignment = snap.csvAlignment;
   if (snap.detectionNotes) state.detectionNotes = snap.detectionNotes;
+  // Boşluk işaretleri yalnız şema geçerliyse geri yüklenir (bozuk kayıt sessizce
+  // yutulmaz: `setVoidStrokes` doğrular, geçersiz satırlar düşer).
+  if (Array.isArray(snap.voidStrokes)) setVoidStrokes(snap.voidStrokes);
   if (snap.pendingFile) state.pendingFile = snap.pendingFile;
 
   state.clipEnabled = !!snap.clipEnabled;

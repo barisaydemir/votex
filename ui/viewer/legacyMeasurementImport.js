@@ -95,6 +95,61 @@ export function applyScanPassesToContent(content, passes) {
   return JSON.stringify(doc);
 }
 
+/**
+ * Cihaz JSON'unda geçişler VAR ama adım sayıları YOKSA sayıları yazar.
+ *
+ * Neden: cihaz belgesi `segment_ranges` verip `segment_steps` vermeyebilir
+ * (ölçüldü: 8 geçiş · 776 satır · `segment_steps` yok). Motor `segment_steps`
+ * olmadan aralıkları OLDUĞU GİBİ adım sayar → 776 satır 8 adıma çöker ve 3B
+ * harita 8 kaba hücre olur. Kural TEK yerde: geçişin nokta sayısı = adım
+ * sayısı (aynı kural `applyScanPassesToContent`te de yazıyor).
+ *
+ * Uydurma yok: aralıklardan biri geçersizse (boş/ters) belgeye DOKUNULMAZ,
+ * sebep döner — motor kendi hatasını söyler. Sayılar zaten varsa (aynı
+ * uzunlukta) belge birebir korunur.
+ *
+ * @param {string} content — cihaz ya da ölçüm JSON metni
+ * @returns {{content:string, added:boolean, steps:number[], reason:string}}
+ */
+export function ensureSegmentSteps(content) {
+  const text = String(content ?? "");
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { content: text, added: false, steps: [], reason: "JSON okunamadı" };
+  }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+    return { content: text, added: false, steps: [], reason: "belge nesnesi değil" };
+  }
+  const ranges = Array.isArray(doc.segment_ranges)
+    ? doc.segment_ranges
+    : Array.isArray(doc.segmentRanges) ? doc.segmentRanges : [];
+  if (!ranges.length) return { content: text, added: false, steps: [], reason: "geçiş yok" };
+  const existing = Array.isArray(doc.segment_steps)
+    ? doc.segment_steps
+    : Array.isArray(doc.segmentSteps) ? doc.segmentSteps : [];
+  if (existing.length === ranges.length) {
+    return { content: text, added: false, steps: [], reason: "adım sayıları zaten var" };
+  }
+  const segments = [];
+  for (const range of ranges) {
+    if (!Array.isArray(range) || range.length < 2) {
+      return { content: text, added: false, steps: [], reason: "bozuk aralık" };
+    }
+    const from = Math.trunc(Number(range[0]));
+    const to = Math.trunc(Number(range[1]));
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to - from <= 0) {
+      return { content: text, added: false, steps: [], reason: "bozuk aralık" };
+    }
+    segments.push([from, to]);
+  }
+  const steps = segments.map(([from, to]) => to - from);
+  doc.segment_ranges = segments;
+  doc.segment_steps = steps;
+  return { content: JSON.stringify(doc), added: true, steps, reason: "" };
+}
+
 function sourceLabelOf(fileName) {
   const name = String(fileName || "").trim().toLowerCase();
   if (name.endsWith(".dat")) return "DAT";

@@ -167,11 +167,11 @@ export function frameRecordStatusText(recording) {
  */
 export function frameRecordNoteText(recording) {
   if (!recording) return "";
-  const parts = [
-    "kare = o anki noktalar + teşhis satırı + prob yönelimi (ham bayt değil)",
-    `kare başına en çok ${FRAME_MAX_POINTS} nokta`,
-  ];
-  if (recording.droppedPoints > 0) parts.push(`${recording.droppedPoints} nokta sınır dışı kaldı`);
+  // KALABALIK TEMİZ (operatör isteği): sabit açıklama satırı YAZILMAZ — yalnız
+  // gerçekten yaşanan sınır/atlama sayıları ve dosyaya yazma bilgisi kalır
+  // ("kare nedir" açıklaması kartın başlığında/ipucunda duruyor).
+  const parts = [];
+  if (recording.droppedPoints > 0) parts.push(`${recording.droppedPoints} nokta sınır dışı kaldı (${FRAME_MAX_POINTS})`);
   if (recording.droppedFrames > 0) parts.push(`${recording.droppedFrames} eski kare düştü (${FRAME_MAX_FRAMES} sınırı)`);
   if (!recording.active && recording.frames?.length) parts.push("dışa aktarınca dosya olarak saklanır");
   return parts.join(" · ");
@@ -203,4 +203,113 @@ export function frameRecordFileName(at = Date.now()) {
   const d = new Date(Number(at) || Date.now());
   const pad = (n) => String(n).padStart(2, "0");
   return `votex-kare-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
+}
+
+/** Gövde türü — Rust `live_frames::FRAMES_KIND` ile aynı olmalı. */
+export const FRAME_RECORD_KIND = "votex-live-frames";
+
+/** Konum kanalı metre değilse yazılan cümle (metre iddiası yok). */
+export const FRAME_POSITION_NOTE = "kare kaydı: adım ızgarası (birim) — metre iddiası yok";
+
+/**
+ * Karelerin ÖLÇÜM noktaları: EN YENİ dolu kare.
+ *
+ * Kareler zamanla büyüyen ekran görüntüsüdür (`planPoints`), yani son dolu kare
+ * taramanın tamamını taşır. Boş kareye düşülürse geriye yürünür; hiç dolu kare
+ * yoksa nokta UYDURULMAZ (boş dizi).
+ *
+ * @param {Array} frames
+ * @returns {Array<{x:number,y:number,magnetic:number}>}
+ */
+export function frameRecordPoints(frames = []) {
+  const list = Array.isArray(frames) ? frames : [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const points = [];
+    for (const item of Array.isArray(list[i]?.points) ? list[i].points : []) {
+      const x = finite(item?.x);
+      const y = finite(item?.y);
+      const magnetic = finite(item?.magnetic);
+      if (x === null || y === null || magnetic === null) continue;
+      points.push({ x, y, magnetic });
+    }
+    if (points.length > 0) return points;
+  }
+  return [];
+}
+
+/**
+ * Kare dosyasını çöz (JSON metni → kayıt).
+ *
+ * Yükleme kapıları SESSİZ DEĞİL: boş dosya, JSON olmayan gövde, yabancı `kind`,
+ * kare listesi yok/boş ve ölçüm noktası olmayan kayıt REDDEDİLİR — sebep
+ * `reason`da döner ve panel onu basar. Kırpma/uydurma yok.
+ *
+ * @param {string} text
+ * @returns {{ok:boolean, reason:string, frames:Array, count:number,
+ *   points:Array, intervalMs:number, unit:"m"|null, startedAt:number|null,
+ *   stoppedAt:number|null}}
+ */
+export function parseFrameRecord(text) {
+  const empty = {
+    ok: false,
+    reason: "",
+    frames: [],
+    count: 0,
+    points: [],
+    intervalMs: FRAME_INTERVAL_MS,
+    unit: null,
+    startedAt: null,
+    stoppedAt: null,
+  };
+  const raw = String(text ?? "");
+  if (!raw.trim()) return { ...empty, reason: "dosya boş" };
+  let data = null;
+  try {
+    data = JSON.parse(raw);
+  } catch (e) {
+    return { ...empty, reason: `JSON değil (${e instanceof Error ? e.message : String(e)})` };
+  }
+  if (!data || typeof data !== "object") return { ...empty, reason: "gövde nesne değil" };
+  if (data.kind !== FRAME_RECORD_KIND) return { ...empty, reason: "kare kaydı değil (kind)" };
+  const frames = (Array.isArray(data.frames) ? data.frames : []).filter((f) => f && typeof f === "object");
+  if (frames.length === 0) return { ...empty, reason: "kare listesi boş" };
+  const points = frameRecordPoints(frames);
+  if (points.length === 0) {
+    return { ...empty, frames, count: frames.length, reason: "karelerde ölçüm noktası yok" };
+  }
+  // Birim SON dolu kareden: kayıt boyunca birim değişmiyorsa bu doğru künyedir;
+  // `m` değilse panel metre iddiası yazmaz (`FRAME_POSITION_NOTE`).
+  const newestWithPoints = [...frames].reverse().find((f) => Array.isArray(f?.points) && f.points.length > 0);
+  const unit = newestWithPoints?.unit === "m" ? "m" : null;
+  const intervalMs = Math.max(250, Number(data.intervalMs) || FRAME_INTERVAL_MS);
+  return {
+    ok: true,
+    reason: "",
+    frames,
+    count: frames.length,
+    points,
+    intervalMs,
+    unit,
+    startedAt: Number.isFinite(Number(data.startedAt)) ? Number(data.startedAt) : null,
+    stoppedAt: Number.isFinite(Number(data.stoppedAt)) ? Number(data.stoppedAt) : null,
+  };
+}
+
+/**
+ * Kare dosyası listesinin tek satırı.
+ *
+ * Durumlar AYRILIR: tarayıcı (köprü yok) · okunamadı · dosya yok · dolu liste.
+ * Panel kendi cümlesini kurmaz; "0 dosya" ile "okunamadı" karıştırılmaz.
+ *
+ * @param {{bridge?:boolean, error?:string, count?:number, recent?:Array}|null} library
+ */
+export function frameLibraryText(library) {
+  if (!library) return "";
+  if (library.bridge === false) return "kare dosyaları masaüstü uygulamasında yazılır (bu pencerede klasör okunamaz)";
+  if (library.error) return `kare klasörü okunamadı: ${library.error}`;
+  const rows = Array.isArray(library.recent) ? library.recent : [];
+  if (rows.length === 0) return "kayıtlı kare dosyası yok — 💾 Kareleri yaz ile oluşturun";
+  const newest = rows[0];
+  const count = Number(library.count) || rows.length;
+  return `${count} kare dosyası · en yeni: ${newest.fileName || newest.path}`;
 }

@@ -5,6 +5,7 @@ import { dimensionsOf, volumeM3Of, formatVolumeM3 } from "./volume.js";import { 
 import { selectedStepOf } from "./legacyTargetSession.js";
 import { focusFreeDraw, focusStructure, flyCameraTo } from "./labels.js";
 import { isRulerEnabled } from "../ui/mapRuler.js";
+import { MAG_UNIT_LABEL } from "../device/magUnit.js";
 import { renderFreeDrawPanel } from "../ui/freeDrawPanel.js";
 
 // 3D sahnede yapıya tıklama → focusStructure (liste kartıyla aynı seçim).
@@ -389,7 +390,7 @@ function focusCsvPoint(pointIndex) {
 
   const pos = new THREE.Vector3(wx, wy, wz);
   // Noktalar için yakın ve hızlı odak
-  flyCameraTo(pos, poolSizeM * 0.12, `Nokta #${pointIndex + 1} — ${p.magnetic?.toFixed(1)} nT`,
+  flyCameraTo(pos, poolSizeM * 0.12, `Nokta #${pointIndex + 1} — ${p.magnetic?.toFixed(1)} ${MAG_UNIT_LABEL}`,
     { duration: 420, distScale: 1.8, heightScale: 0.40 });
 }
 
@@ -420,9 +421,9 @@ function showCsvPickTooltip(e, pointIndex) {
     `Y: ${yM} m`,
     `Z: ${zM} m (derinlik)`,
     `─────`,
-    `Manyetik: <span style="color:${magColor};font-weight:bold">${mag} nT</span>`,
-    `Ortalama: ${mean} nT`,
-    `Fark: <span style="color:${magColor}">${diffSign}${diff.toFixed(1)} nT</span>`,
+    `Manyetik: <span style="color:${magColor};font-weight:bold">${mag} ${MAG_UNIT_LABEL}</span>`,
+    `Ortalama: ${mean} ${MAG_UNIT_LABEL}`,
+    `Fark: <span style="color:${magColor}">${diffSign}${diff.toFixed(1)} ${MAG_UNIT_LABEL}</span>`,
     `Anomali: ${Math.abs(diff) > (stats?.stddev || 1) * 2 ? '<span style="color:#e8a858">⚡ EVET</span>' : 'Yok'}`,
   ].join('\n');
 

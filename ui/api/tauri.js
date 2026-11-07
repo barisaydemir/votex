@@ -55,6 +55,15 @@ export function getDtaLinkStatus() {
   return invokeDesktop("get_dta_link_status");
 }
 
+/**
+ * SİSTEM → "Tablet bağlantısı" denetimi: sayfa (1421) ve köprü (1422) portlarını
+ * gerçek TCP bağlantısıyla, güvenlik duvarı kuralını `netsh` ile ölçer. Portlar
+ * ve kural `npm run lan` ile aynıdır (Rust tarafı: `tablet_link::lan_report`).
+ */
+export function getTabletLanReport() {
+  return invokeDesktop("tablet_lan_report");
+}
+
 export function getAppSettings() {
   return invokeDesktop("get_app_settings");
 }
@@ -518,7 +527,99 @@ export function loadSessionRecording(path, maxBytes = null) {
   return invokeDesktop("load_session_recording", { path, maxBytes });
 }
 
+/**
+ * SAHA ETİKETİ yazar (CANLI 3D: boşluk satırı doğrulandı/reddedildi).
+ *
+ * Depo ve doğrulama Rust'ta (`field_labels`): aynı yer yeniden işaretlenirse
+ * satır GÜNCELLENİR, kopya üretilmez. Dönen `path` panelin yazdığı dosyadır.
+ *
+ * @param {{key:string, verdict:string, recording:string|null, scanX:number,
+ *   scanY:number, widthM:number|null, lengthM:number|null, depthM:number|null,
+ *   kind:string|null, at:string}} label
+ * @returns {Promise<{path:string, count:number, updated:boolean, verdict:string}>}
+ */
+export function saveFieldLabel(label) {
+  return invokeDesktop("save_field_label", { label });
+}
+
+/** Kaydedilmiş saha etiketleri (işaretler yeniden yüklenince buradan okunur). */
+export function fieldLabels() {
+  return invokeDesktop("field_labels");
+}
+
+/**
+ * Saha etiketi ÖZETİ (CANLI 3D'nin tek satırı).
+ *
+ * Sayım Rust'ta yapılır (`field_labels::summary`): arayüz listeyi kendisi
+ * süzmez — "kaç doğrulandı" sorusunun ikinci bir cevabı olmasın.
+ *
+ * @returns {Promise<{path:string, confirmed:number, rejected:number, total:number}>}
+ */
+export function fieldLabelSummary() {
+  return invokeDesktop("field_label_summary");
+}
+
+/**
+ * Canlı manyetik sinyal hattına ham 12 sütunlu satırları verir.
+ *
+ * Ölçüm Rust'ta (`mag_signal.rs`): eğim · yerçekimine hizalı çözümleme · taban
+ * sapması · 0–100 görece skor. Satır süzme ve gönderim eşiği arayüzde
+ * (`ui/device/magSignal.js`); burası yalnız köprüdür, kural yazma.
+ */
+export function magSignalPush(rows) {
+  return invokeDesktop("mag_signal_push", { rows });
+}
+
+/** Tabanı sıfırlar — seviye kaymasının yeri yeni pas/oturum başıdır. */
+export function magSignalReset() {
+  return invokeDesktop("mag_signal_reset");
+}
+
 export function saveFileDialog(content, suggestedName, filterName, filterExts) {
   return invokeDesktop("save_file_dialog", { content, suggestedName, filterName, filterExts });
+}
+
+/**
+ * Kimlik testi adım pencerelerini SABİT klasöre yazar (diyalog YOK).
+ *
+ * Diyalog kapatılınca ölçüm kayboluyordu; artık dosya
+ * `<veri kökü>/identity/kimlik-pencereleri-<damga>.json` altına düşer ve dönen
+ * TAM yol panelde basılır. Klasör/ad kuralı Rust'ta (`identity_export`).
+ *
+ * @returns {Promise<string>} yazılan dosyanın tam yolu
+ */
+export function saveIdentityWindows(content) {
+  return invokeDesktop("save_identity_windows", { content });
+}
+
+/**
+ * CANLI 3D kare kaydını SABİT klasöre yazar (diyalog YOK).
+ *
+ * Diyalog iptal edilince kayıt kayboluyordu; artık dosya
+ * `<veri kökü>/live-frames/kare-<damga>.json` altına düşer ve dönen TAM yol
+ * panelde basılır. Klasör/ad kuralı Rust'ta (`live_frames`).
+ *
+ * @returns {Promise<string>} yazılan dosyanın tam yolu
+ */
+export function saveLiveFrames(content) {
+  return invokeDesktop("save_live_frames", { content });
+}
+
+/**
+ * Kare klasörü + son kare dosyaları (yeniden eskiye, Rust `RECENT_LIMIT`).
+ *
+ * @returns {Promise<{dir:string, exists:boolean, count:number,
+ *   recent:Array<{path:string, fileName:string, bytes:number, modifiedMs:number}>}>}
+ */
+export function liveFramesLibrary() {
+  return invokeDesktop("live_frames_library");
+}
+
+/**
+ * Kare dosyasını metin olarak okur; çözüm `frameRecord.parseFrameRecord`te.
+ * @returns {Promise<string>}
+ */
+export function loadLiveFrames(path) {
+  return invokeDesktop("load_live_frames", { path });
 }
 

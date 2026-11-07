@@ -16,6 +16,7 @@ import * as THREE from "three";
 import { depthUnitValue } from "./depthDisplay.js";
 import { state } from "../app/state.js";
 import { invalidate } from "./scene.js";
+import { MAG_UNIT_LABEL } from "../device/magUnit.js";
 
 // ── Durum ──
 let _raycaster = new THREE.Raycaster();
@@ -370,7 +371,7 @@ function _updateLabel(cx, cy, probe) {
   html += `<span style="color:#e0e0e0;">X/Z ${probe.x}, ${probe.z} ${probe.planUnit} · Y ${probe.y} ${probe.verticalUnit}</span>`;
   if (probe.magnetic !== "—") {
     html += `\n<span style="color:${magColor};font-weight:600;">B</span> `;
-    html += `<span style="color:#e0e0e0;">${probe.magnetic} nT</span>`;
+    html += `<span style="color:#e0e0e0;">${probe.magnetic} ${MAG_UNIT_LABEL}</span>`;
     html += `<span style="color:#555;font-size:0.52rem;"> (${probe.magneticSource})</span>`;
   }
 
@@ -394,7 +395,7 @@ function _updateLabel(cx, cy, probe) {
     if (sd.length !== "0.00") html += ` <span style="color:#555;">Uzunluk:</span> <span style="color:#e0e0e0;">${sd.length} ${sd.planUnit}${sd.planUnit === "render unit" ? " (şematik)" : ""}</span>`;
 
     // Manyetik + Güven
-    if (sd.magnetic !== "—") html += `\n<span style="color:#e85858;">Manyetik:</span> <span style="color:#e0e0e0;">${sd.magnetic} nT</span>`;
+    if (sd.magnetic !== "—") html += `\n<span style="color:#e85858;">Manyetik:</span> <span style="color:#e0e0e0;">${sd.magnetic} ${MAG_UNIT_LABEL}</span>`;
     if (sd.confidence !== "—") html += ` <span style="color:#555;">Güven:</span> <span style="color:#eab308;">${sd.confidence}</span>`;
 
     // Mesafe: cursor ile anomali merkezi arası
@@ -437,7 +438,7 @@ function _updateStatusBar(probe) {
     `<span style="color:#555;">X/Z (${probe.planUnit}):</span><span style="color:#e0e0e0;">${probe.x}, ${probe.z}</span> ` +
     `<span style="color:#555;">Y (${probe.verticalUnit}):</span><span style="color:#e0e0e0;">${probe.y}</span> ` +
     `<span style="color:#444;">│</span> ` +
-    `<span style="color:${magColor};">B:</span><span style="color:#e0e0e0;">${probe.magnetic} nT</span>`;
+    `<span style="color:${magColor};">B:</span><span style="color:#e0e0e0;">${probe.magnetic} ${MAG_UNIT_LABEL}</span>`;
 
   // Yapı bilgisi (status bar)
   if (probe.structDetail) {
@@ -447,7 +448,7 @@ function _updateStatusBar(probe) {
     html += `<span style="color:#ffd27a;font-weight:600;">${kindLabel}</span> `;
     html += `<span style="color:#888;">${sd.label}</span> `;
     html += `<span style="color:#555;">D (${sd.verticalUnit}):</span><span style="color:#e0e0e0;">${sd.depth}</span> `;
-    html += `<span style="color:#555;">M:</span><span style="color:#e85858;">${sd.magnetic}nT</span> `;
+    html += `<span style="color:#555;">M:</span><span style="color:#e85858;">${sd.magnetic} ${MAG_UNIT_LABEL}</span> `;
     html += `<span style="color:#555;">G:</span><span style="color:#eab308;">${sd.confidence}</span>`;
   }
 

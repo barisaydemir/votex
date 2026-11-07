@@ -154,6 +154,13 @@ export function tierDetection(a, params) {
   if (zs >= params.confirmedZ || (conf != null && conf >= params.confirmedConf)) {
     return "confirmed";
   }
+  // ÖLÇÜLEN düşük bölge (kısa kenar ≥ 0,5 m tutarlı çukur, `structureTiers.
+  // VOID_MIN_SPAN_M`) ONAYLIdır: kanıtı piksel ALANI değil kendi ayak izidir.
+  // `min_area` görüntü hücresi ölçeğinde kalibre edilmiştir (%50 → 133 hücre);
+  // 0,13 m'lik nokta ızgarasında 133 hücre 2,2 m² demek olduğu için gerçek
+  // boşluklar (0,65–2,39 m ölçüldü) hep elenip yalnız tek hücrelik gürültü
+  // z ≥ 2 ile "onaylı" kalıyordu (ölçüldü: 6 kayıtta 8 boşluğun 7'si 1 hücre).
+  if (a.measuredRegion === true) return "confirmed";
   const areaOk = typeof a.area !== "number" || a.area >= params.minArea;
   const judged = conf != null || typeof a.zScore === "number";
   if (!judged) return areaOk ? "candidate" : "noise";

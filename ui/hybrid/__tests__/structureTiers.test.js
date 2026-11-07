@@ -1,12 +1,15 @@
 import { describe, it, expect } from "vitest";
 import {
   computeGridStats,
+  robustGridStats,
   zScoreOf,
   clusterSeeds,
   classifyCluster,
   buildStructureDetections,
   MAX_OBJECT_SPAN_M,
   OBJECT_SCALE_MIN_M,
+  VOID_MIN_SPAN_M,
+  VOID_MIN_CELLS,
 } from "../structureTiers.js";
 import { SHAPE_BANDS } from "../objectShape.js";
 import { SYMMETRY_AXIS_MIN } from "../clusterSymmetry.js";
@@ -47,6 +50,116 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     expect(clusterSeeds(cells, STATS, 1.0, 10)).toHaveLength(2);
   });
 
+  it("DÜŞÜK bölgeler sağlam ölçekle tohumlanır: ağır kuyruk ortalamayı/σ'yı şişirir", () => {
+    // Gerçek kayıtların dağılımı (ölçüldü): 500 nT taban + 2000 nT metal tepeleri +
+    // 260 nT'luk geniş bir düşük bölge. Ortalama-bazlı σ tepelerle şişer ve düşük
+    // bölge eşiğin ÜSTÜNDE kalır (boşluk hiç doğmaz); medyan/MAD ölçeği ise
+    // bölgeyi yakalar.
+    const cells = [];
+    for (let gy = 0; gy < 12; gy += 1) {
+      for (let gx = 0; gx < 12; gx += 1) {
+        const inDip = gx >= 4 && gx <= 7 && gy >= 4 && gy <= 7;
+        // Taban 500 nT ± 6 nT sensör gürültüsü (gerçek kayıt gibi).
+        const noise = (((gx * 7 + gy * 3) % 5) - 2) * 3;
+        cells.push({
+          x: gx / 12,
+          y: gy / 12,
+          gx,
+          gy,
+          magnetic: inDip ? 300 : gx === 0 && gy === 0 ? 2000 : 500 + noise,
+        });
+      }
+    }
+    const stats = computeGridStats(cells);
+    const robust = robustGridStats(cells);
+    expect(robust.sigma).toBeLessThan(stats.std);
+    // Tek ölçek (eski yol): düşük bölge tohumlanmaz.
+    expect(clusterSeeds(cells, stats, 1.75, 12).some((c) => c.sign < 0)).toBe(false);
+    // Sağlam ölçek: aynı bölge tek kümeye tohumlanır.
+    const lows = clusterSeeds(cells, stats, 1.75, 12, robust).filter((c) => c.sign < 0);
+    expect(lows).toHaveLength(1);
+    expect(lows[0].area).toBe(16);
+    // Pozitif (metal) tohumlama DEĞİŞMEDİ: tepe hâlâ tek başına.
+    const highs = clusterSeeds(cells, stats, 1.75, 12, robust).filter((c) => c.sign > 0);
+    expect(highs).toHaveLength(1);
+  });
+
+  it("0,5 m altındaki düşük iddia EDİLMEZ; ölçülen bölge kademe kapısını geçer", () => {
+    const RES = 24;
+    const grid = (half) => {
+      const cells = [];
+      for (let gy = 0; gy < RES; gy += 1) {
+        for (let gx = 0; gx < RES; gx += 1) {
+          const inDip = Math.abs(gx - 12) <= half && Math.abs(gy - 12) <= half;
+          cells.push({
+            x: (gx + 0.5) / RES,
+            y: (gy + 0.5) / RES,
+            gx,
+            gy,
+            magnetic: inDip ? 300 : 500,
+          });
+        }
+      }
+      return cells;
+    };
+    const opts = { frameWidthM: 12, frameLengthM: 12, gridRes: RES, sensitivityParams: { seedZ: 1.75 } };
+    // 1 hücre = 0,5 m: tek hücre çukuru (0 m açıklık) kanıt taşımaz.
+    expect(buildStructureDetections({ ...opts, fusionGrid: grid(0) }).filter((d) => d.type !== "metal")).toHaveLength(0);
+    // 3 × 3 hücre = 1 m açıklık: ölçülen bölge, `measuredRegion` işaretli.
+    const big = buildStructureDetections({ ...opts, fusionGrid: grid(1) }).filter((d) => d.type !== "metal");
+    expect(big).toHaveLength(1);
+    expect(big[0].measuredRegion).toBe(true);
+    expect(Math.min(big[0].widthM, big[0].lengthM)).toBeGreaterThanOrEqual(VOID_MIN_SPAN_M);
+    expect(VOID_MIN_CELLS).toBe(3);
+  });
+
+  it("BOŞLUK değer üretmez: güven/güç null, sınıf geometriden gelir", () => {
+    const RES = 24;
+    const cells = [];
+    for (let gy = 0; gy < RES; gy += 1) {
+      for (let gx = 0; gx < RES; gx += 1) {
+        const inDip = Math.abs(gx - 12) <= 1 && Math.abs(gy - 12) <= 1;
+        const inPeak = gx === 3 && gy === 3;
+        cells.push({
+          x: (gx + 0.5) / RES,
+          y: (gy + 0.5) / RES,
+          gx,
+          gy,
+          magnetic: inDip ? 300 : inPeak ? 900 : 500,
+        });
+      }
+    }
+    const dets = buildStructureDetections({
+      fusionGrid: cells,
+      frameWidthM: 12,
+      frameLengthM: 12,
+      gridRes: RES,
+      sensitivityParams: { seedZ: 1.75 },
+    });
+    const low = dets.find((d) => d.sign < 0);
+    expect(low).toBeTruthy();
+    expect(low.valueMeasured).toBe(false);
+    expect(low.confidence).toBe(null);
+    // Metal/oda gibi ÖLÇÜLEN sınıflarda değer korunur (ikinci kural yok).
+    const high = dets.find((d) => d.sign > 0);
+    expect(high.valueMeasured).toBe(true);
+    expect(typeof high.confidence).toBe("number");
+  });
+
+  it("düşük tohumu (lowSeedZ) manyetik çubuktan bağımsızdır", () => {
+    const cells = [
+      { x: 0.1, y: 0.1, gx: 0, gy: 0, magnetic: -120 },
+      { x: 0.2, y: 0.1, gx: 1, gy: 0, magnetic: -120 },
+      { x: 0.3, y: 0.1, gx: 2, gy: 0, magnetic: -120 },
+    ];
+    // Çubuk 2.5σ: düşük bölge tohumlanmaz (eski davranış).
+    expect(clusterSeeds(cells, STATS, 2.5, 10).filter((c) => c.sign < 0)).toHaveLength(0);
+    // Düşük tohumu ayrı verilirse (1.0σ) bölge bulunur — çubuk onu gizleyemez.
+    const lows = clusterSeeds(cells, STATS, 2.5, 10, null, 1.0).filter((c) => c.sign < 0);
+    expect(lows).toHaveLength(1);
+    expect(lows[0].area).toBe(3);
+  });
+
   it("şekil sınıflandırma: metal / tünel / oda / boşluk", () => {
     expect(classifyCluster({ sign: 1, area: 20, aspect: 1.2 })).toBe("metal");
     expect(classifyCluster({ sign: -1, area: 6, aspect: 4.0 })).toBe("tunnel");
@@ -61,18 +174,26 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     // kuralı bu yüzden aynı 0,2–0,3 m'lik düşüğü ince ızgarada "ODA" yapıyordu
     // (ölçüldü: hücre 0,375 m'de 1 hücre = BOŞLUK, hücre 0,094 m'de 9 hücre = ODA).
     expect(classifyCluster({ sign: -1, area: 25, aspect: 1.2, shortM: 0.3 })).toBe("void");
-    // Az hücre ama ÖLÇÜ obje ölçeğinde → ODA (hücre sayısı kanıt değildir).
-    expect(classifyCluster({ sign: -1, area: 3, aspect: 1.2, shortM: 0.5 })).toBe("chamber");
+    // Ölçü obje ölçeğinde AMA simetri ölçülmemişse ODA denmez: negatif anomali
+    // boşluktur (mavi). Oda iddiası ölçülen simetri ister (operatör kuralı).
+    expect(classifyCluster({ sign: -1, area: 3, aspect: 1.2, shortM: 0.5 })).toBe("void");
+    expect(
+      classifyCluster({ sign: -1, area: 3, aspect: 1.2, shortM: 0.5, symmetryReliable: true, symmetryMin: 0.95, symX: 0.95, symY: 0.97 })
+    ).toBe("chamber");
+    // Simetri ölçülmüş + güvenilmez ızgara (kaba) → yine ODA iddiası yok.
+    expect(
+      classifyCluster({ sign: -1, area: 9, aspect: 1.2, shortM: 0.9, symmetryReliable: false, symmetryMin: 0.95 })
+    ).toBe("void");
     // Ölçü verilmezse eski hücre kuralı korunur (geriye uyum).
     expect(classifyCluster({ sign: -1, area: 9, aspect: 1.2 })).toBe("chamber");
     // Sınır TEK kaynaktan: uygulamanın adlandırdığı en küçük obje bandı.
     expect(OBJECT_SCALE_MIN_M).toBe(SHAPE_BANDS.jar.sizeMin);
   });
 
-  it("ince ızgarada obje ölçeği altındaki düşük BOŞLUK doğar, büyüğü ODA", () => {
+  it("ince ızgarada 0,25 m'lik tek hücre çukuru İDDİA EDİLMEZ, 0,75 m'lik düşük ODA olur", () => {
     // 12 × 10 m · 96 ızgara = 0,125 m hücre. Aynı sahnede iki düşük:
-    //   • 0,25 m açıklık (0,375 m gösterilen ayak izi) → obje ölçeğinin altı: BOŞLUK
-    //   • 0,75 m açıklık → ODA
+    //   • 0,25 m açıklık → `VOID_MIN_SPAN_M` altı: kanıt yok, satır da yok
+    //   • 0,75 m açıklık → simetri ölçülür, ODA
     const RES = 96;
     const build = (half) => {
       const cells = [];
@@ -98,8 +219,9 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
       return dets.filter((d) => d.type !== "metal").sort((a, b) => b.area - a.area)[0] || null;
     };
     const tiny = build(1);
-    expect(tiny?.type).toBe("void");
-    expect(Math.max(tiny.widthM, tiny.lengthM)).toBeLessThan(OBJECT_SCALE_MIN_M);
+    // Ölçülen açıklık 0,25 m < `VOID_MIN_SPAN_M` 0,5 m → tespit YOK (uydurma
+    // "6 cm boşluk" satırı üretilmez).
+    expect(tiny).toBeNull();
     const roomish = build(3);
     expect(roomish?.type).toBe("chamber");
     expect(Math.min(roomish.widthM, roomish.lengthM)).toBeGreaterThanOrEqual(OBJECT_SCALE_MIN_M);
@@ -232,9 +354,12 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
   });
 
   it("derinlik hücresi yoksa derinlik iddia edilmez (depthKnown=false)", () => {
+    // MEKÂNSAL TUTARLILIK: obje tek hücre olamaz — komşuları da yükselen bir
+    // tepe (gerçek taramada obje birden çok hücre kaplar; kapı bunu ister).
     const fusionGrid = [];
     for (let gx = 0; gx < 30; gx++) {
-      fusionGrid.push({ x: (gx + 0.5) / 30, y: 0.5, gx, gy: 15, magnetic: gx === 5 ? 500 : 0, confidence: 0.6 });
+      const bump = 300 * Math.max(0, 1 - Math.abs(gx - 5) / 4);
+      fusionGrid.push({ x: (gx + 0.5) / 30, y: 0.5, gx, gy: 15, magnetic: bump, confidence: 0.6 });
     }
     const dets = buildStructureDetections({
       fusionGrid,
@@ -310,7 +435,7 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
         y: 0.5,
         gx,
         gy: 10,
-        magnetic: gx === 9 ? 900 : 500,
+        magnetic: 500 + 400 * Math.max(0, 1 - Math.abs(gx - 9) / 4),
       });
     }
     const metal = buildStructureDetections({
@@ -324,6 +449,44 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     expect(metal.symmetry).toBeNull();
   });
 
+  it("karıştırılmış alan yapı iddia etmez (mekânsal tutarlılık kapısı)", () => {
+    // GERÇEKÇİ fikstür: sürekli gürültü + yumuşak düşük bölge (iki değerli
+    // fikstür yanıltıyordu: aynı değerler karışınca komşuya düşüp YAPAY
+    // tutarlılık üretiyor — sınır `MIN_CLUSTER_COHESION` yorumunda yazılı).
+    const RES = 40;
+    const coherent = [];
+    for (let gy = 0; gy < RES; gy += 1) {
+      for (let gx = 0; gx < RES; gx += 1) {
+        const noise = ((((gx * 73 + gy * 151 + gx * gy * 7) % 181) + 181) % 181) / 181 - 0.5;
+        const dip = -300 * Math.max(0, 1 - Math.hypot(gx - 20, gy - 20) / 3.5);
+        coherent.push({
+          x: (gx + 0.5) / RES,
+          y: (gy + 0.5) / RES,
+          gx,
+          gy,
+          magnetic: 500 + noise * 90 + dip,
+        });
+      }
+    }
+    const opts = { frameWidthM: 12, frameLengthM: 12, gridRes: RES, sensitivityParams: { seedZ: 2.5 } };
+    const real = buildStructureDetections({ fusionGrid: coherent, ...opts });
+    expect(real.length).toBeGreaterThan(0);
+
+    // Aynı değerler, aynı hücreler — yalnız YERLERİ karıştırılmış (kontrol).
+    const values = coherent.map((c) => c.magnetic);
+    let seed = 20261106;
+    for (let i = values.length - 1; i > 0; i -= 1) {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      const j = seed % (i + 1);
+      const tmp = values[i];
+      values[i] = values[j];
+      values[j] = tmp;
+    }
+    const shuffledGrid = coherent.map((c, i) => ({ ...c, magnetic: values[i] }));
+    const control = buildStructureDetections({ fusionGrid: shuffledGrid, ...opts });
+    expect(control.length).toBeLessThan(real.length);
+  });
+
   it("pozitif küme metal olarak sınıflanır ve budanmadan çıkar", () => {
     // Tek hücre istatistiksel anomali olamaz (σ=0) — arka plan gürültüsü ekle
     const fusionGrid = [];
@@ -333,7 +496,9 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
         y: 0.5,
         gx,
         gy: 5,
-        magnetic: gx === 5 ? 500 : 0,
+        // Komşuları da yükselen tepe — tek hücrelik sıçrama artık iddia
+        // edilmiyor (`MIN_CLUSTER_COHESION`).
+        magnetic: 500 * Math.max(0, 1 - Math.abs(gx - 5) / 3),
         confidence: 0.6,
       });
     }
@@ -345,5 +510,14 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     });
     expect(dets).toHaveLength(1);
     expect(dets[0].type).toBe("metal");
+  });
+});
+describe("claimsAreaCells (kanıt kütlesi)", () => {
+  it("ayak izlerini toplar, ölçüsüz kaydı saymaz", async () => {
+    const { claimsAreaCells } = await import("../structureTiers.js");
+    expect(claimsAreaCells([{ area: 3 }, { area: 1 }, { area: 0 }])).toBe(4);
+    expect(claimsAreaCells([])).toBe(0);
+    expect(claimsAreaCells(null)).toBe(0);
+    expect(claimsAreaCells([{ area: null }, { area: -2 }, { area: 2 }])).toBe(2);
   });
 });

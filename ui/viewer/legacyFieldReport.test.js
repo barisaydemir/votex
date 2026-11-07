@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  REPORT_LABEL_LIMIT,
   buildCoverageTrailSvg,
   buildLegacyFieldReportHtml,
   buildScanChecklist,
@@ -243,5 +244,78 @@ describe("hassasiyet altbilgisi", () => {
   it("hassasiyet verilmeyince satır yoktur", () => {
     const html = buildLegacyFieldReportHtml({});
     expect(html).not.toContain("Hassasiyet:");
+  });
+});
+
+describe("saha doğrulama etiketleri (CANLI 3D boşluk)", () => {
+  const label = (extra = {}) => ({
+    key: "cihaz-ble-20261021-145804-380.bin|7.0|7.7",
+    verdict: "confirmed",
+    recording: "cihaz-ble-20261021-145804-380.bin",
+    scanX: 6.98,
+    scanY: 7.69,
+    widthM: 0.65,
+    lengthM: 0.76,
+    depthM: 18.64922488898069,
+    kind: "void",
+    at: "2026-10-25T12:00:00Z",
+    ...extra,
+  });
+
+  it("doğrulanan ve reddedilen etiketleri KONUMUYLA tabloya yazar", () => {
+    const html = buildLegacyFieldReportHtml({
+      scan,
+      coverage,
+      targets: [],
+      labels: [label(), label({ verdict: "rejected", scanX: 10.31, scanY: 1.66, widthM: 0.7, lengthM: 0.9, depthM: 13 })],
+    });
+    expect(html).toContain("Saha doğrulamaları · boşluk");
+    expect(html).toContain("1 doğrulandı · 1 reddedildi · 2 etiket");
+    // Konum liste/odak künyesiyle AYNI biçimde (tek biçimleyici).
+    expect(html).toContain("x 7.0 · y 7.7 m");
+    expect(html).toContain("x 10.3 · y 1.7 m");
+    expect(html).toContain("0.65 × 0.76 m");
+    expect(html).toContain("18.65 m");
+    expect(html).toContain("cihaz-ble-20261021-145804-380.bin");
+    expect(html).toContain("2026-10-25 12:00");
+    expect(html).toContain("Doğrulandı");
+    expect(html).toContain("Reddedildi");
+  });
+
+  it("etiket yokken \"sıfır etiket\" demez, durumu söyler", () => {
+    const html = buildLegacyFieldReportHtml({ scan, coverage, targets: [], labels: [] });
+    expect(html).toContain("Kayıtlı saha etiketi yok — CANLI 3D'de henüz boşluk doğrulanmadı/reddedilmedi.");
+    expect(html).not.toContain("0 doğrulandı");
+  });
+
+  it("depo okunamazsa bölümü eksik yazar (etiket yok DENMEZ)", () => {
+    const html = buildLegacyFieldReportHtml({
+      scan,
+      coverage,
+      targets: [],
+      labels: [],
+      labelError: "dosya kilitli",
+    });
+    expect(html).toContain("Saha etiketleri okunamadı: dosya kilitli — bu bölüm eksik.");
+  });
+
+  it("ölçü/derinlik yoksa \"—\" yazar, 0.00 m uydurmaz", () => {
+    const html = buildLegacyFieldReportHtml({
+      scan,
+      coverage,
+      targets: [],
+      labels: [label({ widthM: null, lengthM: undefined, depthM: null })],
+    });
+    expect(html).toContain("<td>—</td>");
+    expect(html).not.toContain("0.00 ×");
+    expect(html).not.toContain("0.00 m");
+  });
+
+  it("liste uzarsa ilk N etiketi basar, kuyruğu sayar", () => {
+    const many = Array.from({ length: REPORT_LABEL_LIMIT + 3 }, (_, i) =>
+      label({ scanX: i * 0.1, scanY: 1 })
+    );
+    const html = buildLegacyFieldReportHtml({ scan, coverage, targets: [], labels: many });
+    expect(html).toContain(`ilk ${REPORT_LABEL_LIMIT} gösterildi (+3)`);
   });
 });

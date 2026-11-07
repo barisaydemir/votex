@@ -336,7 +336,7 @@ describe('alan imzaları (ölçülen) bağlantısı', () => {
  */
 describe('harita modu bağlantısı (canlı)', () => {
   it('canlı nokta dönüşümü ve ısı biriktiricisi aynı bayrağı okur', () => {
-    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints()', 2800);
+    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null } = {})', 2800);
     expect(meterBody).toContain('legacyRowsToMeterPoints(shown, rows');
     expect(meterBody).toContain('...LIVE_MAP_MODE');
     const heatBody = fnBody(deviceSrc, 'function heatAccumulator()', 500);

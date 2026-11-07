@@ -45,11 +45,14 @@ import {
 } from "../app/appMode.js";
 import { applyIntelGroups } from "../app/intelPanels.js";
 import { readUiMemory, rememberModule, resolveStartModule } from "../app/uiMemory.js";
+import { ANALYTICS_EVENTS, trackEvent } from "../app/analytics.js";
 
 // Tüm modüllerin sözlüğü ve her modülün gösterdiği üst içerik, modül
 // sahipliğinin TEK kaynağından gelir (ui/app/appMode.js → MODULE_REGISTRY).
-// Hangilerinin BU derlemede görüneceğini mod belirler; VotexArtemis'te yalnız
-// legacy · tools · sys kalır. Burada paralel bir liste TUTMAYIN.
+// Hangilerinin BU derlemede görüneceğini mod belirler; VotexArtemis'te
+// live · legacy · tools · sys kalır (CANLI 3D 0.4.456'da paylaşılan modül
+// oldu: bağlı cihazın akışı Artemis'te de canlı 3B çizilir).
+// Burada paralel bir liste TUTMAYIN.
 const MODULES = moduleRegistry();
 
 /** hangi modülde hangi üst içerik görünür (other `hidden`) — kayıttan türer */
@@ -247,6 +250,8 @@ export async function setModule(name) {
   // Son seçilen sekme oturumlar arası hatırlanır (arayüz belleği TEK kaynak:
   // ui/app/uiMemory.js). Sekmeyi değiştiren tek yol burasıdır.
   rememberModule(name);
+  // Sekme kullanımı = özellik benimseme ölçüsü (rıza yoksa olay sessizce düşer).
+  trackEvent(ANALYTICS_EVENTS.tabOpened, { tab: name });
 
   // Sekme aktifliği
   document.querySelectorAll("#votex-ray .vr-btn").forEach((b) => {

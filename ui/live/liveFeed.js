@@ -22,25 +22,41 @@
  *  - Aynı nokta sayısıyla gelen tur sahneyi boşuna tazelemez; sahne
  *    kaldırılmışsa nokta sayısı aynı olsa da yüzey yeniden kurulur.
  *  - Okuma hatası nokta uydurmaz: tur atlanır, hata çağırana döner.
+ *  - SEVİYELEME ARTIMLIDIR (`levelOffsets.createLiveLeveler`): aynı yerin farklı
+ *    geçişteki ölçümü 100–1 100 nT kayıyor; eşik o sapmanın ortasından geçerse
+ *    yapı/boşluk iddiası iki ölçümün ortalaması olur. Kapanan blok DONAR, yani
+ *    eski nokta sonraki turlarda yer değiştirmez. Kural/bant TEK yerde
+ *    (`levelOffsets`); burada yalnız çağrılır.
+ *  - GÜRÜLTÜ TABANI HAM listeden ölçülür (`noiseFloor`): seviyeleme haritanın
+ *    TABANINI kaydırır, cihazın yayılımını değil. Ölçülen yayılım çizim
+ *    portuna geçer — satır o sayıyı yazar (`noiseFloorText`).
  */
 
 import { dataPointBounds } from "../hybrid/dataGrid.js";
 import { liveFrameFromBounds } from "../hybrid/frameScale.js";
+import { createLiveLeveler } from "./levelOffsets.js";
+import { noiseFloor } from "./noiseFloor.js";
 import { LIVE_MODE_LIVE } from "./liveStream.js";
 
 /**
  * CANLI girdi kutusunun boş hâli.
- * @returns {{points:Array, count:number}} `count:-1` = henüz tur atılmadı
+ *
+ * `leveler`: ARTIMLI seviyeleyici (blok sınırları indeksten, kapanan blok donar);
+ * kutunun kendisiyle birlikte sıfırlanır — yeni oturum eski ofseti taşımaz.
+ * @returns {{points:Array, count:number, leveler:object}}
+ *   `count:-1` = henüz tur atılmadı
  */
 export function emptyFeed() {
-  return { points: [], count: -1 };
+  return { points: [], count: -1, leveler: createLiveLeveler() };
 }
 
-/** Kutuyu boşalt (temizle düğmesi / oynatma başlangıcı). */
+/** Kutuyu ve seviyeleyiciyi boşalt (temizle düğmesi / oynatma başlangıcı). */
 export function resetFeed(feed) {
   if (!feed) return;
   feed.points = [];
   feed.count = -1;
+  // Önbellek eski geçmişi anlatıyor: ofsetler yeni veriye TAŞINMAZ.
+  feed.leveler?.reset?.();
 }
 
 /**
@@ -55,7 +71,8 @@ export function resetFeed(feed) {
  * @returns {{drawn:boolean, reason:string, points?:number, frame?:object|null,
  *   error?:*}} — `reason`: `no-feed` · `replay` · `no-reader` · `read-error` ·
  *   `hold` · `unchanged` · `live`; `frame`: canlı pencerede çizilen çerçeve
- *   (ölçüm yokken null = operatörün çerçevesi)
+ *   (ölçüm yokken null = operatörün çerçevesi). Çizilen dilim SEVİYELENMİŞ,
+ *   gürültü tabanı HAM listeden ölçülür (`levelOffsets` · `noiseFloor`).
  */
 export function runLiveTurn({
   feed,
@@ -94,11 +111,17 @@ export function runLiveTurn({
   if (points.length === feed.count && !sceneMissing) return { drawn: false, reason: "unchanged" };
   feed.count = points.length;
   const window = liveFrameFromBounds(dataPointBounds(points));
+  // Seviyeleme ARTIMLI: yalnız yeni noktalar işlenir, kapanmış bloklar donar.
+  // Seviyeleyici yoksa (dışarıdan kurulmuş kutu) noktalar olduğu gibi çizilir —
+  // uydurma ofset yok.
+  const leveled = typeof feed.leveler?.level === "function" ? feed.leveler.level(points) : points;
+  // Gürültü tabanı HAM listeden (seviyelemeden önce) ölçülür.
+  const noise = noiseFloor(points);
   surface?.draw?.(
-    points,
+    leveled,
     window.frame
-      ? { frame: window.frame, source: "measured" }
-      : { frame: null, source: "operator" },
+      ? { frame: window.frame, source: "measured", noise }
+      : { frame: null, source: "operator", noise },
   );
   render?.();
   return { drawn: true, reason: "live", points: points.length, frame: window.frame };

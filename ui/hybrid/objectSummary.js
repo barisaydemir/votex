@@ -696,6 +696,10 @@ export function objectRow(det = {}, index = 0) {
   const type = typeof det.type === "string" && det.type ? det.type : "unknown";
   const depth = num(det.depth);
   const confidence = num(det.confidence);
+  // BOŞLUK DEĞER TAŞIMAZ (`structureTiers.valueMeasured`): sınıfı geometriden
+  // gelir, manyetik genlikten değil. Satırda güven yüzdesi ve "güçlü/orta"
+  // sözcüğü yazılmaz; `tier` süzgeç/sıralama için korunur.
+  const valueMeasured = det.valueMeasured !== false && type !== "void";
   // Çok büyük tek parça obje değil anomali ALANIdır: etiketi BÖLGE olur,
   // ölçüsü yine yazılır (operatör 22 m'lik "oda" sanmasın).
   const region = det.region === true;
@@ -748,6 +752,11 @@ export function objectRow(det = {}, index = 0) {
     kind: det.kind || null,
     widthM: num(det.widthM),
     lengthM: num(det.lengthM),
+    // TARAMA KONUMU (m): yalnız ölçülen konumu geçiren yol yazar (CANLI 3D →
+    // `liveAnalysis.withScanPosition`). Verilmezse `null` — çerçeve göreli
+    // sayıyı "sahadaki konum" diye sunma.
+    scanX: num(det.scanX),
+    scanY: num(det.scanY),
     // Kaynak (ELIC/CSV/füzyon) satırda açıkça gösterilir. Aynı hedefe düşen
     // füzyon kopyası birleştirildiyse kaynak listesi KANIT olarak taşınır
     // (satır: "ELIC + füzyon"), ana `source` ölçümlü kanaldır (kademe sözcüğü
@@ -759,7 +768,9 @@ export function objectRow(det = {}, index = 0) {
     mergedFusionCount: num(det.mergedFusionCount) ?? 0,
     // Derinlik yalnız ölçülmüşse (depthKnown) gösterilir.
     depthM: det.depthKnown === true && depth !== null ? depth : null,
-    confidencePct: confidence === null ? null : Math.round(Math.max(0, Math.min(1, confidence)) * 100),
+    confidencePct: valueMeasured && confidence !== null
+      ? Math.round(Math.max(0, Math.min(1, confidence)) * 100)
+      : null,
     // Birleşik güvenin gerekçesi: "ELIC %79 + füzyon %46 → birleşik güven %89".
     // Tek kaynaklı satırda `null` (kart kanıt alanı o satırda güven türetmez).
     confidenceWhy: typeof det.confidenceWhy === "string" && det.confidenceWhy ? det.confidenceWhy : null,
@@ -768,7 +779,7 @@ export function objectRow(det = {}, index = 0) {
     // örtmez (operatör "iki ölçüm aynı şeyi mi gösteriyor?" sorusunu görür).
     conflict: det.conflict === true,
     conflictWhy: typeof det.conflictWhy === "string" && det.conflictWhy ? det.conflictWhy : null,
-    strengthWord: tierWord(det.tier),
+    strengthWord: valueMeasured ? tierWord(det.tier) : null,
     tier: typeof det.tier === "string" ? det.tier : null,
     // Kademenin GEREKÇESİ (ölçülü satırlarda `sensitivity.measuredTierEvidence`
     // çıktısı): kart "Neden" satırını bundan yazar, eşik yeniden hesaplanmaz.
@@ -776,6 +787,11 @@ export function objectRow(det = {}, index = 0) {
     // Sıralama anahtarı: güçlü → orta → zayıf (bkz. STRENGTH_RANK).
     strengthRank: STRENGTH_RANK[det.tier] ?? MEASURED_STRENGTH_RANK,
     zScore: num(det.zScore),
+    // KANIT KÜTLESİ (ölçülen ayak izi, hücre): `structureTiers` her tespite
+    // `area` yazar; ELIC/CSV satırlarında alan yok → `null` (uydurulmaz).
+    // Satır bunu basar: kaba ızgarada tespit SAYISI yanlı, kaplanan hücre doğru
+    // ölçüdür (`structureTiers.claimsAreaCells`).
+    area: num(det.area),
   };
 }
 
@@ -874,12 +890,56 @@ export function formatObjectDepth(row = {}) {
 }
 
 /**
+ * 3B SAHNE ETİKETİ — bulunan yapının sahada okunan adı (+ ÖLÇÜLEN derinlik).
+ *
+ * Operatör isteği (0.4.420): "bulunan yapılarda etiket olsun". Sözcükler TEK
+ * kaynaktan gelir: tür etiketi `objectRow`dan, kanıtı yetmeyen tünel
+ * `tunnelSupport` kapısından (TÜNEL değil KORİDOR ADAYI), host'u geri çekilen
+ * kırmızı kendi etiketinden (0.4.370). Derinlik YALNIZ ölçülmüşse yazılır
+ * (`depthKnown`); ölçü yoksa etiket derinlik iddia etmez. Sahne etiketi liste
+ * satırı DEĞİLDİR (numara/şekil/konum taşımaz) — 3B'de okunacak kısa addır.
+ *
+ * @param {Object} det — tespit (`structureTiers` / `liveAnalysis` çıktısı)
+ * @returns {{ok:boolean, text:string, label:string, depthM:number|null}}
+ */
+export function objectSceneLabel(det = {}) {
+  const row = objectRow(det);
+  const support = row.type === "tunnel" ? tunnelSupport(det) : null;
+  const label = row.type === "tunnel" && support && support.ok !== true
+    ? TUNNEL_CANDIDATE_LABEL
+    : (row.independent ? INDEPENDENT_METAL_LABEL : row.label);
+  const depthText = row.depthM === null ? "" : ` · ${fmt1(row.depthM)} m`;
+  return { ok: true, text: `${label}${depthText}`, label, depthM: row.depthM };
+}
+
+/**
+ * Tespitin SAHADAKİ konumu: "x 10.31 · y 1.66 m (tarama başlangıcına göre)".
+ *
+ * Sıfır noktası cihazın tarama başlangıcıdır (kayıttaki `#2/#3` koordinatı).
+ * Ölçüm yoksa metin BOŞ — çerçeve göreli bir sayı konum diye yazılmaz.
+ * @param {Object} row — objectRow çıktısı
+ */
+export function formatObjectScanPosition(row = {}) {
+  const x = num(row.scanX);
+  const y = num(row.scanY);
+  if (x === null || y === null) return "";
+  return `x ${fmt1(x)} · y ${fmt1(y)} m`;
+}
+
+/**
  * Tek satır obje metni: "1 · ODA · 4.2 × 3.1 m · 2.6 m derinlik · %78 güven".
  * @param {Object} row — objectRow çıktısı
  * @param {number} [n=1] — operatöre gösterilen sıra numarası (1 tabanlı)
  */
 export function formatObjectRow(row = {}, n = 1) {
   const parts = [String(n), row.label || "OBJE", formatObjectSize(row), formatObjectDepth(row)];
+  // Kanıt kütlesi YALNIZ ölçüldüyse yazılır: ELIC/CSV satırında `area` yoktur,
+  // "0 hücre" yazmak ölçüm olmayan yere ölçüm iddiası olurdu.
+  const massCells = num(row.area);
+  if (massCells !== null && massCells >= 1) parts.push(`kanıt ${Math.round(massCells)} hücre`);
+  // Sahadaki konum yalnız ÖLÇÜLDÜYSE yazılır (CANLI 3D kaydında cihaz koordinatı).
+  const scanPos = formatObjectScanPosition(row);
+  if (scanPos) parts.push(`konum ${scanPos}`);
   // Şekil yalnız ÖLÇÜDEN çıkmışsa yazılır: "belirsiz" satırı uzatmaz, bant dışı
   // ölçüde tür iddia edilmez.
   if (row.shape && row.shape !== "unknown" && !row.region) parts.push(row.shapeLabel || row.shape);
@@ -946,6 +1006,13 @@ export function objectCardFields(row = {}) {
       }]
       : []),
     { label: "Ölçü", value: formatObjectSize(row) },
+    // Sahada bulunabilmesi için konum: sıfır noktası tarama başlangıcı.
+    ...(formatObjectScanPosition(row)
+      ? [{
+        label: "Konum",
+        value: `${formatObjectScanPosition(row)} (tarama başlangıcına göre)`,
+      }]
+      : []),
     { label: "Derinlik", value: formatObjectDepth(row) },
     { label: "Katman", value: formatDepthLayerText(row.depthM) },
     { label: "Güven", value: conf === null ? "belirsiz" : `%${conf}${tier}` },

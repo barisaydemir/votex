@@ -103,8 +103,8 @@ function noteDrop(counts, firstRows, code, index) {
  * Satırları analiz için birim dönüşümünden geçirir ve raporu üretir.
  *
  * @param {Array<Array<unknown>>} rows
- * @param {{xm:number, ym:number, bx:number, by:number, bz:number}|null} cols
- *   `btStream.resolveLegacyFieldColumns` çıktısı (sütun indeksleri)
+ * @param {{xm:number, ym:number, zm?:number, bx:number, by:number, bz:number}|null} cols
+ *   `btStream.resolveLegacyFieldColumns` çıktısı (sütun indeksleri; `zm` -1/yoksa ölçeklenmez)
  * @param {{unit?:string}} [options]
  * @returns {{rows:Array<Array<unknown>>, report:{
  *   unit:string, unitLabel:string, factor:number, verified:boolean,
@@ -166,6 +166,10 @@ export function convertRowsForAnalysis(rows, cols, options = {}) {
       const scaled = row.slice();
       scaled[cols.xm] = x * unit.factor;
       scaled[cols.ym] = y * unit.factor;
+      if (cols.zm != null && cols.zm >= 0) {
+        const z = cellNumber(row[cols.zm]);
+        if (z != null) scaled[cols.zm] = z * unit.factor;
+      }
       out[i] = scaled;
     }
   }

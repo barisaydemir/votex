@@ -1040,10 +1040,18 @@ export async function saveDeviceFieldRoles(roles) {
  *
  * @returns {Array<{x:number,y:number,z:number|null,magnetic:number}>}
  */
-export function deviceMeterPoints() {
+export function deviceMeterPoints({ frame = null } = {}) {
   const values = assembler().values();
   const count = Array.isArray(values) ? values.length : 0;
-  if (count === _meterPoints.count) return _meterPoints.points;
+  // Operatör metrajı önbellek ANAHTARINA girer: EN/BOY değişince sıra ızgarası
+  // yeniden kurulur (yoksa ızgara eski metrajda kalırdı).
+  const frameKey =
+    frame && Number(frame.widthM) > 0 && Number(frame.lengthM) > 0
+      ? `${Number(frame.widthM)}x${Number(frame.lengthM)}`
+      : "";
+  if (count === _meterPoints.count && frameKey === (_meterPoints.frameKey || "")) {
+    return _meterPoints.points;
+  }
   const { columns, rows } = collectLegacyRows(values);
   const roles = currentFieldRoles();
   const mapped = Object.keys(roles).length > 0 ? applyFieldRoles(columns, roles) : null;
@@ -1067,6 +1075,8 @@ export function deviceMeterPoints() {
       rows,
       stepIndex,
       valueIndex: cols ? Number(cols.bx) : -1,
+      // Operatör metrajı verilmişse ızgara o EN/BOY içine kurulur.
+      frame,
     });
     if (grid.ok) {
       points = grid.points;
@@ -1082,6 +1092,7 @@ export function deviceMeterPoints() {
   }
   _meterPoints = {
     count,
+    frameKey,
     points,
     // Tam cümle durum satırı/log için, kısa künye kart içindeki dar satırlar için.
     positionNote,

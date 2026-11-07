@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { FIELD_ROLES } from '../../device/fieldRoles.js';
-import { NO_ROLE_OPTION, ROLE_SELECT_ATTR, ROLES_VIEW_IDS, renderRolesView } from '../deviceRolesView.js';
+import {
+  NO_ROLE_OPTION,
+  ROLE_SELECT_ATTR,
+  ROLES_VIEW_IDS,
+  SIGNATURE_ROW_ATTR,
+  renderFieldSignatures,
+  renderRolesView,
+} from '../deviceRolesView.js';
 
 class FakeElement {
   constructor(tag = 'div') {
@@ -35,6 +42,7 @@ function setup() {
     [ROLES_VIEW_IDS.suggest]: new FakeElement(),
     [ROLES_VIEW_IDS.suggestNote]: new FakeElement(),
     [ROLES_VIEW_IDS.suggestBtn]: new FakeElement('button'),
+    [ROLES_VIEW_IDS.fields]: new FakeElement(),
   };
   const doc = {
     getElementById: (id) => slots[id] || null,
@@ -97,7 +105,7 @@ describe('alan eşleme görünümü', () => {
     const { doc, slots } = setup();
     renderRolesView(doc, { deviceKey: 'ble:HB-1', roles: { bx: 'x' }, inventoryNames: ['x'] });
     const text = slots[ROLES_VIEW_IDS.status].textContent;
-    expect(text).toContain('1/6 rol eşlendi');
+    expect(text).toContain('1/8 rol eşlendi');
     expect(text).toContain('eksik: Konum X');
   });
 
@@ -158,9 +166,73 @@ describe('alan eşleme görünümü', () => {
     expect(slots[ROLES_VIEW_IDS.suggestBtn].textContent).toBe('✨ Öneri eşleşiyor');
   });
 
+  it('her alanın ÖLÇÜLEN imzasını satır satır basar', () => {
+    const { doc, slots } = setup();
+    const fields = Array.from({ length: 12 }, (_, i) => ({
+      name: `#${i + 1}`,
+      index: i + 1,
+      signature: i === 1 || i === 2 ? 'konum' : i === 10 ? 'sabit' : 'tanımsız',
+      label: i === 1 || i === 2 ? 'konum' : i === 10 ? 'sabit · hep aynı değer' : 'tanımsız',
+      note: i === 1 ? 'hücre içi yayılım 1,27 cm · aralık 51…1319' : 'veri bu alanı adlandırmaya yetmiyor',
+      samples: 160,
+    }));
+    renderRolesView(doc, {
+      roles: {},
+      inventoryNames: fields.map((f) => f.name),
+      signatures: { measured: true, reason: '', rows: 160, cells: 40, fields },
+    });
+    const slot = slots[ROLES_VIEW_IDS.fields];
+    expect(slot.hidden).toBe(false);
+    expect(slot.children).toHaveLength(12);
+    const first = slot.children[1]; // #2
+    expect(first.getAttribute(SIGNATURE_ROW_ATTR)).toBe('konum');
+    expect(first.children.map((c) => c.textContent)).toEqual([
+      '#2',
+      'konum',
+      'hücre içi yayılım 1,27 cm · aralık 51…1319',
+    ]);
+    expect(first.children[2].getAttribute('title')).toContain('hücre içi yayılım');
+    expect(slot.children[10].children[1].textContent).toBe('sabit · hep aynı değer');
+  });
+
+  it('ölçüm yoksa ALAN ADI yazmaz, sebebini yazar', () => {
+    const { doc, slots } = setup();
+    const fields = Array.from({ length: 12 }, (_, i) => ({
+      name: `#${i + 1}`,
+      index: i + 1,
+      signature: null,
+      label: 'ölçüm yok',
+      note: 'imza için en az 60 satır gerekir (12 var)',
+      samples: 12,
+    }));
+    renderFieldSignatures(doc, {
+      measured: false,
+      reason: 'imza için en az 60 satır gerekir (12 var)',
+      rows: 12,
+      cells: 0,
+      fields,
+    });
+    const slot = slots[ROLES_VIEW_IDS.fields];
+    expect(slot.hidden).toBe(false);
+    expect(slot.children).toHaveLength(0);
+    expect(slot.textContent).toContain('ölçüm yok');
+    expect(slot.textContent).toContain('en az 60 satır');
+    expect(slot.textContent).toContain('Alan imzaları:');
+    expect(slot.textContent).not.toContain('konum');
+    expect(slot.textContent).not.toContain('#1');
+  });
+
+  it('imza verisi yoksa yuva gizli kalır (boş iddia basılmaz)', () => {
+    const { doc, slots } = setup();
+    renderRolesView(doc, { roles: {}, inventoryNames: ['#1'] });
+    expect(slots[ROLES_VIEW_IDS.fields].hidden).toBe(true);
+    expect(slots[ROLES_VIEW_IDS.fields].textContent).toBe('');
+  });
+
   it('eksik yuvalarda patlamaz', () => {
     const doc = { getElementById: () => null, createElement: () => new FakeElement() };
     expect(() => renderRolesView(doc, { roles: {} })).not.toThrow();
     expect(() => renderRolesView(null, {})).not.toThrow();
+    expect(() => renderFieldSignatures(null, { measured: true, fields: [] })).not.toThrow();
   });
 });

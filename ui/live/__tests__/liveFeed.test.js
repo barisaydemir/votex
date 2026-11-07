@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { emptyFeed, resetFeed, runLiveTurn } from "../liveFeed.js";
+import { noiseFloor } from "../noiseFloor.js";
 import { LIVE_MODE_REPLAY } from "../liveStream.js";
 
 /**
@@ -60,7 +61,7 @@ describe("runLiveTurn", () => {
     const h = harness();
     const result = h.turn(() => []);
     expect(result).toEqual({ drawn: true, reason: "live", points: 0, frame: null });
-    expect(h.draw).toHaveBeenCalledWith([], { frame: null, source: "operator" });
+    expect(h.draw).toHaveBeenCalledWith([], expect.objectContaining({ frame: null, source: "operator" }));
     expect(h.render).toHaveBeenCalledTimes(1);
     expect(h.feed.count).toBe(0);
   });
@@ -73,7 +74,10 @@ describe("runLiveTurn", () => {
     expect(result.frame).toEqual({ widthM: 5.1, lengthM: 5.1, square: true });
     expect(h.draw).toHaveBeenCalledWith(
       [point(0, 0), point(5, 0), point(0, 5), point(5, 5)],
-      { frame: { widthM: 5.1, lengthM: 5.1, square: true }, source: "measured" },
+      expect.objectContaining({
+        frame: { widthM: 5.1, lengthM: 5.1, square: true },
+        source: "measured",
+      }),
     );
   });
 
@@ -108,10 +112,10 @@ describe("runLiveTurn", () => {
     h.draw.mockClear();
     const result = h.turn(() => [point(5, 5)]);
     expect(result.drawn).toBe(true);
-    expect(h.draw).toHaveBeenCalledWith([point(5, 5)], {
+    expect(h.draw).toHaveBeenCalledWith([point(5, 5)], expect.objectContaining({
       frame: { widthM: 1, lengthM: 1, square: true },
       source: "measured",
-    });
+    }));
   });
 
   it("cihaz sessizken yüklü kaydın yüzeyi KORUNUR (mod canlıya döndü diye silinmez)", () => {
@@ -140,7 +144,10 @@ describe("runLiveTurn", () => {
     expect(result.frame).toEqual({ widthM: 4.1, lengthM: 4.1, square: true });
     expect(h.draw).toHaveBeenCalledWith(
       [point(0, 0), point(2, 2), point(4, 4)],
-      { frame: { widthM: 4.1, lengthM: 4.1, square: true }, source: "measured" },
+      expect.objectContaining({
+        frame: { widthM: 4.1, lengthM: 4.1, square: true },
+        source: "measured",
+      }),
     );
   });
 
@@ -148,7 +155,7 @@ describe("runLiveTurn", () => {
     const h = harness({ held: { points: [], plan: { gridRes: 96 } } });
     const result = h.turn(() => []);
     expect(result.reason).toBe("live");
-    expect(h.draw).toHaveBeenCalledWith([], { frame: null, source: "operator" });
+    expect(h.draw).toHaveBeenCalledWith([], expect.objectContaining({ frame: null, source: "operator" }));
   });
 
   it("birim şüphesi (500 m üstü) penceresi kurulmaz: operatör çerçevesi çizilir", () => {
@@ -158,7 +165,7 @@ describe("runLiveTurn", () => {
     expect(result.frame).toBeNull();
     expect(h.draw).toHaveBeenCalledWith(
       [point(0, 0), point(900, 0)],
-      { frame: null, source: "operator" },
+      expect.objectContaining({ frame: null, source: "operator" }),
     );
   });
 
@@ -166,8 +173,70 @@ describe("runLiveTurn", () => {
     const h = harness();
     h.turn(() => [point(0, 0)]);
     resetFeed(h.feed);
-    expect(h.feed).toEqual({ points: [], count: -1 });
+    expect(h.feed.points).toEqual([]);
+    expect(h.feed.count).toBe(-1);
     expect(h.turn(() => []).drawn).toBe(true);
+  });
+
+  it("çizilen dilim SEVİYELENMİŞ değerlerdir (blok ofseti çizime yansır)", () => {
+    const h = harness();
+    // Blok = 400 örnek (varsayılan): sonraki bloklar aynı yerleri +600 nT ile
+    // ölçüyor — 2. blok kapanınca kayması ölçülüp düzeltilir.
+    const scan = (shift) => {
+      const out = [];
+      for (let i = 0; i < 400; i += 1) out.push(point((i % 10) * 0.5, Math.floor(i / 10) * 0.5, 200 + shift));
+      return out;
+    };
+    h.turn(() => scan(0));
+    expect(h.draw.mock.calls.at(-1)[0][0].magnetic).toBe(200);
+    h.draw.mockClear();
+    // 3 blok: blok 1 kapanınca kayması ölçülür (2. bloğun ofseti blok 1'in
+    // kapanışında çözülür), blok 2 açıkken blok 1'in ofsetini ödünç alır.
+    h.turn(() => [...scan(0), ...scan(600), ...scan(600)]);
+    const drawn = h.draw.mock.calls.at(-1)[0];
+    expect(drawn).toHaveLength(1200);
+    // İlk blok DONMUŞ: ham değeri korunur. Sonraki bloklar seviyelenir.
+    expect(drawn[0].magnetic).toBe(200);
+    expect(drawn[799].magnetic).toBe(200);
+    expect(drawn[1199].magnetic).toBe(200);
+    expect(h.feed.leveler.summary()).toEqual({
+      blocks: 2,
+      correctedBlocks: 1,
+      offsetRange: 600,
+      samples: 1200,
+      detail: [
+        { block: 0, shared: 0, offset: 0, gain: null },
+        { block: 1, shared: 400, offset: 600, gain: 1 },
+      ],
+    });
+  });
+
+  it("gürültü tabanı HAM listeden geçer (seviyeleme cihaz gürültüsünü şişirmez)", () => {
+    const h = harness();
+    // Durgun okuma (aynı noktada 8 kez) + geniş tarama: gürültü ölçülebilir.
+    const raw = [];
+    for (let i = 0; i < 8; i += 1) raw.push(point(1, 1, 100 + (i % 2 ? 1 : -1)));
+    for (let i = 0; i < 40; i += 1) raw.push(point(1 + i * 0.5, 2, 200 + i));
+    h.turn(() => raw);
+    const spec = h.draw.mock.calls.at(-1)[1];
+    expect(spec.noise).toEqual(noiseFloor(raw));
+    expect(spec.noise.measured).toBe(true);
+  });
+
+  it("resetFeed seviyeleyiciyi de sıfırlar (eski blok ofseti taşınmaz)", () => {
+    const h = harness();
+    const scan = (shift) => Array.from({ length: 420 }, (_, i) => point((i % 10) * 0.5, Math.floor(i / 10) * 0.5, 200 + shift));
+    h.turn(() => scan(0));
+    resetFeed(h.feed);
+    const reset = h.feed.leveler.summary();
+    expect(reset.blocks).toBe(0);
+    expect(reset.correctedBlocks).toBe(0);
+    expect(reset.samples).toBe(0);
+    expect(reset.detail).toEqual([]);
+    // Yeni oturumun verisi ham seviyede başlar.
+    const again = h.turn(() => scan(600));
+    expect(again.drawn).toBe(true);
+    expect(h.draw.mock.calls.at(-1)[0][0].magnetic).toBe(800);
   });
 
   it("besleme kutusu yoksa hiçbir şey yapılmaz", () => {

@@ -156,6 +156,9 @@ const LIVE_IDS = [
   "live-analysis-note",
   "live-leveling-note",
   "live-structure-list",
+  // KATLANIR Tespitler kartı: satırlar ilk geldiğinde açılır.
+  "live-detections-fold",
+  "live-detections-sub",
   "btn-live-verdict-confirmed",
   "btn-live-verdict-rejected",
   "live-label-summary",
@@ -883,6 +886,9 @@ describe("CANLI 3D paneli", () => {
     // Liste VE sahne aynı tespit kümesinden: satır sayısı = gövde sayısı.
     const rows = els["live-structure-list"].children;
     expect(rows.length).toBeGreaterThan(0);
+    // KATLANIR kart: ilk satırlarla açılır (sayı özette kalır, sonuç görünür).
+    expect(els["live-detections-fold"].open).toBe(true);
+    expect(els["live-detections-sub"].textContent).toContain("tespit");
     const group = liveStructuresGroup(state.scene);
     expect(group).not.toBeNull();
     expect(group.children.length).toBe(rows.length);
@@ -899,6 +905,8 @@ describe("CANLI 3D paneli", () => {
     els["btn-live-clear"].click();
     expect(liveStructuresGroup(state.scene)).toBeNull();
     expect(els["live-structure-list"].children.length).toBe(0);
+    // Liste boşalınca kart kapanır (özet satırı kalır).
+    expect(els["live-detections-fold"].open).toBe(false);
     // Eş zamanlı analiz varsayılan AÇIK: temizlikten sonra satır "henüz koşmadı"
     // ya da "eş zamanlı" der — ikisi de "eski sonuç yok" demektir, bulgu yazmaz.
     expect(els["live-analysis-note"].textContent).toMatch(/henüz koşmadı|eş zamanlı/);

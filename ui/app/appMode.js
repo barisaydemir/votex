@@ -2,7 +2,7 @@
  * appMode.js — Tek kaynak ağacı, iki program.
  *
  *   elic    → VOTEX      (Proton ELIC / DTA; GÖRÜNTÜ · CSV · HİBRİT · CANLI 3D · ARAÇLAR · SİSTEM)
- *   artemis → VOTEXARTEMIS (Artemis cihazı / LEGACY3DMAG; LEGACY3DMAG · ARAÇLAR · SİSTEM)
+ *   artemis → VOTEXARTEMIS (Artemis cihazı / LEGACY3DMAG; CANLI 3D · LEGACY3DMAG · ARAÇLAR · SİSTEM)
  *
  * Ayrım derleme zamanındadır: `vite build --mode artemis` → `.env.artemis`
  * dosyasındaki `VITE_APP_MODE=artemis` okur ve çıktıyı `dist-artemis/` altına
@@ -90,7 +90,11 @@ export const MODULE_REGISTRY = Object.freeze({
     lazy: true,
   }),
   live: Object.freeze({
-    owner: APP_MODE_ELIC,
+    // 0.4.456: CANLI 3D PAYLAŞILAN modüldür. Artemis operatörü bağlı cihazın
+    // akışını canlı 3B'de görmek istedi (boşluk mavi · metal kırmızı · derinlik
+    // sinyalden); hat zaten vardı ama modül ELIC sahibi olduğu için Artemis
+    // derlemesinde ray butonu SİLİNİYORDU. Sahip değişti, hat değişmedi.
+    owner: MODULE_OWNER_SHARED,
     label: "CANLI 3D",
     note: "AKIŞ / KAYIT / OYNATMA",
     fold: Object.freeze(["live-fold"]),

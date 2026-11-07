@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   RECONNECT_BASE_DELAY_MS,
-  RECONNECT_MAX_ATTEMPTS,
   RECONNECT_MAX_DELAY_MS,
   reconnectDecision,
   reconnectDelayMs,
@@ -22,10 +21,11 @@ describe('yeniden bağlanma politikası', () => {
     expect(d).toEqual({ action: 'idle', attempt: 0, delayMs: 0 });
   });
 
-  it('sınır aşıldığında bırakır (sonsuz döngü yok)', () => {
-    const d = reconnectDecision({ attempt: RECONNECT_MAX_ATTEMPTS, now: 1000 });
-    expect(d.action).toBe('give-up');
-    expect(reconnectText({ attempt: RECONNECT_MAX_ATTEMPTS })).toContain('bırakıldı');
+  it('deneme sayısı SINIRSIZDIR — yüksek denemede bile bırakmaz', () => {
+    const d = reconnectDecision({ attempt: 50, now: 1000 });
+    expect(d.action).toBe('connect');
+    expect(reconnectText({ attempt: 50 })).toContain('deneme 51');
+    expect(reconnectText({ attempt: 50 })).not.toContain('bırakıldı');
   });
 
   it('zamanı gelmemiş denemede kalan süreyi söyler, gelen denemede connect der', () => {
@@ -37,7 +37,7 @@ describe('yeniden bağlanma politikası', () => {
 
   it('metin deneme sayısını, kalan süreyi ve hatayı yazar', () => {
     const text = reconnectText({ attempt: 1, nextInMs: 1500, error: 'cihaz koptu' });
-    expect(text).toContain('2/');
+    expect(text).toContain('deneme 2');
     expect(text).toContain('1.5 sn sonra');
     expect(text).toContain('cihaz koptu');
     expect(reconnectText({ attempt: 1, nextInMs: 0 })).toContain('şimdi');

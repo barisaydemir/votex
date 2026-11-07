@@ -4677,6 +4677,244 @@ button.hint-row:disabled {
   color: var(--hud-warn);
 }
 
+/* ═══ SAHA KATMANI (K1+K2) — YALNIZ dokunmatik + dar ekran ═══
+   Karar JS'te (`ui/app/fieldMode.js`): medya sorgusu eşleşmezse `data-saha`
+   YAZILMAZ, yani masaüstünde bu bloktaki hiçbir kural uygulanmaz. Buraya
+   kapsamsız (masaüstünü etkileyen) kural yazma; her seçici
+   `body[data-saha="1"]` ile başlar. Yeni panel/liste/sayaç da yazma — var olan
+   yüzeyler yalnız yeniden yerleştirilir. */
+#saha-chip,
+#saha-cards-hint { display: none; }
+
+body[data-saha="1"] #saha-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  align-self: center;
+  padding: 0.28rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sharp);
+  background: rgba(62, 220, 140, 0.08);
+  color: var(--text);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* 3B İLK EKRAN: sahne üstte ve viewport'un en az %62'si; paneller alt şerit. */
+body[data-saha="1"] .layout {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+body[data-saha="1"] #panel-stage {
+  order: -1;
+  grid-column: 1;
+  min-height: 62dvh;
+}
+body[data-saha="1"] #panel-stage > .viewer-3d {
+  min-height: calc(62dvh - 3rem);
+}
+body[data-saha="1"] #panel-ops {
+  order: 1;
+  grid-column: 1;
+  max-height: 30dvh;
+}
+body[data-saha="1"] #panel-intel {
+  order: 2;
+  grid-column: 1;
+  max-height: 40dvh;
+}
+
+/* ÖLÜ SEKME YOK: masaüstü modülleri ve masaüstüne ait başlık düğmeleri gizlenir
+   (gizlenen şey devre dışı gösterilmez; çip ne açık olduğunu söyler). */
+body[data-saha="1"] .vr-btn[data-mod="image"],
+body[data-saha="1"] .vr-btn[data-mod="csv"],
+body[data-saha="1"] .vr-btn[data-mod="legacy"],
+body[data-saha="1"] .vr-btn[data-mod="tools"],
+body[data-saha="1"] .vr-btn[data-mod="hybrid"],
+body[data-saha="1"] .vr-btn[data-mod="sys"],
+body[data-saha="1"] #btn-launch-dta,
+body[data-saha="1"] #btn-launch-vpe,
+body[data-saha="1"] #btn-interpret-votex {
+  display: none;
+}
+
+/* ═══ K3 — SAHA TESPİT ŞERİDİ: AYNI liste, alt şeritte büyük dokunma kartları
+   Yeni liste/kural YOK: kart metnini panel yazar (`objectSummary.formatObjectRow`)
+   ve dokunma mevcut seçim yolundan geçer (`activateRowAt` → `applySelection` →
+   `flyCameraTo`) — burada ikinci bir seçim/odak/kamera kodu yok, yalnız yerleşim.
+   Şerit GÖRÜNÜR ALANA sabitlenir: panelin `.glass` bulanıklığı `position: fixed`
+   için kapsayıcı blok yaratıyor, bu yüzden saha modunda o bulanıklık kapanır
+   (panelin zemini zaten opak gradyan). */
+body[data-saha="1"] #panel-intel { backdrop-filter: none; }
+
+body[data-saha="1"] #live-detections-fold {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  max-height: 45dvh;
+  overflow: hidden;
+  /* `!important` gerekiyor: kartın `index.html`deki satır içi
+     `margin-bottom:0.45rem`i saha modunda şeridi ekranın 6 px üstünde
+     bırakıyordu (ölçüldü) — alt kenara oturması için sıfırlanır. */
+  margin: 0 !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border: 1px solid var(--glass-edge);
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(180deg, rgba(10, 14, 20, 0.95), rgba(6, 10, 14, 0.99));
+  box-shadow: 0 -10px 26px rgba(0, 0, 0, 0.55);
+}
+
+/* Şerit HEP AÇIK: başlık satırı dokunmaya kapalı — operatör şeridi kazara
+   kapatıp kartları kaybetmesin (açma/kapama panelin kendi kuralında). */
+body[data-saha="1"] #live-detections-fold > summary {
+  pointer-events: none;
+  padding: 0.28rem 0.7rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 0.58rem;
+}
+
+body[data-saha="1"] #saha-cards-hint {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid rgba(62, 220, 140, 0.45);
+  border-radius: 99px;
+  color: var(--hud-ok);
+  letter-spacing: 0.04em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+body[data-saha="1"] #live-detections-fold > .dta-settings {
+  padding: 0.4rem 0 0.45rem;
+  gap: 0.2rem;
+}
+
+/* KARTLAR: yatay şerit, kaydırılabilir; her kart bir dokunma hedefi
+   (4.1rem ≈ 66 px yükseklik — parmakla ıskalanmaz). */
+body[data-saha="1"] #live-structure-list {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0 0.7rem 0.2rem;
+  font-size: 0.86rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+}
+
+body[data-saha="1"] #live-structure-list li {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: 18.5rem;
+  min-height: 4.8rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  line-height: 1.3;
+  scroll-snap-align: start;
+}
+
+body[data-saha="1"] #live-structure-list li.active {
+  background: rgba(62, 220, 140, 0.16);
+  border-color: rgba(62, 220, 140, 0.8);
+  box-shadow: inset 0 0 0 1px rgba(62, 220, 140, 0.55), 0 0 14px rgba(62, 220, 140, 0.2);
+  color: #f1fbf5;
+}
+
+body[data-saha="1"] #live-structure-list li.obj-row-void {
+  box-shadow: inset 3px 0 0 rgba(31, 94, 255, 0.9);
+}
+
+/* Satır yokken boş bar ekranın altında durmaz. */
+body[data-saha="1"] #live-detections-fold:has(#live-structure-list:empty) { display: none; }
+
+/* ═══ K4 — KERTERİZ & MENZİL ŞERİDİ: 3B'nin ÜSTÜNDE, yalnız saha modunda
+   Ok açısı YALNIZ veri çerçevesindeki kerterizdir (`fieldBearing`): kamera
+   döndükçe ok DÖNMEZ — pusula kuzeyi ya da ekran yönü iddiası yoktur.
+   Metin tespitin `range.text`idir (`hybrid/targetRange`); burada ikinci bir
+   mesafe/açı hesabı ya da biçim yazma. Şerit akışta durur (sahne HUD'unun üst
+   pusulasını örtmez), sadece okunur — dokunma hedefi değildir. */
+#saha-bearing { display: none; }
+
+body[data-saha="1"] #saha-bearing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.35rem;
+  padding: 0.32rem 0.7rem;
+  border: 1px solid rgba(126, 200, 232, 0.38);
+  border-radius: 8px;
+  background: rgba(6, 11, 16, 0.9);
+  color: var(--text);
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+/* Sunucu tarafı gizler ([[hidden]]) — CSS `display:flex` onu ezmesin. */
+body[data-saha="1"] #saha-bearing[hidden] { display: none; }
+
+body[data-saha="1"] #saha-bearing .saha-bearing-label {
+  color: rgba(126, 200, 232, 0.9);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+body[data-saha="1"] #saha-bearing .saha-bearing-text {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+body[data-saha="1"] #saha-bearing .saha-bearing-dial {
+  position: relative;
+  flex: 0 0 auto;
+  width: 1.45rem;
+  height: 1.45rem;
+  border: 1px solid rgba(126, 200, 232, 0.45);
+  border-radius: 50%;
+}
+
+body[data-saha="1"] #saha-bearing .saha-bearing-needle {
+  position: absolute;
+  inset: 0;
+  transition: transform 140ms ease-out;
+}
+
+/* Ok +x yönünde doğar (veri çerçevesi: 0° = haritanın sağı) ve kerteriz kadar
+   saat yönünde döner: 90° aşağı, 180° sola. Kamera açısı eklenmez. */
+body[data-saha="1"] #saha-bearing .saha-bearing-needle::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 9px solid var(--hud-warn);
+  transform: translateY(-50%);
+}
+
 /* ═══ Touch / Tablet İyileştirmeleri ═══ */
 
 /* Genel touch ayarları */

@@ -38,9 +38,16 @@ export const PROFILE_NO_UNIT_TEXT = 'birim belirtilmedi';
  * HAZIR profiller — yalnız ölçülen akışla eşleşince devreye girer.
  *
  * `votex-ble-12`: operatörün gerçek ham dökümünde ölçüldü (12 alanlı başlıksız
- * satırlar; `#2/#3` ters korelasyonlu konum, `#4–#6` hareketle salınan
+ * satırlar; `#2/#3` bu profilde KONUM rolüdür, `#4–#6` hareketle salınan
  * manyetik). Operatör sırayı onayladı (21 Ekim 2026) ve birimi cm, alanı
  * 4 × 3 m verdi. Yeni bir cihaz eklenecekse sıra O CİHAZIN kılavuzundan gelir.
+ *
+ * TUZAK (0.4.424'te ölçüldü): bu sıra "konum" DER demek değildir — arşivdeki
+ * 10 kaydın 10'unda `#2/#3` çifti **sabit büyüklüklü** (1 002–1 046, CV
+ * %1,5–7,0) bir vektördür, yani yürüyüş değil **eğim/yönelim**. Rol eşlemesi bu
+ * yüzden SİLİNMEZ (kapı hangi sütunu ölçeceğini buradan bilir); çiftin gerçekten
+ * konum olup olmadığı her veride ölçülür (`ui/device/positionSource.js`) ve
+ * reddedilirse harita çizilmez. Bu yorumu "kanıt" diye okuma.
  */
 export const BUILTIN_DEVICE_PROFILES = Object.freeze([
   Object.freeze({

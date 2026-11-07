@@ -204,27 +204,84 @@ export function setProbeBeamDepth(group, depthM) {
   return resolved;
 }
 
+/** Sanal probun "aşağı" ekseni: sensör ucu bu yöne bakar (modelde −Y). */
+export const PROBE_DOWN_AXIS = Object.freeze([0, -1, 0]);
+
 /**
- * Sanal probun açısını ve anomali rengini günceller.
+ * Yerçekimi üçlüsü → SAHNE yönü (tek eşleme; ikinci bir eksen kuralı yazma).
+ *
+ * Cihaz çerçevesi → sahne: **x → x · y → z (harita aşağısı) · z → −y (yukarı)**.
+ * Sonda ekseni cihazın z eksenidir: 12 kanal monitörü #2/#3'ü "eğim X/Y" diye
+ * adlandırır, yani sonda eksenine DİK iki yerçekimi bileşeni. Cihaz düz
+ * tutulduğunda ölçüm (0, 0, +g) gelir ve sonda dümdüz aşağı bakar.
+ *
+ * Ölçüm yoksa (üçlü eksik/bozuk/sıfır) `null`: duruş UYDURULMAZ.
+ *
+ * @param {number[]|null} gravity — ölçülen yerçekimi üçlüsü (cihaz çerçevesi)
+ * @returns {number[]|null} sahne çerçevesinde birim vektör
+ */
+export function gravitySceneVector(gravity) {
+  const list = Array.isArray(gravity)
+    ? gravity.map((value) => (value === null || value === undefined || value === "" ? Number.NaN : Number(value)))
+    : [];
+  if (list.length !== 3 || !list.every((value) => Number.isFinite(value))) return null;
+  const [gx, gy, gz] = list;
+  const length = Math.hypot(gx, gy, gz);
+  if (!(length > 0)) return null;
+  // `-0` sızmasın: eşitlik karşılaştırmaları -0 ile 0'ı ayrı görür.
+  return [gx / length, -gz / length, gy / length].map((value) => (value === 0 ? 0 : value));
+}
+
+/**
+ * Probun duruşunu ÖLÇÜLEN yerçekimine oturtur.
+ *
+ * Neden Euler değil: eski yol `atan2(#3, #2)` açısını X eksenine "pitch" diye
+ * yazıyordu. Tek bir açı üç boyutlu duruşu taşımaz — cihaz x'te eğilirken hiç
+ * eğilmiyor, y'de eğilirken 90°'ye sıçrıyor ve işaret ters düşüyordu. Burada
+ * sonda ucu doğrudan ölçülen yönle hizalanır: hangi eksende ve hangi yönde
+ * eğilirse o yöne eğilir (işaret ve eksen ölçümden gelir).
  *
  * @param {THREE.Group} group
- * @param {{pitchDeg?:number, rollDeg?:number, headingDeg?:number, magneticNorm?:number}} options
+ * @param {number[]|null} gravity — ölçülen yerçekimi üçlüsü
+ * @returns {number[]|null} uygulanan sahne yönü (ölçüm yoksa null)
+ */
+export function applyProbeStance(group, gravity) {
+  if (!group) return null;
+  const direction = gravitySceneVector(gravity);
+  if (!direction) {
+    group.quaternion.identity();
+    group.userData = { ...group.userData, stance: { measured: false, direction: null } };
+    return null;
+  }
+  group.quaternion.setFromUnitVectors(
+    new THREE.Vector3(PROBE_DOWN_AXIS[0], PROBE_DOWN_AXIS[1], PROBE_DOWN_AXIS[2]),
+    new THREE.Vector3(direction[0], direction[1], direction[2]),
+  );
+  group.userData = { ...group.userData, stance: { measured: true, direction } };
+  return direction;
+}
+
+/**
+ * Sanal probun duruşunu ve anomali rengini günceller.
+ *
+ * `gravity` ölçüldüyse duruş ondan gelir (`applyProbeStance`); yoksa prob düz
+ * durur — ölçülmemiş bir eğim gösterilmez. `headingDeg` yalnız zemin radar
+ * dilimini sürer (aynı nesne `updateRadarSweep`e geçer): yön açısı ölçülen
+ * eğimin AZİMUTUNU ikinci kez döndürmemeli.
+ *
+ * @param {THREE.Group} group
+ * @param {{gravity?:number[]|null, headingDeg?:number, magneticNorm?:number,
+ *   depthM?:number|null}} options
  */
 export function updateVirtualProbe(group, {
-  pitchDeg = 0,
-  rollDeg = 0,
+  gravity = null,
   headingDeg = 0,
   magneticNorm = 0,
   depthM = null,
 } = {}) {
   if (!group) return;
 
-  const pitchRad = ((Number(pitchDeg) || 0) * Math.PI) / 180;
-  const rollRad = ((Number(rollDeg) || 0) * Math.PI) / 180;
-  const headingRad = ((Number(headingDeg) || 0) * Math.PI) / 180;
-
-  // Rotasyonu ayarla: Heading (Yatay eksen Y), Pitch (X), Roll (Z)
-  group.rotation.set(pitchRad, -headingRad, rollRad, "YXZ");
+  applyProbeStance(group, gravity);
 
   // Manyetik anomaliye göre LED ve ışın rengi
   const mag = Math.abs(Number(magneticNorm) || 0);
