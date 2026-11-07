@@ -38,6 +38,45 @@ pub const OWNED_DTA_CONSOLE_TITLE: &str = "VOTEX-DTA";
 /// Bu VOTEX oturumunun başlattığı cmd.exe PID (0 = yok)
 static OWNED_DTA_PID: AtomicU32 = AtomicU32::new(0);
 
+/// Harita dosyası başına son kullanılan okuma scalası (fingerprint → en/boy metre)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MapScaleMemoryEntry {
+    pub key: String,
+    pub width_m: f32,
+    pub depth_m: f32,
+}
+
+/// Cihaz başına PROFİL — ad + alan eşlemesi + birim + alan ölçüsü TEK yerde.
+///
+/// Neden profil: aynı cihaz her bağlantıda elle eşlenmesin. Operatör bir kez
+/// tanımlar (ya da hazır tanımdan uygular), bağlanınca kendiliğinden gelir.
+/// Rol kimlikleri `ui/device/fieldRoles.js` ile AYNI listedir; birim
+/// `m|cm|mm|raw` (boş = belirtilmemiş). Alan ölçüsü yoksa `None` — uydurma
+/// ölçü YAZILMAZ (eski 4 × 5 varsayılanı 0.4.355'te kaldırılmıştı).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceProfile {
+    /// Operatörün verdiği ad (ör. "Votex 12 kanallı BLE").
+    #[serde(default)]
+    pub label: String,
+    /// Rol → akıştaki alan adı (ör. `{"x_pos":"#2"}`).
+    #[serde(default)]
+    pub roles: std::collections::HashMap<String, String>,
+    /// Koordinat birimi: `m` | `cm` | `mm` | `raw` | boş (belirtilmemiş).
+    #[serde(default)]
+    pub unit: String,
+    /// Tarama alanı en (metre); bilinmiyorsa `None`.
+    #[serde(default)]
+    pub field_width_m: Option<f32>,
+    /// Tarama alanı boy (metre); bilinmiyorsa `None`.
+    #[serde(default)]
+    pub field_length_m: Option<f32>,
+    /// Son güncelleme (ISO 8601); panel "ne zaman güncellendi"yi bundan yazar.
+    #[serde(default)]
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -122,6 +161,36 @@ pub struct AppSettings {
     /// DTA paneli otomatik katlanma süresi (saniye). 0 = hiç katlama (açık kalsın).
     #[serde(default = "default_dta_panel_auto_collapse")]
     pub dta_panel_auto_collapse_secs: u32,
+    /// Harita okuma scalası — en/genişlik (metre). 0 = otomatik (24 m).
+    #[serde(default)]
+    pub map_scale_width_m: f32,
+    /// Harita okuma scalası — boy (metre). 0 = otomatik (görüntü en-boy oranı).
+    #[serde(default)]
+    pub map_scale_depth_m: f32,
+    /// Harita dosyası başına son kullanılan okuma scalası (en fazla 100 kayıt, eski→yeni)
+    #[serde(default)]
+    pub map_scale_memory: Vec<MapScaleMemoryEntry>,
+
+    // ── Cihaz bağlantısı (COM/SPP · BLE) ──
+    /// Son seçilen taşıma: "ble" | "serial" (boş = ble).
+    #[serde(default)]
+    pub link_transport: String,
+    /// Son seçilen seri port adı (ör. "COM5").
+    #[serde(default)]
+    pub link_port: String,
+    /// Son seçilen seri hız (baud). 0 = henüz seçilmedi (panel varsayılanı).
+    #[serde(default)]
+    pub link_baud: u32,
+    /// Cihaz başına ALAN EŞLEMESİ: anahtar `taşıma:cihaz` (ör. "serial:COM5"),
+    /// değer rol → akıştaki alan adı (ör. {"bx":"x","by":"y","bz":"z"}).
+    /// Operatör bir kez eşler; panel her analizde sütunları kanonik ada çevirir.
+    #[serde(default)]
+    pub device_field_roles: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    /// Cihaz başına PROFİL — eşleme + birim + alan ölçüsü TEK depo.
+    /// Panel eşlemeyi/birimi/alanı değiştirdiğinde buradaki kayıt güncellenir;
+    /// `device_field_roles` yalnız ESKİ kayıtlar için okunur (göç yolu).
+    #[serde(default)]
+    pub device_profiles: std::collections::HashMap<String, DeviceProfile>,
 }
 
 fn default_dta_panel_auto_collapse() -> u32 {
@@ -229,6 +298,14 @@ impl Default for AppSettings {
             legacy_field_sessions: std::collections::HashMap::new(),
             legacy_learned_thresholds: None,
             dta_panel_auto_collapse_secs: default_dta_panel_auto_collapse(),
+            map_scale_width_m: 0.0,
+            map_scale_depth_m: 0.0,
+            map_scale_memory: Vec::new(),
+            link_transport: String::new(),
+            link_port: String::new(),
+            link_baud: 0,
+            device_field_roles: Default::default(),
+            device_profiles: Default::default(),
         }
     }
 }
@@ -238,7 +315,7 @@ fn settings_path() -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
         .ok_or_else(|| "APPDATA bulunamadı".to_string())?;
-    Ok(base.join("Votex").join("settings.json"))
+    Ok(base.join(crate::app_identity::data_dir_name()).join("settings.json"))
 }
 
 pub fn load_settings() -> AppSettings {
@@ -276,6 +353,37 @@ pub fn load_settings() -> AppSettings {
         }
     }
     s
+}
+
+/// Harita hafızası üst sınırı (son kullanılan N harita)
+const MAP_SCALE_MEMORY_MAX: usize = 100;
+
+/// Harita parmak izi için son kullanılan en/boy ölçeğini hatırla (son eklenen günceller).
+pub fn remember_map_scale(settings: &mut AppSettings, key: &str, width_m: f32, depth_m: f32) {
+    settings.map_scale_memory.retain(|e| e.key != key);
+    settings.map_scale_memory.push(MapScaleMemoryEntry {
+        key: key.to_string(),
+        width_m,
+        depth_m,
+    });
+    let overflow = settings.map_scale_memory.len().saturating_sub(MAP_SCALE_MEMORY_MAX);
+    if overflow > 0 {
+        settings.map_scale_memory.drain(..overflow);
+    }
+}
+
+/// Haritanın hatırlanan ölçeği; yoksa None.
+pub fn lookup_map_scale(settings: &AppSettings, key: &str) -> Option<(f32, f32)> {
+    settings
+        .map_scale_memory
+        .iter()
+        .find(|e| e.key == key)
+        .map(|e| (e.width_m, e.depth_m))
+}
+
+/// Kaydı sil (kullanıcı ölçeği tamamen temizlediğinde).
+pub fn forget_map_scale(settings: &mut AppSettings, key: &str) {
+    settings.map_scale_memory.retain(|e| e.key != key);
 }
 
 pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
@@ -657,7 +765,8 @@ fn dta_launch_log_path() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("Votex").join("dta_launch.log")
+    base.join(crate::app_identity::data_dir_name())
+        .join("dta_launch.log")
 }
 
 fn chrono_stamp() -> String {
@@ -674,7 +783,7 @@ fn watch_launch_health(pid: u32, log_path: PathBuf, console_on_fail: bool) {
 
 fn owned_pid_file() -> Option<PathBuf> {
     let base = std::env::var_os("APPDATA").map(PathBuf::from)?;
-    Some(base.join("Votex").join("dta_owned.pid"))
+    Some(base.join(crate::app_identity::data_dir_name()).join("dta_owned.pid"))
 }
 
 fn remember_owned_dta_pid(pid: u32) {
@@ -802,11 +911,15 @@ pub fn shutdown_owned_dta() {
 }
 
 
+/// VOTEX panelleri → DTA gelen kutusu.
+///
+/// Yol DTA'nın kendi okuduğu yerdir (`%APPDATA%\Votex\dta_inbox.json`) ve bu
+/// yüzden çalışan programa göre BÖLÜNMEZ: DTA `VotexArtemis.exe` diye bir şey
+/// bilmez, gelen kutusunu sabit okur (bkz. app_identity::DTA_CHANNEL_DIR).
 fn inbox_path() -> Result<PathBuf, String> {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .ok_or_else(|| "APPDATA bulunamadı".to_string())?;
-    Ok(base.join("Votex").join("dta_inbox.json"))
+    crate::app_identity::dta_channel_root()
+        .map(|root| root.join("dta_inbox.json"))
+        .ok_or_else(|| "APPDATA bulunamadı".to_string())
 }
 
 fn dta_python(dir: &Path) -> PathBuf {
@@ -815,22 +928,60 @@ fn dta_python(dir: &Path) -> PathBuf {
         .join("python.exe")
 }
 
+/// Arayüz belleği bağlamı için üst sınır (karakter): döküm kısa metindir,
+/// yine de sınırsız büyümesin (kırpıldığı metinde SÖYLENİR, sessizce kesilmez).
+pub const VIEW_CONTEXT_MAX_CHARS: usize = 4000;
+
+/// "Ekranı yorumla" gelen kutusu yükü (SAF — test edilir).
+///
+/// `view_context` arayüz belleği dökümüdür: görünümün NEDEN (hangi sekme,
+/// hangi açık bölümler, hangi 3B dünya/metraj çerçevesi) o şekilde açıldığını
+/// söyler. Boş/eksikse ALAN YAZILMAZ — DTA "bağlam geldi" sanmasın; uzunsa
+/// karakter sınırında kırpılır ve kırpılma metnin sonunda yazılır.
+pub fn interpret_payload_json(
+    query: &str,
+    view_context: Option<&str>,
+    ts: u64,
+) -> serde_json::Value {
+    let context = view_context
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(|text| {
+            if text.chars().count() > VIEW_CONTEXT_MAX_CHARS {
+                let head: String = text.chars().take(VIEW_CONTEXT_MAX_CHARS).collect();
+                format!("{head}\n… (bağlam kısaltıldı)")
+            } else {
+                text.to_string()
+            }
+        });
+    let mut payload = serde_json::json!({
+        "action": "analyze_votex",
+        "query": query,
+        "ts": ts,
+    });
+    if let (Some(context), Some(map)) = (context, payload.as_object_mut()) {
+        map.insert("view_context".into(), serde_json::Value::String(context));
+    }
+    payload
+}
+
 /// VOTEX → DTA: inbox kuyruğu + gerekirse doğrudan Python yorum.
+///
+/// `view_context` (arayüz belleği dökümü) hem gelen kutusuna hem doğrudan
+/// Python çağrısına gider; `None` ise bugünkü davranış aynen korunur.
 /// Dönüş: (ok, via, message)
-pub fn request_votex_interpret() -> Result<(bool, String, String), String> {
+pub fn request_votex_interpret(view_context: Option<&str>) -> Result<(bool, String, String), String> {
     let query = "VOTEX ekranini yorumla";
+    let context = view_context.map(str::trim).filter(|text| !text.is_empty());
     if let Ok(path) = inbox_path() {
         if let Some(parent) = path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        let payload = serde_json::json!({
-            "action": "analyze_votex",
-            "query": query,
-            "ts": std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0),
-        });
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let payload = interpret_payload_json(query, context, ts);
         let _ = fs::write(&path, payload.to_string());
     }
 
@@ -852,20 +1003,58 @@ pub fn request_votex_interpret() -> Result<(bool, String, String), String> {
         ));
     }
 
-    let code = format!(
+    // Bağlam eski DTA'da bulunmayan bir parametredir: bağlam STdin ile gider
+    // (argv'ye gömülmez — Türkçe metin kabuk kaçışlarına takılmasın).
+    let code_plain = format!(
         "from actions.votex_vision import analyze_votex_screen; print(analyze_votex_screen({query:?}))"
+    );
+    let code_context = format!(
+        "import sys; from actions.votex_vision import analyze_votex_screen; print(analyze_votex_screen({query:?}, view_context=sys.stdin.read()))"
     );
 
     #[cfg(windows)]
     {
+        use std::io::Write;
         use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let out = Command::new(&py)
-            .current_dir(&dir)
-            .args(["-c", &code])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| format!("Yorum çalıştırılamadı: {e}"))?;
+
+        let run = |code: &str, stdin_text: Option<&str>| -> Result<std::process::Output, String> {
+            let mut cmd = Command::new(&py);
+            // `-X utf8`: bağlam (Türkçe karakterli döküm) stdin'DEN okunur ve
+            // çıktı Rust'ta UTF-8 çözülür — yerel kod sayfası kodlamayı bozmasın.
+            cmd.current_dir(&dir)
+                .args(["-X", "utf8", "-c", code])
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            if stdin_text.is_some() {
+                cmd.stdin(Stdio::piped());
+            }
+            let mut child = cmd
+                .spawn()
+                .map_err(|e| format!("Yorum çalıştırılamadı: {e}"))?;
+            if let (Some(text), Some(mut sink)) = (stdin_text, child.stdin.take()) {
+                let _ = sink.write_all(text.as_bytes());
+            }
+            child
+                .wait_with_output()
+                .map_err(|e| format!("Yorum çalıştırılamadı: {e}"))
+        };
+
+        let mut out = match context {
+            Some(text) => run(&code_context, Some(text))?,
+            None => run(&code_plain, None)?,
+        };
+        // Eski DTA kurulumunda `view_context` parametresi yoktur: bağlamlı çağrı
+        // çıktı vermeden başarısız olursa bağlamsız çağrıya düşülür (yorum yine
+        // gelir, bağlam yalnız gelen kutusunda kalır).
+        if context.is_some()
+            && !out.status.success()
+            && String::from_utf8_lossy(&out.stdout).trim().is_empty()
+        {
+            out = run(&code_plain, None)?;
+        }
         let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
         if !out.status.success() && stdout.is_empty() {
@@ -881,8 +1070,100 @@ pub fn request_votex_interpret() -> Result<(bool, String, String), String> {
 
     #[cfg(not(windows))]
     {
-        let _ = (py, code, dir);
+        let _ = (py, code_plain, code_context, dir);
         Ok((true, "inbox".into(), "Kuyruğa yazıldı".into()))
     }
 }
 
+
+#[cfg(test)]
+mod interpret_payload_tests {
+    use super::*;
+
+    #[test]
+    fn payload_carries_view_context_when_present() {
+        let payload = interpret_payload_json("VOTEX ekranini yorumla", Some("sekme: HİBRİT"), 7);
+        assert_eq!(payload["action"], "analyze_votex");
+        assert_eq!(payload["query"], "VOTEX ekranini yorumla");
+        assert_eq!(payload["ts"], 7);
+        assert_eq!(payload["view_context"], "sekme: HİBRİT");
+    }
+
+    #[test]
+    fn payload_omits_blank_view_context() {
+        // Boş bağlam ALAN YAZMAZ: DTA "bağlam geldi" sanmasın.
+        for empty in [None, Some(""), Some("   ")] {
+            let payload = interpret_payload_json("q", empty, 1);
+            assert!(payload.get("view_context").is_none(), "{payload}");
+        }
+    }
+
+    #[test]
+    fn payload_truncates_long_context_and_says_so() {
+        // Çok baytlı karakter: kırpma karakter sınırında olmalı (panik yok).
+        let long = "ş".repeat(VIEW_CONTEXT_MAX_CHARS + 50);
+        let payload = interpret_payload_json("q", Some(&long), 1);
+        let text = payload["view_context"].as_str().unwrap();
+        assert!(text.starts_with(&"ş".repeat(20)));
+        assert!(text.contains("(bağlam kısaltıldı)"));
+        assert_eq!(text.chars().filter(|c| *c == 'ş').count(), VIEW_CONTEXT_MAX_CHARS);
+    }
+}
+
+#[cfg(test)]
+mod map_scale_memory_tests {
+    use super::*;
+
+    #[test]
+    fn remember_lookup_replace_and_forget() {
+        let mut s = AppSettings::default();
+        remember_map_scale(&mut s, "map-a", 40.0, 30.0);
+        remember_map_scale(&mut s, "map-b", 12.0, 0.0);
+        assert_eq!(lookup_map_scale(&s, "map-a"), Some((40.0, 30.0)));
+        assert_eq!(lookup_map_scale(&s, "map-b"), Some((12.0, 0.0)));
+        assert_eq!(lookup_map_scale(&s, "map-c"), None);
+        // Aynı harita tekrar → güncellenir, tekrarlanmaz
+        remember_map_scale(&mut s, "map-a", 50.0, 25.0);
+        assert_eq!(lookup_map_scale(&s, "map-a"), Some((50.0, 25.0)));
+        assert_eq!(
+            s.map_scale_memory.iter().filter(|e| e.key == "map-a").count(),
+            1
+        );
+        forget_map_scale(&mut s, "map-a");
+        assert_eq!(lookup_map_scale(&s, "map-a"), None);
+        assert_eq!(s.map_scale_memory.len(), 1);
+    }
+
+    #[test]
+    fn memory_is_capped_oldest_evicted() {
+        let mut s = AppSettings::default();
+        for i in 0..120 {
+            remember_map_scale(&mut s, &format!("map-{i}"), 10.0 + i as f32, 5.0);
+        }
+        assert_eq!(s.map_scale_memory.len(), 100);
+        assert_eq!(lookup_map_scale(&s, "map-0"), None, "en eski kayıt düşer");
+        assert_eq!(lookup_map_scale(&s, "map-19"), None);
+        assert_eq!(lookup_map_scale(&s, "map-119"), Some((129.0, 5.0)));
+    }
+
+    #[test]
+    fn serde_default_keeps_missing_memory_empty() {
+        let json = serde_json::json!({ "mapScaleWidthM": 30.0 });
+        let s: AppSettings = serde_json::from_value(json).expect("legacy settings loads");
+        assert!(s.map_scale_memory.is_empty());
+        assert_eq!(s.map_scale_width_m, 30.0);
+    }
+
+    #[test]
+    fn inbox_path_is_program_independent() {
+        // DTA gelen kutusunu SABİT `%APPDATA%\Votex\dta_inbox.json` yolundan
+        // okur (Derin_Tarama_Asistan/ui.py); kanalı moda bölmek Artemis'te
+        // "Ekranı yorumla" isteğini kimsenin okumadığı dosyaya yazdırırdı.
+        let Ok(path) = inbox_path() else {
+            return; // APPDATA yoksa yol üretilemez — ortam kısıtı
+        };
+        let text = path.to_string_lossy().replace('\\', "/").to_lowercase();
+        assert!(text.ends_with("votex/dta_inbox.json"), "{text}");
+        assert!(!text.contains("artemis"), "{text}");
+    }
+}

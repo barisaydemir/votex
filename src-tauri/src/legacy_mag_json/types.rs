@@ -8,6 +8,14 @@ pub struct LegacyDikMeta {
     pub x_meters: f32,
     pub y_meters: f32,
     pub version: Option<String>,
+    /// Alan ölçüsünün KAYNAĞI: `metadata` | `data` | `mixed` | `assumed`.
+    ///
+    /// `metadata` dışındaki değerler ölçünün operatörden gelmediğini söyler:
+    /// `data` = ölçülen konum sınırlarından türetildi, `mixed` = bir eksen
+    /// metadata'dan diğeri ölçümden, `assumed` = eksen ölçülemedi ve 0,1 m'lik
+    /// temsilî genişlik kullanıldı. Eski arşivlerde boş dize (kaynak bilinmiyor).
+    #[serde(default)]
+    pub field_size_source: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

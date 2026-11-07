@@ -21,6 +21,14 @@ pub fn resolve_prob_exe() -> Option<PathBuf> {
             return Some(p);
         }
     }
+    // Combined installer places the engine beside Votex.exe under Program Files.
+    if let Some(installed) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("VotexProb.exe")))
+        .filter(|path| path.is_file())
+    {
+        return Some(installed);
+    }
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
         let installed = local
             .join("Programs")
@@ -30,8 +38,10 @@ pub fn resolve_prob_exe() -> Option<PathBuf> {
             return Some(installed);
         }
     }
-    // Dev: workspace votex-prob target
+    // Development and portable-package fallbacks.
     let candidates = [
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("target").join("release").join("VotexProb.exe"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("target").join("debug").join("VotexProb.exe"),
         PathBuf::from(r"C:\votex\votex-prob\target\release\VotexProb.exe"),
         PathBuf::from(r"C:\votex\votex-prob\target\debug\VotexProb.exe"),
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("votex-prob").join("target").join("release").join("VotexProb.exe"),
@@ -137,7 +147,7 @@ fn launch_exe(exe: &Path) -> Result<(), String> {
         std::env::var_os("APPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("Votex"),
+            .join(crate::app_identity::data_dir_name()),
     );
     Ok(())
 }

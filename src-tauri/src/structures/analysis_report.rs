@@ -65,13 +65,13 @@ pub fn analyze_chamber(ch: &Chamber, all_chambers: &[Chamber], metals: &[MetalBo
     details.push(format!("Duvar desteği: {:.0}%", wall_s * 100.0));
 
     if ch.top_from_surface_m > 0.0 {
-        details.push(format!("Derinlik: {:.1}m", ch.top_from_surface_m));
+        details.push(format!("Derinlik: {:.1} m", ch.top_from_surface_m));
     }
     if ch.height_m > 0.0 {
-        details.push(format!("Yükseklik: {:.1}m", ch.height_m));
+        details.push(format!("Yükseklik: {:.1} m", ch.height_m));
     }
     if ch.width_m > 0.0 && ch.length_m > 0.0 {
-        details.push(format!("Boyut: {:.1}m × {:.1}m", ch.width_m, ch.length_m));
+        details.push(format!("Boyut: {:.1} m × {:.1} m", ch.width_m, ch.length_m));
     }
 
     // ── Uyarılar ──
@@ -175,13 +175,13 @@ pub fn analyze_tunnel(t: &Tunnel, all_tunnels: &[Tunnel], metals: &[MetalBody]) 
     details.push(format!("Sinyal gücü (SNR): {:.1}", snr));
     details.push(format!("Duvar desteği: {:.0}%", wall_s * 100.0));
     details.push(format!("Yön: {}", t.heading));
-    details.push(format!("Derinlik: {:.1}m", t.floor_from_surface_m));
+    details.push(format!("Derinlik: {:.1} m", t.floor_from_surface_m));
 
     if t.width_m > 0.0 {
-        details.push(format!("Genişlik: {:.1}m", t.width_m));
+        details.push(format!("Genişlik: {:.1} m", t.width_m));
     }
     if t.height_m > 0.0 {
-        details.push(format!("Yükseklik: {:.1}m", t.height_m));
+        details.push(format!("Yükseklik: {:.1} m", t.height_m));
     }
 
     // ── Uyarılar ──
@@ -263,11 +263,11 @@ pub fn analyze_metal(m: &MetalBody) -> AnalysisReport {
 
     let fs = m.field_strength;
     let conf = m.confidence;
-    let is_valuable = m.metal_guess == "au_ag_fe";
+    let morphology = m.evidence.reasons.iter().find_map(|r| r.strip_prefix("morphology:")).unwrap_or("");
     let has_strong_cue = m.cue_kind == "metal" || m.cue_kind == "oxidation";
 
     // ── Güvenilirlik ──
-    let reliability = if (fs >= 0.55 && (is_valuable || has_strong_cue)) || fs >= 0.7 {
+    let reliability = if (fs >= 0.55 && has_strong_cue) || fs >= 0.7 {
         "high"
     } else if fs >= 0.3 || (m.inside_chamber && fs >= 0.2) {
         "medium"
@@ -281,19 +281,13 @@ pub fn analyze_metal(m: &MetalBody) -> AnalysisReport {
     details.push(format!("Alan gücü: {:.0}%", fs * 100.0));
     details.push(format!("Güven: {:.0}%", conf * 100.0));
 
-    if !m.metal_guess.is_empty() {
-        let guess_label = match m.metal_guess.as_str() {
-            "au_ag_fe" => "Değerli metal (Au/Ag/Fe)",
-            "iron" => "Demir (Fe)",
-            _ => &m.metal_guess,
-        };
-        details.push(format!("Varsayım: {}", guess_label));
-    }
+    details.push(super::cues::morphology_label(morphology).into());
+    warnings.push("Biçim ve sinyal skoru metal türünü belirlemez; çevresel yayılım oksitlenme kanıtı değildir.".into());
 
     if !m.cue_kind.is_empty() {
         let cue_label = match m.cue_kind.as_str() {
             "metal" => "Metalik ipucu",
-            "oxidation" => "Oksidasyon",
+            "oxidation" => "Yaygın pozitif alan (oksitlenme/mineralizasyon olası)",
             "surface_exit" => "Yüzey çıkışı",
             "field" => "Alan anomalisi",
             _ => &m.cue_kind,
@@ -308,10 +302,10 @@ pub fn analyze_metal(m: &MetalBody) -> AnalysisReport {
     }
 
     if m.size_m > 0.0 {
-        details.push(format!("Boyut: ~{:.1}m", m.size_m));
+        details.push(format!("Boyut: ~{:.1} m", m.size_m));
     }
     if m.depth_from_surface_m > 0.0 {
-        details.push(format!("Derinlik: {:.1}m", m.depth_from_surface_m));
+        details.push(format!("Derinlik: {:.1} m", m.depth_from_surface_m));
     }
 
     // ── Uyarılar ──
@@ -328,10 +322,7 @@ pub fn analyze_metal(m: &MetalBody) -> AnalysisReport {
     // ── Öneriler ──
     match reliability {
         "high" => {
-            recommendations.push("✅ Değerli metal tespiti güvenilir — öncelikli kazı alanı".into());
-            if is_valuable {
-                recommendations.push("💡 Au/Ag/Fe — hassas ekipmanla doğrulayın".into());
-            }
+            recommendations.push("Güçlü anomali — bağımsız ekipmanla saha doğrulaması yapın.".into());
         }
         "medium" => {
             recommendations.push("⚠ Metal tespiti orta güvenilirlikte — detektörle tarayın".into());
@@ -343,7 +334,7 @@ pub fn analyze_metal(m: &MetalBody) -> AnalysisReport {
     }
 
     // ── Özet ──
-    let metal_label = if is_valuable { "Değerli metal" } else { "Metal" };
+    let metal_label = super::cues::morphology_label(morphology);
     let summary = match reliability {
         "high" => format!("{} tespiti güvenilir (alan: {:.0}%)", metal_label, fs * 100.0),
         "medium" => format!("{} tespiti orta güvenilirlikte (alan: {:.0}%)", metal_label, fs * 100.0),
@@ -381,6 +372,19 @@ pub fn generate_full_report(
     tunnels: &[Tunnel],
     metals: &[MetalBody],
     vpe_decisions: Option<&DecisionBatch>,
+) -> FullReport {
+    // Legacy callers have no calibration provenance; never imply measured metres.
+    generate_full_report_with_calibration(chambers, tunnels, metals, vpe_decisions, false, false)
+}
+
+/// Generate a report without claiming physical dimensions for uncalibrated image geometry.
+pub fn generate_full_report_with_calibration(
+    chambers: &[Chamber],
+    tunnels: &[Tunnel],
+    metals: &[MetalBody],
+    vpe_decisions: Option<&DecisionBatch>,
+    metric_scale_calibrated: bool,
+    depth_scale_calibrated: bool,
 ) -> FullReport {
     let mut chamber_reports: Vec<_> = chambers.iter()
         .map(|ch| analyze_chamber(ch, chambers, metals))
@@ -429,22 +433,22 @@ pub fn generate_full_report(
     // 3) Metal anomalileri — field_strength ve cue可靠性 sınıflandırması
     for m in metals.iter() {
         let fs = m.field_strength;
-        let is_valuable = m.metal_guess == "au_ag_fe";
+        let morphology = m.evidence.reasons.iter().find_map(|r| r.strip_prefix("morphology:")).unwrap_or("");
         let has_strong_cue = m.cue_kind == "metal" || m.cue_kind == "oxidation";
 
-        // Güvenilirlik: güçlü sinyal + değerli metal ya da güçlü cue → high;
+        // Signal/cue reliability is not a probability of metal composition.
         // orta sinyal ya da oda içinde → medium; geri kalan → low (öncelik listesine girmez)
-        let entry = if (fs >= 0.55 && (is_valuable || has_strong_cue)) || fs >= 0.7 {
-            let metal_name = if is_valuable { "Değerli metal (Au/Ag/Fe)" } else { "Metal anomalisi" };
+        let entry = if (fs >= 0.55 && has_strong_cue) || fs >= 0.7 {
+            let metal_name = super::cues::morphology_label(morphology);
             let note = if m.inside_chamber {
                 format!("{} içinde", m.host_kind)
             } else {
                 "bağımsız".into()
             };
-            Some(format!("{}. {} (güven: {:.0}%, {}) — ÖNCELİKLİ", prio_num + 1, metal_name, (fs * 100.0).min(100.0), note))
+            Some(format!("{}. {} (alan gücü: {:.0}%, {}) — saha doğrulaması öncelikli", prio_num + 1, metal_name, (fs * 100.0).min(100.0), note))
         } else if fs >= 0.3 || (m.inside_chamber && fs >= 0.2) {
-            let metal_name = if is_valuable { "Değerli metal" } else { "Metal" };
-            Some(format!("{}. {} (güven: {:.0}%) — ikinci sırada", prio_num + 1, metal_name, (fs * 100.0).min(100.0)))
+            let metal_name = super::cues::morphology_label(morphology);
+            Some(format!("{}. {} (alan gücü: {:.0}%) — ikinci sırada", prio_num + 1, metal_name, (fs * 100.0).min(100.0)))
         } else {
             None // düşük sinyal → öncelik listesine girme
         };
@@ -558,7 +562,7 @@ pub fn generate_full_report(
         )
     };
 
-    FullReport {
+    let mut report = FullReport {
         overall_summary,
         chamber_reports,
         tunnel_reports,
@@ -566,7 +570,36 @@ pub fn generate_full_report(
         priority_list,
         metal_count: metals.len(),
         vpe_used,
+    };
+    {
+        for item in report.chamber_reports.iter_mut()
+            .chain(report.tunnel_reports.iter_mut())
+            .chain(report.metal_reports.iter_mut())
+        {
+            item.details.retain(|detail| {
+                let lower = detail.to_lowercase();
+                let physical_depth_claim = lower.contains("derin yapı")
+                    || lower.starts_with("derinlik:")
+                    || lower.starts_with("fizik derinlik");
+                let plan_dimension_claim = lower.starts_with("boyut:")
+                    || lower.starts_with("genişlik:")
+                    || lower.starts_with("yükseklik:");
+                !(physical_depth_claim && !depth_scale_calibrated
+                    || plan_dimension_claim && !metric_scale_calibrated)
+            });
+            if !metric_scale_calibrated {
+                item.warnings.push("Plan ölçüleri kalibre edilmemiştir; konum ve boyutlar şematiktir.".into());
+            }
+            if !depth_scale_calibrated {
+                item.warnings.push("Fiziksel derinlik bilinmiyor; düşey geometri görselleştirme amaçlıdır.".into());
+                item.recommendations.retain(|recommendation| !recommendation.contains("düşük derinlik"));
+            }
+        }
+        if !metric_scale_calibrated || !depth_scale_calibrated {
+            report.overall_summary.push_str(" · boyut/derinlik kalibrasyon durumu rapor uyarılarında belirtilmiştir");
+        }
     }
+    report
 }
 
 /// Toplu rapor.
@@ -615,6 +648,26 @@ mod tests {
     }
 
     #[test]
+    fn legacy_composition_guess_does_not_boost_or_claim_precious_metal() {
+        let mut metal = MetalBody::default();
+        metal.field_strength = 0.6;
+        metal.confidence = 0.8;
+        metal.metal_guess = "au_ag_fe".into();
+        let report = analyze_metal(&metal);
+        assert_eq!(report.reliability, "medium");
+        // Morphology'siz metal nötr etiket alır — legacy guess Au/Ag/Fe iddiasına dönüşmez.
+        assert!(report.details.iter().any(|s| s.contains("Metal anomalisi")));
+        metal.cue_kind = "metal".into();
+        metal.evidence.reasons.push("morphology:core_halo".into());
+        let full = generate_full_report(&[], &[], &[metal], None);
+        let text = serde_json::to_string(&full).unwrap();
+        // 2026-10 kararı: core_halo etiketi "Değerli metal"; Au/Ag/Fe guess'i yine rapora sızmaz.
+        assert!(text.contains("Değerli metal"));
+        assert!(!text.contains("Au/Ag/Fe"));
+        assert!(!text.contains("kazı alanı"));
+    }
+
+    #[test]
     fn high_confidence_room_gets_high_reliability() {
         let ch = make_chamber("room", 0.75, 0.4, 2.5, vec![]);
         let report = analyze_chamber(&ch, &[], &[]);
@@ -655,6 +708,52 @@ mod tests {
         t2.heading = "Kuzey".into();
         let report = analyze_tunnel(&t2, &[], &[]);
         assert!(report.summary.contains("Kuzey"));
+    }
+
+    #[test]
+    fn uncalibrated_report_hides_physical_depth_and_plan_dimensions() {
+        let mut chamber = make_chamber("room", 0.8, 0.4, 2.5, vec![]);
+        chamber.top_from_surface_m = 4.0;
+        chamber.height_m = 2.0;
+        chamber.width_m = 3.0;
+        chamber.length_m = 5.0;
+        let report = generate_full_report_with_calibration(&[chamber], &[], &[], None, false, false);
+        let item = &report.chamber_reports[0];
+        assert!(!item.details.iter().any(|line| line.to_lowercase().starts_with("derinlik:")));
+        assert!(!item.details.iter().any(|line| line.to_lowercase().starts_with("boyut:")));
+        assert!(item.warnings.iter().any(|line| line.contains("Plan ölçüleri")));
+        assert!(item.warnings.iter().any(|line| line.contains("Fiziksel derinlik bilinmiyor")));
+    }
+
+    #[test]
+    fn calibrated_report_preserves_independently_measured_axes() {
+        let mut chamber = make_chamber("room", 0.8, 0.4, 2.5, vec![]);
+        chamber.top_from_surface_m = 4.0;
+        chamber.height_m = 2.0;
+        chamber.width_m = 3.0;
+        chamber.length_m = 5.0;
+        let plan_only = generate_full_report_with_calibration(&[chamber.clone()], &[], &[], None, true, false);
+        let plan_details = &plan_only.chamber_reports[0].details;
+        assert!(plan_details.iter().any(|line| line.starts_with("Boyut:")));
+        assert!(!plan_details.iter().any(|line| line.starts_with("Derinlik:")));
+        let depth_only = generate_full_report_with_calibration(&[chamber], &[], &[], None, false, true);
+        let depth_details = &depth_only.chamber_reports[0].details;
+        assert!(depth_details.iter().any(|line| line.starts_with("Derinlik:")));
+        assert!(!depth_details.iter().any(|line| line.starts_with("Boyut:")));
+    }
+
+    #[test]
+    fn legacy_full_report_does_not_claim_unverified_metric_units() {
+        let mut chamber = make_chamber("room", 0.8, 0.4, 2.5, vec![]);
+        chamber.top_from_surface_m = 3.0;
+        chamber.width_m = 2.0;
+        chamber.length_m = 4.0;
+        let report = generate_full_report(&[chamber], &[], &[], None);
+        let item = &report.chamber_reports[0];
+        assert!(!item.details.iter().any(|line| line.starts_with("Derinlik:")));
+        assert!(!item.details.iter().any(|line| line.starts_with("Boyut:")));
+        assert!(item.warnings.iter().any(|line| line.contains("Plan ölçüleri")));
+        assert!(item.warnings.iter().any(|line| line.contains("Fiziksel derinlik bilinmiyor")));
     }
 
     #[test]

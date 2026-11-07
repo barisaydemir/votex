@@ -115,7 +115,8 @@ pub fn side_cover_floor_cued(b: &Blob, depth_range_m: f32, structure_cue: f32) -
     let h_lo = 1.1f32.min(h_avail);
     let h_hi = h_avail.min(5.0).max(h_lo);
     let height = (span_n * depth_range_m * 0.48).clamp(h_lo, h_hi);
-    let bottom = (top + height).min(depth_range_m.max(top + height));
+    // bottom: aralık içinde kalır — top ≤ cover_hi (0.28×range), height ≤ h_avail.
+    let bottom = (top + height).min(depth_range_m);
     (top, bottom.max(top + h_lo))
 }
 
@@ -414,13 +415,23 @@ pub fn build_tunnel(
 }
 
 /// Yeşil içi düz beyaz çizgi → tünel (piksel geçişinden gelen segment).
+///
+/// GEOMETRİ ÖLÇÜMDEN GELİR (0.4.374, operatör kararı):
+///   • **Genişlik** = çizginin ÖLÇÜLEN kalınlığı (`thickness_px`) ÷ haritanın
+///     piksel ölçeği (`px_per_m`). Eski 1.35 m bandı bir ölçüm değildi, kaldırıldı.
+///   • **Derinlik/yükseklik** = çizginin DİK KESİTİNDEKİ renk bandı
+///     (`band_min..band_max`): bandın güçlü ucu tavanı, zayıf ucu tabanı verir.
+///     Böylece yükseklik tek bir güç değerinden TÜRETİLMEZ. Bandın renk aralığı
+///     yoksa (ölçülemedi) yükseklik iddia edilmez (`height:unmeasured`).
+///   • Ölçülemeyen genişlik = tünel kaydı yok (uydurma genişlik yazılmaz).
 pub fn build_tunnel_from_green_line(
     seg: &GreenLineSeg,
-    side: bool,
-    map_w_m: f32,
+    _side: bool,
+    _map_w_m: f32,
     _map_d_m: f32,
     depth_range_m: f32,
     min_confidence: f32,
+    px_per_m: f32,
 ) -> Option<Tunnel> {
     let conf = (0.42 + seg.strength * 0.35 + (seg.length - 0.07).min(0.25) * 0.8)
         .clamp(0.4, 0.92);
@@ -429,51 +440,29 @@ pub fn build_tunnel_from_green_line(
         return None;
     }
 
-    let (x0, y0, x1, y1, height_m, width_m, crown) = if side {
-        // Yeşil içi beyaz çizgi = yüzey çıkışlı tünel ipucu
-        let strength = seg.strength.clamp(0.0, 1.0);
-        let e = emergence_with_cue(strength, 0.55, strength);
-        let (crown, floor) = {
-            let fake = Blob {
-                cx: (seg.x0 + seg.x1) * 0.5,
-                cy: ((seg.y0 + seg.y1) * 0.5).clamp(0.0, 1.0),
-                rx: ((seg.x1 - seg.x0).abs() * 0.5).max(0.02),
-                ry: 0.06,
-                intensity: strength.max(0.55),
-                max_intensity: strength.max(0.55),
-                area_px: 40,
-                fill_ratio: 0.55,
-                dir_x: 1.0,
-                dir_y: 0.0,
-                half_len: ((seg.x1 - seg.x0).abs() * 0.5).max(0.02),
-                axis_aspect: 2.0,
-                outline: Vec::new(),
-            };
-            side_cover_floor_cued(&fake, depth_range_m, e)
-        };
-        let height_m = (floor - crown).clamp(0.85, 3.2);
-        let span = ((seg.x1 - seg.x0).abs() * map_w_m).clamp(1.2, map_w_m * 0.95);
-        let width_m = 1.35f32.clamp(0.85, 2.6);
-        (
-            seg.x0.min(seg.x1),
-            seg.y0.clamp(0.0, 1.0),
-            seg.x0.max(seg.x1),
-            seg.y1.clamp(0.0, 1.0),
-            height_m,
-            width_m.min(span * 0.4).max(0.65),
-            crown,
-        )
-    } else {
-        let cross = (0.035 * map_w_m).clamp(0.7, 2.0);
-        let height_m = (cross * 0.95).clamp(0.7, 2.4);
-        let width_m = cross;
-        let strength = seg.strength.clamp(0.0, 1.0);
-        let e = emergence_with_cue(strength, 0.5, strength);
-        let deep_cap = (depth_range_m * (0.14 + (1.0 - e).powf(1.45) * 0.26)).max(0.5);
-        let crown = burial_from_emergence(e, TYPICAL_COVER_M, deep_cap)
-            .clamp(0.7, depth_range_m - height_m);
-        (seg.x0, seg.y0, seg.x1, seg.y1, height_m, width_m, crown)
-    };
+    // ── GENİŞLİK: ölçülen çizgi kalınlığı ──
+    if !(px_per_m > 0.0) {
+        return None;
+    }
+    let width_m = seg.thickness_px / px_per_m;
+    if !(width_m > 0.0) {
+        return None;
+    }
+
+    // ── DERİNLİK/YÜKSEKLİK: renk bandı (dik kesit) ──
+    let fill = 0.5;
+    let deep_cap = (depth_range_m * 0.62).max(MIN_COVER_M + 0.2);
+    let band_hi = seg.band_max.clamp(0.0, 1.0).max(seg.band_min.clamp(0.0, 1.0));
+    let band_lo = seg.band_min.clamp(0.0, 1.0);
+    let crown = burial_from_intensity(band_hi, fill, MIN_COVER_M, deep_cap)
+        .clamp(MIN_COVER_M, (depth_range_m - 0.3).max(MIN_COVER_M));
+    let floor_band = burial_from_intensity(band_lo, fill, MIN_COVER_M, deep_cap).max(crown);
+    let height_m = (floor_band - crown).min((depth_range_m - crown).max(0.0));
+
+    let x0 = seg.x0.min(seg.x1);
+    let x1 = seg.x0.max(seg.x1);
+    let y0 = seg.y0.clamp(0.0, 1.0);
+    let y1 = seg.y1.clamp(0.0, 1.0);
     if (x1 - x0).abs() + (y1 - y0).abs() < 0.06 {
         return None;
     }
@@ -500,8 +489,29 @@ pub fn build_tunnel_from_green_line(
             snr: 1.8 + seg.strength,
             path_support: seg.strength,
             class_margin: 0.2 + seg.length * 0.5,
-            wall_support: seg.strength,
-            reasons: vec!["green_line".into(), format!("len:{:.2}", seg.length)],
+            // RENK GEÇİŞİ / BEYAZ ÇİZGİ = DUVARIN MANYETİK YANSIMASI
+            // (operatör bilgisi, 0.4.373): ELIC haritalarında yapı duvarı kendi
+            // manyetik izini ince açık çizgi olarak bırakır. Bu yüzden çizginin
+            // ÖLÇÜLEN gücü duvar desteğidir (uydurma sabit değil: `seg.strength`
+            // pikselden ölçülür). 0.4.366'da destek 0 yapılmıştı çünkü çizgi "tek
+            // ince çizgi, duvar çifti ölçmez" sayılmıştı; saha bilgisi bunun
+            // tersini söylüyor. Geometri tarafı DÜRÜST kalır: yükseklik/genişlik
+            // çizgiden türetilir ve `geometry.label` motorun kendi cümlesini taşır.
+            wall_support: seg.strength.clamp(0.0, 1.0),
+            reasons: {
+                let mut why = vec![
+                    "green_line".to_string(),
+                    format!("len:{:.2}", seg.length),
+                    format!("width:{:.2}m", width_m),
+                    format!("band:{:.2}-{:.2}", band_lo, band_hi),
+                ];
+                if height_m > 0.15 {
+                    why.push(format!("height:{:.2}m", height_m));
+                } else {
+                    why.push("height:unmeasured".to_string());
+                }
+                why
+            },
         },
         geometry: Default::default(),
         outline: Vec::new(),
@@ -566,6 +576,126 @@ mod tests {
         assert!(
             (t.height_m - (t.floor_from_surface_m - t.crown_from_surface_m)).abs() < 0.08
         );
+    }
+
+    #[test]
+    fn green_line_is_wall_support() {
+        // RENK GEÇİŞİ / BEYAZ ÇİZGİ duvarın manyetik yansımasıdır (operatör
+        // bilgisi, 0.4.373): çizginin ÖLÇÜLEN gücü duvar desteği olarak yazılır,
+        // böylece üretim kapısı (`require_measured_support`) tüneli üretir.
+        let seg = GreenLineSeg {
+            x0: 0.2,
+            y0: 0.3,
+            x1: 0.6,
+            y1: 0.3,
+            strength: 0.9,
+            length: 0.4,
+            thickness_px: 6.0,
+            band_min: 0.4,
+            band_max: 0.9,
+        };
+        let t = build_tunnel_from_green_line(&seg, false, 24.0, 10.0, 10.0, 0.3, 40.0)
+            .expect("yeşil hat geometrisi");
+        assert!(
+            (t.evidence.wall_support - 0.9).abs() < 1e-6,
+            "çizgi gücü duvar desteği olarak yazılmalı, got {}",
+            t.evidence.wall_support
+        );
+        assert!(t.evidence.reasons.iter().any(|r| r == "green_line"));
+        assert!(t.evidence.path_support > 0.0, "çizgi yolu ölçülmüş kalır");
+    }
+
+    #[test]
+    fn tunnel_width_is_measured_line_thickness() {
+        // GENİŞLİK = ölçülen kalınlık ÷ piksel ölçeği; eski 1.35 m bandı YOK.
+        let seg = GreenLineSeg {
+            x0: 0.2,
+            y0: 0.3,
+            x1: 0.6,
+            y1: 0.3,
+            strength: 0.8,
+            length: 0.4,
+            thickness_px: 6.0,
+            band_min: 0.35,
+            band_max: 0.8,
+        };
+        let t = build_tunnel_from_green_line(&seg, false, 24.0, 10.0, 10.0, 0.3, 40.0)
+            .expect("yeşil hat geometrisi");
+        assert!(
+            (t.width_m - 0.15).abs() < 1e-4,
+            "genişlik 6 px / 40 px·m⁻¹ = 0.15 m olmalı, got {}",
+            t.width_m
+        );
+        // Kalınlık ölçülemezse genişlik iddia edilmez → kayıt üretilmez.
+        let mut blind = seg;
+        blind.thickness_px = 0.0;
+        assert!(build_tunnel_from_green_line(&blind, false, 24.0, 10.0, 10.0, 0.3, 40.0)
+            .is_none());
+        // Piksel ölçeği yoksa da ölçüm yoktur.
+        assert!(build_tunnel_from_green_line(&seg, false, 24.0, 10.0, 10.0, 0.3, 0.0)
+            .is_none());
+    }
+
+    #[test]
+    fn tunnel_height_comes_from_colour_band_not_from_strength() {
+        // Yükseklik, çizginin tek güç değerinden DEĞİL, dik kesitte ölçülen renk
+        // bandının aralığından gelir: aynı güç, farklı bant → farklı yükseklik.
+        let wide = GreenLineSeg {
+            x0: 0.2,
+            y0: 0.3,
+            x1: 0.6,
+            y1: 0.3,
+            strength: 0.8,
+            length: 0.4,
+            thickness_px: 6.0,
+            band_min: 0.15,
+            band_max: 0.95,
+        };
+        let narrow = GreenLineSeg {
+            band_min: 0.70,
+            band_max: 0.90,
+            ..wide
+        };
+        let a = build_tunnel_from_green_line(&wide, false, 24.0, 10.0, 10.0, 0.3, 40.0)
+            .expect("geniş bant");
+        let b = build_tunnel_from_green_line(&narrow, false, 24.0, 10.0, 10.0, 0.3, 40.0)
+            .expect("dar bant");
+        assert!(
+            a.height_m > b.height_m,
+            "geniş renk bandı daha yüksek kesit vermeli: {} vs {}",
+            a.height_m,
+            b.height_m
+        );
+        // Bant aralığı yoksa yükseklik iddia EDİLMEZ (gerekçede yazılır).
+        let flat = GreenLineSeg {
+            band_min: 0.6,
+            band_max: 0.6,
+            ..wide
+        };
+        let f = build_tunnel_from_green_line(&flat, false, 24.0, 10.0, 10.0, 0.3, 40.0)
+            .expect("düz bant");
+        assert_eq!(f.height_m, 0.0);
+        assert!(f.evidence.reasons.iter().any(|r| r == "height:unmeasured"));
+    }
+
+    #[test]
+    fn weak_green_line_still_measures_its_own_strength() {
+        // Güç UYDURULMAZ: zayıf çizgi zayıf destek yazar (kapıyı geçer ama
+        // güven düşük kalır).
+        let seg = GreenLineSeg {
+            x0: 0.2,
+            y0: 0.3,
+            x1: 0.6,
+            y1: 0.3,
+            strength: 0.31,
+            length: 0.4,
+            thickness_px: 5.0,
+            band_min: 0.2,
+            band_max: 0.35,
+        };
+        let t = build_tunnel_from_green_line(&seg, false, 24.0, 10.0, 10.0, 0.3, 40.0)
+            .expect("yeşil hat geometrisi");
+        assert!((t.evidence.wall_support - 0.31).abs() < 1e-6);
     }
 
     #[test]

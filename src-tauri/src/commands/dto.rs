@@ -91,6 +91,12 @@ pub struct AnalyzeImageRequest {
     /// Duvar ipucu katkısı yüzdesi (0–100).
     #[serde(default)]
     pub wall_support_percent: Option<f32>,
+    /// Harita okuma scalası — en/genişlik (metre); yok/0 = otomatik (24 m)
+    #[serde(default)]
+    pub map_width_m: Option<f32>,
+    /// Harita okuma scalası — boy (metre); yok/0 = otomatik (görüntü en-boy oranı)
+    #[serde(default)]
+    pub map_depth_m: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

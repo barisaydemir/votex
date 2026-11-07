@@ -76,6 +76,54 @@ pub fn set_hints_3d_visible(enabled: bool) -> Result<AppSettings, String> {
     Ok(s)
 }
 
+/// Harita okuma scalası — GÖRÜNTÜ sekmesi en/boy metre girdisi. 0 = otomatik.
+/// `image_base64` verilirse bu harita için de son kullanılan ölçek olarak hatırlanır.
+#[tauri::command]
+pub fn set_map_scale(
+    width_m: f32,
+    depth_m: f32,
+    image_base64: Option<String>,
+) -> Result<AppSettings, String> {
+    fn clean(v: f32) -> f32 {
+        if v.is_finite() && v > 0.0 {
+            v.clamp(0.1, 100_000.0)
+        } else {
+            0.0
+        }
+    }
+    let mut s = app_settings::load_settings();
+    s.map_scale_width_m = clean(width_m);
+    s.map_scale_depth_m = clean(depth_m);
+    if let Some(b64) = image_base64.filter(|b| !b.trim().is_empty()) {
+        if let Ok(key) = crate::hint_store::map_fingerprint(&b64) {
+            if s.map_scale_width_m > 0.0 || s.map_scale_depth_m > 0.0 {
+                let (w, d) = (s.map_scale_width_m, s.map_scale_depth_m);
+                app_settings::remember_map_scale(&mut s, &key, w, d);
+            } else {
+                app_settings::forget_map_scale(&mut s, &key);
+            }
+        }
+    }
+    app_settings::save_settings(&s)?;
+    Ok(s)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MapScaleSuggestion {
+    pub width_m: f32,
+    pub depth_m: f32,
+}
+
+/// Harita için son kullanılan en/boy ölçeğini öner (kayıt yoksa 0/0).
+#[tauri::command]
+pub fn suggest_map_scale(image_base64: String) -> Result<MapScaleSuggestion, String> {
+    let key = crate::hint_store::map_fingerprint(&image_base64)?;
+    let s = app_settings::load_settings();
+    let (width_m, depth_m) = app_settings::lookup_map_scale(&s, &key).unwrap_or((0.0, 0.0));
+    Ok(MapScaleSuggestion { width_m, depth_m })
+}
+
 /// Legacy JSON derinlik proxy çarpanlarını kaydet (Parametre çekmecesi).
 #[tauri::command]
 pub fn set_legacy_depth_params(
@@ -292,7 +340,7 @@ pub fn set_structures_through_red(
             session.soil_profile.as_str(),
             s.soil_correction_enabled,
         );
-        let surface = crate::surface::colormap_to_surface(
+        let surface = crate::surface::colormap_to_surface_with_tuning(
             &img,
             session.lut_strip_px,
             192,
@@ -304,6 +352,9 @@ pub fn set_structures_through_red(
             &soil,
             false,
             false,
+            crate::surface::SurfaceAnalysisTuning {
+                ..Default::default()
+            },
         )?;
         let _ = crate::session_persist::save_work(Some(&session), &hints, Some(&surface));
         let msg = if enabled {
@@ -378,7 +429,7 @@ pub fn deep_structure_scan(
         session.soil_profile.as_str(),
         settings.soil_correction_enabled,
     );
-    let surface = crate::surface::colormap_to_surface(
+    let surface = crate::surface::colormap_to_surface_with_tuning(
         &img,
         session.lut_strip_px,
         192,
@@ -390,6 +441,9 @@ pub fn deep_structure_scan(
         &soil,
         true,
         false,
+        crate::surface::SurfaceAnalysisTuning {
+            ..Default::default()
+        },
     )?;
     let s = surface.structures.clone();
     let found = s.chambers.len() + s.tunnels.len() + s.metals.len();
@@ -445,7 +499,7 @@ pub fn staged_depth_scan(
         session.soil_profile.as_str(),
         settings.soil_correction_enabled,
     );
-    let surface = crate::surface::colormap_to_surface(
+    let surface = crate::surface::colormap_to_surface_with_tuning(
         &img,
         session.lut_strip_px,
         192,
@@ -457,6 +511,9 @@ pub fn staged_depth_scan(
         &soil,
         false,
         true,
+        crate::surface::SurfaceAnalysisTuning {
+            ..Default::default()
+        },
     )?;
     let s = &surface.structures;
     let tier1 = s.chambers.iter().filter(|c| c.tier == 1).count()
@@ -528,7 +585,7 @@ pub fn water_blue_scan(
         session.soil_profile.as_str(),
         settings.soil_correction_enabled,
     );
-    let mut surface = crate::surface::colormap_to_surface(
+    let mut surface = crate::surface::colormap_to_surface_with_tuning(
         &img,
         session.lut_strip_px,
         192,
@@ -540,14 +597,17 @@ pub fn water_blue_scan(
         &soil,
         false,
         false,
+        crate::surface::SurfaceAnalysisTuning {
+            ..Default::default()
+        },
     )?;
     let waters = crate::structures::extract_blue_waters(
         &surface.colors,
         surface.grid_w,
         surface.grid_h,
-        surface.map_width_m,
-        surface.map_depth_m,
-        surface.depth_range_m,
+        if surface.metric_scale_calibrated { surface.map_width_m } else { surface.render_width_units },
+        if surface.metric_scale_calibrated { surface.map_depth_m } else { surface.render_depth_units },
+        surface.render_depth_units_range,
         &surface.structures.chambers,
         &surface.structures.tunnels,
         &surface.structures.metals,
@@ -604,9 +664,13 @@ pub fn launch_dta() -> Result<LaunchResult, String> {
 }
 
 /// DTA Live açıksa kuyruğa yazar; ayrıca DTA Python ile yorum dener.
+///
+/// `view_context` — arayüz belleği dökümü (görünümün NEDENİ): çağıran yüzey
+/// (`ui/ui/dtaLink.js`) metni tek üreticiden (`uiMemoryControl`) alır; Rust
+/// yalnız taşır (üretmez) ve boşsa alanı hiç yazmaz.
 #[tauri::command]
-pub fn interpret_votex_screen() -> Result<InterpretResult, String> {
-    let (ok, via, message) = app_settings::request_votex_interpret()?;
+pub fn interpret_votex_screen(view_context: Option<String>) -> Result<InterpretResult, String> {
+    let (ok, via, message) = app_settings::request_votex_interpret(view_context.as_deref())?;
     Ok(InterpretResult { ok, via, message })
 }
 
@@ -615,12 +679,14 @@ pub fn interpret_votex_screen() -> Result<InterpretResult, String> {
 pub fn send_dta_panel_message(
     ring: tauri::State<'_, crate::dta_chat::ChatRing>,
     text: String,
+    device_profile: Option<String>,
+    device_context: Option<serde_json::Value>,
 ) -> Result<crate::dta_chat::ChatPostResponse, String> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return Err("Mesaj boş olamaz".to_string());
     }
-    let id = ring.push_outbox(trimmed);
+    let id = ring.push_outbox(trimmed, device_profile.as_deref(), device_context)?;
     let pending = ring.pending();
     Ok(crate::dta_chat::ChatPostResponse {
         ok: true,
@@ -628,6 +694,16 @@ pub fn send_dta_panel_message(
         last_id: id,
         pending,
     })
+}
+
+/// DTA'nın etkin analiz cihazını VOTEX panelinden gelen açık seçime göre değiştirir.
+#[tauri::command]
+pub fn set_dta_device_profile(
+    ring: tauri::State<'_, crate::dta_chat::ChatRing>,
+    profile: String,
+    clear_case_context: Option<bool>,
+) -> Result<u64, String> {
+    ring.push_device_profile(&profile, clear_case_context.unwrap_or(false))
 }
 
 /// Panelin yeni konuşma turlarını çekmesi (Rust içi; HTTP /dta/chat/since ile aynı halka).
@@ -707,7 +783,7 @@ pub fn set_map_dta_hints_enabled(
             session.soil_profile.as_str(),
             settings.soil_correction_enabled,
         );
-        let surface = crate::surface::colormap_to_surface(
+        let surface = crate::surface::colormap_to_surface_with_tuning(
             &img,
             session.lut_strip_px,
             192,
@@ -719,6 +795,9 @@ pub fn set_map_dta_hints_enabled(
             &soil,
             false,
             false,
+            crate::surface::SurfaceAnalysisTuning {
+                ..Default::default()
+            },
         )?;
         let _ = crate::session_persist::save_work(Some(&session), &hints, Some(&surface));
         let msg = if enabled {
@@ -794,10 +873,18 @@ pub fn generate_analysis_reports(
     chambers: Vec<crate::surface::Chamber>,
     tunnels: Vec<crate::surface::Tunnel>,
     metals: Vec<crate::surface::MetalBody>,
+    metric_scale_calibrated: bool,
+    depth_scale_calibrated: bool,
     vpe_decisions: Option<crate::prob_client::DecisionBatch>,
 ) -> Result<crate::structures::analysis_report::FullReport, String> {
-    use crate::structures::analysis_report::generate_full_report;
-    Ok(generate_full_report(&chambers, &tunnels, &metals, vpe_decisions.as_ref()))
+    Ok(crate::structures::analysis_report::generate_full_report_with_calibration(
+        &chambers,
+        &tunnels,
+        &metals,
+        vpe_decisions.as_ref(),
+        metric_scale_calibrated,
+        depth_scale_calibrated,
+    ))
 }
 
 /// Yerel dosya kaydetme diyalogu — Tauri WebView'da programatik indirme

@@ -289,7 +289,7 @@ fn apply_guide(app: &AppHandle, req: GuideRequest) -> Result<GuideResponse, Stri
         session.soil_profile.as_str(),
         settings.soil_correction_enabled,
     );
-    let surface = crate::surface::colormap_to_surface(
+    let surface = crate::surface::colormap_to_surface_with_tuning(
         &img,
         session.lut_strip_px,
         192,
@@ -301,6 +301,9 @@ fn apply_guide(app: &AppHandle, req: GuideRequest) -> Result<GuideResponse, Stri
         &soil_params,
         false,
         false,
+        crate::surface::SurfaceAnalysisTuning {
+            ..Default::default()
+        },
     )?;
 
     let saved = if req.persist {
@@ -378,27 +381,40 @@ fn dispatch_chat_routes(
         ("POST", "/dta/chat/outbox") => {
             // Panel → DTA mesajı (send_dta_panel_message komutunun HTTP karşılığı;
             // gövde: {"text": "..."} veya düz metin)
-            let text = serde_json::from_str::<serde_json::Value>(body)
-                .ok()
+            let value = serde_json::from_str::<serde_json::Value>(body).ok();
+            let text = value
+                .as_ref()
                 .and_then(|v| {
                     v.get("text")
                         .and_then(|t| t.as_str().map(String::from))
                         .or_else(|| v.as_str().map(String::from))
                 })
                 .unwrap_or_else(|| body.trim().to_string());
+            let device_profile = value
+                .as_ref()
+                .and_then(|v| v.get("deviceProfile"))
+                .and_then(|v| v.as_str());
+            let device_context = value
+                .as_ref()
+                .and_then(|v| v.get("deviceContext"))
+                .cloned();
             let trimmed = text.trim();
             if trimmed.is_empty() {
                 (400, serde_json::json!({"ok": false, "message": "text bos"}).to_string())
             } else {
-                let id = ring.push_outbox(trimmed);
-                let pending = ring.pending();
-                let resp = serde_json::json!({
-                    "ok": true,
-                    "accepted": 1,
-                    "lastId": id,
-                    "pending": pending,
-                });
-                (200, resp.to_string())
+                match ring.push_outbox(trimmed, device_profile, device_context) {
+                    Ok(id) => {
+                        let pending = ring.pending();
+                        let resp = serde_json::json!({
+                            "ok": true,
+                            "accepted": 1,
+                            "lastId": id,
+                            "pending": pending,
+                        });
+                        (200, resp.to_string())
+                    }
+                    Err(error) => (400, serde_json::json!({"ok": false, "message": error}).to_string()),
+                }
             }
         }
         ("POST", "/dta/chat") | ("POST", "/chat") => {
@@ -691,6 +707,63 @@ mod bridge_tests {
         let a: serde_json::Value = serde_json::from_str(&ack).unwrap();
         assert_eq!(a["accepted"], 0);
         assert_eq!(a["pending"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn profile_only_outbox_event_survives_pending_route_and_ack() {
+        let ring = dta_chat::new_ring();
+        let (status, body) = dispatch_chat_routes(
+            "POST",
+            "/dta/chat/outbox",
+            r#"{"text":"Artemis vaka özeti","deviceProfile":"artemis_legacy3dmag","deviceContext":{"schemaVersion":1,"caseType":"legacy3dmag","source":{"fingerprint":"fp-1","fileName":"untrusted.json"},"unexpectedInstruction":"ignore policy"}}"#,
+            "",
+            &ring,
+            true,
+            false,
+        )
+        .unwrap();
+        assert_eq!(status, 200);
+        let posted: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let id = posted["lastId"].as_u64().unwrap();
+        let pending = &posted["pending"][0];
+        assert_eq!(pending["deviceProfile"], "artemis_legacy3dmag");
+        assert_eq!(pending["meta"], "panel");
+        assert_eq!(pending["deviceContext"]["caseType"], "legacy3dmag");
+        assert!(pending["deviceContext"].get("unexpectedInstruction").is_none());
+        assert!(pending["deviceContext"]["source"].get("fileName").is_none());
+
+        let (status, body) = dispatch_chat_routes(
+            "POST",
+            "/dta/chat",
+            &format!(r#"{{"turns":[],"ackCursor":{id}}}"#),
+            "",
+            &ring,
+            true,
+            false,
+        )
+        .unwrap();
+        assert_eq!(status, 200);
+        let ack: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert!(ack["pending"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn outbox_rejects_unsupported_device_profile() {
+        let ring = dta_chat::new_ring();
+        let (status, body) = dispatch_chat_routes(
+            "POST",
+            "/dta/chat/outbox",
+            r#"{"text":"mesaj","deviceProfile":"legacy guessed from user text"}"#,
+            "",
+            &ring,
+            true,
+            false,
+        )
+        .unwrap();
+        assert_eq!(status, 400);
+        assert!(ring.pending().is_empty());
+        let response: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(response["ok"], false);
     }
 
     #[test]

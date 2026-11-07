@@ -38,7 +38,8 @@ pub fn estimate_depth(
         let h_lo = 1.1f32.min(h_avail);
         let h_hi = h_avail.min(5.0).max(h_lo);
         let height = (span_n * depth_range_m * 0.48).clamp(h_lo, h_hi);
-        let bottom = (top + height).min(depth_range_m.max(top + height));
+        // bottom: aralık içinde kalır — top ≤ cover_hi (0.28×range), height ≤ h_avail.
+        let bottom = (top + height).min(depth_range_m);
         (top, bottom.max(top + h_lo), e)
     } else {
         // Legacy build_chamber dik dalı: ayakizi (PCA) → span → kind yüksekliği →
@@ -58,9 +59,6 @@ pub fn estimate_depth(
             // Legacy build_chamber kuyu dalı (dik): ağız haritada, gövde ~7.5 m iner.
             const WELL_TYPICAL_M: f32 = 7.5;
             let well_cap = max_depth.max(WELL_TYPICAL_M + 1.0);
-            let d = diam.clamp(0.5, 5.0);
-            // Legacy build_chamber well path: footprint > 2.8 → d*0.28
-            let _d = if d > 2.8 { (d * 0.28).clamp(0.8, 2.8) } else { d };
             let cover = (0.05 + (1.0 - b.intensity) * 0.14).clamp(0.04, 0.28);
             let strength = (b.intensity * 0.7 + b.fill_ratio * 0.3).clamp(0.0, 1.0);
             let bottom = (WELL_TYPICAL_M - (1.0 - strength) * 2.0).clamp(cover + 5.5, well_cap);

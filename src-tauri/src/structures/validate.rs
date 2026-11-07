@@ -1,6 +1,6 @@
 //! Cross-structure validation: links, dedupe, metal attach.
 
-use crate::surface::{Chamber, Evidence, MetalBody, Tunnel};
+use crate::surface::{Chamber, Evidence, MetalBody, Tunnel, UndergroundStructures};
 
 use super::compass::compass_from_segment;
 use super::path::{path_corridor_support, path_void_support};
@@ -248,7 +248,10 @@ pub fn link_chambers_with_path(
                     snr: (a.intensity + b.intensity) * 0.5 / 0.08,
                     path_support: path,
                     class_margin: path - path_need,
-                    wall_support: if geo_link { 0.35 } else { 0.0 },
+                    // Bağlantı çıkarımdır, duvar ölçümü DEĞİLDİR: eski 0.35 sabiti
+                    // uydurma destekti (her yan haritada "tünel" iddiası). Destek
+                    // yalnız gerçekten ölçülürse yazılır — burada ölçülmüyor.
+                    wall_support: 0.0,
                     reasons: vec![
                         if geo_link {
                             "vpe/geo_link".into()
@@ -328,6 +331,132 @@ pub fn merge_collinear_tunnels(mut tunnels: Vec<Tunnel>) -> Vec<Tunnel> {
             slot.height_m = (slot.floor_from_surface_m - slot.crown_from_surface_m).max(0.35);
             slot.confidence = slot.confidence.max(t.confidence);
             let (bearing, heading, direction) = compass_from_segment(x0, y, x1, y);
+            slot.bearing_deg = bearing;
+            slot.heading = heading;
+            slot.direction = direction;
+            if slot.geometry.label.is_empty() {
+                slot.geometry.label = "birleşik koridor".into();
+            }
+            merged = true;
+            break;
+        }
+        if !merged {
+            out.push(t);
+        }
+    }
+    out
+}
+
+/// Dik çekimde hizalı tünel parçalarını HER YÖNDE birleştirme sınırları
+/// (normalize 0–1 koordinat).
+///
+/// Ölçüldü (arşiv vakası `1792420398-b167e`, "ers bahçe.jpeg" · dik çekim):
+/// görüntünün sol kenarında x ≈ 0.005'te iki DİKEY parça duruyordu (y 0.214–0.310
+/// ve 0.493–0.561); aralarındaki boşluk 0.1835 idi. Yan kesit birleştiricisi
+/// (`merge_collinear_tunnels`) yalnız yatay parçaları birleştirdiği ve yatay
+/// boşluk kapısı 0.18 olduğu için bu iki parça listede ayrı iki tünel kaldı —
+/// operatörün gördüğü "tekrar" buydu. Boşluk kapısı ölçülen değeri kapsayacak
+/// kadar (0.20) geniştir; uydurma koridor üretmemek için hizalama payı dardır.
+pub const PLAN_MERGE_MAX_GAP: f32 = 0.20;
+/// Parçanın referans doğrusundan en fazla sapması (normalize): 0.06 ≈ 10 m
+/// haritada 0.6 m. İki PARALEL koridor birbirine bu kadar yakınsa zaten aynı
+/// yapıdır; daha uzak paralel hatlar birleşmez.
+pub const PLAN_MERGE_MAX_OFFSET: f32 = 0.06;
+/// Yön farkı en fazla ~20° (cos 20°): aynı hattın parçaları sayılır.
+pub const PLAN_MERGE_MIN_PARALLEL: f32 = 0.94;
+
+fn segment_frame(t: &Tunnel) -> (f32, f32, f32) {
+    let dx = t.x1 - t.x0;
+    let dy = t.y1 - t.y0;
+    let len = (dx * dx + dy * dy).sqrt();
+    if len <= 1e-6 {
+        (0.0, 0.0, 0.0)
+    } else {
+        (dx / len, dy / len, len)
+    }
+}
+
+/// Dik (plan) çekim: aynı hatta kopmuş tünel parçalarını tek koridora birleştir.
+///
+/// Neden yalnız yan kesitte değil: plan görünümünde tünelin yönü serbesttir;
+/// yan kesitteki kural (y = DERİNLİK olduğu için yalnız yatay birleştirme)
+/// burada geçerli değildir. Bu yüzden birleştirme 2B'dir: parçaların yönleri
+/// paralel (≤ ~20°), referans doğrusundan sapmaları ≤ `PLAN_MERGE_MAX_OFFSET`
+/// ve aralarındaki boşluk ≤ `PLAN_MERGE_MAX_GAP` ise tek segment olur.
+///
+/// Birleşik uçlar UYDURULMAZ: dört ucun eksen üzerindeki en geride/en ileride
+/// olanları alınır (ölçülen iki parçanın gerçek uçları arasında düz çizgi).
+/// Kademe (`tier`) farklı parçalar birleşmez — derin/zayıf katman ayrımı korunur.
+pub fn merge_plan_collinear_tunnels(mut tunnels: Vec<Tunnel>) -> Vec<Tunnel> {
+    if tunnels.len() < 2 {
+        return tunnels;
+    }
+    let mut out: Vec<Tunnel> = Vec::new();
+    for t in tunnels.drain(..) {
+        let (tdx, tdy, tlen) = segment_frame(&t);
+        if tlen <= 0.0 {
+            out.push(t);
+            continue;
+        }
+        let mut merged = false;
+        for slot in out.iter_mut() {
+            if slot.tier != t.tier {
+                continue;
+            }
+            let (sdx, sdy, slen) = segment_frame(slot);
+            if slen <= 0.0 {
+                continue;
+            }
+            if (sdx * tdx + sdy * tdy).abs() < PLAN_MERGE_MIN_PARALLEL {
+                continue;
+            }
+            // Uçların referans doğrusuna dik uzaklığı (cross product).
+            let off0 = ((t.x0 - slot.x0) * -sdy + (t.y0 - slot.y0) * sdx).abs();
+            let off1 = ((t.x1 - slot.x0) * -sdy + (t.y1 - slot.y0) * sdx).abs();
+            if off0 > PLAN_MERGE_MAX_OFFSET || off1 > PLAN_MERGE_MAX_OFFSET {
+                continue;
+            }
+            // Referans ekseni boyunca aralık ve aradaki boşluk.
+            let u0 = (t.x0 - slot.x0) * sdx + (t.y0 - slot.y0) * sdy;
+            let u1 = (t.x1 - slot.x0) * sdx + (t.y1 - slot.y0) * sdy;
+            let (umin, umax) = (u0.min(u1), u0.max(u1));
+            let gap = (-umax).max(umin - slen).max(0.0);
+            if gap > PLAN_MERGE_MAX_GAP {
+                continue;
+            }
+            // Dört uçtan eksen üzerinde en geride/en ileride olanlar.
+            let ends = [
+                (slot.x0, slot.y0, 0.0_f32),
+                (slot.x1, slot.y1, slen),
+                (t.x0, t.y0, u0),
+                (t.x1, t.y1, u1),
+            ];
+            let (mut sx, mut sy, mut su) = ends[0];
+            let (mut ex, mut ey, mut eu) = ends[1];
+            for &(x, y, uu) in &ends[2..] {
+                if uu < su {
+                    sx = x;
+                    sy = y;
+                    su = uu;
+                }
+                if uu > eu {
+                    ex = x;
+                    ey = y;
+                    eu = uu;
+                }
+            }
+            slot.x0 = sx;
+            slot.y0 = sy;
+            slot.x1 = ex;
+            slot.y1 = ey;
+            slot.width_m = slot.width_m.max(t.width_m);
+            slot.confidence = slot.confidence.max(t.confidence);
+            slot.crown_from_surface_m = slot.crown_from_surface_m.min(t.crown_from_surface_m);
+            slot.floor_from_surface_m = slot.floor_from_surface_m.max(t.floor_from_surface_m);
+            slot.height_m = (slot.floor_from_surface_m - slot.crown_from_surface_m).max(0.35);
+            slot.depth = (slot.depth + t.depth) * 0.5;
+            let (bearing, heading, direction) =
+                compass_from_segment(slot.x0, slot.y0, slot.x1, slot.y1);
             slot.bearing_deg = bearing;
             slot.heading = heading;
             slot.direction = direction;
@@ -520,11 +649,37 @@ pub fn attach_metal_to_structure(
     m.geometry.label = "kırmızı (yapı değil · host yok)".into();
 }
 
+/// Metal etiketinin SONUNDAKİ host bitişini (` · tünel içi`, ` · room içi`, …)
+/// kaldırır. Host yeniden çözüldüğünde etiket eskisinin üstüne yazılır; arşiv
+/// ölçümü (0.4.368) tünel kapısından sonra 9 eşleşen metalin 8'inde etiketin
+/// İKİ host taşıdığını gösterdi ("… · tünel içi · room içi") — operatörün
+/// okuduğu satır iki farklı yeri söylüyordu. Tek etiket, tek host.
+fn strip_host_suffix(label: &str) -> String {
+    const SUFFIXES: [&str; 4] = [" · tünel içi", " · room içi", " · shaft içi", " · tomb içi"];
+    let mut out = label.trim().to_string();
+    loop {
+        let before = out.clone();
+        for s in SUFFIXES {
+            if out.ends_with(s) {
+                out.truncate(out.len() - s.len());
+                out = out.trim_end().to_string();
+            }
+        }
+        if out == before {
+            return out;
+        }
+    }
+}
+
 fn stamp_intersect_label(m: &mut MetalBody, kind: &str) {
-    if m.geometry.label.is_empty() {
+    // Host bitişi her zaman TEK: yeniden çözüm eskisini kaldırır (çiftleme yok).
+    let base = strip_host_suffix(&m.geometry.label);
+    if base.is_empty() {
         m.geometry.label = format!("yapı × kırmızı · {kind}");
-    } else if !m.geometry.label.contains("kesişim") {
-        m.geometry.label = format!("{} · {kind}", m.geometry.label);
+    } else if !base.contains("kesişim") {
+        m.geometry.label = format!("{base} · {kind}");
+    } else {
+        m.geometry.label = base;
     }
     if m.geometry.method.is_empty() || m.geometry.method.starts_with("red_") {
         m.geometry.method = "structure_intersect".into();
@@ -577,8 +732,11 @@ fn attach_metal_into_chamber(
         m.width_m = diam;
         m.length_m = diam;
         m.spread_m = diam * 0.5;
-        m.plume_height_m = (c.height_m * (0.4 + spread * 0.35)).clamp(1.2, c.height_m);
-        m.depth_from_surface_m = mid.clamp(top + 0.15, bot);
+        // A top-view shaft can be only a short surface marker. Keep metal
+        // inside its host instead of imposing the old deep-well minima.
+        m.plume_height_m = (c.height_m * (0.4 + spread * 0.35))
+            .clamp(1.2_f32.min(c.height_m), c.height_m);
+        m.depth_from_surface_m = mid.clamp((top + 0.15).min(bot), bot);
     } else {
         m.width_m = (c.width_m * spread).clamp(0.45, c.width_m.max(0.5));
         m.length_m = (c.length_m * spread).clamp(0.45, c.length_m.max(0.5));
@@ -648,6 +806,69 @@ fn point_to_segment(px: f32, py: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> f32
     ((px - qx).powi(2) + (py - qy).powi(2)).sqrt()
 }
 
+/// Bitişik metal halolarının birleşme sınırları (normalize ayak izi).
+///
+/// Ölçüldü (arşiv `1792420398-b167e`): aynı hedefin iki halo parçası
+/// (rx 0.086 / ry 0.500 ve rx 0.010 / ry 0.039) merkez mesafesi 0.097 ile
+/// "bitişik"ti, ama eski eşik (`dx² + dy² < 0.4`) bunları AYRI bırakıyordu
+/// (normalize dx oranı 1.008). Bu yüzden eşik iki elipsin DEĞMESİNİ kapsar
+/// (1.15) ve mutlak merkez mesafesi ayrıca sınırlanır: zincirleme birleşme
+/// (bir sıra metalin tek kayda toplanması) olmaz.
+pub const METAL_MERGE_DISTANCE2: f32 = 1.15;
+/// İki halonun merkezleri en fazla bu kadar (normalize) yakın olabilir:
+/// 10 m haritada ≈ 1.2 m. Bundan uzak iki metal aynı hedef sayılmaz.
+const METAL_MERGE_MAX_CENTER: f32 = 0.12;
+/// Aynı hedefin haloları aynı derinliktedir; 1.2 m'den fazla derinlik farkı
+/// (üst üste binmiş ama ayrı iki hedef) birleştirilmez.
+const METAL_MERGE_MAX_DEPTH_M: f32 = 1.2;
+
+fn metal_halos_touch(a: &MetalBody, b: &MetalBody) -> bool {
+    // Farklı yapıya oturan metaller ayrı hedeflerdir (oda A ↔ oda B).
+    if a.inside_chamber != b.inside_chamber || a.host_kind != b.host_kind {
+        return false;
+    }
+    if (a.depth_from_surface_m - b.depth_from_surface_m).abs() > METAL_MERGE_MAX_DEPTH_M {
+        return false;
+    }
+    if (a.cx - b.cx).abs() > METAL_MERGE_MAX_CENTER || (a.cy - b.cy).abs() > METAL_MERGE_MAX_CENTER {
+        return false;
+    }
+    let dx = (a.cx - b.cx) / (a.rx + b.rx).max(1e-3);
+    let dy = (a.cy - b.cy) / (a.ry + b.ry).max(1e-3);
+    dx * dx + dy * dy < METAL_MERGE_DISTANCE2
+}
+
+/// `other` halosunu `slot`a katar: ayak izi BİRLEŞİMİ (iki ölçümün kutusu),
+/// şiddet/güven en büyüğü, konum/derinlik slotun (daha güvenli ölçüm).
+/// Morfoloji kanıtları SİLİNMEZ: çelişen iki etiket birlikte taşınır, sınıf
+/// kararı satır katmanında verilir (`metalSignature` → "belirsiz") — burada
+/// birini seçmek çelişkiyi gizlerdi.
+fn merge_metal_halo(slot: &mut MetalBody, other: MetalBody) {
+    let min_x = (slot.cx - slot.rx).min(other.cx - other.rx);
+    let max_x = (slot.cx + slot.rx).max(other.cx + other.rx);
+    let min_y = (slot.cy - slot.ry).min(other.cy - other.ry);
+    let max_y = (slot.cy + slot.ry).max(other.cy + other.ry);
+    slot.cx = (min_x + max_x) * 0.5;
+    slot.cy = (min_y + max_y) * 0.5;
+    slot.rx = ((max_x - min_x) * 0.5).max(1e-3);
+    slot.ry = ((max_y - min_y) * 0.5).max(1e-3);
+    slot.width_m = slot.width_m.max(other.width_m);
+    slot.length_m = slot.length_m.max(other.length_m);
+    slot.size_m = slot.size_m.max(other.size_m);
+    slot.confidence = slot.confidence.max(other.confidence);
+    slot.intensity = slot.intensity.max(other.intensity);
+    slot.field_strength = slot.field_strength.max(other.field_strength);
+    slot.spread_m = slot.spread_m.max(other.spread_m);
+    for reason in other.evidence.reasons {
+        if reason.starts_with("morphology:") && !slot.evidence.reasons.iter().any(|r| r == &reason) {
+            slot.evidence.reasons.push(reason);
+        }
+    }
+    if !slot.evidence.reasons.iter().any(|r| r == "merge:metal_halo") {
+        slot.evidence.reasons.push("merge:metal_halo".into());
+    }
+}
+
 pub fn dedupe_metals(metals: Vec<MetalBody>, _chambers: &[Chamber]) -> Vec<MetalBody> {
     let mut metals = metals;
     metals.sort_by(|a, b| {
@@ -655,24 +876,322 @@ pub fn dedupe_metals(metals: Vec<MetalBody>, _chambers: &[Chamber]) -> Vec<Metal
             .partial_cmp(&a.confidence)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    let mut keep = Vec::new();
+    let mut keep: Vec<MetalBody> = Vec::new();
     for m in metals {
-        let overlaps = keep.iter().any(|o: &MetalBody| {
-            let dx = (m.cx - o.cx) / (m.rx + o.rx).max(1e-3);
-            let dy = (m.cy - o.cy) / (m.ry + o.ry).max(1e-3);
-            dx * dx + dy * dy < 0.4
-        });
-        if !overlaps {
+        if let Some(slot) = keep.iter_mut().find(|o| metal_halos_touch(&m, o)) {
+            merge_metal_halo(slot, m);
+        } else {
             keep.push(m);
         }
     }
     keep
 }
 
+/// Tünel iddiası YALNIZ ölçülmüş duvar/zar/yeşil hat desteğiyle üretilir.
+///
+/// Operatör bulgusu (0.4.365): her haritada tekrar eden "tünel", duvar çifti
+/// ölçülmediği hâlde üretilen kurtarma adaylarıydı. Motor bir koridor şekli
+/// (`path`) ya da iki oda arası çıkarım görünce tünel yazıyordu; bu kayıtlarda
+/// `wall_support = 0` (duvar/zar ölçülmedi) ya da uydurma sabit (0.35) vardı.
+/// Burada TEK kapı: ölçülmüş destek yoksa kayıt tünel olarak ÜRETİLMEZ —
+/// "koridor adayı" etiketiyle de üretilmez (istek: duvarsız aday hiç çıkmasın).
+///
+/// Arayüzdeki `objectSummary.tunnelSupport` eski arşivler için aynı kuralı
+/// okur; ikinci bir eşik yazma. Eşik yok: 0 = kanıt yok (motorun kendi ölçümü).
+pub fn require_measured_support(tunnels: Vec<Tunnel>) -> Vec<Tunnel> {
+    tunnels
+        .into_iter()
+        .filter(|t| t.evidence.wall_support > 0.0)
+        .collect()
+}
+
+/// Bir metalin ÖLÇÜLEN ayak izi (blob yarıçapları + metraj) — `mod.rs`deki
+/// kuruluş formülüyle AYNI. Host bağı geri çekildiğinde metal bu ölçüyü korur:
+/// host iddiası düşer, ölçüm düşmez.
+fn measured_footprint(
+    m: &MetalBody,
+    side: bool,
+    map_width_m: f32,
+    map_depth_m: f32,
+) -> (f32, f32, f32, f32) {
+    let w = (m.rx * 2.0 * map_width_m).clamp(0.35, map_width_m * 0.95);
+    let l = if side {
+        (m.ry * 2.0 * map_depth_m).clamp(0.35, map_depth_m * 0.95)
+    } else {
+        (m.ry * 2.0 * map_depth_m).max(0.3)
+    };
+    let spread = w.max(l);
+    let plume = (spread * 0.35).clamp(0.25, 2.5);
+    (w, l, spread, plume)
+}
+
+/// Üretim sınırındaki tünel kapısı: desteksiz tünel iddialarını düşürür,
+/// host'u düşen tünel olan metalleri yeniden çözer ve sayaçları
+/// (accepted/rejected) tutarlı bırakır.
+///
+/// **Metal SİLİNMEZ (0.4.369, operatör isteği).** Kırmızı anomali ölçülmüş bir
+/// bulgudur; tünel iddiası duvar kanıtı olmadığı için geri çekildi diye kanıt
+/// yok sayılamaz. Host'u kalmayan metal **bağımsız kırmızı anomali** olarak
+/// kalır: `inside_chamber = false`, `host_kind = ""`, etiketi "bağımsız (host
+/// yok)" ve ÖLÇÜLEN ayak izi (rx/ry + metraj) geri yazılır — host'un kutusuna
+/// sığdırılmış ölçü (tünel genişliğinden türetilmiş) ölçüm diye sunulmaz.
+/// Ölçüldü (arşiv, 14 tekil görüntü): eski davranışta 36 metalin **26'sı**
+/// host'u düşen tünelle birlikte siliniyordu; hepsi `host_kind = tunnel`.
+///
+/// İLK BAĞ (host'u hiç olmayan kırmızı) kuralı DEĞİŞMEDİ: `mod.rs` içindeki
+/// `metals.retain` hâlâ host'suz kırmızıyı listeden çıkarır ("kırmızı yapı
+/// değildir"). Buradaki fark, host'u GERİ ÇEKİLEN kaydın kanıtının korunması.
+///
+/// Tek çağrı yeri `extract_validated` — motordan çıkan her liste buradan geçer,
+/// yani yeni bir tünel üreticisi eklendiğinde de kapı atlanamaz.
+/// @returns düşürülen tünel sayısı (metal silinmez)
+pub fn drop_unsupported_tunnels(
+    structures: &mut UndergroundStructures,
+    side: bool,
+    depth_range_m: f32,
+    map_width_m: f32,
+    map_depth_m: f32,
+) -> u32 {
+    let before_tunnels = structures.tunnels.len();
+    structures.tunnels = require_measured_support(std::mem::take(&mut structures.tunnels));
+    let dropped_tunnels = before_tunnels.saturating_sub(structures.tunnels.len());
+    if dropped_tunnels == 0 {
+        return 0;
+    }
+    // Ölçülen ayak izi re-attach'ten ÖNCE alınır: attach metal kutusunu host'a
+    // göre yeniden yazar, host geri çekilince o kutu ölçüm sanılmamalı.
+    let footprints: Vec<(f32, f32, f32, f32)> = structures
+        .metals
+        .iter()
+        .map(|m| measured_footprint(m, side, map_width_m, map_depth_m))
+        .collect();
+    for (m, (w, l, spread, plume)) in structures.metals.iter_mut().zip(footprints) {
+        attach_metal_to_structure(
+            m,
+            &structures.chambers,
+            &structures.tunnels,
+            side,
+            depth_range_m,
+            map_width_m,
+            map_depth_m,
+        );
+        if m.inside_chamber && !m.host_kind.is_empty() {
+            continue;
+        }
+        // Host kalmadı → kayıt SİLİNMEZ, bağımsız anomalıye döner.
+        m.inside_chamber = false;
+        m.host_kind.clear();
+        m.width_m = w;
+        m.length_m = l;
+        m.size_m = w.min(l.max(0.15));
+        m.spread_m = spread;
+        m.spread_ratio = 1.0;
+        m.plume_height_m = plume;
+        m.geometry.method = "red_orphan_measured".into();
+        m.geometry.label = format!(
+            "{} · bağımsız (host yok)",
+            strip_host_suffix(&m.geometry.label)
+        );
+    }
+    structures.rejected_count += dropped_tunnels as u32;
+    structures.accepted_count =
+        (structures.chambers.len() + structures.tunnels.len() + structures.metals.len()) as u32;
+    dropped_tunnels as u32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::surface::Evidence;
+
+    fn supported_tunnel(wall: f32) -> Tunnel {
+        Tunnel {
+            x0: 0.2,
+            y0: 0.3,
+            x1: 0.6,
+            y1: 0.3,
+            radius: 0.02,
+            depth: 0.4,
+            bearing_deg: 90.0,
+            direction: "D–B".into(),
+            heading: "D".into(),
+            width_m: 1.2,
+            floor_from_surface_m: 2.0,
+            crown_from_surface_m: 0.8,
+            height_m: 1.2,
+            confidence: 0.6,
+            tier: 0,
+            depth_estimate_m: 0.0,
+            evidence: Evidence {
+                snr: 3.0,
+                path_support: 1.0,
+                class_margin: 0.1,
+                wall_support: wall,
+                reasons: vec!["rewrite:through_red_rescue".into()],
+            },
+            geometry: Default::default(),
+            outline: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn wall_less_tunnel_claim_is_not_emitted() {
+        // Duvarsız kurtarma adayı (path var, duvar yok) tünel olarak çıkmaz.
+        let kept = require_measured_support(vec![supported_tunnel(0.0)]);
+        assert!(kept.is_empty(), "duvarsız tünel üretilmemeli");
+    }
+
+    #[test]
+    fn measured_wall_support_keeps_tunnel() {
+        let kept = require_measured_support(vec![supported_tunnel(0.42)]);
+        assert_eq!(kept.len(), 1);
+        assert!((kept[0].evidence.wall_support - 0.42).abs() < 1e-6);
+    }
+
+    #[test]
+    fn mixed_list_keeps_only_supported_tunnels() {
+        let kept = require_measured_support(vec![
+            supported_tunnel(0.0),
+            supported_tunnel(0.7),
+            supported_tunnel(0.0),
+            supported_tunnel(0.12),
+        ]);
+        assert_eq!(kept.len(), 2);
+        assert!(kept.iter().all(|t| t.evidence.wall_support > 0.0));
+    }
+
+    #[test]
+    fn production_gate_keeps_metal_with_measured_footprint_when_host_retracted() {
+        // Metal, duvarsız tünelin üstünde: tünel iddiası düşünce sahne artık
+        // "tünel içi" DEMEZ, ama metal KAYBOLMAZ — ölçülen ayak iziyle bağımsız
+        // kırmızı anomali olarak kalır (0.4.369, operatör isteği).
+        let mut structures = UndergroundStructures {
+            tunnels: vec![supported_tunnel(0.0)],
+            metals: vec![sample_metal(0.4, 0.3, 0.02, 0.02)],
+            accepted_count: 2,
+            rejected_count: 0,
+            ..Default::default()
+        };
+        let dropped = drop_unsupported_tunnels(&mut structures, false, 10.0, 24.0, 10.0);
+        assert!(structures.tunnels.is_empty(), "duvarsız tünel kalmamalı");
+        assert_eq!(structures.metals.len(), 1, "metal kanıtı silinmemeli");
+        let m = &structures.metals[0];
+        assert!(!m.inside_chamber && m.host_kind.is_empty(), "host iddiası düşmeli");
+        // ÖLÇÜLEN ayak izi: rx 0.02 → 0.02·2·24 = 0.96 m, ry 0.02 → 0.02·2·10 = 0.40 m
+        assert!((m.width_m - 0.96).abs() < 1e-4, "width={}", m.width_m);
+        assert!((m.length_m - 0.4).abs() < 1e-4, "length={}", m.length_m);
+        assert!((m.spread_m - 0.96).abs() < 1e-4, "spread={}", m.spread_m);
+        assert!((m.size_m - 0.4).abs() < 1e-4, "size={}", m.size_m);
+        assert!(
+            !m.geometry.label.contains("tünel içi"),
+            "geri çekilen host etikette kalmamalı: {}",
+            m.geometry.label
+        );
+        assert!(
+            m.geometry.label.contains("bağımsız (host yok)"),
+            "bağımsız etiketi yazılmalı: {}",
+            m.geometry.label
+        );
+        assert_eq!(m.geometry.method, "red_orphan_measured");
+        assert_eq!(dropped, 1, "yalnız tünel düşer");
+        assert_eq!(structures.rejected_count, 1);
+        assert_eq!(structures.accepted_count, 1);
+    }
+
+    #[test]
+    fn production_gate_reattaches_metal_to_remaining_room() {
+        // Host'u düşen tünel olsa da metal başka bir yapıya oturuyorsa oraya bağlanır
+        // (bağımsız damgası yalnız gerçekten hostsuz kalan için).
+        let room = Chamber {
+            kind: "room".into(),
+            cx: 0.4,
+            cy: 0.3,
+            rx: 0.12,
+            ry: 0.12,
+            depth: 0.3,
+            height: 0.2,
+            intensity: 0.7,
+            width_m: 3.5,
+            length_m: 3.5,
+            top_from_surface_m: 0.35,
+            bottom_from_surface_m: 2.5,
+            height_m: 2.15,
+            bearing_deg: 0.0,
+            confidence: 0.9,
+            tier: 0,
+            depth_estimate_m: 0.0,
+            evidence: Evidence::default(),
+            geometry: Default::default(),
+            outline: Vec::new(),
+        };
+        let mut structures = UndergroundStructures {
+            tunnels: vec![supported_tunnel(0.0)],
+            chambers: vec![room],
+            metals: vec![sample_metal(0.4, 0.3, 0.02, 0.02)],
+            accepted_count: 3,
+            rejected_count: 0,
+            ..Default::default()
+        };
+        drop_unsupported_tunnels(&mut structures, false, 10.0, 24.0, 10.0);
+        assert_eq!(structures.metals.len(), 1);
+        assert!(structures.metals[0].inside_chamber, "odaya yeniden bağlanmalı");
+        assert_eq!(structures.metals[0].host_kind, "room");
+        assert!(structures.metals[0].geometry.label.contains("room içi"));
+    }
+
+    #[test]
+    fn reattached_metal_carries_only_one_host_suffix() {
+        // Host yeniden çözülünce etiket eskisinin üstüne eklenmemeli: arşiv
+        // ölçümünde 8/9 metalde "… · tünel içi · room içi" çıkıyordu.
+        let room = Chamber {
+            kind: "room".into(),
+            cx: 0.5,
+            cy: 0.5,
+            rx: 0.1,
+            ry: 0.1,
+            depth: 0.3,
+            height: 0.2,
+            intensity: 0.7,
+            width_m: 3.5,
+            length_m: 3.5,
+            top_from_surface_m: 0.35,
+            bottom_from_surface_m: 2.5,
+            height_m: 2.15,
+            bearing_deg: 0.0,
+            confidence: 0.9,
+            tier: 0,
+            depth_estimate_m: 0.0,
+            evidence: Evidence::default(),
+            geometry: Default::default(),
+            outline: Vec::new(),
+        };
+        let mut metal = sample_metal(0.5, 0.5, 0.02, 0.02);
+        metal.geometry.label = "morphology:compact çekirdek · tünel içi".into();
+        metal.host_kind = "tunnel".into();
+        metal.inside_chamber = true;
+        attach_metal_to_structure(&mut metal, &[room], &[], false, 10.0, 24.0, 10.0);
+        assert_eq!(metal.host_kind, "room");
+        assert!(!metal.geometry.label.contains("tünel içi"), "eski host etikette kalmamalı");
+        assert_eq!(metal.geometry.label, "morphology:compact çekirdek · room içi");
+    }
+
+    #[test]
+    fn production_gate_keeps_wall_backed_tunnel_untouched() {
+        let mut structures = UndergroundStructures {
+            tunnels: vec![supported_tunnel(0.55)],
+            metals: vec![sample_metal(0.4, 0.3, 0.02, 0.02)],
+            accepted_count: 2,
+            rejected_count: 1,
+            ..Default::default()
+        };
+        let dropped = drop_unsupported_tunnels(&mut structures, false, 10.0, 24.0, 10.0);
+        assert_eq!(dropped, 0);
+        assert_eq!(structures.tunnels.len(), 1);
+        assert_eq!(structures.metals.len(), 1);
+        assert_eq!(structures.accepted_count, 2);
+        assert_eq!(structures.rejected_count, 1);
+    }
+
 
     fn sample_metal(cx: f32, cy: f32, rx: f32, ry: f32) -> MetalBody {
         MetalBody {
@@ -700,6 +1219,48 @@ mod tests {
             depth_estimate_m: 0.0,
             evidence: Evidence::default(),
             geometry: Default::default(),
+        }
+    }
+
+    #[test]
+    fn top_shaft_metal_stays_inside_short_surface_marker() {
+        // Top-view shafts are 0.12-unit surface markers, not inferred deep wells.
+        // The old 1.2-unit plume minimum inverted clamp's bounds and aborted release builds.
+        for height in [0.12_f32, 0.15, 1.2, 2.4] {
+            let shaft = Chamber {
+                kind: "shaft".into(),
+                cx: 0.5,
+                cy: 0.5,
+                rx: 0.06,
+                ry: 0.06,
+                depth: 0.0,
+                height: 0.0,
+                intensity: 0.8,
+                width_m: 0.8,
+                length_m: 0.8,
+                top_from_surface_m: 0.0,
+                bottom_from_surface_m: height,
+                height_m: height,
+                bearing_deg: 0.0,
+                confidence: 0.8,
+                tier: 0,
+                depth_estimate_m: 0.0,
+                evidence: Evidence::default(),
+                geometry: Default::default(),
+                outline: Vec::new(),
+            };
+            let mut metal = sample_metal(0.5, 0.5, 0.04, 0.04);
+            attach_metal_to_structure(&mut metal, &[shaft], &[], false, 12.5, 3.0, 4.0);
+            assert!(metal.inside_chamber);
+            assert_eq!(metal.host_kind, "shaft");
+            assert!(metal.plume_height_m.is_finite());
+            assert!(metal.plume_height_m > 0.0 && metal.plume_height_m <= height);
+            assert!(metal.depth_from_surface_m.is_finite());
+            assert!((0.0..=height).contains(&metal.depth_from_surface_m));
+            assert_eq!((metal.cx, metal.cy), (0.5, 0.5));
+            if height >= 1.2 {
+                assert!(metal.plume_height_m >= 1.2);
+            }
         }
     }
 
@@ -1520,6 +2081,175 @@ mod parity_tests {
                 }
             }
         }
+    }
+
+    fn plan_tunnel(x0: f32, y0: f32, x1: f32, y1: f32) -> Tunnel {
+        Tunnel {
+            x0,
+            y0,
+            x1,
+            y1,
+            width_m: 0.8775,
+            crown_from_surface_m: 1.45,
+            floor_from_surface_m: 3.45,
+            height_m: 2.0,
+            confidence: 0.5,
+            depth: 0.2,
+            ..Tunnel::default()
+        }
+    }
+
+    /// Ölçülmüş vaka (`1792420398-b167e`): dik çekimde aynı x'te iki DİKEY parça,
+    /// aralarında 0.1835 boşluk. Eski kural yalnız yatay birleştirdiği için iki ayrı
+    /// tünel kalıyordu; yeni kural her yönde birleştirir.
+    #[test]
+    fn plan_view_merges_vertical_tunnel_fragments_from_measured_case() {
+        let a = plan_tunnel(0.006563, 0.213534, 0.006002, 0.309865);
+        let mut b = plan_tunnel(0.004953, 0.493444, 0.004176, 0.560925);
+        b.crown_from_surface_m = 1.30;
+        b.confidence = 0.49;
+        let far = plan_tunnel(0.7160572, 0.0, 0.6299118, 0.9386399);
+        let out = merge_plan_collinear_tunnels(vec![a, b, far]);
+        assert_eq!(out.len(), 2, "iki kenar parçası tek tünel olmalı");
+        let merged = &out[0];
+        let (y_lo, y_hi) = (merged.y0.min(merged.y1), merged.y0.max(merged.y1));
+        assert!((y_lo - 0.213534).abs() < 1e-3, "başlangıç ucu korunmalı: {y_lo}");
+        assert!((y_hi - 0.560925).abs() < 1e-3, "bitiş ucu korunmalı: {y_hi}");
+        assert!(merged.x0 < 0.01 && merged.x1 < 0.01, "hat x≈0.005'te kalmalı");
+        // Derinlik ölçümü uydurulmaz: iki parçanın birleşimi (crown min, floor max).
+        assert!((merged.crown_from_surface_m - 1.30).abs() < 1e-4);
+        assert!((merged.confidence - 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn plan_view_merges_diagonal_fragments_to_observed_ends() {
+        let a = plan_tunnel(0.10, 0.10, 0.20, 0.20);
+        let b = plan_tunnel(0.30, 0.30, 0.40, 0.40);
+        let out = merge_plan_collinear_tunnels(vec![a, b]);
+        assert_eq!(out.len(), 1);
+        let t = &out[0];
+        assert!((t.x0 - 0.10).abs() < 1e-4 && (t.y0 - 0.10).abs() < 1e-4);
+        assert!((t.x1 - 0.40).abs() < 1e-4 && (t.y1 - 0.40).abs() < 1e-4);
+    }
+
+    #[test]
+    fn plan_view_keeps_parallel_corridors_apart() {
+        // Aynı yönde ama 3 m (0.3 × 10 m) arayla iki paralel hat: ayrı yapılar.
+        let a = plan_tunnel(0.2, 0.2, 0.2, 0.6);
+        let b = plan_tunnel(0.5, 0.2, 0.5, 0.6);
+        assert_eq!(merge_plan_collinear_tunnels(vec![a, b]).len(), 2);
+    }
+
+    #[test]
+    fn plan_view_respects_gap_ceiling() {
+        let a = plan_tunnel(0.2, 0.1, 0.2, 0.3);
+        let b = plan_tunnel(0.2, 0.6, 0.2, 0.8);
+        // 0.30 boşluk > 0.20: parçalar arasında gerçekten ölçü yok, koridor uydurulmaz.
+        assert_eq!(merge_plan_collinear_tunnels(vec![a, b]).len(), 2);
+    }
+
+    #[test]
+    fn plan_view_keeps_crossing_corridors_apart() {
+        let a = plan_tunnel(0.1, 0.3, 0.5, 0.3);
+        let b = plan_tunnel(0.3, 0.1, 0.3, 0.5);
+        assert_eq!(merge_plan_collinear_tunnels(vec![a, b]).len(), 2);
+    }
+
+    #[test]
+    fn plan_view_does_not_mix_tiers() {
+        let a = plan_tunnel(0.2, 0.1, 0.2, 0.3);
+        let mut b = plan_tunnel(0.2, 0.31, 0.2, 0.5);
+        b.tier = 1;
+        assert_eq!(merge_plan_collinear_tunnels(vec![a, b]).len(), 2);
+    }
+
+    fn metal_at(
+        cx: f32,
+        cy: f32,
+        rx: f32,
+        ry: f32,
+        confidence: f32,
+        host: &str,
+        depth_m: f32,
+        morphology: &str,
+    ) -> MetalBody {
+        let mut m = MetalBody {
+            cx,
+            cy,
+            rx,
+            ry,
+            depth: cy,
+            depth_from_surface_m: depth_m,
+            confidence,
+            inside_chamber: true,
+            host_kind: host.into(),
+            width_m: rx * 2.0 * 24.0,
+            length_m: ry * 2.0 * 10.0,
+            size_m: rx * 2.0 * 24.0,
+            field_strength: 0.7,
+            ..MetalBody::default()
+        };
+        m.evidence.reasons = vec!["red_metal".into(), morphology.into()];
+        m
+    }
+
+    /// Ölçülmüş vaka: aynı hedefin bitişik iki halo parçası (merkez 0.097,
+    /// normalize dx oranı 1.008) eski eşikte AYRI kalıyordu; yeni kural tek
+    /// metale indirir ve ayak izini iki ölçümün kutusu yapar.
+    #[test]
+    fn adjacent_metal_halos_merge_into_one_from_measured_case() {
+        let big = metal_at(
+            0.101225935, 0.47934344, 0.0859375, 0.5, 0.5838488, "room", 2.032, "morphology:diffuse",
+        );
+        let small = metal_at(
+            0.004564371, 0.52718484, 0.01, 0.0390625, 0.5356389, "room", 2.032, "morphology:diffuse",
+        );
+        let out = dedupe_metals(vec![big, small], &[]);
+        assert_eq!(out.len(), 1, "bitişik halolar tek metal olmalı");
+        let m = &out[0];
+        assert!(m.rx > 0.09 && m.ry >= 0.5, "ayak izi iki ölçümün birleşimi: {}", m.rx);
+        assert!((m.confidence - 0.5838488).abs() < 1e-6);
+        assert!(m.evidence.reasons.iter().any(|r| r == "merge:metal_halo"));
+        // Aynı morfoloji iki kez yazılmaz.
+        assert_eq!(
+            m.evidence.reasons.iter().filter(|r| *r == "morphology:diffuse").count(),
+            1
+        );
+    }
+
+    /// Aynı hedefe iki ÇELİŞEN morfoloji düşerse kanıtlar birlikte taşınır:
+    /// sınıf seçimi burada yapılmaz (satır katmanı "belirsiz" der), yoksa
+    /// çelişki sessizce bir sınıfa dönüşürdü.
+    #[test]
+    fn adjacent_metal_halos_keep_conflicting_morphologies() {
+        let a = metal_at(0.2, 0.5, 0.03, 0.04, 0.8, "room", 2.0, "morphology:compact");
+        let b = metal_at(0.21, 0.5, 0.02, 0.03, 0.6, "room", 2.1, "morphology:diffuse");
+        let out = dedupe_metals(vec![a, b], &[]);
+        assert_eq!(out.len(), 1);
+        let reasons = &out[0].evidence.reasons;
+        assert!(reasons.iter().any(|r| r == "morphology:compact"));
+        assert!(reasons.iter().any(|r| r == "morphology:diffuse"));
+    }
+
+    #[test]
+    fn distant_metals_stay_separate() {
+        let a = metal_at(0.2, 0.5, 0.02, 0.02, 0.8, "room", 2.0, "morphology:diffuse");
+        let b = metal_at(0.5, 0.5, 0.02, 0.02, 0.7, "room", 2.0, "morphology:diffuse");
+        assert_eq!(dedupe_metals(vec![a, b], &[]).len(), 2);
+    }
+
+    #[test]
+    fn metals_at_different_depths_stay_separate() {
+        let a = metal_at(0.2, 0.5, 0.02, 0.02, 0.8, "room", 1.0, "morphology:diffuse");
+        let b = metal_at(0.205, 0.5, 0.02, 0.02, 0.7, "room", 4.0, "morphology:diffuse");
+        assert_eq!(dedupe_metals(vec![a, b], &[]).len(), 2);
+    }
+
+    #[test]
+    fn metals_on_different_hosts_stay_separate() {
+        let a = metal_at(0.2, 0.5, 0.02, 0.02, 0.8, "room", 2.0, "morphology:diffuse");
+        let b = metal_at(0.205, 0.5, 0.02, 0.02, 0.7, "tunnel", 2.0, "morphology:diffuse");
+        assert_eq!(dedupe_metals(vec![a, b], &[]).len(), 2);
     }
 }
 

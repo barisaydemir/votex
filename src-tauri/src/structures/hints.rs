@@ -145,6 +145,11 @@ fn build_hint_chamber(
         let w = (rx * 2.0 * map_w_m).clamp(0.6, map_w_m * 0.5);
         let l = ((bot - top) * 0.62).clamp(0.7, 2.4);
         (top, bot, w, l)
+    } else if kind == "shaft" {
+        // A top-down DTA cue defines candidate location only, not shaft depth.
+        let w = (rx * 2.0 * map_w_m).clamp(0.8, 6.0);
+        let l = (ry * 2.0 * map_d_m).clamp(0.8, 6.0);
+        (0.0, 0.12, w, l)
     } else {
         let e = super::build::emergence_with_cue(0.82, 0.6, 0.35);
         let deep_cap = (depth_range_m * 0.28).max(0.7);
@@ -164,8 +169,8 @@ fn build_hint_chamber(
         cy,
         rx,
         ry,
-        depth: ((top_m + bottom_m) * 0.5 / depth_range_m).clamp(0.05, 0.98),
-        height: (height_m / depth_range_m).clamp(0.08, 0.9),
+        depth: if kind == "shaft" { 0.0 } else { ((top_m + bottom_m) * 0.5 / depth_range_m).clamp(0.05, 0.98) },
+        height: if kind == "shaft" { 0.0 } else { (height_m / depth_range_m).clamp(0.08, 0.9) },
         intensity: 0.82,
         width_m,
         length_m: if kind == "shaft" {
@@ -386,11 +391,8 @@ pub fn structures_to_hints(
 
     // Metal adresleri ipuca çevir
     for (i, m) in metals.iter().enumerate() {
-        let label = if m.metal_guess.is_empty() {
-            format!("Metal #{} (güven: {:.0}%)", i + 1, m.confidence * 100.0)
-        } else {
-            format!("{} #{} (güven: {:.0}%)", m.metal_guess, i + 1, m.confidence * 100.0)
-        };
+        let morphology = m.evidence.reasons.iter().find_map(|r| r.strip_prefix("morphology:")).unwrap_or("");
+        let label = format!("{} #{} (anomali skoru: {:.0}%)", super::cues::morphology_label(morphology), i + 1, m.confidence * 100.0);
         hints.push(StructureHint {
             kind: "metal".to_string(),
             cx: m.cx.clamp(0.02, 0.98),
@@ -487,6 +489,7 @@ mod tests {
         let hints = structures_to_hints(&[], &[], &metals);
         assert_eq!(hints.len(), 1);
         assert_eq!(hints[0].kind, "metal");
-        assert!(hints[0].label.contains("Au/Ag"));
+        assert!(hints[0].label.contains("Metal anomalisi"));
+        assert!(!hints[0].label.contains("Au/Ag"));
     }
 }

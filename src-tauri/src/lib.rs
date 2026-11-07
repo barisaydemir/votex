@@ -27,6 +27,7 @@ mod identity_export;
 mod session_persist;
 mod sdc_model;
 mod serial_link;
+mod live_frames;
 mod session_record;
 mod sdc_reader_mod;
 mod sensitivity;
@@ -156,9 +157,13 @@ pub fn run() {
             commands::link_cmds::field_labels,
             commands::link_cmds::field_label_summary,
             commands::link_cmds::save_identity_windows,
+            commands::link_cmds::save_live_frames,
+            commands::link_cmds::live_frames_library,
+            commands::link_cmds::load_live_frames,
             commands::mag_cmds::mag_signal_push,
             commands::mag_cmds::mag_signal_reset,
             commands::get_dta_link_status,
+            commands::tablet_cmds::tablet_lan_report,
             commands::dta_cmds::get_app_settings,
             commands::dta_cmds::set_dta_launch_path,
             commands::dta_cmds::set_auto_launch_dta,

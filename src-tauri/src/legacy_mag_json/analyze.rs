@@ -1954,14 +1954,25 @@ pub fn analyze_legacy_dik_with_options(
     } else {
         requested_steps.filter(|steps| *steps > 0)
     };
-    let level_segments =
-        resolve_scan_segments(table.data.len(), level_step_override, &outer.segment_ranges)?;
+    // Leveling FİZİKSEL geçiş başına yapılır: `segment_steps` burada OKUNMAZ,
+    // yoksa her hücre kendi medyanıyla dengelenir ve geçiş içi gradyan bozulur.
+    let level_segments = resolve_scan_segments(
+        table.data.len(),
+        level_step_override,
+        &outer.segment_ranges,
+        &[],
+    )?;
 
     // UI adım listesi: matris / açıklık burada etkili (etiket + 3D halkalar).
     let (display_segments, scan_step_input_m) =
         if let Some(requested) = requested_steps.filter(|steps| *steps > 0) {
             (
-                resolve_scan_segments(table.data.len(), Some(requested), &outer.segment_ranges)?,
+                resolve_scan_segments(
+                    table.data.len(),
+                    Some(requested),
+                    &outer.segment_ranges,
+                    &outer.segment_steps,
+                )?,
                 0.0,
             )
         } else if let Some(spacing_m) = spacing {
@@ -1971,6 +1982,7 @@ pub fn analyze_legacy_dik_with_options(
                     table.data.len(),
                     Some(inferred_steps.max(1)),
                     &outer.segment_ranges,
+                    &outer.segment_steps,
                 )?,
                 spacing_m,
             )
@@ -2548,6 +2560,31 @@ mod tests {
         assert_eq!(r.meta.x_meters, 4.0);
         assert_eq!(r.meta.y_meters, 5.0);
         assert!(r.point_count >= 10);
+    }
+
+    #[test]
+    fn missing_field_size_uses_measured_extent_instead_of_twenty_centimetre_scene() {
+        // 0…2 m × 0…4,75 m tarama, metadata'da ALAN ÖLÇÜSÜ YOK. Eski davranış
+        // 0,1 × 0,1 m'lik uydurma sahne kuruyordu; artık ölçülen sınır kullanılır
+        // ve kaynak `data` diye işaretlenir (panel açık uyarı basar).
+        let rows: Vec<String> = (0..40)
+            .map(|i| {
+                let xm = if i < 20 { 0.0 } else { 2.0 };
+                let ym = (i % 20) as f32 * 0.25;
+                let b = 500_000.0;
+                format!("[{},{},{},{},{},{}]", i as f32 * 0.1, b, b, b, xm, ym)
+            })
+            .collect();
+        let content = format!(
+            r#"{{"version":"1.0","metadata":{{"device_code":"Legacy3DMagDevice"}},"scan":{{"columns":["time","x","y","z","x_coords","y_coords"],"data":[{}]}},"segment_ranges":[[0,20],[20,40]]}}"#,
+            rows.join(",")
+        );
+        let r = analyze_legacy_dik(&content).expect("analyze without field size");
+        assert!(r.ok);
+        assert!((r.meta.x_meters - 2.0).abs() < 1e-3, "x = {}", r.meta.x_meters);
+        assert!((r.meta.y_meters - 4.75).abs() < 1e-3, "y = {}", r.meta.y_meters);
+        assert_eq!(r.meta.field_size_source, "data");
+        assert!(r.grid_width_m > 0.1);
     }
 
     #[test]

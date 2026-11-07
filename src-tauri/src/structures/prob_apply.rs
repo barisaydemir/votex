@@ -7,7 +7,9 @@ use crate::preprocess::WallCue;
 use crate::prob_client::{
     self, BlobDto, DecisionBatch, EvidenceBatch, PairPath, VoidDecision, SCHEMA_VERSION,
 };
-use crate::structures::cues::{green_line_tunnel_support, near_metal_blob, wall_ring_support};
+use crate::structures::cues::{
+    green_line_tunnel_support, near_metal_blob, wall_ring_support_walls_only,
+};
 use crate::structures::path::{
     path_corridor_support, path_structure_support, path_void_support, tunnel_path_endpoints,
 };
@@ -129,7 +131,12 @@ pub fn build_evidence_batch(
             calib.void_thr,
             through_red || side,
         );
-        let wall_s = wall_ring_support(b, wall_cues);
+        // Duvar kanıtı YALNIZ duvarlardan gelir (0.4.367 tünel · 0.4.375 oda):
+        // yeşil hat cue'ları halka vuruşlarının %92'siydi ve yeşil hat
+        // çıkarılınca üretimdeki oda `wall_support` iddialarının 4/7'si
+        // sıfırlanıyordu. Yeşil hat ayrı ve kendi adıyla taşınır (`line_s`) —
+        // ikisini aynı alanda toplamak çift sayım olur.
+        let wall_s = wall_ring_support_walls_only(b, wall_cues);
         let line_s = green_line_tunnel_support(b, wall_cues);
         let near_red = near_metal_blob(b, metal_blobs);
         let aspect = b
@@ -236,7 +243,7 @@ pub fn tunnels_from_vpe_links(
     id_to_blob: &HashMap<String, &Blob>,
     depth_of: &HashMap<String, (f32, f32, f32)>, // cover, floor, height
     depth_range_m: f32,
-    side: bool,
+    _side: bool,
 ) -> Vec<Tunnel> {
     let mut out = Vec::new();
     for link in &dec.links {
@@ -282,7 +289,10 @@ pub fn tunnels_from_vpe_links(
                 snr: 1.0,
                 path_support: link.conf,
                 class_margin: 0.1,
-                wall_support: if side { 0.35 } else { 0.0 },
+                // Bağlantı çıkarımdır, duvar ölçümü değildir: eski `side ? 0.35 : 0`
+                // sabiti uydurma destekti ve her haritada tünel iddiası üretiyordu.
+                // Ölçülmüş destek yoksa kayıt `require_measured_support`te düşer.
+                wall_support: 0.0,
                 reasons: vec![
                     format!("vpe:{}", link.method),
                     format!("conf:{:.0}%", link.conf * 100.0),

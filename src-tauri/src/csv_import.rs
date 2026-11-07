@@ -9,7 +9,9 @@
 //! - Normal virgül ayracı: `10,20,0.5,123.4`
 //! - Binlik ayraçlı: `369,887,300` (virgül binlik ayracı, boşluk sütun ayracı)
 //! - Tab ile ayrılmış
-//! - Noktalı virgül ile ayrılmış
+//! - Noktalı virgül ile ayrılmış (ELIC/Proton): ilk virgül ondalık ayraç,
+//!   sonrakiler yok sayılır (`-300,000,000` → -300.0); küre CSV'lerinde
+//!   koordinatlar otomatik metre'e ölçeklenir
 
 use serde::{Deserialize, Serialize};
 use calamine::{open_workbook_auto, Data, Reader};
@@ -22,6 +24,24 @@ pub struct CsvDataPoint {
     pub y: f32,
     pub z: f32,
     pub magnetic: f32,
+}
+
+/// ELIC/Proton küre CSV algılama bilgisi (ör. mezar1.csv: 3D küre model köşeleri).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SphereInfo {
+    /// Küre yarıçapı — ham CSV biriminde
+    pub radius_units: f32,
+    /// Birim varsayımı: "mm" | "cm" | "m" (veya istekle gelen etiket)
+    pub unit: String,
+    /// Metre cinsinden yarıçap (birim varsayımı uygulandıktan sonra)
+    pub radius_m: f32,
+    /// En derin nokta — metre, pozitif derinlik (Z < 0 kabülü)
+    pub max_depth_m: f32,
+    /// Küre kabuğundaki nokta sayısı
+    pub point_count: usize,
+    /// Koordinatlara uygulanan metre ölçeği (1.0 = ham)
+    pub scale_applied: f32,
 }
 
 /// CSV import sonucu — Surface3D'ye dönüştürülmüş veri.
@@ -40,6 +60,16 @@ pub struct CsvImportResult {
     pub magnetic_max: f32,
     pub grid_w: u32,
     pub grid_h: u32,
+    /// Küre CSV algılama sonucu (yalnız ELIC küre dışa aktarımlarında Some)
+    pub sphere: Option<SphereInfo>,
+    /// Koordinatlara uygulanan birim: "m" | "cm" | "mm" | "custom" | "" (ham)
+    ///
+    /// Neden sonuçta: panel "hangi birim uygulandı?" sorusunu tahmin etmeden
+    /// yazar; birim seçimi olmadan gelen ızgara taraması `""` der ve arayüz
+    /// metre iddiasında bulunmaz.
+    pub unit: String,
+    /// Koordinatlara uygulanan metre çarpanı (1.0 = ham birim)
+    pub unit_scale: f32,
 }
 
 /// Tek satırı f32 değerlerine çevir.
@@ -56,14 +86,12 @@ fn parse_line_values(line: &str) -> Vec<f32> {
             .collect();
     }
 
-    // Noktalı virgül ile ayrılmış
+    // Noktalı virgül ile ayrılmış (ELIC/Proton dışa aktarımı):
+    // ilk virgül ondalık ayraç, sonrakiler yok sayılır — -300,000,000 → -300.0
     if line.contains(';') {
         return line
             .split(';')
-            .filter_map(|s| {
-                let cleaned = s.trim().replace(',', "");
-                cleaned.parse::<f32>().ok()
-            })
+            .filter_map(parse_number_first_comma_decimal)
             .collect();
     }
 
@@ -84,8 +112,21 @@ fn parse_line_values(line: &str) -> Vec<f32> {
         .collect()
 }
 
-/// CSV içeriğini analiz et ve veri noktalarını çıkar.
+/// CSV içeriğini analiz et ve veri noktalarını çıkar (ham birim — uyumluluk sarmalayıcısı).
 pub fn parse_csv(content: &str) -> Result<CsvImportResult, String> {
+    parse_csv_with_options(content, None)
+}
+
+/// Birim ölçeği ile CSV analizi.
+///
+/// `unit_scale` verilirse koordinatlar bu çarpanla metre'e ölçeklenir
+/// (0.01 = santimetre) — HER CSV biçiminde geçerlidir. Verilmezse birim yalnız
+/// ELIC küre CSV'lerinde kanıtla algılanır (yarıçap ≥ 100 → cm, ≥ 1000 → mm,
+/// aksi halde m); kanıt yoksa koordinatlar ham kalır ve sonuç `unit: ""` der.
+pub fn parse_csv_with_options(
+    content: &str,
+    unit_scale: Option<f32>,
+) -> Result<CsvImportResult, String> {
     let mut points = Vec::new();
     let mut has_header = false;
 
@@ -126,7 +167,130 @@ pub fn parse_csv(content: &str) -> Result<CsvImportResult, String> {
         return Err("CSV'de geçerli veri noktası bulunamadı".into());
     }
 
-    // İstatistikleri hesapla
+    // ELIC küre algılama — ham koordinatlarda eşit yarıçaplı kabuk arar.
+    //
+    // Birim sözleşmesi: operatörün açık seçimi HER CSV'de geçerlidir (ızgara
+    // taraması, farklı dışa aktarım). Otomatik algılama YALNIZ küre CSV'sinde
+    // kanıt taşır (eşit yarıçap); kanıt yoksa koordinatlar ham kalır ve sonuç
+    // `unit: ""` der — "metre" iddiası arayüzde uydurulmaz.
+    let sphere_radius = detect_sphere_radius(&points);
+    let (unit_name, eff_scale) = match unit_scale {
+        Some(s) => (unit_name_from_scale(s), s),
+        None => match sphere_radius {
+            Some(r) => unit_for_radius(r),
+            None => ("", 1.0),
+        },
+    };
+
+    // Grid tahmini ham koordinat yayılımından — ölçeklemeden bağımsız çözünürlük
+    let (grid_w, grid_h) = grid_size_for(&points);
+
+    if eff_scale != 1.0 {
+        for p in &mut points {
+            p.x *= eff_scale;
+            p.y *= eff_scale;
+            p.z *= eff_scale;
+        }
+    }
+
+    let mut result = finalize_result(points, grid_w, grid_h);
+    result.unit = unit_name.to_string();
+    result.unit_scale = eff_scale;
+    if let Some(r) = sphere_radius {
+        result.sphere = Some(SphereInfo {
+            radius_units: r,
+            unit: unit_name.to_string(),
+            radius_m: r * eff_scale,
+            max_depth_m: -result.z_min,
+            point_count: result.point_count,
+            scale_applied: eff_scale,
+        });
+    }
+    Ok(result)
+}
+
+/// ELIC/Proton ';' formatı sayı okuma: ilk virgül ondalık ayraçtır,
+/// sonraki virgüller yok sayılır — `-300,000,000` → -300.0, `369,887,300` → 369.8873.
+fn parse_number_first_comma_decimal(s: &str) -> Option<f32> {
+    let t = s.trim();
+    if t.is_empty() {
+        return None;
+    }
+    match t.split_once(',') {
+        Some((int_part, rest)) => {
+            let joined = format!("{}.{}", int_part, rest.replace(',', ""));
+            joined.parse::<f32>().ok()
+        }
+        None => t.parse::<f32>().ok(),
+    }
+}
+
+/// Noktalar merkez etrafında eşit yarıçaplı bir küre kabuğunda mı?
+/// En az 100 nokta ve %0,5 göreli sapma koşulu aranır; başarılıysa ortalama yarıçap döner.
+fn detect_sphere_radius(points: &[CsvDataPoint]) -> Option<f32> {
+    if points.len() < 100 {
+        return None;
+    }
+    let n = points.len() as f32;
+    let cx = points.iter().map(|p| p.x).sum::<f32>() / n;
+    let cy = points.iter().map(|p| p.y).sum::<f32>() / n;
+    let cz = points.iter().map(|p| p.z).sum::<f32>() / n;
+    let mut sum = 0.0f32;
+    let mut dists = Vec::with_capacity(points.len());
+    for p in points {
+        let d = ((p.x - cx).powi(2) + (p.y - cy).powi(2) + (p.z - cz).powi(2)).sqrt();
+        dists.push(d);
+        sum += d;
+    }
+    let mean = sum / n;
+    if !mean.is_finite() || mean <= 0.0 {
+        return None;
+    }
+    let tol = mean * 0.005;
+    if dists.iter().all(|d| (d - mean).abs() <= tol) {
+        Some(mean)
+    } else {
+        None
+    }
+}
+
+/// Yarıçaptan birim varsayımı: ≥1000 → mm, ≥100 → cm, aksi halde m.
+fn unit_for_radius(r_units: f32) -> (&'static str, f32) {
+    if r_units >= 1000.0 {
+        ("mm", 0.001)
+    } else if r_units >= 100.0 {
+        ("cm", 0.01)
+    } else {
+        ("m", 1.0)
+    }
+}
+
+/// Ölçek çarpanından birim etiketi.
+fn unit_name_from_scale(scale: f32) -> &'static str {
+    if (scale - 0.001).abs() < 1e-9 {
+        "mm"
+    } else if (scale - 0.01).abs() < 1e-9 {
+        "cm"
+    } else if (scale - 1.0).abs() < 1e-9 {
+        "m"
+    } else {
+        "custom"
+    }
+}
+
+/// Grid boyutu tahmini — koordinat yayılımından.
+fn grid_size_for(points: &[CsvDataPoint]) -> (u32, u32) {
+    let x_min = points.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
+    let x_max = points.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
+    let y_min = points.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+    let y_max = points.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+    let grid_w = ((x_max - x_min).abs().ceil() as u32).max(8).min(512);
+    let grid_h = ((y_max - y_min).abs().ceil() as u32).max(8).min(512);
+    (grid_w, grid_h)
+}
+
+/// İstatistikleri hesaplayıp sonucu paketler.
+fn finalize_result(points: Vec<CsvDataPoint>, grid_w: u32, grid_h: u32) -> CsvImportResult {
     let point_count = points.len();
     let x_min = points.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
     let x_max = points.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
@@ -143,11 +307,7 @@ pub fn parse_csv(content: &str) -> Result<CsvImportResult, String> {
         .map(|p| p.magnetic)
         .fold(f32::NEG_INFINITY, f32::max);
 
-    // Grid boyutunu tahmin et
-    let grid_w = ((x_max - x_min).abs().ceil() as u32).max(8).min(512);
-    let grid_h = ((y_max - y_min).abs().ceil() as u32).max(8).min(512);
-
-    Ok(CsvImportResult {
+    CsvImportResult {
         points,
         point_count,
         x_min,
@@ -160,7 +320,10 @@ pub fn parse_csv(content: &str) -> Result<CsvImportResult, String> {
         magnetic_max,
         grid_w,
         grid_h,
-    })
+        sphere: None,
+        unit: String::new(),
+        unit_scale: 1.0,
+    }
 }
 
 /// Excel (.xlsx) dosyasını oku ve CsvImportResult'a dönüştür.
@@ -268,6 +431,10 @@ pub fn parse_excel(content: &[u8]) -> Result<CsvImportResult, String> {
         magnetic_max,
         grid_w,
         grid_h,
+        sphere: None,
+        // Excel'de birim seçimi yok — koordinatlar ham kalır, arayüz "m" demez.
+        unit: String::new(),
+        unit_scale: 1.0,
     };
     
     // Geçici dosyayı temizle
@@ -394,13 +561,16 @@ pub fn csv_to_heights(
     heights
 }
 
-/// CSV verisini doğrudan Surface3D'ye dönüştür.
+/// CSV verisini doğrudan Surface3D'ye dönüştürür.
+/// `depth_range_m` çağıran tarafından üretilir (görüntü yoluyla aynı sözleşme:
+/// `surface::depth_range_for(view, soil)`); `soil` yüzeyin toprak alanlarını doldurur.
 pub fn csv_to_surface(
     csv: &CsvImportResult,
     file_name: Option<String>,
     view_mode: &str,
     map_size_m: f32,
     depth_range_m: f32,
+    soil: &crate::soil_profile::SoilParams,
 ) -> Result<crate::surface::Surface3D, String> {
     let (signed_field, colors) = csv_to_signed_field(
         &csv.points,
@@ -437,14 +607,20 @@ pub fn csv_to_surface(
         map_width_m: map_size_m,
         map_depth_m,
         depth_range_m,
+        metric_scale_calibrated: true,
+        depth_scale_calibrated: true,
+        render_width_units: map_size_m,
+        render_depth_units: map_depth_m,
+        render_depth_units_range: depth_range_m,
         view_mode: view_mode.to_string(),
         structures: crate::surface::UndergroundStructures::default(),
         edge_analysis: crate::surface::ImageEdgeAnalysis::default(),
         wall_cues: Vec::new(),
-        soil_profile: "csv_import".into(),
-        soil_depth_scale: 1.0,
-        soil_correction_applied: false,
-        soil_label: "CSV İçe Aktarma".into(),
+        soil_profile: soil.id.clone(),
+        soil_depth_scale: soil.depth_scale,
+        soil_correction_applied: soil.correction_applied,
+        soil_label: soil.label_tr.clone(),
+        archive_id: None,
     })
 }
 
@@ -580,12 +756,17 @@ mod tests {
     fn csv_to_surface_full_pipeline() {
         let csv = include_str!("../../examples/sample_magnetic_data.csv");
         let csv_data = parse_csv(csv).unwrap();
-        let surface = csv_to_surface(&csv_data, Some("test.csv".into()), "side", 24.0, 15.0).unwrap();
+        let soil = crate::soil_profile::resolve_params("wet_clay", true);
+        let surface = csv_to_surface(&csv_data, Some("test.csv".into()), "side", 24.0, 15.0, &soil).unwrap();
         assert!(surface.grid_w >= 8);
         assert!(surface.grid_h >= 8);
         assert_eq!(surface.heights.len(), (surface.grid_w * surface.grid_h) as usize);
         assert_eq!(surface.colors.len(), (surface.grid_w * surface.grid_h * 3) as usize);
         assert_eq!(surface.view_mode, "side");
+        // Toprak alanları kimlikten değil, çözümülen profilden gelir.
+        assert!((surface.soil_depth_scale - 0.85).abs() < 1e-6);
+        assert!(surface.soil_correction_applied);
+        assert_eq!(surface.soil_profile, "wet_clay");
     }
 
     #[test]
@@ -630,5 +811,121 @@ mod tests {
             .collect();
         assert!(colors[0].2 > colors[0].0);
         assert!(colors[9].0 > colors[9].2);
+    }
+
+    // ── ELIC/Proton ';' formatı (ilk virgül ondalık) + küre algılama ──
+
+    #[test]
+    fn parse_semicolon_first_comma_decimal() {
+        // mezar1.csv biçimi: -300,000,000 → -300.0 (ilk virgül ondalık, kalanlar yok sayılır)
+        let csv = "X;Y;Z;Data\n-300,000,000;-300,000,000;0;369,887,300\n";
+        let result = parse_csv(csv).unwrap();
+        assert_eq!(result.point_count, 1);
+        assert_eq!(result.points[0].x, -300.0);
+        assert_eq!(result.points[0].y, -300.0);
+        assert_eq!(result.points[0].z, 0.0);
+        assert!((result.points[0].magnetic - 369.8873).abs() < 1e-4);
+    }
+
+    #[test]
+    fn parse_semicolon_real_row_values() {
+        // Gerçek mezar1.csv satırı: en güçlü pozitif nokta
+        let csv = "-194,33110;-31,97226;-226,30342;964,78400";
+        let result = parse_csv(csv).unwrap();
+        assert_eq!(result.point_count, 1);
+        assert!((result.points[0].x - (-194.3311)).abs() < 1e-4);
+        assert!((result.points[0].y - (-31.97226)).abs() < 1e-5);
+        assert!((result.points[0].z - (-226.30342)).abs() < 1e-5);
+        assert!((result.points[0].magnetic - 964.784).abs() < 1e-4);
+    }
+
+    /// Fibonacci küresi CSV'si üretir (X;Y;Z;Data, yarıçap r_units).
+    fn fibonacci_sphere_csv(n: usize, r_units: f32) -> String {
+        let golden = std::f32::consts::PI * (3.0 - 5.0f32.sqrt());
+        let mut lines = vec!["X;Y;Z;Data".to_string()];
+        for i in 0..n {
+            let y = 1.0 - (i as f32 / (n as f32 - 1.0)) * 2.0;
+            let r = (1.0 - y * y).max(0.0).sqrt();
+            let th = golden * i as f32;
+            lines.push(format!(
+                "{:.5};{:.5};{:.5};{}",
+                th.cos() * r * r_units,
+                y * r_units,
+                th.sin() * r * r_units,
+                i
+            ));
+        }
+        lines.join("\n")
+    }
+
+    #[test]
+    fn semicolon_sphere_csv_auto_scales_to_meters() {
+        // 300 birim yarıçaplı küre (cm varsayımı → r = 3 m, mezar1.csv gibi)
+        let result = parse_csv(&fibonacci_sphere_csv(257, 300.0)).unwrap();
+        let s = result.sphere.expect("küre algılanmalı");
+        assert_eq!(s.unit, "cm");
+        assert!((s.radius_m - 3.0).abs() < 0.01, "radius_m={}", s.radius_m);
+        assert!((s.scale_applied - 0.01).abs() < 1e-9);
+        // koordinatlar metre'e ölçeklendi
+        assert!(result.x_max <= 3.01 && result.x_min >= -3.01);
+        assert!(result.z_min >= -3.01);
+        assert!(s.max_depth_m > 2.9 && s.max_depth_m <= 3.01, "max_depth_m={}", s.max_depth_m);
+    }
+
+    #[test]
+    fn plane_csv_not_sphere_and_unscaled() {
+        let mut lines = vec!["X;Y;Z;Data".to_string()];
+        for j in 0..10 {
+            for i in 0..20 {
+                lines.push(format!("{};{};0;{}", i * 10, j * 10, j * 20 + i));
+            }
+        }
+        let result = parse_csv(&lines.join("\n")).unwrap();
+        assert!(result.sphere.is_none());
+        // düzlem verisi ölçeklenmez — ham koordinatlar korunur
+        assert!((result.x_max - 190.0).abs() < 1e-4);
+        assert!((result.y_max - 90.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn explicit_unit_overrides_auto_detection() {
+        let csv = fibonacci_sphere_csv(129, 300.0);
+        // varsayılan: cm algılanır (r=300 → 3 m)
+        let auto = parse_csv(&csv).unwrap();
+        assert_eq!(auto.sphere.as_ref().unwrap().unit, "cm");
+        // kullanıcı "m" derse: ölçek uygulanmaz, etiket "m" olur
+        let forced = parse_csv_with_options(&csv, Some(1.0)).unwrap();
+        let s = forced.sphere.as_ref().unwrap();
+        assert_eq!(s.unit, "m");
+        assert!((s.radius_m - 300.0).abs() < 0.01);
+        // örneklenmiş maksimum |x| tam 300 değil ama ~%1 içinde olmalı
+        assert!(forced.x_max > 294.0 && forced.x_max <= 300.01, "x_max={}", forced.x_max);
+    }
+
+    /// Açık birim seçimi HER CSV'de geçerlidir — ızgara taraması küre
+    /// olmadığı için eskiden reddediliyordu ve ham santimetre koordinatları
+    /// "metre" diye okunuyordu (devasa ölçüler).
+    #[test]
+    fn explicit_unit_applies_to_non_sphere_csv() {
+        let csv = "X;Y;Z;Data\n0;0;0;10\n100;0;0;11\n0;100;0;12\n0;0;100;13";
+        let cm = parse_csv_with_options(csv, Some(0.01)).unwrap();
+        assert!(cm.sphere.is_none(), "ızgara taraması küre değildir");
+        assert_eq!(cm.unit, "cm");
+        assert!((cm.unit_scale - 0.01).abs() < 1e-9);
+        assert!((cm.x_max - 1.0).abs() < 1e-4, "x_max={}", cm.x_max);
+        let plain = parse_csv(&csv).unwrap();
+        assert_eq!(plain.unit, "", "kanıt yoksa birim iddia edilmez");
+        assert!((plain.unit_scale - 1.0).abs() < 1e-9);
+        assert!((plain.x_max - 100.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn applied_unit_is_reported_on_sphere_result() {
+        let auto = parse_csv(&fibonacci_sphere_csv(129, 300.0)).unwrap();
+        assert_eq!(auto.unit, "cm");
+        assert!((auto.unit_scale - 0.01).abs() < 1e-9);
+        let forced = parse_csv_with_options(&fibonacci_sphere_csv(129, 3.0), Some(1.0)).unwrap();
+        assert_eq!(forced.unit, "m");
+        assert!((forced.unit_scale - 1.0).abs() < 1e-9);
     }
 }

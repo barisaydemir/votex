@@ -1,4 +1,5 @@
 //! Son 3D oturumu + DTA ipuçları + yüzey özeti — %APPDATA%\Votex\last_work.json
+//! (VotexArtemis kurulumunda aynı dosya %APPDATA%\VotexArtemis altındadır.)
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -28,7 +29,8 @@ fn work_path() -> PathBuf {
         .or_else(|| std::env::var_os("LOCALAPPDATA"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("Votex").join("last_work.json")
+    base.join(crate::app_identity::data_dir_name())
+        .join("last_work.json")
 }
 
 pub fn save_work(

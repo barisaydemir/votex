@@ -4,12 +4,12 @@
 //! mavi=negatif boşluk; kırmızı=pozitif (yapı içi/çıkış, derin demek değil);
 //! beyaz≈nötr zarf; yeşil=toprak (yapı yok demek değil).
 
-mod field;
+pub(crate) mod field;
 pub(crate) mod models;
 
 pub use models::{
-    Chamber, Evidence, GeometryAnalysis, ImageEdgeAnalysis, MetalBody, SiteGeometryReport, Surface3D, Tunnel,
-    UndergroundStructures, WaterBody,
+    Chamber, Evidence, GeometryAnalysis, ImageEdgeAnalysis, MetalBody, SiteGeometryReport,
+    StructureLabel, Surface3D, Tunnel, UndergroundStructures, WaterBody,
 };
 
 use crate::analysis::{enrich_structures, fit_structures};
@@ -25,6 +25,17 @@ pub const DEFAULT_SIDE_DEPTH_RANGE_M: f32 = 15.0;
 pub const DEFAULT_TOP_DEPTH_RANGE_M: f32 = 30.0;
 /// Yan sınıflandırma eşikleri bu referansa göre ayarlı (normalize blob → metre).
 pub const SIDE_CLASS_REF_M: f32 = 3.0;
+
+/// 0.4.188 sözleşmesi: derinlik tabanı çekim tipinden (yan 15 / dik 30 m),
+/// çarpan toprak profilinden gelir. Görüntü ve CSV analiz yolu tek kaynaktan okur.
+pub fn depth_range_for(view_mode: &str, soil: &SoilParams) -> f32 {
+    let depth_base = if view_mode == "side" {
+        DEFAULT_SIDE_DEPTH_RANGE_M
+    } else {
+        DEFAULT_TOP_DEPTH_RANGE_M
+    };
+    soil_profile::apply_depth_range(depth_base, soil.depth_scale)
+}
 
 /// Compute image-processing edge metrics and iso-nT contour segments from the
 /// same signed field used by structure detection. Coordinates are normalized
@@ -156,6 +167,11 @@ impl Default for SurfaceAnalysisTuning {
     }
 }
 
+/// Kullanıcı harita okuma scalası: yalnız geçerli pozitif metre değeri uygulanır.
+fn normalize_map_scale(v: Option<f32>) -> Option<f32> {
+    v.filter(|v| v.is_finite() && *v > 0.0).map(|v| v.clamp(0.1, 100_000.0))
+}
+
 pub fn colormap_to_surface(
     img: &RgbaImage,
     _lut_strip_px: u32,
@@ -189,6 +205,31 @@ pub fn colormap_to_surface_with_tuning(
     staged: bool,
     tuning: SurfaceAnalysisTuning,
 ) -> Result<Surface3D, String> {
+    colormap_to_surface_scaled(
+        img, _lut_strip_px, max_grid, file_name, view_mode, min_confidence,
+        target_kind, dta_hints, soil, deep, staged, tuning, None, None,
+    )
+}
+
+/// Harita okuma scalası (GÖRÜNTÜ sekmesi en/boy metre girdisi).
+/// `map_width_m` None/<=0 → 24 m (0.4.188 varsayılanı);
+/// `map_depth_m` None/<=0 → genişlik × grid en-boy oranı.
+pub fn colormap_to_surface_scaled(
+    img: &RgbaImage,
+    _lut_strip_px: u32,
+    max_grid: u32,
+    file_name: Option<String>,
+    view_mode: &str,
+    min_confidence: f32,
+    target_kind: &str,
+    dta_hints: &[StructureHint],
+    soil: &SoilParams,
+    deep: bool,
+    staged: bool,
+    tuning: SurfaceAnalysisTuning,
+    map_width_m: Option<f32>,
+    map_depth_m: Option<f32>,
+) -> Result<Surface3D, String> {
     let view_mode = if view_mode.eq_ignore_ascii_case("side") {
         "side"
     } else {
@@ -219,22 +260,20 @@ pub fn colormap_to_surface_with_tuning(
     let heights = synthesize_symmetric_bodies(&signed_field, grid_w, grid_h);
     let edge_analysis = compute_image_edge_analysis(&cleaned, grid_w, grid_h);
     let (z_min, z_max) = min_max(&heights);
-    const MAP_WIDTH_M: f32 = 24.0;
+    // Harita okuma scalası: kullanıcı en/boy metre değeri (yalnız geçerli pozitif değerler)
+    const DEFAULT_MAP_WIDTH_M: f32 = 24.0;
+    let map_width_m = normalize_map_scale(map_width_m).unwrap_or(DEFAULT_MAP_WIDTH_M);
     // Yan/dik: harita ayakizi görüntü en-boyunda — şeride sıkıştırma yok
-    let map_depth_m = MAP_WIDTH_M * (grid_h as f32 / grid_w.max(1) as f32);
-    // Gömü ölçeği: toprak profili ile ölçeklenir (off → 1.0)
-    let depth_base = if view_mode == "side" {
-        DEFAULT_SIDE_DEPTH_RANGE_M
-    } else {
-        DEFAULT_TOP_DEPTH_RANGE_M
-    };
-    let depth_range_m = soil_profile::apply_depth_range(depth_base, soil.depth_scale);
+    let map_depth_m = normalize_map_scale(map_depth_m)
+        .unwrap_or(map_width_m * (grid_h as f32 / grid_w.max(1) as f32));
+    // Gömü ölçeği: toprak profili ile ölçeklenir (off → 1.0) — tek kaynak: depth_range_for.
+    let depth_range_m = depth_range_for(view_mode, soil);
 
     let mut structures = extract_validated(
         &signed_field,
         grid_w,
         grid_h,
-        MAP_WIDTH_M,
+        map_width_m,
         map_depth_m,
         depth_range_m,
         view_mode,
@@ -251,7 +290,7 @@ pub fn colormap_to_surface_with_tuning(
         &signed_field,
         grid_w,
         grid_h,
-        MAP_WIDTH_M,
+        map_width_m,
         map_depth_m,
         depth_range_m,
         view_mode,
@@ -275,10 +314,16 @@ pub fn colormap_to_surface_with_tuning(
         file_name,
         cleaned_preview_base64,
         crop: Some(crop),
-        map_size_m: MAP_WIDTH_M,
-        map_width_m: MAP_WIDTH_M,
+        map_size_m: map_width_m,
+        map_width_m,
         map_depth_m,
         depth_range_m,
+        // Kalibrasyon girişi yok: ölçek daima fiziksel metre (0.4.188 davranışı).
+        metric_scale_calibrated: true,
+        depth_scale_calibrated: true,
+        render_width_units: map_width_m,
+        render_depth_units: map_depth_m,
+        render_depth_units_range: depth_range_m,
         view_mode: view_mode.to_string(),
         structures,
         edge_analysis,
@@ -287,17 +332,34 @@ pub fn colormap_to_surface_with_tuning(
         soil_depth_scale: soil.depth_scale,
         soil_correction_applied: soil.correction_applied,
         soil_label: soil.label_tr.clone(),
+        // Arşiv kimliği kayıt yazıldıktan sonra komut katmanında doldurulur.
+        archive_id: None,
     })
 }
 
 #[cfg(test)]
 mod smoke {
-    use super::colormap_to_surface;
+    use super::{colormap_to_surface, colormap_to_surface_scaled, SurfaceAnalysisTuning};
     use crate::soil_profile::SoilParams;
     use image::{Rgba, RgbaImage};
 
     fn soil_legacy() -> SoilParams {
         SoilParams::identity("off", "Kapalı (eski hesap)")
+    }
+
+    /// Derinlik aralığı tek kaynaktan: çekim tabanı × toprak çarpanı (görüntü + CSV yolu).
+    #[test]
+    fn depth_range_follows_view_and_soil() {
+        use super::{depth_range_for, DEFAULT_SIDE_DEPTH_RANGE_M, DEFAULT_TOP_DEPTH_RANGE_M};
+        let off = SoilParams::identity("off", "Kapalı (eski hesap)");
+        assert_eq!(depth_range_for("side", &off), DEFAULT_SIDE_DEPTH_RANGE_M);
+        assert_eq!(depth_range_for("top", &off), DEFAULT_TOP_DEPTH_RANGE_M);
+        let clay = crate::soil_profile::resolve_params("wet_clay", true);
+        assert!((depth_range_for("side", &clay) - DEFAULT_SIDE_DEPTH_RANGE_M * 0.85).abs() < 1e-4);
+        assert!((depth_range_for("top", &clay) - DEFAULT_TOP_DEPTH_RANGE_M * 0.85).abs() < 1e-4);
+        // Düzeltme kapalıysa çarpan uygulanmaz (kimlik).
+        let disabled = crate::soil_profile::resolve_params("wet_clay", false);
+        assert_eq!(depth_range_for("side", &disabled), DEFAULT_SIDE_DEPTH_RANGE_M);
     }
 
     /// Smoke testleri gerçek kullanıcı settings.json'undaki probFallback değerine
@@ -328,6 +390,65 @@ mod smoke {
             }
         }
         img
+    }
+
+    #[test]
+    fn map_scale_override_applies_to_surface_frame() {
+        force_legacy_fallback();
+        let img = synthetic_map(200, 160);
+        let s = colormap_to_surface_scaled(
+            &img,
+            24,
+            96,
+            Some("scale-override.png".into()),
+            "top",
+            0.35,
+            "auto",
+            &[],
+            &soil_legacy(),
+            false,
+            false,
+            SurfaceAnalysisTuning::default(),
+            Some(40.0),
+            Some(60.0),
+        )
+        .expect("scaled surface");
+        assert!((s.map_width_m - 40.0).abs() < 1e-3, "width override applies");
+        assert!((s.map_size_m - 40.0).abs() < 1e-3, "map_size follows width");
+        assert!((s.map_depth_m - 60.0).abs() < 1e-3, "depth override applies");
+        assert!(
+            s.metric_scale_calibrated && s.depth_scale_calibrated,
+            "flags stay physical metres (0.4.188 semantics)"
+        );
+        // Geçersiz değerler (<=0 / NaN) → 0.4.188 varsayılanı (24 m / grid oranı)
+        let auto = colormap_to_surface_scaled(
+            &img,
+            24,
+            96,
+            None,
+            "top",
+            0.35,
+            "auto",
+            &[],
+            &soil_legacy(),
+            false,
+            false,
+            SurfaceAnalysisTuning::default(),
+            Some(-5.0),
+            Some(f32::NAN),
+        )
+        .expect("auto surface");
+        assert!(
+            (auto.map_width_m - 24.0).abs() < 1e-3,
+            "invalid width falls back to 24 m"
+        );
+        assert!(
+            (auto.map_depth_m
+                - auto.map_width_m * (auto.grid_h as f32 / auto.grid_w.max(1) as f32))
+                .abs()
+                < 1e-3,
+            "invalid depth falls back to grid aspect"
+        );
     }
 
     #[test]
@@ -808,8 +929,12 @@ mod smoke {
         img
     }
 
+    /// Yeşil zemin + düz beyaz çizgi TÜNEL üretir (0.4.373, operatör bilgisi):
+    /// renk geçişi / beyaz çizgi yapı duvarının manyetik yansımasıdır, yani
+    /// duvar kanıtıdır. Çizginin ÖLÇÜLEN gücü `wall_support` olarak yazılır ve
+    /// üretim kapısı (`require_measured_support`) kaydı düşürmez.
     #[test]
-    fn green_straight_white_line_makes_tunnel() {
+    fn green_straight_white_line_is_a_tunnel_claim() {
         force_legacy_fallback();
         let img = green_white_line_map();
         let top = colormap_to_surface(
@@ -839,9 +964,21 @@ mod smoke {
         );
         assert!(
             !top.structures.tunnels.is_empty(),
-            "straight white line in green must yield tunnel, chambers={} metals={}",
-            top.structures.chambers.len(),
-            top.structures.metals.len()
+            "beyaz çizgi duvarın manyetik yansımasıdır — tünel üretilmeli"
         );
+        // Kanıt UYDURULMAZ: destek çizginin kendi ölçülen gücüdür (>0) ve kayıt
+        // gerekçesini taşır.
+        for t in &top.structures.tunnels {
+            assert!(
+                t.evidence.wall_support > 0.0,
+                "çizgi desteği ölçülmüş olmalı, tünel={:?}",
+                (t.evidence.wall_support, t.evidence.reasons.clone())
+            );
+            assert!(
+                t.evidence.reasons.iter().any(|r| r == "green_line"),
+                "gerekçe green_line olmalı, tünel={:?}",
+                t.evidence.reasons.clone()
+            );
+        }
     }
 }

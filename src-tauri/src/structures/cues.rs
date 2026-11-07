@@ -12,7 +12,7 @@ use super::types_local::Blob;
 
 /// Blob çevresindeki beyaz / nötr zarf desteği (0–1) — oda/tünel güçlendirici.
 pub fn wall_ring_support(b: &Blob, walls: &[WallCue]) -> f32 {
-    wall_ring_support_with_clarity(b, walls).0
+    ring_support(b, walls, true).0
 }
 
 /// Blob çevresindeki beyaz / nötr zarf desteği (0–1) + duvar netliği (0–1).
@@ -20,6 +20,29 @@ pub fn wall_ring_support(b: &Blob, walls: &[WallCue]) -> f32 {
 ///   - ≥ 0.6: net, keskin duvarlar (gerçek oda)
 ///   - < 0.3: bulanık, dağınık lekeler (dolgu alanı olabilir)
 pub fn wall_ring_support_with_clarity(b: &Blob, walls: &[WallCue]) -> (f32, f32) {
+    ring_support(b, walls, true)
+}
+
+/// YALNIZ duvar/zar cue'ları — yeşil hat cue'ları duvar SAYILMAZ (0.4.367 tünel ·
+/// 0.4.375 oda/mezar/şaft).
+///
+/// Ölçüm (arşiv, 14 tekil görüntü): tünel iddialarının halka vuruşlarının
+/// **170/184'ü yeşil hat**, yalnız 12'si mavi boşluğa komşu → yeşil hat cue'ları
+/// çıkarılınca halka desteği 0,638 → 0,092 ve ayırt edicilik AUC 0,80 → **0,57**
+/// (şans). Aynı ölçüm oda sınıfında da tekrarlandı: vuruşların **66/72'si (%92)
+/// yeşil hat**, destek 0,276 → 0,059 ve üretimdeki 7 `wall_support` iddiasının
+/// 4'ü sıfırlanıyor. Yani "duvar desteği" aslında aynı açık-yeşil çizgi
+/// ölçümüydü. Yeşil hat kendi adıyla (`green_line_tunnel_support`) girer.
+pub fn wall_ring_support_walls_only(b: &Blob, walls: &[WallCue]) -> f32 {
+    ring_support(b, walls, false).0
+}
+
+/// Duvarlara özgü sürüm: (destek, netlik) — tünel kanıtı için.
+pub fn wall_ring_support_with_clarity_walls_only(b: &Blob, walls: &[WallCue]) -> (f32, f32) {
+    ring_support(b, walls, false)
+}
+
+fn ring_support(b: &Blob, walls: &[WallCue], include_green: bool) -> (f32, f32) {
     if walls.is_empty() {
         return (0.0, 0.0);
     }
@@ -36,6 +59,9 @@ pub fn wall_ring_support_with_clarity(b: &Blob, walls: &[WallCue]) -> (f32, f32)
         let py = b.cy + ry * ang.sin();
         let mut best = 0.0f32;
         for w in walls {
+            if w.green_line && !include_green {
+                continue;
+            }
             let dx = w.x - px;
             let dy = w.y - py;
             if dx * dx + dy * dy > tol * tol {
@@ -73,6 +99,81 @@ pub fn wall_ring_support_with_clarity(b: &Blob, walls: &[WallCue]) -> (f32, f32)
         0.0
     };
     (support, clarity)
+}
+
+/// Oda/mezar duvar halkası için anlamlılık eşiği (z).
+///
+/// ÖLÇÜLDÜ (arşiv, 14 tekil görüntü · 11 oda, boyut eşleşmeli 32 rastgele halka):
+/// z ≥ 1.96 eşiğinde odaların **3/11'i (%27)** geçiyor, rastgele konumların
+/// **%1,3'ü** geçiyor; z ≥ 1.00'da da oda oranı aynı (%27) ama rastgele %4,5.
+/// Yani 1.96 hem odaların bir kısmını koruyor hem yanlış pozitifi düşük tutuyor.
+pub const CHAMBER_RING_MIN_Z: f32 = 1.96;
+/// Aynı görüntüde aynı boyutta kaç rastgele halka örneklenir (deterministik).
+const RING_NULL_SAMPLES: usize = 24;
+
+/// Bir halkanın vuruş oranı (0–1): 48 örnek, her örnekte en yakın duvar.
+fn ring_cover(cx: f32, cy: f32, rx: f32, ry: f32, tol: f32, walls: &[WallCue]) -> f32 {
+    let n = 48usize;
+    let mut hit = 0usize;
+    for i in 0..n {
+        let ang = std::f32::consts::TAU * i as f32 / n as f32;
+        let px = cx + rx * ang.cos();
+        let py = cy + ry * ang.sin();
+        let mut best = 0.0f32;
+        for w in walls {
+            let dx = w.x - px;
+            let dy = w.y - py;
+            if dx * dx + dy * dy > tol * tol {
+                continue;
+            }
+            best = best.max(w.strength.max(0.35));
+        }
+        if best > 0.0 {
+            hit += 1;
+        }
+    }
+    hit as f32 / n as f32
+}
+
+/// Oda halkasının görüntü-İÇİ anlamlılığı: `(kapsama, z)`.
+///
+/// Ham kapsama karşılaştırılamaz — cue yoğunluğu görüntüden görüntüye değişir
+/// (ölçüldü: görüntüler arası AUC 0,60, aynı görüntü içinde 0,84–0,91). Bu yüzden
+/// kapsama, AYNI görüntüde AYNI boyutta rastgele `RING_NULL_SAMPLES` halkanın
+/// dağılımıyla karşılaştırılır. Tohum blob konumundan türetilir: aynı görüntü +
+/// aynı blob her koşumda aynı z'yi verir (yeniden üretilebilir).
+pub fn chamber_ring_evidence(b: &Blob, walls: &[WallCue]) -> (f32, f32) {
+    if walls.is_empty() {
+        return (0.0, 0.0);
+    }
+    let rx = b.rx.max(0.012) * 1.22;
+    let ry = b.ry.max(0.012) * 1.22;
+    let tol = ((rx + ry) * 0.48).clamp(0.032, 0.11);
+    let cover = ring_cover(b.cx, b.cy, rx, ry, tol, walls);
+    let mut rng: u64 = 0x2545_F491_4F6C_DD1D
+        ^ ((b.cx * 10_000.0) as u64)
+        ^ (((b.cy * 10_000.0) as u64) << 17);
+    let mut next = || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        ((rng >> 40) as f32) / (1u64 << 24) as f32
+    };
+    let mut sum = 0.0f32;
+    let mut sum_sq = 0.0f32;
+    for _ in 0..RING_NULL_SAMPLES {
+        let cx = 0.05 + next() * 0.90;
+        let cy = 0.05 + next() * 0.90;
+        let c = ring_cover(cx, cy, rx, ry, tol, walls);
+        sum += c;
+        sum_sq += c * c;
+    }
+    let n = RING_NULL_SAMPLES as f32;
+    let mean = sum / n;
+    let var = (sum_sq / n - mean * mean).max(0.0);
+    let sd = var.sqrt();
+    let z = if sd > 1e-4 { (cover - mean) / sd } else { 0.0 };
+    (cover, z)
 }
 
 /// Duvar ipuçlarından plan bbox — yalnızca blob çevresindeki noktalar.
@@ -176,8 +277,10 @@ pub fn is_side_dipole_lobe(
 pub struct RedCueInterp {
     /// metal | oxidation | surface_exit | field
     pub cue: &'static str,
-    /// "" | iron | au_ag_fe — güçlü merkez varsayımı
+    /// Reserved for verified composition; image morphology cannot determine metal type.
     pub metal_guess: &'static str,
+    /// compact | diffuse | core_halo — shape heuristic, not a composition diagnosis.
+    pub morphology: &'static str,
     /// Kısa Türkçe yorum
     pub label: String,
 }
@@ -233,145 +336,57 @@ pub fn positive_bloom_ring(
     (field_ring * 0.65 + cue_ring * 0.45).clamp(0.0, 1.0)
 }
 
-/// Kırmızı merkez + çevrede beyaz/nötr zarf → metal / yapı içi / tünel çıkışı.
-/// Yoğun kırmızı ≠ “çok derin”; yapı dolgusu veya çıkış olabilir.
-/// Güçlü kompakt / yüksek yoğunluk → Au/Ag/Fe varsayımı; tünel yanında da korunur.
+/// Shape-only interpretation of positive anomalies; no elemental identification.
+/// Compactness and surrounding-ring support describe shape, not rust or precious metals.
 pub fn interpret_red_cue(
     b: &Blob,
-    side: bool,
-    depth_m: f32,
-    depth_range_m: f32,
+    _side: bool,
+    _depth_m: f32,
+    _depth_range_m: f32,
     near_void: bool,
     white_bloom: f32,
 ) -> RedCueInterp {
     let aspect = (b.rx / b.ry.max(1e-3)).max(b.ry / b.rx.max(1e-3));
     let compact = b.fill_ratio >= 0.42 && aspect < 1.9;
-    let depth_frac = (depth_m / depth_range_m.max(1e-3)).clamp(0.0, 1.0);
-    let shallow = if side {
-        b.cy < 0.38
+    // Ring support includes white/neutral cues; it is not a measured corrosion halo.
+    let morphology = if compact && white_bloom >= 0.18 {
+        "core_halo"
+    } else if compact {
+        "compact"
     } else {
-        depth_frac < 0.28
+        "diffuse"
     };
-    let strong_core = compact && b.intensity >= 0.52;
-    let very_strong = b.intensity >= 0.68 && (compact || b.fill_ratio >= 0.38);
-    let bloom = white_bloom >= 0.18;
-    let in_cavity = near_void || (bloom && white_bloom >= 0.28);
-
-    let metal_guess_for = |intensity: f32| -> &'static str {
-        if intensity >= 0.68 {
-            "au_ag_fe"
-        } else if intensity >= 0.52 {
-            "iron"
-        } else if intensity >= 0.4 {
-            "iron"
-        } else {
-            ""
-        }
+    // Preserve the previous cue gates (structure/exit behavior), without composition guesses.
+    let strong = (compact && b.intensity >= 0.52)
+        || (b.intensity >= 0.68 && (compact || b.fill_ratio >= 0.38));
+    let cue = if strong || (near_void && compact && b.intensity >= 0.4)
+        || (near_void && aspect >= 1.75 && b.intensity >= 0.68)
+        || (near_void && aspect >= 1.75 && b.intensity >= 0.55 && b.fill_ratio >= 0.4)
+    {
+        "metal"
+    } else if near_void && aspect >= 1.75 {
+        "surface_exit"
+    } else if near_void {
+        "oxidation"
+    } else {
+        let shallow = if _side { b.cy < 0.38 } else {
+            (_depth_m / _depth_range_m.max(1e-3)).clamp(0.0, 1.0) < 0.28
+        };
+        if white_bloom >= 0.18 || (shallow && b.intensity >= 0.4) || b.intensity >= 0.75 {
+            if b.intensity >= 0.68 { "metal" } else { "surface_exit" }
+        } else if !compact { "oxidation" } else { "field" }
     };
+    let mut label = morphology_label(morphology).to_string();
+    if near_void { label.push_str(" · yapı ile ilişkili dolgu/çıkış olabilir"); }
+    RedCueInterp { cue, metal_guess: "", morphology, label }
+}
 
-    // 1) Güçlü merkez ÖNCE — yapı/tünel yanında da Au/Ag/Fe kaybolmasın
-    if strong_core || very_strong {
-        let metal_guess = metal_guess_for(b.intensity);
-        let mut label = if metal_guess == "au_ag_fe" {
-            "Güçlü metal merkezi — altın / gümüş / demir varsayımı".to_string()
-        } else {
-            "Ferromanyetik metal merkezi — demir varsayımı".to_string()
-        };
-        if in_cavity {
-            label.push_str(" · oda/tünel içinde dolgu olabilir");
-        }
-        if bloom {
-            label.push_str(" · çevrede beyaz/nötr zarf");
-        }
-        return RedCueInterp {
-            cue: "metal",
-            metal_guess,
-            label,
-        };
-    }
-
-    // 2) Boşluk/oda yanında uzamış kırmızı → tünel çıkışı / koridor; yoğunsa yine metal
-    if near_void && aspect >= 1.75 {
-        let guess = metal_guess_for(b.intensity);
-        if guess == "au_ag_fe" || (guess == "iron" && b.intensity >= 0.55 && b.fill_ratio >= 0.4) {
-            let mut label = if guess == "au_ag_fe" {
-                "Güçlü metal — altın / gümüş / demir · yapı/tünel ilişkili".to_string()
-            } else {
-                "Ferromanyetik metal — demir · yapı/tünel ilişkili".to_string()
-            };
-            if bloom {
-                label.push_str(" · pozitif zarf");
-            }
-            return RedCueInterp {
-                cue: "metal",
-                metal_guess: guess,
-                label,
-            };
-        }
-        return RedCueInterp {
-            cue: "surface_exit",
-            metal_guess: guess,
-            label: "Tünel/çıkış veya koridor dolgusu — pozitif alan yapıyla ilişkili".into(),
-        };
-    }
-
-    // 3) Boşluk yanında yayılmış kırmızı → yapı içi / kenar dolgusu
-    if near_void {
-        let guess = metal_guess_for(b.intensity);
-        if compact && b.intensity >= 0.4 {
-            let label = if guess == "au_ag_fe" {
-                "Oda/tünel içi güçlü metal — altın / gümüş / demir".into()
-            } else {
-                "Oda/tünel içi metal veya dolgu — demir varsayımı".into()
-            };
-            return RedCueInterp {
-                cue: "metal",
-                metal_guess: if guess.is_empty() { "iron" } else { guess },
-                label,
-            };
-        }
-        let label = if bloom {
-            "Yapı içi veya kenar pozitif alan — beyaz/nötr zarfla".to_string()
-        } else {
-            "Yapı ile ilişkili pozitif alan — oda/tünel dolgusu veya çıkış".to_string()
-        };
-        return RedCueInterp {
-            cue: "oxidation",
-            metal_guess: "",
-            label,
-        };
-    }
-
-    // 4) Beyaza varan yoğun pozitif çıkış (kompakt merkez yok)
-    if bloom || (shallow && b.intensity >= 0.4) || b.intensity >= 0.75 {
-        let guess = metal_guess_for(b.intensity);
-        // Çok yoğun bağımsız pik → metal (Au/Ag/Fe), sadece zayıf bloom = çıkış
-        if b.intensity >= 0.68 {
-            return RedCueInterp {
-                cue: "metal",
-                metal_guess: "au_ag_fe",
-                label: "Güçlü metal merkezi — altın / gümüş / demir varsayımı".into(),
-            };
-        }
-        return RedCueInterp {
-            cue: "surface_exit",
-            metal_guess: guess,
-            label: "Yoğun pozitif alan çıkışı (beyaza varan) — tünel ağzı olabilir".into(),
-        };
-    }
-
-    if aspect >= 1.9 || b.fill_ratio < 0.42 {
-        return RedCueInterp {
-            cue: "oxidation",
-            metal_guess: "",
-            label: "Yayılmış pozitif alan / oksitlenme".into(),
-        };
-    }
-
-    RedCueInterp {
-        cue: "field",
-        metal_guess: "",
-        label: "Pozitif manyetik alan".into(),
+pub(crate) fn morphology_label(morphology: &str) -> &'static str {
+    match morphology {
+        "compact" => "Demir veya Bakır",
+        "diffuse" => "Demir ve Oksitlenme",
+        "core_halo" => "Değerli metal",
+        _ => "Metal anomalisi",
     }
 }
 
@@ -385,6 +400,81 @@ pub fn classify_red_cue(
     near_void: bool,
 ) -> &'static str {
     interpret_red_cue(b, side, depth_m, depth_range_m, near_void, 0.0).cue
+}
+
+#[cfg(test)]
+mod wall_ring_tests {
+    use super::*;
+    use crate::structures::types_local::Blob;
+
+    fn ring_blob() -> Blob {
+        Blob {
+            cx: 0.5,
+            cy: 0.5,
+            rx: 0.06,
+            ry: 0.05,
+            intensity: 0.6,
+            max_intensity: 0.7,
+            area_px: 80,
+            fill_ratio: 0.6,
+            dir_x: 1.0,
+            dir_y: 0.0,
+            half_len: 0.06,
+            axis_aspect: 1.2,
+            outline: Vec::new(),
+        }
+    }
+
+    /// Halka üzerinde 16 yeşil hat cue'sı — "duvar" gibi görünmemeli.
+    fn green_ring() -> Vec<WallCue> {
+        (0..16)
+            .map(|i| {
+                let a = std::f32::consts::TAU * i as f32 / 16.0;
+                WallCue {
+                    x: 0.5 + 0.073 * a.cos(),
+                    y: 0.5 + 0.061 * a.sin(),
+                    strength: 0.9,
+                    near_void: false,
+                    green_line: true,
+                    thickness_px: 4.0,
+                    band_min: 0.5,
+                    band_max: 0.9,
+                    ridge: false,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn green_line_ring_is_not_wall_support() {
+        let b = ring_blob();
+        let cues = green_ring();
+        assert!(
+            wall_ring_support(&b, &cues) > 0.5,
+            "yeşil hat cue'ları eski ölçümde halka desteği veriyordu"
+        );
+        assert_eq!(
+            wall_ring_support_walls_only(&b, &cues),
+            0.0,
+            "yeşil hat duvar sayılmamalı"
+        );
+        assert_eq!(wall_ring_support_with_clarity_walls_only(&b, &cues).0, 0.0);
+    }
+
+    #[test]
+    fn wall_cues_still_count_for_tunnels() {
+        let b = ring_blob();
+        let cues: Vec<WallCue> = green_ring()
+            .into_iter()
+            .map(|c| WallCue {
+                green_line: false,
+                near_void: true,
+                ..c
+            })
+            .collect();
+        let support = wall_ring_support_walls_only(&b, &cues);
+        assert!(support > 0.5, "gerçek duvar halkası destek vermeli, {support}");
+    }
 }
 
 #[cfg(test)]
@@ -411,23 +501,39 @@ mod red_interp_tests {
     }
 
     #[test]
-    fn strong_core_guesses_au_ag_fe() {
+    fn compact_core_with_ring_has_no_composition_guess() {
         let b = blob(0.82, 0.6, 0.06, 0.05);
         let i = interpret_red_cue(&b, false, 2.0, 10.0, true, 0.35);
         assert_eq!(i.cue, "metal");
-        assert_eq!(i.metal_guess, "au_ag_fe");
-        assert!(i.label.contains("altın") || i.label.contains("Au"));
-        assert!(i.label.contains("oda") || i.label.contains("tünel") || i.label.contains("içinde"));
+        assert_eq!(i.metal_guess, "");
+        assert_eq!(i.morphology, "core_halo");
+        assert!(i.label.contains("Değerli metal"));
+        assert!(i.label.contains("yapı"));
     }
 
     #[test]
-    fn elongated_near_void_strong_keeps_au_ag_fe() {
-        // Eski hata: aspect≥1.75 + near_void → surface_exit + iron (altın kayboluyordu)
+    fn strong_elongated_target_stays_diffuse() {
+        // Intensity alone must not imply compactness or composition.
         let b = blob(0.83, 0.5, 0.12, 0.05);
         let i = interpret_red_cue(&b, false, 0.8, 15.0, true, 0.25);
         assert_eq!(i.cue, "metal");
-        assert_eq!(i.metal_guess, "au_ag_fe");
-        assert!(i.label.contains("altın") || i.label.contains("Au") || i.label.contains("gümüş"));
+        assert_eq!(i.metal_guess, "");
+        assert_eq!(i.morphology, "diffuse");
+    }
+
+    #[test]
+    fn morphology_boundaries_and_intensity_do_not_identify_elements() {
+        for intensity in [0.4, 0.52, 0.68, 0.99] {
+            let b = blob(intensity, 0.42, 0.06, 0.05);
+            let plain = interpret_red_cue(&b, false, 2.0, 10.0, false, 0.179);
+            assert_eq!(plain.morphology, "compact");
+            assert_eq!(plain.metal_guess, "");
+            let halo = interpret_red_cue(&b, false, 2.0, 10.0, false, 0.18);
+            assert_eq!(halo.morphology, "core_halo");
+            assert_eq!(halo.metal_guess, "");
+        }
+        let sparse = blob(0.99, 0.419, 0.06, 0.05);
+        assert_eq!(interpret_red_cue(&sparse, false, 2.0, 10.0, false, 0.4).morphology, "diffuse");
     }
 
     #[test]

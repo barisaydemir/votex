@@ -17,17 +17,32 @@ pub struct Surface3D {
     pub file_name: Option<String>,
     pub cleaned_preview_base64: Option<String>,
     pub crop: Option<CropInfo>,
-    /// X ekseni (nx) d?nya geni?li?i (m) ? genelde 24
+    /// Render koordinat sistemi genişliği (kalibrasyonsuz görüntülerde metre değildir).
     pub map_size_m: f32,
-    /// X ekseni metre (mapToWorld mapW); `map_size_m` ile ayn?
+    /// X ekseni render koordinat genişliği; yalnız metric_scale_calibrated ise metre.
     #[serde(default)]
     pub map_width_m: f32,
-    /// Dik/yan: Z plan ayakizi (m) ? g?r?nt? en-boyu. G?m? ayr?: depth_range_m.
+    /// Z ekseni render koordinat uzunluğu; yalnız metric_scale_calibrated ise metre.
     #[serde(default)]
     pub map_depth_m: f32,
-    /// G?m? aral??? (m): yan ~3, dik ~10
+    /// Derinlik DTO koordinat bandı; yalnız metric_scale_calibrated ise fiziksel metredir.
     #[serde(default)]
     pub depth_range_m: f32,
+    /// XZ plan ölçeği iki saha boyutuyla kalibre edildi mi?
+    #[serde(default)]
+    pub metric_scale_calibrated: bool,
+    /// Düşey derinlik ölçeği bağımsız saha/ELIC referansıyla kalibre edildi mi?
+    #[serde(default)]
+    pub depth_scale_calibrated: bool,
+    /// Görüntüden gelen normalize saha genişliği; kalibrasyonsuz render için kullanılır.
+    #[serde(default)]
+    pub render_width_units: f32,
+    /// Görüntü oranından türetilen normalize saha uzunluğu; metre değildir.
+    #[serde(default)]
+    pub render_depth_units: f32,
+    /// Çizimlerde kullanılan dikey render bandı; kalibrasyonsuzsa metre değildir.
+    #[serde(default)]
+    pub render_depth_units_range: f32,
     pub view_mode: String,
     pub structures: UndergroundStructures,
     /// Resimden çıkarılan kenar/gradyan ve iso-nT işlem bulguları.
@@ -48,6 +63,14 @@ pub struct Surface3D {
     /// T?rk?e etiket (INTEL)
     #[serde(default)]
     pub soil_label: String,
+    /// Bu yüzeyin yazıldığı arşiv kaydının kimliği.
+    ///
+    /// Yalnız `build_surface_3d` yanıtında doldurulur (kayıt yazıldıktan SONRA),
+    /// `surface.json`a YAZILMAZ (`skip_serializing_if`). Gerekçe: operatörün
+    /// doğrulama kararı pakete bu kimlikle yazılır; ikinci bir "son kayıt"
+    /// sorgusu (yarışa açık) yok.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_id: Option<String>,
 }
 
 fn default_one() -> f32 {
@@ -97,6 +120,76 @@ pub struct UndergroundStructures {
     pub min_confidence: f32,
     #[serde(default)]
     pub geometry_report: SiteGeometryReport,
+    /// Operatörün saha doğrulama kararları (`confirmed` / `rejected`).
+    ///
+    /// TEK etiket kaynağı: karar burada, yapının ÖLÇÜLEN merkeziyle birlikte
+    /// durur (`nx`/`ny` normalize). Etiketli sınama bu kaydı okur ve yapıyı
+    /// konuma göre eşler; kimlik sıraya (index) bağlanmaz, çünkü liste
+    /// yeniden analizde kayar.
+    #[serde(default)]
+    pub labels: Vec<StructureLabel>,
+}
+
+/// Kararın ölçüldüğü koordinat çerçevesi (kaynak birimiyle).
+///
+/// CSV dilim yapısında veri sınırları, füzyon tespitinde sahne çerçevesi.
+/// Eşleme payı (±%2) bu çerçevenin büyük kenarına göre okunur.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LabelFrame {
+    pub x_min: f32,
+    pub x_max: f32,
+    pub y_min: f32,
+    pub y_max: f32,
+}
+
+/// Operatörün tek yapı için verdiği saha kararı.
+///
+/// TEK etiket kaynağı: GÖRÜNTÜ yapıları da (`source` boş) CSV dilim yapıları ve
+/// füzyon tespitleri de (`source` = `csv` / `fusion`) AYNI listede durur.
+/// Tespitler yeniden analizde yeniden üretildiği için onların kaydı sıraya
+/// değil ÖLÇÜYE dayanır: `input` (hangi veri kümesi/görüntü), `x`/`y` (kaynak
+/// biriminde merkez) ve `frame` (ölçüm çerçevesi). `nx`/`ny` yine yazılır
+/// (GÖRÜNTÜ yapılarıyla aynı sözleşme) ve merkezden/çerçeveden türetilir.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureLabel {
+    /// Paneldeki odak kimliği (`chamber-2` · `csv:chamber:3`) — görüntüleme
+    /// bağı; kalıcı kimlik ÖLÇÜLEN merkez + girdi parmak izidir.
+    pub focus_id: String,
+    /// Kaba tür: `chamber` | `tunnel` | `metal` | `water`.
+    pub kind: String,
+    /// `confirmed` veya `rejected` (başka değer kabul edilmez).
+    pub status: String,
+    /// Ölçülen normalize merkez (0–1). Ölçülemiyorsa `None` — uydurulmaz.
+    #[serde(default)]
+    pub nx: Option<f32>,
+    #[serde(default)]
+    pub ny: Option<f32>,
+    /// Kararın yazıldığı an (ISO benzeri).
+    #[serde(default)]
+    pub at: String,
+    /// Kararın kaynağı: boş = GÖRÜNTÜ yapısı · `csv` = dilim yapısı ·
+    /// `fusion` = füzyon tespiti. Başka değer kabul edilmez.
+    #[serde(default)]
+    pub source: String,
+    /// Girdi parmak izi (tespit kaynaklarında ZORUNLU): aynı izi taşımayan
+    /// tespitlere karar UYGULANMAZ — başka veri kümesine kanıt taşınmaz.
+    #[serde(default)]
+    pub input: String,
+    /// Ölçülen merkez — kaynak birimi (tespit kaynaklarında ZORUNLU).
+    #[serde(default)]
+    pub x: Option<f32>,
+    #[serde(default)]
+    pub y: Option<f32>,
+    /// Ölçüm çerçevesi (tespit kaynaklarında ZORUNLU).
+    #[serde(default)]
+    pub frame: Option<LabelFrame>,
+    /// Ölçülen ayak izi (kaynak birimi) — bilgi alanı; eşleme konumla yapılır.
+    #[serde(default)]
+    pub width_m: Option<f32>,
+    #[serde(default)]
+    pub length_m: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

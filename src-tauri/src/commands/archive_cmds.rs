@@ -93,6 +93,43 @@ pub fn attach_field_report(id: String, html: String) -> Result<ArchiveIndexEntry
     archive::attach_field_report(&id, &html)
 }
 
+/// Oturum kaydını (`session_record.bin`) arşiv kaydına iliştir.
+///
+/// Vaka paketi (`case_package.json`) ile aynı klasöre kopyalanır; baytlar
+/// DÖNÜŞÜMSÜZ taşınır ve meta/index SHA-256 taşır.
+#[tauri::command]
+pub fn attach_session_record(id: String, path: String) -> Result<ArchiveIndexEntry, String> {
+    archive::attach_session_recording(&id, &path)
+}
+
+/// İliştirilmiş kaydın künyesi + sınırlı önizlemesi (panel bunu basar).
+#[tauri::command]
+pub fn load_archive_recording(
+    id: String,
+    max_bytes: Option<usize>,
+) -> Result<archive::RecordingPreview, String> {
+    archive::load_recording_preview(&id, max_bytes)
+}
+
+/// İliştirilmiş kaydı dosya gezgininde gösterir.
+#[tauri::command]
+pub fn reveal_archive_recording(id: String) -> Result<String, String> {
+    archive::reveal_recording(&id)
+}
+
+/// Operatörün saha doğrulama kararlarını arşiv kaydına yazar.
+///
+/// Tek yol: karar `surface.json` içindeki `structures.labels`a yazılır; etiketli
+/// sınama (`archive_audit`) tam bu kaydı okur. Panel listeyi bütün olarak
+/// gönderir (kısmi birleştirme yok).
+#[tauri::command]
+pub fn set_structure_labels(
+    id: String,
+    labels: Vec<crate::surface::StructureLabel>,
+) -> Result<(), String> {
+    archive::set_structure_labels(&id, &labels)
+}
+
 #[tauri::command]
 pub fn delete_archive(id: String) -> Result<(), String> {
     archive::delete_entry(&id)

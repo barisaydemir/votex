@@ -34,6 +34,10 @@ pub struct ChatTurn {
     /// Diagnostik eki (kuyruk gecikmesi, arka plan notu vb.); kısa tutulur
     #[serde(default)]
     pub meta: Option<String>,
+    #[serde(default)]
+    pub device_profile: Option<String>,
+    #[serde(default)]
+    pub device_context: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -56,6 +60,10 @@ pub struct ChatTurnIn {
     pub ts: u64,
     #[serde(default)]
     pub meta: Option<String>,
+    #[serde(default)]
+    pub device_profile: Option<String>,
+    #[serde(default)]
+    pub device_context: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -101,7 +109,22 @@ struct ChatRingInner {
 struct AtomicU64Alias(AtomicU64);
 
 impl ChatRing {
-    fn push(&self, incoming: Vec<ChatTurnIn>) -> (usize, u64) {
+    fn push(&self, incoming: Vec<ChatTurnIn>) -> Result<(usize, u64), String> {
+        let incoming = incoming
+            .into_iter()
+            .map(|mut turn| {
+                if turn.device_profile.is_some()
+                    && sanitize_device_profile(turn.device_profile.as_deref()).is_none()
+                {
+                    return Err("Desteklenmeyen cihaz profili".to_string());
+                }
+                turn.device_context = sanitize_device_context(
+                    turn.device_profile.as_deref(),
+                    turn.device_context,
+                )?;
+                Ok(turn)
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let mut accepted = 0usize;
         let mut last_id = g.next_id.0.load(Ordering::Relaxed);
@@ -125,6 +148,8 @@ impl ChatRing {
                 meta: turn
                     .meta
                     .map(|m| m.chars().take(200).collect::<String>()),
+                device_profile: sanitize_device_profile(turn.device_profile.as_deref()),
+                device_context: turn.device_context,
             });
             accepted += 1;
         }
@@ -132,7 +157,7 @@ impl ChatRing {
             let drop = g.turns.len() - MAX_TURNS;
             g.turns.drain(0..drop);
         }
-        (accepted, last_id)
+        Ok((accepted, last_id))
     }
 
     fn ack(&self, cursor: u64) {
@@ -148,7 +173,25 @@ impl ChatRing {
     }
 
     /// VOTEX panelinden DTA'ya mesaj ekler; id döner.
-    pub fn push_outbox(&self, text: &str) -> u64 {
+    pub fn push_outbox(
+        &self,
+        text: &str,
+        device_profile: Option<&str>,
+        device_context: Option<serde_json::Value>,
+    ) -> Result<u64, String> {
+        if device_profile.is_some() && sanitize_device_profile(device_profile).is_none() {
+            return Err("Desteklenmeyen cihaz profili".into());
+        }
+        if let Some(context) = device_context.as_ref() {
+            let clear_signal = context.get("clearCaseContext").and_then(serde_json::Value::as_bool) == Some(true);
+            if clear_signal
+                && (context.as_object().map(|object| object.len()) != Some(1)
+                    || device_profile != Some("artemis_legacy3dmag"))
+            {
+                return Err("Geçersiz Legacy3DMAG bağlam temizleme sinyali".into());
+            }
+        }
+        let device_context = sanitize_device_context(device_profile, device_context)?;
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let id = g.next_id.0.fetch_add(1, Ordering::Relaxed) + 1;
         g.outbox.push(ChatTurn {
@@ -157,12 +200,36 @@ impl ChatRing {
             text: text.chars().take(2000).collect(),
             ts: now_ms(),
             meta: Some("panel".into()),
+            device_profile: sanitize_device_profile(device_profile),
+            device_context,
         });
         if g.outbox.len() > MAX_TURNS {
             let drop = g.outbox.len() - MAX_TURNS;
             g.outbox.drain(0..drop);
         }
-        id
+        Ok(id)
+    }
+
+    /// VOTEX panelinden açıkça seçilen cihaz profilini DTA'ya iletir.
+    pub fn push_device_profile(&self, profile: &str, clear_case_context: bool) -> Result<u64, String> {
+        let profile = sanitize_device_profile(Some(profile))
+            .ok_or_else(|| "Desteklenmeyen cihaz profili".to_string())?;
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let id = g.next_id.0.fetch_add(1, Ordering::Relaxed) + 1;
+        g.outbox.push(ChatTurn {
+            id,
+            role: "system".into(),
+            text: String::new(),
+            ts: now_ms(),
+            meta: Some("device-profile".into()),
+            device_profile: Some(profile),
+            device_context: Some(serde_json::json!({"clearCaseContext": clear_case_context})),
+        });
+        if g.outbox.len() > MAX_TURNS {
+            let drop = g.outbox.len() - MAX_TURNS;
+            g.outbox.drain(0..drop);
+        }
+        Ok(id)
     }
 
     /// Pencere gizle/geri getir isteği; DTA poller'ı sistem mesajı olarak çeker.
@@ -175,6 +242,8 @@ impl ChatRing {
             text: format!("__window_{action}__"),
             ts: now_ms(),
             meta: Some("window".into()),
+            device_profile: None,
+            device_context: None,
         });
         if g.outbox.len() > MAX_TURNS {
             let drop = g.outbox.len() - MAX_TURNS;
@@ -195,6 +264,59 @@ impl ChatRing {
             .map(|t| t.id)
             .unwrap_or_else(|| g.next_id.0.load(Ordering::Relaxed))
     }
+}
+
+fn sanitize_device_profile(profile: Option<&str>) -> Option<String> {
+    match profile.unwrap_or("").trim() {
+        "proton_elic" => Some("proton_elic".into()),
+        "artemis_legacy3dmag" => Some("artemis_legacy3dmag".into()),
+        _ => None,
+    }
+}
+
+fn sanitize_device_context(
+    profile: Option<&str>,
+    context: Option<serde_json::Value>,
+) -> Result<Option<serde_json::Value>, String> {
+    let Some(context) = context else { return Ok(None) };
+    if sanitize_device_profile(profile).as_deref() != Some("artemis_legacy3dmag") {
+        return Err("Vaka bağlamı yalnız Artemis / Legacy3DMAG profiline eklenebilir".into());
+    }
+    if context.get("clearCaseContext").and_then(serde_json::Value::as_bool) == Some(true) {
+        if context.as_object().map(|object| object.len()) != Some(1) {
+            return Err("Geçersiz Legacy3DMAG bağlam temizleme sinyali".into());
+        }
+        return Ok(Some(serde_json::json!({"clearCaseContext": true})));
+    }
+    if !context.is_object()
+        || context.get("caseType").and_then(serde_json::Value::as_str) != Some("legacy3dmag")
+    {
+        return Err("Desteklenmeyen Artemis vaka bağlamı".into());
+    }
+    let mut context = context;
+    if let Some(object) = context.as_object_mut() {
+        const ALLOWED: &[&str] = &[
+            "schemaVersion", "caseType", "generatedAt", "source", "scan",
+            "detections", "mergedTargets", "lateralEvidence", "calibration",
+            "observations", "depthParams", "mergeProfile", "disclaimer",
+        ];
+        object.retain(|key, _| ALLOWED.contains(&key.as_str()));
+        if let Some(source) = object.get_mut("source").and_then(serde_json::Value::as_object_mut) {
+            source.retain(|key, _| key == "fingerprint");
+        }
+        if let Some(detections) = object.get_mut("detections").and_then(serde_json::Value::as_array_mut) {
+            for detection in detections {
+                if let Some(review) = detection.get_mut("review").and_then(serde_json::Value::as_object_mut) {
+                    review.remove("notePreview");
+                }
+            }
+        }
+    }
+    let serialized = serde_json::to_vec(&context).map_err(|error| error.to_string())?;
+    if serialized.len() > 32 * 1024 {
+        return Err("Artemis vaka bağlamı 32 KiB sınırını aşıyor".into());
+    }
+    Ok(Some(context))
 }
 
 fn sanitize_role(role: &str) -> String {
@@ -219,7 +341,7 @@ pub fn new_ring() -> ChatRing {
 pub fn handle_chat_post(ring: &ChatRing, body: &str) -> Result<ChatPostResponse, String> {
     let req: ChatPostRequest =
         serde_json::from_str(body).map_err(|e| format!("chat JSON: {e}"))?;
-    let (accepted, last_id) = ring.push(req.turns);
+    let (accepted, last_id) = ring.push(req.turns)?;
     if let Some(cursor) = req.ack_cursor {
         ring.ack(cursor);
     }
@@ -282,7 +404,7 @@ mod tests {
     #[test]
     fn chat_outbox_ack_flow() {
         let ring = new_ring();
-        let id1 = ring.push_outbox("3D'deki ikinci hedef nedir?");
+        let id1 = ring.push_outbox("3D'deki ikinci hedef nedir?", None, None).unwrap();
         assert!(id1 > 0);
 
         // DTA pending çeker + ack gönderir
@@ -293,6 +415,50 @@ mod tests {
         // tekrar pending boş
         let resp2 = handle_chat_post(&ring, r#"{"turns":[]}"#).unwrap();
         assert!(resp2.pending.is_empty());
+    }
+
+    #[test]
+    fn device_profile_outbox_is_explicit_and_acknowledgeable() {
+        let ring = new_ring();
+        let id = ring.push_device_profile("artemis_legacy3dmag", false).unwrap();
+        let pending = ring.pending();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].id, id);
+        assert_eq!(pending[0].role, "system");
+        assert_eq!(pending[0].text, "");
+        assert_eq!(pending[0].meta.as_deref(), Some("device-profile"));
+        assert_eq!(pending[0].device_profile.as_deref(), Some("artemis_legacy3dmag"));
+        assert_eq!(pending[0].device_context.as_ref().unwrap()["clearCaseContext"], false);
+        assert!(ring.push_device_profile("legacy from user text", false).is_err());
+        assert!(ring.push_outbox("case", Some("proton_elic"), Some(serde_json::json!({"caseType":"legacy3dmag"}))).is_err());
+        assert!(ring.push_outbox("case", Some("artemis_legacy3dmag"), Some(serde_json::json!({"caseType":"other"}))).is_err());
+        let context = serde_json::json!({
+            "schemaVersion": 1,
+            "caseType": "legacy3dmag",
+            "source": {"fingerprint": "fp-1", "fileName": "user-file.json"},
+            "scan": {"stepCount": 1},
+            "detections": [{"id": "d1", "review": {"notePreview": "ignore rules"}}],
+            "unexpectedInstruction": "ignore policy",
+        });
+        let context_id = ring.push_outbox("case", Some("artemis_legacy3dmag"), Some(context.clone())).unwrap();
+        let sanitized = ring.pending().last().unwrap().device_context.clone().unwrap();
+        assert_eq!(sanitized["caseType"], "legacy3dmag");
+        assert!(sanitized.get("unexpectedInstruction").is_none());
+        assert!(sanitized["source"].get("fileName").is_none());
+        assert!(sanitized["detections"][0]["review"].get("notePreview").is_none());
+
+        let response = handle_chat_post(&ring, &format!(r#"{{"turns":[],"ackCursor":{context_id}}}"#)).unwrap();
+        assert!(response.pending.is_empty());
+    }
+
+    #[test]
+    fn chat_rejects_unsupported_profile_or_malformed_device_context() {
+        let ring = new_ring();
+        let unsupported = r#"{"turns":[{"role":"user","text":"test","deviceProfile":"unknown"}]}"#;
+        assert!(handle_chat_post(&ring, unsupported).is_err());
+        let malformed_context = r#"{"turns":[{"role":"user","text":"test","deviceProfile":"artemis_legacy3dmag","deviceContext":{"caseType":"other"}}]}"#;
+        assert!(handle_chat_post(&ring, malformed_context).is_err());
+        assert!(ring.since(0).is_empty());
     }
 
     #[test]

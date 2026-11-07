@@ -121,7 +121,7 @@ pub fn build_surface_3d(
         signal_ratio: req.signal_ratio_percent.unwrap_or(50.0).clamp(0.0, 100.0) / 100.0,
         wall_support: req.wall_support_percent.unwrap_or(50.0).clamp(0.0, 100.0) / 100.0,
     };
-    let surface = crate::surface::colormap_to_surface_with_tuning(
+    let mut surface = crate::surface::colormap_to_surface_scaled(
         &img,
         lut,
         192,
@@ -134,7 +134,25 @@ pub fn build_surface_3d(
         false,
         false,
         tuning,
+        req.map_width_m,
+        req.map_depth_m,
     )?;
+
+    // Harita başına son kullanılan okuma scalasını hatırla (yalnız açık girdi varsa)
+    {
+        fn clean(v: Option<f32>) -> f32 {
+            v.filter(|v| v.is_finite() && *v > 0.0)
+                .map(|v| v.clamp(0.1, 100_000.0))
+                .unwrap_or(0.0)
+        }
+        let w = clean(req.map_width_m);
+        let d = clean(req.map_depth_m);
+        if w > 0.0 || d > 0.0 {
+            let mut s = crate::app_settings::load_settings();
+            crate::app_settings::remember_map_scale(&mut s, &map_id, w, d);
+            let _ = crate::app_settings::save_settings(&s);
+        }
+    }
 
     {
         let mut session = state.last_session.lock().map_err(|e| e.to_string())?;
@@ -173,13 +191,21 @@ pub fn build_surface_3d(
             target_kind: target_kind.clone(),
             soil_profile: soil.id.clone(),
         };
-        match crate::archive::save_entry(&session, &surface, &hints) {
-            Ok(entry) => eprintln!(
-                "[votex] arşiv kaydedildi · {} · {}",
-                entry.id, entry.file_name
-            ),
-            Err(e) => eprintln!("[votex] arşiv kayıt hatası: {e}"),
-        }
+        let archive_id = match crate::archive::save_entry(&session, &surface, &hints) {
+            Ok(entry) => {
+                eprintln!(
+                    "[votex] arşiv kaydedildi · {} · {}",
+                    entry.id, entry.file_name
+                );
+                Some(entry.id)
+            }
+            Err(e) => {
+                eprintln!("[votex] arşiv kayıt hatası: {e}");
+                None
+            }
+        };
+        // Operatörün doğrulama kararı bu kimlikle pakete yazılır (surface.json).
+        surface.archive_id = archive_id;
     }
 
     Ok(surface)
@@ -192,6 +218,9 @@ pub fn pick_image_file() -> Result<Option<PickedImage>, String> {
 
     let path = rfd::FileDialog::new()
         .set_title("Votex — Anomali Haritası Seç")
+        // Some("") Windows'ta IFileDialog::SetFileName("") çağırır;
+        // None bırakmak yerine dosya adı alanını açıkça temizle.
+        .set_file_name("")
         .add_filter("Görüntü (JPG, PNG)", &["jpg", "jpeg", "png"])
         .pick_file();
 

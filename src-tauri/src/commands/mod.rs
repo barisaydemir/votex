@@ -5,11 +5,15 @@ pub mod bt_cmds;
 pub mod capture_cmds;
 pub mod csv_cmds;
 pub mod dta_cmds;
+pub mod hybrid_cmds;
 pub mod license_cmds;
 mod dto;
 pub mod image_cmds;
+pub mod link_cmds;
+pub mod mag_cmds;
 pub mod magnetic_cmds;
 pub mod prob_cmds;
+pub mod tablet_cmds;
 pub mod update_cmds;
 
 use crate::magnetic::MagneticAnalyzer;
@@ -39,6 +43,27 @@ fn default_soil_profile() -> String {
     "loam".into()
 }
 
+/// Aktif cihaz bağlantısı — taşıma ne olursa olsun TEK oturum.
+///
+/// Gerekçe: BLE (`bt_link`) ve seri port (`serial_link`) aynı akışa (ham bayt →
+/// `bt-data` olayı → `ui/device/btStream.js`) beslenir; ikisi birden açık olsaydı
+/// "bağlı mı?" sorusunun iki yanıtı olurdu. Yeni bir taşıma eklerken bu enum'a
+/// varyant ekleyin, ikinci bir durum alanı açmayın.
+pub enum DeviceSession {
+    Ble(crate::bt_link::BtSession),
+    Serial(crate::serial_link::SerialSession),
+}
+
+impl DeviceSession {
+    /// Olaylarda/panelde yazılan taşıma adı.
+    pub fn transport(&self) -> &'static str {
+        match self {
+            DeviceSession::Ble(_) => "ble",
+            DeviceSession::Serial(_) => "serial",
+        }
+    }
+}
+
 pub struct AppState {
     pub analyzer: Mutex<MagneticAnalyzer>,
     pub last_session: Mutex<Option<AnalyzeSession>>,
@@ -51,8 +76,13 @@ pub struct AppState {
     pub dta_last_contact_ms: AtomicU64,
     /// Son yönlendirme ipucu sayısı
     pub dta_last_hint_count: AtomicU64,
-    /// Aktif BLE cihaz oturumu (canlı veri akışı)
-    pub bt_link: Mutex<Option<crate::bt_link::BtSession>>,
+    /// Aktif cihaz oturumu (BLE ya da seri port — canlı veri akışı)
+    pub bt_link: Mutex<Option<DeviceSession>>,
+    /// Canlı manyetik sinyal hattı (eğim + taban sapması) — `mag_signal`.
+    /// Taşımadan bağımsızdır: BLE ve seri port aynı hattı besler.
+    pub mag_signal: Mutex<crate::mag_signal::MagSignal>,
+    /// Açık OTURUM KAYDI (ham baytlar eksiksiz dosyaya) — `session_record`.
+    pub record: Mutex<Option<crate::session_record::SessionRecorder>>,
     /// DTA penceresi panel tarafından gizli mi (tray modu)
     pub dta_window_hidden: AtomicBool,
 }
@@ -68,6 +98,8 @@ impl Default for AppState {
             dta_last_contact_ms: AtomicU64::new(0),
             dta_last_hint_count: AtomicU64::new(0),
             bt_link: Mutex::new(None),
+            mag_signal: Mutex::new(crate::mag_signal::MagSignal::default()),
+            record: Mutex::new(None),
             dta_window_hidden: AtomicBool::new(false),
         }
     }
@@ -84,6 +116,48 @@ impl AppState {
 }
 
 pub use dto::decode_image_bytes;
+
+/// Girdi dosyası türü — uzantı kararının TEK kaynağı.
+///
+/// `json`  : LEGACY3DMAG dik çekim JSON'u
+/// `data`  : CSV/DAT/TSV/TXT ölçüm metni (ayrıştırıcı içeriğe bakar)
+/// `excel` : base64 çalışma kitabı (yalnız HİBRİT/CSV paneli)
+/// `image` : PNG/JPG
+///
+/// Liste iki yerde kopyalanmaz: `pick_hybrid_inputs` ve `pick_legacy_input`
+/// aynı fonksiyonu okur. Tanınmayan uzantı `None` — çağıran dürüst hata verir.
+pub(crate) fn input_file_kind(ext: &str) -> Option<&'static str> {
+    match ext.trim().trim_start_matches('.').to_ascii_lowercase().as_str() {
+        "json" => Some("json"),
+        "csv" | "dat" | "tsv" | "txt" => Some("data"),
+        "xlsx" | "xls" => Some("excel"),
+        "png" | "jpg" | "jpeg" => Some("image"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod input_file_kind_tests {
+    use super::input_file_kind;
+
+    #[test]
+    fn dat_and_csv_are_data() {
+        assert_eq!(input_file_kind("csv"), Some("data"));
+        assert_eq!(input_file_kind("DAT"), Some("data"));
+        assert_eq!(input_file_kind(".tsv"), Some("data"));
+    }
+
+    #[test]
+    fn json_is_its_own_kind() {
+        assert_eq!(input_file_kind("json"), Some("json"));
+    }
+
+    #[test]
+    fn unknown_extension_has_no_kind() {
+        assert_eq!(input_file_kind("exe"), None);
+        assert_eq!(input_file_kind(""), None);
+    }
+}
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

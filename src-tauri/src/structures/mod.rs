@@ -11,6 +11,8 @@
 //! - beyaza yakın → nötr zarf; yeşil → toprak (yapı yok demek değil)
 
 pub mod analysis_report;
+#[cfg(test)]
+mod archive_audit;
 mod blobs;
 mod build;
 mod calibrate;
@@ -18,6 +20,7 @@ mod classify;
 mod compass;
 mod cues;
 mod hints;
+pub mod label_calibration;
 mod path;
 mod prob_apply;
 mod types_local;
@@ -43,15 +46,18 @@ use build::{
 use classify::{classify_void_side, classify_void_top, well_like_plan, well_physical_diameter_m};
 use cues::{
     green_line_tunnel_support, interpret_red_cue, near_metal_blob, near_void_blob,
-    positive_bloom_ring, wall_bounds_around, wall_ring_support, wall_ring_support_with_clarity,
+    chamber_ring_evidence, positive_bloom_ring, wall_bounds_around, wall_ring_support,
+    wall_ring_support_walls_only, wall_ring_support_with_clarity_walls_only,
+    CHAMBER_RING_MIN_Z,
 };
 use path::{path_structure_support, tunnel_path_endpoints};
 use std::collections::HashMap;
 use types_local::{Blob, VoidClass};
 use hints::apply_structure_hints;
 use validate::{
-    attach_metal_to_structure, dedupe_metals, dedupe_voids, link_chambers_with_path,
-    merge_collinear_tunnels, promote_side_red_corridors,
+    attach_metal_to_structure, dedupe_metals, dedupe_voids, drop_unsupported_tunnels,
+    link_chambers_with_path, merge_collinear_tunnels, merge_plan_collinear_tunnels,
+    promote_side_red_corridors,
 };
 use crate::preprocess::extract_green_line_segments;
 
@@ -504,7 +510,7 @@ fn extract_deep_tiers(
                 reasons: vec![
                     format!("deep_tier:T{}", band.tier),
                     format!("weak_signal:{:.2}", b.intensity),
-                    format!("depth_est:{:.1}m", d_est),
+                    format!("depth_est:{:.1} m", d_est),
                 ],
             };
             match class {
@@ -627,7 +633,7 @@ pub fn extract_validated(
         through_red,
         deep,
     )?;
-    extract_validated_inner(
+    let mut out = extract_validated_inner(
         signed,
         w,
         h,
@@ -647,7 +653,25 @@ pub fn extract_validated(
         &void_blobs,
         &metal_blobs,
         vpe.as_ref(),
-    )
+    )?;
+
+    // TÜNEL KAPISI (üretim sınırındaki TEK yer): ölçülmiş duvar/zar desteği olmayan
+    // kayıt tünel olarak ÜRETİLMEZ. Kurtarma (`rewrite:*`), blok skoru (`score:*`),
+    // çıkarımsal bağlantılar ve derin katman adayları duvar çifti ölçmeden tünel
+    // yazıyordu — operatörün her haritada gördüğü yinelenen tünel buydu (arşiv:
+    // 173 tünelin 48'i duvar desteği sıfır, 37/50 haritada en az bir kurtarma
+    // tüneli). Kural `require_measured_support`te; burada ikinci bir eşik YOK.
+    // Karar katmanı (`extract_validated_inner`) kendi kanıt/parite testlerini
+    // korur; cıkışa giden liste bu kapıdan geçer.
+    drop_unsupported_tunnels(
+        &mut out,
+        view_mode == "side",
+        depth_range_m,
+        map_width_m,
+        map_depth_m,
+    );
+
+    Ok(out)
 }
 
 /// Kalibrasyon + blob çıkarımı + yan mod parçalama. Hem `extract_validated` hem parite
@@ -1027,7 +1051,7 @@ fn extract_validated_inner(
         // bloblarda onu kullanır. Sınıf + conf farkı → dedupe_voids sıralaması → link
         // uç sırası (bearing 180° + floor kayması) zincirini önler. Legacy davranışı
         // hiç değişmez (use_vpe dışında etkisiz).
-        let zarf_early = wall_ring_support(b, wall_cues)
+        let zarf_early = wall_ring_support_walls_only(b, wall_cues)
             .max(green_line_tunnel_support(b, wall_cues) * 0.9);
         if through_red && b.intensity >= 0.22 {
             let aspect = b
@@ -1069,8 +1093,8 @@ fn extract_validated_inner(
             }
         }
 
-        // Hedef kapısı: kuyu seçiliyse kompakt / dikey adayı şafta zorla
-        if target == "well" && !side && well_like_plan(b, map_width_m, map_depth_m) {
+        // A metric plan is required before footprint dimensions can imply a shaft candidate.
+        if target == "well" && !side && map_width_m > 0.0 && well_like_plan(b, map_width_m, map_depth_m) {
             class = VoidClass::Shaft;
             conf = conf.max(0.55);
         }
@@ -1150,7 +1174,14 @@ fn extract_validated_inner(
         let aspect = (b.rx / b.ry.max(1e-3)).max(b.ry / b.rx.max(1e-3));
         // Zarf erken: conf kapısından önce oda/tüneli kurtarır. VPE path'inde boost'u
         // decide() kapı öncesi uyguladı — burada tekrar uygulamak çift boost olur.
-        let (wall_s, wall_clarity) = wall_ring_support_with_clarity(b, wall_cues);
+        // Duvar kanıtı sınıf koşulludur (0.4.367 tünel · 0.4.375 oda/mezar/şaft).
+        // ÖLÇÜLDÜ (arşiv, 14 tekil görüntü, 15 oda/mezar/şaft): halka vuruşlarının
+        // 66/72'si (%92) yeşil hat; yeşil hat çıkarılınca destek ortalaması
+        // 0,276 → 0,059, üretimdeki 7 `wall_support` iddiasının 4'ü sıfırlanıyor ve
+        // ayrışma AUC 0,52 → 0,56 (ikisi de şans). Yani oda "duvar desteği" aslında
+        // aynı açık-yeşil çizgiydi. Tünel davranışı DEĞİŞMEZ (aynı halka matematiği);
+        // yeşil hat yalnız kendi adıyla (`line_s`) zarf olarak girer.
+        let (wall_s, wall_clarity) = wall_ring_support_with_clarity_walls_only(b, wall_cues);
         let line_s = green_line_tunnel_support(b, wall_cues);
         let wall_weight = (tuning.wall_support.clamp(0.0, 1.0) * 2.0).clamp(0.0, 2.0);
         let zarf = (wall_s * wall_weight).max(line_s * 0.9);
@@ -1403,7 +1434,7 @@ fn extract_validated_inner(
             if covered {
                 continue;
             }
-            let wall_s = wall_ring_support(mb, wall_cues);
+            let wall_s = wall_ring_support_walls_only(mb, wall_cues);
             let line_s = green_line_tunnel_support(mb, wall_cues);
             let near_v = near_void_blob(mb, &void_blobs);
             if wall_s < 0.08 && line_s < 0.08 && !near_v && mb.intensity < 0.38 {
@@ -1454,13 +1485,19 @@ fn extract_validated_inner(
             rejected += 1;
             continue;
         }
-        let wall_s = wall_ring_support(b, wall_cues);
-        let (_, wall_clarity) = wall_ring_support_with_clarity(b, wall_cues);
-        let line_s = green_line_tunnel_support(b, wall_cues);
-        let structure_cue = wall_s.max(line_s);
+        // TÜNEL: duvar kanıtı YALNIZ duvarlardan gelir (0.4.367). Ölçüldü: kalan
+        // tünel halka vuruşlarının 170/184'ü yeşil hat; yeşil hat çıkarılınca
+        // desteğin tünelleri rastgele konumlardan ayırma gücü AUC 0,57 (şans).
+        // ODA/MEZAR/ŞAFT: aynı kural (0.4.375) — halka vuruşlarının 92'si yeşil
+        // (%66/72) ve yeşil hat çıkarılınca 7 `wall_support` iddiasının 4'ü
+        // sıfırlanıyordu (ort 0,276 → 0,059). Tek çağrı, tek halka matematiği.
+        let (wall_only_s, wall_clarity) =
+            wall_ring_support_with_clarity_walls_only(b, wall_cues);
+        let structure_cue = wall_only_s;
+        let wall_cue_for_geom = wall_only_s;
         // Geometri kaynağı = anomali blob'u; duvar yalnızca kenarı hafifçe netleştirir
         let mut b_fit = b.clone();
-        if wall_s >= 0.2 {
+        if wall_cue_for_geom >= 0.2 {
             if let Some((x0, y0, x1, y1)) = wall_bounds_around(b, wall_cues) {
                 let wrx = ((x1 - x0) * 0.5).max(0.01);
                 let wry = ((y1 - y0) * 0.5).max(0.01);
@@ -1504,7 +1541,7 @@ fn extract_validated_inner(
         if path_s >= 0.1 && !reasons.iter().any(|r| r.starts_with("path:")) {
             reasons.push(format!("path:{:.0}%", path_s * 100.0));
         }
-        let evidence = Evidence {
+        let mut evidence = Evidence {
             snr: *snr,
             path_support: path_s.max(structure_cue * 0.5),
             class_margin: *margin,
@@ -1515,7 +1552,7 @@ fn extract_validated_inner(
             *conf,
             *snr,
             *margin,
-            wall_s,
+            wall_cue_for_geom,
             wall_clarity,
             path_s,
             &evidence.reasons,
@@ -1543,7 +1580,33 @@ fn extract_validated_inner(
                 }
             }
             VoidClass::Room | VoidClass::Tomb | VoidClass::Shaft => {
-                if let Some(c) = build_chamber(
+                // ODA/MEZAR iddiası ÖLÇÜLEN duvar halkası ister (0.4.376).
+                // Ölçüm (arşiv, 14 tekil görüntü · 11 oda): odaların 8'inde halka
+                // kapsaması SIFIR; ham kapsama görüntüler arasında ayrışmıyor
+                // (AUC 0,60) çünkü cue yoğunluğu görüntüden görüntüye değişiyor.
+                // Aynı görüntüde AYNI boyutta 32 rastgele halkaya göre z ise
+                // ayrışıyor (AUC 0,84–0,91): z ≥ 1,96'da odaların %27'si geçiyor,
+                // rastgele konumların %1,3'ü. Duvarı ölçülmemiş blob oda diye
+                // sunulmaz — tünellerdeki `require_measured_support` ile aynı kapı.
+                // `rewrite:*` (kırmızı iç rescue / through_red) kendi kanıtını
+                // taşır: o yollar duvar halkasına dayanmaz.
+                let rescued = evidence.reasons.iter().any(|r| {
+                    r == "rewrite:red_interior_host"
+                        || r == "rewrite:through_red_rescue"
+                        || r == "rewrite:through_red_gate"
+                });
+                if matches!(class, VoidClass::Room | VoidClass::Tomb) && !rescued {
+                    // Halka, iddia edilecek ayakizinde (`b_fit`) ölçülür: ölçüm de
+                    // üretilen odanın rx/ry'siyle koşuldu, blob'un ham boyutuyla değil.
+                    let (ring_cover, ring_z) = chamber_ring_evidence(&b_fit, wall_cues);
+                    if ring_cover <= 0.0 || ring_z < CHAMBER_RING_MIN_Z {
+                        rejected += 1;
+                        continue;
+                    }
+                    evidence.wall_support = evidence.wall_support.max(ring_cover);
+                    evidence.reasons.push(format!("wall_ring:z={ring_z:.1}"));
+                }
+                if let Some(mut c) = build_chamber(
                     &b_fit,
                     *class,
                     side,
@@ -1553,6 +1616,10 @@ fn extract_validated_inner(
                     display_conf,
                     evidence,
                 ) {
+                    if !side && c.kind == "shaft" && map_width_m <= 0.0 {
+                        c.width_m = (b_fit.rx * 2.0 * map_width_m).max(0.0);
+                        c.length_m = (b_fit.ry * 2.0 * map_depth_m).max(0.0);
+                    }
                     chambers.push(c);
                 } else {
                     rejected += 1;
@@ -1570,6 +1637,14 @@ fn extract_validated_inner(
     // Yeşil→beyaz→yeşil düz çizgi segmentleri → tünel (mavi blob olmasa da)
     if allow_link_tunnels(target) || class_allowed(target, VoidClass::Tunnel) {
         let segs = extract_green_line_segments(wall_cues);
+        // Piksel ölçeği: çizgi kalınlığını metreye çevirmenin TEK yolu (genişlik
+        // ölçümü buna dayanır). Görüntü genişliği yoksa ölçek yok → genişlik
+        // ölçülemez ve builder kaydı üretmez (uydurma genişlik yazılmaz).
+        let px_per_m = if map_width_m > 0.0 && w > 0 {
+            w as f32 / map_width_m
+        } else {
+            0.0
+        };
         for seg in segs {
             if let Some(t) =
                 build_tunnel_from_green_line(
@@ -1579,6 +1654,7 @@ fn extract_validated_inner(
                     map_depth_m,
                     depth_range_m,
                     min_confidence,
+                    px_per_m,
                 )
             {
                 if tunnel_overlaps_existing(&t, &tunnels) {
@@ -1737,6 +1813,8 @@ fn extract_validated_inner(
             "metal" | "oxidation" | "surface_exit" | "field"
         );
         if !side
+            && map_width_m > 0.0
+            && map_depth_m > 0.0
             && allow_metal_to_shaft(target)
             && cue_ok_for_well
             && well_like_plan(b, map_width_m, map_depth_m)
@@ -1767,7 +1845,7 @@ fn extract_validated_inner(
                     c.width_m = d;
                     c.length_m = d;
                     chambers.push(c);
-                    // Kapak metalini düz disk olarak ekleme — şaft çizilecek
+                    // The candidate is represented by a short surface marker, not a deep shaft.
                     continue;
                 }
             } else {
@@ -1843,7 +1921,7 @@ fn extract_validated_inner(
                 path_support: bloom,
                 class_margin: margin,
                 wall_support: wall_s,
-                reasons: vec![format!("red_{cue}"), format!("snr:{snr:.1}")],
+                reasons: vec![format!("red_{cue}"), format!("snr:{snr:.1}"), format!("morphology:{}", interp.morphology)],
             },
             geometry: crate::surface::GeometryAnalysis {
                 method: format!("red_{}", cue),
@@ -1856,7 +1934,13 @@ fn extract_validated_inner(
     let n_shaft = chambers.iter().filter(|c| c.kind == "shaft").count();
 
     // Fallback kuyu: hedef = well ve henüz şaft yoksa — en güçlü pozitif ayakizi
-    if !side && target == "well" && n_shaft == 0 && !metals.is_empty() {
+    if !side
+        && map_width_m > 0.0
+        && map_depth_m > 0.0
+        && target == "well"
+        && n_shaft == 0
+        && !metals.is_empty()
+    {
         if let Some((_, m)) = metals
             .iter()
             .enumerate()
@@ -1872,8 +1956,6 @@ fn extract_validated_inner(
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
         {
-            const WELL_TYPICAL_M: f32 = 7.5;
-            let well_cap = depth_range_m.max(WELL_TYPICAL_M + 1.0);
             let footprint = (m.rx * 2.0 * map_width_m)
                 .min(m.ry * 2.0 * map_depth_m)
                 .max(0.4);
@@ -1882,8 +1964,8 @@ fn extract_validated_inner(
             } else {
                 (footprint * 0.28).clamp(0.8, 2.8)
             };
-            let cover = 0.08f32;
-            let h = (WELL_TYPICAL_M - cover).clamp(5.5, well_cap - cover);
+            let cover = 0.0f32;
+            let h = 0.12f32.min(depth_range_m.max(0.12));
             let shaft_cx = m.cx;
             let shaft_cy = m.cy;
             chambers.push(Chamber {
@@ -1892,14 +1974,14 @@ fn extract_validated_inner(
                 cy: shaft_cy,
                 rx: m.rx,
                 ry: m.ry,
-                depth: ((cover + h * 0.5) / well_cap).clamp(0.05, 0.98),
-                height: (h / well_cap).clamp(0.08, 0.95),
+                depth: 0.0,
+                height: 0.0,
                 intensity: m.intensity,
                 width_m: diam,
                 length_m: diam,
                 top_from_surface_m: cover,
-                bottom_from_surface_m: (cover + h).min(well_cap),
-                height_m: h.min(well_cap - cover),
+                bottom_from_surface_m: cover + h,
+                height_m: h,
                 bearing_deg: 0.0,
                 confidence: (m.confidence * 0.9).clamp(0.4, 0.95),
                 tier: 0,
@@ -1908,7 +1990,7 @@ fn extract_validated_inner(
                 geometry: Default::default(),
                 outline: Vec::new(),
             });
-            // Kapak disklerini kaldır — şaft gövdesi çizilecek
+            // Replace the metal disk with the shallow surface candidate marker.
             metals.retain(|mm| {
                 let d = ((mm.cx - shaft_cx).powi(2) + (mm.cy - shaft_cy).powi(2)).sqrt();
                 d > 0.16
@@ -2065,6 +2147,13 @@ fn extract_validated_inner(
         tunnels.extend(deep_tn);
     }
 
+    // Dik çekim: aynı hatta kopmuş tünel parçaları tek koridora birleşir (her yön).
+    // Yan kesitte yukarıda yalnız YATAY birleştirme koşar — orada y ekseni
+    // DERİNLİKTİR, dikey "parça" başka bir koridordur.
+    if !side {
+        tunnels = merge_plan_collinear_tunnels(tunnels);
+    }
+
     let accepted = (chambers.len() + tunnels.len() + metals.len()) as u32;
     let mut geometry_report = crate::surface::SiteGeometryReport::default();
     if use_vpe {
@@ -2094,6 +2183,9 @@ fn extract_validated_inner(
         rejected_count: rejected,
         min_confidence,
         geometry_report,
+        // Operatör kararları motorun çıktısı değildir: analiz her zaman
+        // boş başlar, kararlar arşiv kaydına operatör tarafından yazılır.
+        labels: Vec::new(),
     })
 }
 
@@ -2341,6 +2433,13 @@ mod pipeline_parity_tests {
                 strength: rng.range(0.15, 0.9),
                 near_void: rng.unit() < 0.7,
                 green_line: rng.unit() < 0.25,
+                // Ölçülen kalınlık/renk bandı SABİT verilir: RNG akışını
+                // değiştirmek sabit tohumlu süpürme vakalarını kaydırır (parite
+                // testleri başka sahaları ölçmeye başlar).
+                thickness_px: 5.0,
+                band_min: 0.35,
+                band_max: 0.85,
+                ridge: false,
             });
         }
         (s, walls)
@@ -2464,6 +2563,13 @@ mod pipeline_parity_tests {
                 strength: rng.range(0.15, 0.9),
                 near_void: rng.unit() < 0.7,
                 green_line: rng.unit() < 0.25,
+                // Ölçülen kalınlık/renk bandı SABİT verilir: RNG akışını
+                // değiştirmek sabit tohumlu süpürme vakalarını kaydırır (parite
+                // testleri başka sahaları ölçmeye başlar).
+                thickness_px: 5.0,
+                band_min: 0.35,
+                band_max: 0.85,
+                ridge: false,
             });
         }
         (s, walls)
@@ -3123,7 +3229,25 @@ mod pipeline_parity_tests {
             // Alan B: aynı void + örtülmemiş güçlü metal (rescue tetikleyicisi)
             let mut s_b = s_a.clone();
             stamp(&mut s_b, w, h, 0.75, 0.75, 0.06, 0.06, 0.6);
-            let wall_cues = vec![];
+            // Doğal void'in çevresine ÖLÇÜLEBİLİR duvar halkası: oda iddiası artık
+            // duvar kanıtı ister (0.4.376) — halkasız bir oda bu alanda "doğal yapı"
+            // sayılmaz. Rescue host'u (metal) bu halkadan uzak, senaryo bozulmaz.
+            let wall_cues: Vec<crate::preprocess::WallCue> = (0..24)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * i as f32 / 24.0;
+                    crate::preprocess::WallCue {
+                        x: (0.35 + 0.076 * a.cos()).clamp(0.0, 1.0),
+                        y: (0.35 + 0.076 * a.sin()).clamp(0.0, 1.0),
+                        strength: 0.8,
+                        near_void: true,
+                        green_line: false,
+                        thickness_px: 5.0,
+                        band_min: 0.35,
+                        band_max: 0.85,
+                        ridge: false,
+                    }
+                })
+                .collect();
             for (s, tag) in [(&s_a, "A"), (&s_b, "B")] {
                 let (calib, void_blobs, metal_blobs) = prepare_blobs(s, w, h, true, side);
                 assert!(
@@ -3159,7 +3283,13 @@ mod pipeline_parity_tests {
                     let count_v = structure_count(&vpe);
                     assert!(
                         count_l >= 2 && count_v >= 2,
-                        "B side={side}: doğal yapı + rescue host olmalı (l={count_l} v={count_v})"
+                        "B side={side}: doğal yapı + rescue host olmalı (l={count_l} v={count_v}) · oda={:?} · tünel={}",
+                        legacy
+                            .chambers
+                            .iter()
+                            .map(|c| (c.kind.clone(), c.evidence.reasons.clone()))
+                            .collect::<Vec<_>>(),
+                        legacy.tunnels.len()
                     );
                     assert!(
                         natural_l.len() >= 1,
@@ -4233,6 +4363,190 @@ mod pipeline_parity_tests {
         assert!(n_deep > 0, "derin tier yapısı üretilmeli, got {n_deep}");
     }
 
+    /// ODA/MEZAR/ŞAFT duvar desteği YEŞİL HATTAN GELMEZ (0.4.375).
+    ///
+    /// Ölçüm (arşiv, 14 tekil görüntü, 15 oda/mezar/şaft): halka vuruşlarının
+    /// 66/72'si (%92) yeşil hattı ve yeşil hat çıkarılınca üretimdeki 7
+    /// `wall_support` iddiasının 4'ü sıfırlanıyordu. Burada aynı blobun çevresine
+    /// önce DUVAR, sonra YEŞİL HAT halkası konur: duvar halkası destek üretmeli,
+    /// yeşil hat halkası hiçbir oda/mezar/şafta `wall_support` yazmamalı.
+    #[test]
+    fn chamber_wall_support_ignores_green_line_cues() {
+        let w = 48u32;
+        let h = 24u32;
+        let mut s = vec![0.0f32; (w * h) as usize];
+        stamp(&mut s, w, h, 0.5, 0.5, 0.10, 0.10, -0.62);
+        let through_red = false;
+        let side = false;
+        let (calib, void_blobs, metal_blobs) = prepare_blobs(&s, w, h, through_red, side);
+        assert!(!void_blobs.is_empty(), "void blob oluşmalı");
+        let (cx, cy) = (void_blobs[0].cx, void_blobs[0].cy);
+        let rx = void_blobs[0].rx * 1.22;
+        let ry = void_blobs[0].ry * 1.22;
+        let ring = |green: bool| -> Vec<crate::preprocess::WallCue> {
+            (0..24)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * i as f32 / 24.0;
+                    crate::preprocess::WallCue {
+                        x: (cx + rx * a.cos()).clamp(0.0, 1.0),
+                        y: (cy + ry * a.sin()).clamp(0.0, 1.0),
+                        strength: 0.8,
+                        near_void: true,
+                        green_line: green,
+                        thickness_px: 5.0,
+                        band_min: 0.35,
+                        band_max: 0.85,
+                        ridge: false,
+                    }
+                })
+                .collect()
+        };
+        let run = |cues: &[crate::preprocess::WallCue]| {
+            run_legacy(
+                &s,
+                w,
+                h,
+                "top",
+                through_red,
+                "auto",
+                false,
+                false,
+                0.35,
+                cues,
+                &calib,
+                &void_blobs,
+                &metal_blobs,
+            )
+        };
+        let walls = ring(false);
+        let green = ring(true);
+        let with_walls = run(&walls);
+        let with_green = run(&green);
+        assert!(
+            with_walls
+                .chambers
+                .iter()
+                .any(|c| c.evidence.wall_support > 0.0),
+            "duvar halkası oda duvar desteği üretmeli, odalar={:?}",
+            with_walls
+                .chambers
+                .iter()
+                .map(|c| (c.kind.clone(), c.evidence.wall_support))
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            with_green
+                .chambers
+                .iter()
+                .all(|c| c.evidence.wall_support == 0.0),
+            "yeşil hat oda duvar desteği SAYILMAMALI, odalar={:?}",
+            with_green
+                .chambers
+                .iter()
+                .map(|c| (c.kind.clone(), c.evidence.wall_support))
+                .collect::<Vec<_>>()
+        );
+        // İki yol (legacy/VPE) aynı kararı vermeli: kural tek yerde.
+        let vpe = run_vpe(
+            &s,
+            w,
+            h,
+            "top",
+            through_red,
+            "auto",
+            false,
+            false,
+            0.35,
+            &green,
+            &calib,
+            &void_blobs,
+            &metal_blobs,
+        );
+        assert_pipeline_parity(&with_green, &vpe, side, 0, "auto");
+    }
+
+    /// ODA iddiası ÖLÇÜLEN duvar halkası ister (0.4.376).
+    ///
+    /// Ölçüm (arşiv, 14 tekil görüntü · 11 oda): odaların 8'inde halka kapsaması
+    /// sıfırdı; ham kapsama görüntüler arası ayrışmıyor, aynı görüntüde aynı boyutta
+    /// rastgele halkalara göre z ayrışıyor (AUC 0,84–0,91; z ≥ 1,96'da odaların
+    /// %27'si, rastgelelerin %1,3'ü). Burada aynı void alanı iki kez koşulur:
+    /// duvar halkası YOK → oda üretilmemeli; halka VAR → oda + `wall_ring:` gerekçesi.
+    #[test]
+    fn chamber_claim_requires_measured_wall_ring() {
+        let w = 48u32;
+        let h = 24u32;
+        let mut s = vec![0.0f32; (w * h) as usize];
+        stamp(&mut s, w, h, 0.5, 0.5, 0.10, 0.10, -0.62);
+        let through_red = false;
+        let side = false;
+        let (calib, void_blobs, metal_blobs) = prepare_blobs(&s, w, h, through_red, side);
+        assert!(!void_blobs.is_empty(), "void blob oluşmalı");
+        let (cx, cy) = (void_blobs[0].cx, void_blobs[0].cy);
+        let rx = void_blobs[0].rx * 1.22;
+        let ry = void_blobs[0].ry * 1.22;
+        let ring: Vec<crate::preprocess::WallCue> = (0..24)
+            .map(|i| {
+                let a = std::f32::consts::TAU * i as f32 / 24.0;
+                crate::preprocess::WallCue {
+                    x: (cx + rx * a.cos()).clamp(0.0, 1.0),
+                    y: (cy + ry * a.sin()).clamp(0.0, 1.0),
+                    strength: 0.8,
+                    near_void: true,
+                    green_line: false,
+                    thickness_px: 5.0,
+                    band_min: 0.35,
+                    band_max: 0.85,
+                    ridge: false,
+                }
+            })
+            .collect();
+        let run = |cues: &[crate::preprocess::WallCue]| {
+            run_legacy(
+                &s, w, h, "top", through_red, "auto", false, false, 0.35, cues, &calib,
+                &void_blobs, &metal_blobs,
+            )
+        };
+        let without = run(&[]);
+        assert!(
+            !without
+                .chambers
+                .iter()
+                .any(|c| c.kind == "room" || c.kind == "tomb"),
+            "duvar halkası yokken oda/mezar iddiası üretilmemeli, got {:?}",
+            without
+                .chambers
+                .iter()
+                .map(|c| (c.kind.clone(), c.evidence.reasons.clone()))
+                .collect::<Vec<_>>()
+        );
+        let with = run(&ring);
+        let room = with
+            .chambers
+            .iter()
+            .find(|c| c.kind == "room" || c.kind == "tomb")
+            .expect("duvar halkası varken oda üretilmeli");
+        assert!(
+            room.evidence
+                .reasons
+                .iter()
+                .any(|r| r.starts_with("wall_ring:")),
+            "oda gerekçesi ölçülen halkayı taşımalı, got {:?}",
+            room.evidence.reasons
+        );
+        assert!(
+            room.evidence.wall_support > 0.0,
+            "halka desteği ölçülmüş olmalı, got {}",
+            room.evidence.wall_support
+        );
+        // İki yol aynı kapıyı uygular.
+        let vpe = run_vpe(
+            &s, w, h, "top", through_red, "auto", false, false, 0.35, &ring, &calib,
+            &void_blobs, &metal_blobs,
+        );
+        assert_pipeline_parity(&with, &vpe, side, 0, "auto");
+    }
+
     /// Well_from_metal: dik çekimde güçlü, kompakt kırmızı ayakizi (kapak/ağız)
     /// → şaft gövdesi. İki tarafta da aynı şaft üretilmeli (kind, konum, derinlik).
     #[test]
@@ -4452,6 +4766,7 @@ mod pipeline_parity_tests {
     /// - Bulanık duvar (clarity < 0.3): boost yok, 'uncertain:blurry_walls' etiketi
     #[test]
     fn wall_clarity_distinguishes_clear_vs_blurry() {
+        use super::cues::wall_ring_support_with_clarity;
         use crate::preprocess::WallCue;
         use super::types_local::Blob;
         let mut b = Blob::default();
@@ -4470,6 +4785,7 @@ mod pipeline_parity_tests {
                 strength: 0.8,
                 near_void: false,
                 green_line: false,
+                ..WallCue::default()
             });
         }
         let (sup_clear, clr_clear) = wall_ring_support_with_clarity(&b, &clear_walls);
@@ -4487,6 +4803,7 @@ mod pipeline_parity_tests {
                 strength: 0.3,
                 near_void: false,
                 green_line: false,
+                ..WallCue::default()
             });
         }
         let (sup_blurry, clr_blurry) = wall_ring_support_with_clarity(&b, &blurry_walls);

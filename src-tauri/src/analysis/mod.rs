@@ -209,7 +209,7 @@ fn analyze_metal(m: &MetalBody) -> GeometryAnalysis {
     };
     let guess = m.metal_guess.as_str();
     // Önceki yorum (boşluk içi / beyaz fışkırma) varsa koru, host ekle
-    let mut label = if !m.geometry.label.is_empty() && m.geometry.label.contains("varsayım") {
+    let mut label = if !m.geometry.label.is_empty() && m.evidence.reasons.iter().any(|r| r.starts_with("morphology:")) {
         m.geometry.label.clone()
     } else {
         label_metal_placement(cue, host, guess, score)

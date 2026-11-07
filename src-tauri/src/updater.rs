@@ -138,17 +138,21 @@ fn candidate_dirs() -> Vec<PathBuf> {
             }
         }
     }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        out.push(
-            local
-                .join("Programs")
-                .join("VOTEX")
-                .join("UpdatePackage"),
-        );
-        out.push(local.join("Programs").join("VOTEX").join("pending_update"));
+    // LOCALAPPDATA\Programs\VOTEX ve C:\votex dev yolu Votex'e (ELIC) aittir;
+    // Artemis yalnız kendi kurulum klasörünün kanalından paket okur.
+    if !crate::app_identity::is_artemis() {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+            out.push(
+                local
+                    .join("Programs")
+                    .join("VOTEX")
+                    .join("UpdatePackage"),
+            );
+            out.push(local.join("Programs").join("VOTEX").join("pending_update"));
+        }
+        // Geliştirme dist
+        out.push(PathBuf::from(r"C:\votex\modules\dft_packager\dist\UpdatePackage"));
     }
-    // Geliştirme dist
-    out.push(PathBuf::from(r"C:\votex\modules\dft_packager\dist\UpdatePackage"));
     out
 }
 
@@ -159,6 +163,47 @@ pub fn find_package_dir() -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// Uygulamanın güncelleme ekranının KARARI: verilen klasör + çalışan sürüm.
+///
+/// `probe_status` (uygulama) ve `update_probe` (release doğrulaması) AYNI
+/// fonksiyonu okur: "Güncelleme hazır · a → b" / "Güncel (a)" satırları ikinci
+/// bir yerde yazılmaz. `current` dışarıdan verilir çünkü release, kanalı hem bu
+/// derlemenin hem de bir önceki sürümü kuran operatörün gözünden sınar; kararı
+/// yine bu fonksiyon verir (`CURRENT_VERSION` yalnız `probe_status`'ta okunur).
+pub fn probe_dir(dir: &Path, current: &str) -> UpdateStatus {
+    match read_manifest(dir) {
+        Ok(m) => {
+            let avail = version_newer(&m.version, current);
+            UpdateStatus {
+                current_version: current.to_string(),
+                package_path: Some(dir.to_string_lossy().into_owned()),
+                available_version: Some(m.version.clone()),
+                vpe_version: if m.vpe_version.is_empty() {
+                    None
+                } else {
+                    Some(m.vpe_version)
+                },
+                notes: m.notes,
+                update_available: avail,
+                message: if avail {
+                    format!("Güncelleme hazır · {current} → {}", m.version)
+                } else {
+                    format!("Güncel ({current})")
+                },
+            }
+        }
+        Err(e) => UpdateStatus {
+            current_version: current.to_string(),
+            package_path: Some(dir.to_string_lossy().into_owned()),
+            available_version: None,
+            vpe_version: None,
+            notes: vec![],
+            update_available: false,
+            message: format!("Paket okunamadı: {e}"),
+        },
+    }
 }
 
 pub fn probe_status() -> UpdateStatus {
@@ -174,37 +219,7 @@ pub fn probe_status() -> UpdateStatus {
             message: "Güncelleme paketi yok — USB’den paket seçin".into(),
         };
     };
-    match read_manifest(&dir) {
-        Ok(m) => {
-            let avail = version_newer(&m.version, &current);
-            UpdateStatus {
-                current_version: current,
-                package_path: Some(dir.to_string_lossy().into_owned()),
-                available_version: Some(m.version.clone()),
-                vpe_version: if m.vpe_version.is_empty() {
-                    None
-                } else {
-                    Some(m.vpe_version)
-                },
-                notes: m.notes,
-                update_available: avail,
-                message: if avail {
-                    format!("Güncelleme hazır · {} → {}", CURRENT_VERSION, m.version)
-                } else {
-                    format!("Güncel ({})", CURRENT_VERSION)
-                },
-            }
-        }
-        Err(e) => UpdateStatus {
-            current_version: current,
-            package_path: Some(dir.to_string_lossy().into_owned()),
-            available_version: None,
-            vpe_version: None,
-            notes: vec![],
-            update_available: false,
-            message: format!("Paket okunamadı: {e}"),
-        },
-    }
+    probe_dir(&dir, &current)
 }
 
 pub fn set_package_path(path: &str) -> Result<UpdateStatus, String> {
@@ -230,6 +245,16 @@ pub fn pick_package_folder() -> Result<UpdateStatus, String> {
 }
 
 fn install_targets() -> (PathBuf, PathBuf) {
+    // Artemis: hedefler YALNIZ kendi klasörü — LOCALAPPDATA\Programs\VOTEX ve
+    // ...\Programs\VotexProb diğer programa (Votex) aittir, dokunulmaz.
+    if crate::app_identity::is_artemis() {
+        let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("VotexArtemis.exe"));
+        let dir = exe
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        return (exe, dir.join("VotexProb.exe"));
+    }
     let local = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
@@ -244,6 +269,13 @@ fn install_targets() -> (PathBuf, PathBuf) {
 }
 
 fn staging_dir() -> PathBuf {
+    // Artemis kendi veri kökünü kullanır: {app} (Program Files) yazılabilir değil,
+    // LOCALAPPDATA\Programs\VOTEX ise diğer programın klasörü.
+    if crate::app_identity::is_artemis() {
+        return crate::app_identity::data_root()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("update_staging");
+    }
     let local = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
@@ -315,14 +347,28 @@ pub fn apply_update(package_dir: Option<&str>) -> Result<ApplyUpdateResult, Stri
         .map(PathBuf::from)
         .map(|b| b.join("Votex").join("votex.exe"));
 
+    // .bat uygulama kapandıktan sonra çalışır: yalnız KENDİ sürecini kapatır;
+    // Artemis kurulumu Votex.exe'ye (diğer program) dokunmaz.
+    let (taskkill_app, taskkill_app_lower) = if crate::app_identity::is_artemis() {
+        (
+            "taskkill /IM VotexArtemis.exe /F >nul 2>&1",
+            "rem Artemis: Votex.exe (diger program) kapatilmaz",
+        )
+    } else {
+        (
+            "taskkill /IM Votex.exe /F >nul 2>&1",
+            "taskkill /IM votex.exe /F >nul 2>&1",
+        )
+    };
+
     let bat = stage.join("apply_update.bat");
     let bat_body = format!(
         r#"@echo off
 setlocal EnableExtensions
 echo VOTEX guncelleme uygulanıyor...
 timeout /t 2 /nobreak >nul
-taskkill /IM Votex.exe /F >nul 2>&1
-taskkill /IM votex.exe /F >nul 2>&1
+{taskkill_app}
+{taskkill_app_lower}
 taskkill /IM VotexProb.exe /F >nul 2>&1
 timeout /t 1 /nobreak >nul
 copy /y "{stage_v}" "{dest_v}" >nul
@@ -340,7 +386,13 @@ endlocal
         stage_p = stage_vpe.display(),
         dest_p = dest_vpe.display(),
         ver = m.version,
-        nsis_copy = nsis
+        taskkill_app = taskkill_app,
+        taskkill_app_lower = taskkill_app_lower,
+        // Artemis hiçbir yere Votex.exe yazmaz (NSIS yolu diger programa aittir).
+        nsis_copy = if crate::app_identity::is_artemis() {
+            String::new()
+        } else {
+            nsis
             .as_ref()
             .map(|p| {
                 if p.parent().map(|d| d.is_dir()).unwrap_or(false) {
@@ -355,6 +407,7 @@ endlocal
                 }
             })
             .unwrap_or_default()
+        }
     );
     fs::write(&bat, bat_body).map_err(|e| e.to_string())?;
 

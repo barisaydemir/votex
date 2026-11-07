@@ -56,7 +56,7 @@ fn store_path() -> PathBuf {
         .or_else(|| std::env::var_os("LOCALAPPDATA"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("Votex").join(STORE_FILE)
+    base.join(crate::app_identity::data_dir_name()).join(STORE_FILE)
 }
 
 fn decode_payload(image_base64: &str) -> Result<Vec<u8>, String> {

@@ -10,6 +10,11 @@ pub(crate) struct OuterDoc {
     pub(crate) scan: serde_json::Value,
     #[serde(default)]
     pub(crate) segment_ranges: Vec<[usize; 2]>,
+    /// Geçiş başına ÖLÇÜLEN adım sayısı (`segment_ranges` ile aynı uzunlukta).
+    /// Dikdörtgen olmayan taramada (10/10/9) motorun adımı geçişlere EŞİT
+    /// bölmesi hücreleri kaydırırdı; bu liste gerçek bölünmeyi taşır.
+    #[serde(default)]
+    pub(crate) segment_steps: Vec<u32>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -149,6 +154,77 @@ pub(crate) fn first_column(columns: &[String], names: &[&str]) -> Option<usize> 
     names.iter().find_map(|name| col_index(columns, &[*name]))
 }
 
+/// Hiçbir alan ölçüsü verilmediğinde kullanılan en küçük temsilî genişlik (m).
+const MIN_FIELD_M: f32 = 0.1;
+
+/// Konum sütunlarından ÖLÇÜLEN alan açıklığı (m); ölçüm yoksa `None`.
+fn measured_extent(table: &ScanTable, ix: usize, iy: usize) -> Option<(f32, f32)> {
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    let mut any = false;
+    for row in &table.data {
+        let (Some(x), Some(y)) = (
+            row.get(ix).and_then(cell_f32),
+            row.get(iy).and_then(cell_f32),
+        ) else {
+            continue;
+        };
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        any = true;
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    any.then(|| ((max_x - min_x).abs(), (max_y - min_y).abs()))
+}
+
+/// Alan ölçüsünü eksen eksen çözer ve KAYNAĞINI döndürür.
+///
+/// Metadata > ölçülen sınır > 0,1 m. Eski davranış (metadata yoksa doğrudan
+/// 0,1 m) tek noktalı veride bile 10 cm'lik uydurma bir sahne kuruyordu;
+/// ölçülen sınır varken artık sahne veriden gelir.
+fn resolve_field_size(
+    x_meta: Option<f32>,
+    y_meta: Option<f32>,
+    measured: Option<(f32, f32)>,
+) -> (f32, f32, &'static str) {
+    let x_meta = x_meta.filter(|v| v.is_finite() && *v > 0.0);
+    let y_meta = y_meta.filter(|v| v.is_finite() && *v > 0.0);
+    let x_span = measured
+        .map(|(w, _)| w)
+        .filter(|v| v.is_finite() && *v > 0.0);
+    let y_span = measured
+        .map(|(_, h)| h)
+        .filter(|v| v.is_finite() && *v > 0.0);
+
+    let (x, x_assumed) = match (x_meta, x_span) {
+        (Some(v), _) => (v, false),
+        (None, Some(v)) => (v, false),
+        (None, None) => (MIN_FIELD_M, true),
+    };
+    let (y, y_assumed) = match (y_meta, y_span) {
+        (Some(v), _) => (v, false),
+        (None, Some(v)) => (v, false),
+        (None, None) => (MIN_FIELD_M, true),
+    };
+
+    let source = if x_meta.is_some() && y_meta.is_some() {
+        "metadata"
+    } else if x_assumed || y_assumed {
+        "assumed"
+    } else if x_meta.is_some() || y_meta.is_some() {
+        "mixed"
+    } else {
+        "data"
+    };
+    (x.max(MIN_FIELD_M), y.max(MIN_FIELD_M), source)
+}
+
 pub(crate) fn parse_outer_and_table(
     content: &str,
 ) -> Result<(OuterDoc, LegacyDikMeta, ScanTable, usize, usize, usize, usize, usize), String> {
@@ -184,20 +260,11 @@ pub(crate) fn parse_outer_and_table(
             .or_else(|| object.get("segmentRanges"))
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default(),
-    };
-
-    let x_meters = outer.metadata.x_meters.unwrap_or(0.0).max(0.1);
-    let y_meters = outer.metadata.y_meters.unwrap_or(0.0).max(0.1);
-    let meta = LegacyDikMeta {
-        device_code: outer
-            .metadata
-            .device_code
-            .clone()
-            .unwrap_or_else(|| "Legacy3DMagDevice".into()),
-        date: outer.metadata.date.clone(),
-        x_meters,
-        y_meters,
-        version: outer.metadata.version.clone().or(outer.version.clone()),
+        segment_steps: object
+            .get("segment_steps")
+            .or_else(|| object.get("segmentSteps"))
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default(),
     };
 
     let table = parse_scan_table(&outer.scan)?;
@@ -243,6 +310,28 @@ pub(crate) fn parse_outer_and_table(
             "scan: manyetik ve konum kolonları çakışıyor (Bx@{ix}, By@{iy}, Bz@{iz}, X@{ixm}, Y@{iym}; kolonlar: {cols_hint})"
         ));
     }
+
+    // Alan ölçüsü: operatör/cihaz metadata'sı yoksa ÖLÇÜLEN konum sınırlarından
+    // türetilir; 0,1 m'lik "sahne" yalnız hiç ölçülemediğinde temsilîdir ve
+    // kaynağı `assumed` diye işaretlenir (sessiz uydurma yok).
+    let measured = measured_extent(&table, ixm, iym);
+    let (x_meters, y_meters, field_size_source) = resolve_field_size(
+        outer.metadata.x_meters,
+        outer.metadata.y_meters,
+        measured,
+    );
+    let meta = LegacyDikMeta {
+        device_code: outer
+            .metadata
+            .device_code
+            .clone()
+            .unwrap_or_else(|| "Legacy3DMagDevice".into()),
+        date: outer.metadata.date.clone(),
+        x_meters,
+        y_meters,
+        version: outer.metadata.version.clone().or(outer.version.clone()),
+        field_size_source: field_size_source.into(),
+    };
 
     Ok((outer, meta, table, ix, iy, iz, ixm, iym))
 }
@@ -489,9 +578,46 @@ pub(crate) fn resolve_scan_segments(
     row_count: usize,
     requested_steps: Option<u32>,
     json_segments: &[[usize; 2]],
+    json_steps: &[u32],
 ) -> Result<Vec<[usize; 2]>, String> {
     if row_count == 0 {
         return Err("scan.data boş".into());
+    }
+
+    // ÖLÇÜLEN geçiş bölünmesi: `segment_steps` her fiziksel geçişin kaç adıma
+    // ayrılacağını söyler. Eşit bölme (aşağıdaki `steps / segments.len()`)
+    // dikdörtgen olmayan taramada (10/10/9) hücreleri kaydırırdı; burada
+    // geçiş kendi sayısıyla bölünür. Matris çarpımı (ör. 10×3 = 30) ölçüm
+    // satırından büyük olabilir — eksik hücre gerçekten boştur, o yüzden bu
+    // yol `requested` sınır kontrolünden ÖNCE gelir.
+    if !json_segments.is_empty() && json_steps.len() == json_segments.len() {
+        let mut cells: Vec<[usize; 2]> = Vec::new();
+        for ([seg_start, seg_end], requested_cells) in
+            json_segments.iter().zip(json_steps.iter())
+        {
+            let start = (*seg_start).min(row_count);
+            let end = (*seg_end).min(row_count);
+            if end <= start {
+                continue;
+            }
+            let span = end - start;
+            // Sayı ölçümden gelir; yine de geçişte olandan fazla adım
+            // istenirse satır sayısına kırpılır (boş adım üretilmez).
+            let count = (*requested_cells as usize).min(span);
+            if count == 0 {
+                continue;
+            }
+            for i in 0..count {
+                let cell_start = start + i * span / count;
+                let cell_end = start + (i + 1) * span / count;
+                if cell_end > cell_start {
+                    cells.push([cell_start, cell_end]);
+                }
+            }
+        }
+        if !cells.is_empty() {
+            return Ok(cells);
+        }
     }
 
     let requested = requested_steps.unwrap_or(0);
@@ -541,7 +667,12 @@ pub(crate) fn parse_samples_with_steps(
     requested_steps: Option<u32>,
 ) -> Result<(LegacyDikMeta, Vec<Sample>, Vec<[usize; 2]>), String> {
     let (outer, meta, table, ix, iy, iz, ixm, iym) = parse_outer_and_table(content)?;
-    let segments = resolve_scan_segments(table.data.len(), requested_steps, &outer.segment_ranges)?;
+    let segments = resolve_scan_segments(
+        table.data.len(),
+        requested_steps,
+        &outer.segment_ranges,
+        &outer.segment_steps,
+    )?;
     let samples = samples_from_table(&table, ix, iy, iz, ixm, iym)?;
     Ok((meta, samples, segments))
 }
@@ -571,6 +702,85 @@ mod tests {
             point_count: 1,
             spacing_from_previous_m: 0.0,
         }
+    }
+
+    #[test]
+    fn field_size_falls_back_to_measured_extent_not_twenty_centimetre_scene() {
+        // Metadata yok, konumlar 0…4 m × 0…5 m: eski kod 0,1 × 0,1 m'lik
+        // uydurma sahne kuruyordu. Ölçülen sınır kullanılmalı.
+        let table = parse_scan_table(&serde_json::json!({
+            "columns": ["bx", "by", "bz", "x_coords", "y_coords"],
+            "data": [
+                [0.0, 0.0, 369.0, 0.0, 0.0],
+                [1.0, 1.0, 370.0, 4.0, 5.0],
+            ],
+        }))
+        .expect("table");
+        let measured = measured_extent(&table, 3, 4).expect("extent");
+        assert!((measured.0 - 4.0).abs() < 1e-5);
+        assert!((measured.1 - 5.0).abs() < 1e-5);
+        let (x, y, source) = resolve_field_size(None, None, Some(measured));
+        assert!((x - 4.0).abs() < 1e-5, "x = {x}");
+        assert!((y - 5.0).abs() < 1e-5, "y = {y}");
+        assert_eq!(source, "data");
+    }
+
+    #[test]
+    fn field_size_respects_metadata_and_reports_mixed_or_assumed() {
+        let (x, y, source) = resolve_field_size(Some(6.0), Some(8.0), Some((4.0, 5.0)));
+        assert_eq!((x, y, source), (6.0, 8.0, "metadata"));
+
+        // Yalnız genişlik verilmiş; boy ölçülen sınırdan gelir.
+        let (x, y, source) = resolve_field_size(Some(6.0), None, Some((4.0, 5.0)));
+        assert!((x - 6.0).abs() < 1e-5);
+        assert!((y - 5.0).abs() < 1e-5);
+        assert_eq!(source, "mixed");
+
+        // Metrik olmayan/bozuk metadata ölçüm sayılmaz (0 ve negatif reddedilir).
+        let (x, y, source) = resolve_field_size(Some(0.0), Some(-3.0), Some((2.0, 3.0)));
+        assert!((x - 2.0).abs() < 1e-5);
+        assert!((y - 3.0).abs() < 1e-5);
+        assert_eq!(source, "data");
+
+        // Hiç ölçüm yok (tek nokta): temsilî 0,1 m kalır ama KAYNAK `assumed`.
+        let (x, y, source) = resolve_field_size(None, None, None);
+        assert_eq!((x, y), (MIN_FIELD_M, MIN_FIELD_M));
+        assert_eq!(source, "assumed");
+
+        // Tek eksende ölçüm yok → o eksen temsilî; iddia `assumed`.
+        let (x, _y, source) = resolve_field_size(None, None, Some((4.0, 0.0)));
+        assert!((x - 4.0).abs() < 1e-5);
+        assert_eq!(source, "assumed");
+    }
+
+    #[test]
+    fn segment_steps_split_each_pass_by_measured_count() {
+        // Dikdörtgen olmayan tarama: 3 geçiş 10/10/9 adım = 29 hücre.
+        // Matris çarpımı (10×3 = 30) satır sayısından büyüktür; eksik hücre
+        // gerçekten boştur ve motor bunu reddetmez.
+        let segments = [[0usize, 10usize], [10, 20], [20, 29]];
+        let steps = [10u32, 10, 9];
+        let cells = resolve_scan_segments(29, Some(30), &segments, &steps).expect("cells");
+        assert_eq!(cells.len(), 29);
+        assert_eq!(cells[0], [0, 1]);
+        assert_eq!(cells[9], [9, 10]);
+        assert_eq!(cells[10], [10, 11]);
+        assert_eq!(cells[28], [28, 29]);
+        assert_eq!(cells.iter().filter(|cell| cell[0] >= 20).count(), 9);
+    }
+
+    #[test]
+    fn segment_steps_keep_pass_boundaries_when_rows_exceed_steps() {
+        // Her adım 2 satır: geçişler 20/20/18 satır, adımlar 10/10/9.
+        // Eşit bölme (29 adım / 3 geçiş) geçiş sınırını kaydırırdı; burada
+        // hücreler kendi geçişinin içinde kalır.
+        let segments = [[0usize, 20usize], [20, 40], [40, 58]];
+        let steps = [10u32, 10, 9];
+        let cells = resolve_scan_segments(58, Some(30), &segments, &steps).expect("cells");
+        assert_eq!(cells.len(), 29);
+        assert_eq!(cells[9], [18, 20]);
+        assert_eq!(cells[10], [20, 22]);
+        assert_eq!(cells[28], [56, 58]);
     }
 
     #[test]

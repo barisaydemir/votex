@@ -1,7 +1,7 @@
-//! Analiz arşivi — %APPDATA%\Votex\archive\
+//! Analiz arşivi — %APPDATA%\Votex\archive\ (VotexArtemis: %APPDATA%\VotexArtemis\archive\)
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::{Deserialize, Serialize};
@@ -58,6 +58,13 @@ pub struct ArchiveIndexEntry {
     pub field_report_rel: String,
     #[serde(default)]
     pub field_report_sha256: String,
+    /// İliştirilmiş oturum kaydı (`session_record.bin`) — yoksa boş.
+    #[serde(default)]
+    pub session_record_rel: String,
+    #[serde(default)]
+    pub session_record_sha256: String,
+    #[serde(default)]
+    pub session_record_bytes: u64,
     #[serde(default)]
     pub integrity_status: String,
 }
@@ -72,12 +79,79 @@ fn sha256_hex(bytes: &[u8]) -> String {
     hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// Dosyanın SHA-256'sı — oturum kaydı büyük olabilir, bu yüzden parça parça okunur
+/// (tamamı belleğe alınmaz).
+fn sha256_file(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buf).map_err(|e| e.to_string())?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
+}
+
+/// Arşive iliştirilmiş ham oturum kaydının künyesi (`session_record.meta.json`
+/// yan dosyasındaki ölçülen alanlar + dosyanın kendi ölçüsü/hash'i).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachedRecording {
+    /// `index.json`a göre göreli yol (ör. `{id}/session_record.bin`).
+    pub rel: String,
+    pub bytes: u64,
+    pub sha256: String,
+    /// Kaynağın dosya adı (operatör hangi kaydı iliştirdiğini görsün).
+    #[serde(default)]
+    pub source_name: String,
+    #[serde(default)]
+    pub transport: Option<String>,
+    #[serde(default)]
+    pub port: Option<String>,
+    #[serde(default)]
+    pub baud: Option<u32>,
+    #[serde(default)]
+    pub started_at: Option<String>,
+    #[serde(default)]
+    pub stopped_at: Option<String>,
+    /// Yan dosya `complete` diyorsa `Some(true)`; yan dosya yoksa `None`
+    /// (bilinmiyor — uydurma "tamam" yazılmaz).
+    #[serde(default)]
+    pub complete: Option<bool>,
+    #[serde(default)]
+    pub chunks: Option<u64>,
+}
+
+/// Panelin kaydı açtığında okuduğu önizleme (ilk `max_bytes` bayt).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingPreview {
+    pub info: AttachedRecording,
+    pub total_bytes: u64,
+    pub preview_bytes: u64,
+    /// İlk baytların base64'ü — hex metnini panel üretir (`sessionRecord.js`).
+    pub base64: String,
+    pub truncated: bool,
+    pub path: String,
+    /// Klasörde gösterme bu platformda destekleniyor mu.
+    pub can_reveal: bool,
+}
+
 fn verify_legacy_integrity(
     meta: &LegacyArchiveMeta,
     content: &[u8],
     result_raw: &[u8],
     package_raw: Option<&[u8]>,
     report_raw: Option<&[u8]>,
+    recording_sha256: Option<String>,
 ) -> LegacyArchiveIntegrity {
     let source_sha256 = sha256_hex(content);
     let analysis_sha256 = sha256_hex(result_raw);
@@ -85,32 +159,50 @@ fn verify_legacy_integrity(
     let field_report_sha256 = report_raw.map(sha256_hex).unwrap_or_default();
     let has_package = !meta.case_package_rel.is_empty();
     let has_report = !meta.field_report_rel.is_empty();
+    let has_recording = meta.session_record.is_some();
+    let recording_sha256 = recording_sha256.unwrap_or_default();
     let expected_source = if !meta.source_sha256.is_empty() { &meta.source_sha256 } else { &meta.content_hash };
     let expected_analysis = &meta.analysis_sha256;
     let source_ok = !expected_source.is_empty() && expected_source == &source_sha256;
     let analysis_ok = !expected_analysis.is_empty() && expected_analysis == &analysis_sha256;
     let package_ok = !has_package || (!meta.case_package_sha256.is_empty() && meta.case_package_sha256 == case_package_sha256);
     let report_ok = !has_report || (!meta.field_report_sha256.is_empty() && meta.field_report_sha256 == field_report_sha256);
+    let expected_recording = meta
+        .session_record
+        .as_ref()
+        .map(|r| r.sha256.clone())
+        .unwrap_or_default();
+    let recording_ok = !has_recording
+        || (!expected_recording.is_empty() && expected_recording == recording_sha256);
     let report_missing = has_report && report_raw.is_none();
+    let recording_missing = has_recording && recording_sha256.is_empty();
     let has_hash_metadata = !meta.source_sha256.is_empty()
         && !meta.analysis_sha256.is_empty()
         && (!has_package || !meta.case_package_sha256.is_empty())
-        && (!has_report || !meta.field_report_sha256.is_empty());
+        && (!has_report || !meta.field_report_sha256.is_empty())
+        && (!has_recording || !expected_recording.is_empty());
     let status = if !has_package {
         "legacy"
-    } else if package_raw.is_none() || report_missing {
+    } else if package_raw.is_none() || report_missing || recording_missing {
         "missing"
     } else if !has_hash_metadata {
         "unverified"
-    } else if source_ok && analysis_ok && package_ok && report_ok {
+    } else if source_ok && analysis_ok && package_ok && report_ok && recording_ok {
         "verified"
     } else {
         "mismatch"
     };
     let reason = match status {
+        "verified" if has_report && has_recording => {
+            "source, analysis, package, saha raporu ve oturum kaydı hash'leri eşleşti"
+        }
+        "verified" if has_recording => "source, analysis, package ve oturum kaydı hash'leri eşleşti",
         "verified" if has_report => "source, analysis, package ve saha raporu hash'leri eşleşti",
         "verified" => "source, analysis ve package hash'leri eşleşti",
         "legacy" => "eski arşiv metadata'sı; hash doğrulaması yok",
+        "missing" if recording_missing => {
+            "metadata oturum kaydı gösteriyor ancak session_record.bin bulunamadı"
+        }
         "missing" if report_missing => "metadata saha raporu gösteriyor ancak field_report.html bulunamadı",
         "missing" => "metadata package gösteriyor ancak case_package.json bulunamadı",
         "unverified" => "Case Package mevcut ancak hash metadata'sı yok",
@@ -123,6 +215,7 @@ fn verify_legacy_integrity(
         analysis_sha256,
         case_package_sha256,
         field_report_sha256,
+        session_record_sha256: recording_sha256,
         reason: reason.into(),
     }
 }
@@ -158,6 +251,9 @@ pub struct LegacyArchiveMeta {
     pub field_report_rel: String,
     #[serde(default)]
     pub field_report_sha256: String,
+    /// İliştirilmiş oturum kaydı (yoksa `null`) — panel bunun künyesini basar.
+    #[serde(default)]
+    pub session_record: Option<AttachedRecording>,
     #[serde(default)]
     pub integrity_status: String,
 }
@@ -173,6 +269,9 @@ pub struct LegacyArchiveLoadResult {
     /// Tek sayfalık saha raporu HTML'i (varsa).
     #[serde(default)]
     pub field_report: Option<String>,
+    /// İliştirilmiş oturum kaydının künyesi (yoksa `null`); baytlar okunmaz.
+    #[serde(default)]
+    pub session_record: Option<AttachedRecording>,
     #[serde(default)]
     pub integrity: LegacyArchiveIntegrity,
 }
@@ -190,6 +289,8 @@ pub struct LegacyArchiveIntegrity {
     pub case_package_sha256: String,
     #[serde(default)]
     pub field_report_sha256: String,
+    #[serde(default)]
+    pub session_record_sha256: String,
     #[serde(default)]
     pub reason: String,
 }
@@ -244,7 +345,8 @@ pub fn archive_dir() -> PathBuf {
         .or_else(|| std::env::var_os("LOCALAPPDATA"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("Votex").join("archive")
+    base.join(crate::app_identity::data_dir_name())
+        .join("archive")
 }
 
 fn index_path() -> PathBuf {
@@ -458,6 +560,9 @@ pub fn save_entry(
         case_package_sha256: String::new(),
         field_report_rel: String::new(),
         field_report_sha256: String::new(),
+        session_record_rel: String::new(),
+        session_record_sha256: String::new(),
+        session_record_bytes: 0,
         integrity_status: String::new(),
     };
 
@@ -531,6 +636,7 @@ pub fn save_legacy_entry(
         case_package_sha256: case_package_sha256.clone(),
         field_report_rel: String::new(),
         field_report_sha256: String::new(),
+        session_record: None,
         integrity_status: if has_case_package { "verified".into() } else { "legacy".into() },
     };
     let meta_raw = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
@@ -562,6 +668,9 @@ pub fn save_legacy_entry(
         case_package_sha256,
         field_report_rel: String::new(),
         field_report_sha256: String::new(),
+        session_record_rel: String::new(),
+        session_record_sha256: String::new(),
+        session_record_bytes: 0,
         integrity_status: if has_case_package { "verified".into() } else { "legacy".into() },
     };
     let mut idx = read_index();
@@ -604,14 +713,217 @@ pub fn load_legacy_entry(id: &str) -> Result<LegacyArchiveLoadResult, String> {
     let field_report = report_raw
         .as_deref()
         .map(|raw| String::from_utf8_lossy(raw).into_owned());
+    // Oturum kaydı belleğe alınmaz: yalnız hash'i hesaplanır (saatlerce süren
+    // kayıt onlarca MB olabilir). Panel baytları ayrı `load_archive_recording`
+    // çağrısıyla, sınırlı bir önizleme olarak okur.
+    let recording_file = entry_dir.join(RECORD_FILE);
+    let recording_sha256 = if recording_file.is_file() {
+        Some(sha256_file(&recording_file)?)
+    } else {
+        None
+    };
     let integrity = verify_legacy_integrity(
         &meta,
         content.as_bytes(),
         result_raw.as_bytes(),
         package_raw.as_deref(),
         report_raw.as_deref(),
+        recording_sha256,
     );
-    Ok(LegacyArchiveLoadResult { meta, content, result, case_package, field_report, integrity })
+    let session_record = meta.session_record.clone();
+    Ok(LegacyArchiveLoadResult {
+        meta,
+        content,
+        result,
+        case_package,
+        field_report,
+        session_record,
+        integrity,
+    })
+}
+
+/// Arşiv klasöründe oturum kaydının sabit adı (tek yol: `attach_session_recording`
+/// yazar, `load_archive_recording`/`reveal_archive_recording` okur).
+pub const RECORD_FILE: &str = "session_record.bin";
+
+/// İliştirilen kaydın yanına konan künye kopyası (kaynak `.meta.json`).
+pub const RECORD_META_FILE: &str = "session_record.meta.json";
+
+/// Önizleme üst sınırı (bayt) — panel bunun üstünü istemez.
+pub const RECORD_PREVIEW_MAX_BYTES: usize = 256 * 1024;
+pub const RECORD_PREVIEW_DEFAULT_BYTES: usize = 4096;
+
+/// Arşiv kaydının iliştirilmiş oturum kaydı dosyası (yoksa hata).
+pub fn recording_file(id: &str) -> Result<PathBuf, String> {
+    let id = sanitize_id(id)?;
+    let path = archive_dir().join(&id).join(RECORD_FILE);
+    if !path.is_file() {
+        return Err("Bu arşiv kaydında oturum kaydı yok".into());
+    }
+    Ok(path)
+}
+
+/// Kaynağın yan dosyasındaki (`cihaz-…meta.json`) ölçülen künyeyi okur.
+///
+/// Bozuk/eksik yan dosya kaydı ENGELLEMEZ (dosya asıl veridir); yalnız alanlar
+/// `null` kalır — uydurma taşıma/zaman yazılmaz.
+fn read_source_meta(path: &Path) -> serde_json::Value {
+    let meta_path = crate::session_record::meta_path_for(path);
+    fs::read_to_string(&meta_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+fn json_opt_str(value: &serde_json::Value, key: &str) -> Option<String> {
+    value
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// Bir oturum kaydı dosyasını arşiv kaydına iliştirir.
+///
+/// Kayıt `session_record.bin` olarak TAM BAYT kopyalanır (dönüşüm yok), yan
+/// dosyası `session_record.meta.json` olarak yanına konur; `legacy_meta.json` ve
+/// `index.json` rel/bayt/SHA-256 taşır. Böylece vaka paketi (case_package.json)
+/// ile ham kayıt AYNI klasörde taşınır ve bütünlük doğrulamasına girer.
+///
+/// Yarım dosya iliştirilmez: yan dosya `complete:false` diyorsa (kayıt hâlâ
+/// açık) çağrı hata döner.
+pub fn attach_session_recording(id: &str, source_path: &str) -> Result<ArchiveIndexEntry, String> {
+    let id = sanitize_id(id)?;
+    let entry_dir = archive_dir().join(&id);
+    if !entry_dir.is_dir() {
+        return Err("Arşiv kaydı bulunamadı".into());
+    }
+    let meta_path = entry_dir.join("legacy_meta.json");
+    let meta_raw = fs::read_to_string(&meta_path)
+        .map_err(|_| "Bu arşiv kaydı Case Package taşımıyor — oturum kaydı yalnız vaka kayıtlarına iliştirilir".to_string())?;
+    let mut meta: LegacyArchiveMeta = serde_json::from_str(&meta_raw).map_err(|e| e.to_string())?;
+
+    let source = PathBuf::from(source_path);
+    if !source.is_file() {
+        return Err(format!(
+            "Kayıt dosyası bulunamadı: {}",
+            source.display()
+        ));
+    }
+    let source_meta = read_source_meta(&source);
+    if source_meta.get("complete").and_then(|v| v.as_bool()) == Some(false) {
+        return Err("Kayıt hâlâ açık — önce durdurun (yarım dosya iliştirilmez)".into());
+    }
+
+    let dest = entry_dir.join(RECORD_FILE);
+    let bytes = if dest == source {
+        fs::metadata(&dest).map(|m| m.len()).unwrap_or(0)
+    } else {
+        fs::copy(&source, &dest).map_err(|e| format!("Kayıt kopyalanamadı: {e}"))?
+    };
+    let sha256 = sha256_file(&dest)?;
+    let source_name = source
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+
+    // Yan dosya (taşıma/port/baud/başlangıç-bitiş) varsa kopyala: kaydın künyesi
+    // arşivle birlikte taşınsın.
+    let source_meta_path = crate::session_record::meta_path_for(&source);
+    if source_meta_path.is_file() {
+        let _ = fs::copy(&source_meta_path, entry_dir.join(RECORD_META_FILE));
+    }
+
+    let attached = AttachedRecording {
+        rel: format!("{id}/{RECORD_FILE}"),
+        bytes,
+        sha256: sha256.clone(),
+        source_name,
+        transport: json_opt_str(&source_meta, "transport"),
+        port: json_opt_str(&source_meta, "port"),
+        baud: source_meta
+            .get("baud")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32),
+        started_at: json_opt_str(&source_meta, "startedAt"),
+        stopped_at: json_opt_str(&source_meta, "stoppedAt"),
+        complete: source_meta.get("complete").and_then(|v| v.as_bool()),
+        chunks: source_meta.get("chunks").and_then(|v| v.as_u64()),
+    };
+    meta.session_record = Some(attached);
+    let meta_raw = serde_json::to_string_pretty(&meta).map_err(|e| e.to_string())?;
+    fs::write(&meta_path, meta_raw).map_err(|e| e.to_string())?;
+
+    let mut idx = read_index();
+    let mut updated = None;
+    for entry in idx.entries.iter_mut() {
+        if entry.id == id {
+            entry.session_record_rel = format!("{id}/{RECORD_FILE}");
+            entry.session_record_sha256 = sha256;
+            entry.session_record_bytes = bytes;
+            updated = Some(entry.clone());
+            break;
+        }
+    }
+    let index_entry = updated.ok_or_else(|| "Arşiv dizini bulunamadı".to_string())?;
+    write_index(&idx)?;
+    Ok(index_entry)
+}
+
+/// Panelin kaydı açması: künye + ilk `max_bytes` bayt (base64).
+///
+/// Dosyanın TAMAMI okunmaz; `truncated` panelde açıkça yazılır (sessiz kırpma
+/// "kayıt bu kadar" yanılgısı üretirdi).
+pub fn load_recording_preview(
+    id: &str,
+    max_bytes: Option<usize>,
+) -> Result<RecordingPreview, String> {
+    let id = sanitize_id(id)?;
+    let entry_dir = archive_dir().join(&id);
+    let meta_raw = fs::read_to_string(entry_dir.join("legacy_meta.json"))
+        .map_err(|e| e.to_string())?;
+    let meta: LegacyArchiveMeta = serde_json::from_str(&meta_raw).map_err(|e| e.to_string())?;
+    let path = recording_file(&id)?;
+    let limit = max_bytes
+        .unwrap_or(RECORD_PREVIEW_DEFAULT_BYTES)
+        .clamp(1, RECORD_PREVIEW_MAX_BYTES);
+    let mut data = Vec::new();
+    {
+        use std::io::Read;
+        let file = fs::File::open(&path).map_err(|e| e.to_string())?;
+        file.take(limit as u64)
+            .read_to_end(&mut data)
+            .map_err(|e| e.to_string())?;
+    }
+    let total_bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let info = meta.session_record.clone().unwrap_or_else(|| AttachedRecording {
+        rel: format!("{id}/{RECORD_FILE}"),
+        bytes: total_bytes,
+        sha256: String::new(),
+        ..AttachedRecording::default()
+    });
+    Ok(RecordingPreview {
+        info,
+        total_bytes,
+        preview_bytes: data.len() as u64,
+        base64: B64.encode(&data),
+        truncated: (data.len() as u64) < total_bytes,
+        path: path.display().to_string(),
+        can_reveal: cfg!(target_os = "windows"),
+    })
+}
+
+/// Kaydı dosya gezgininde seçili gösterir (Windows). Diğer platformlarda hata.
+pub fn reveal_recording(id: &str) -> Result<String, String> {
+    let path = recording_file(id)?;
+    if !cfg!(target_os = "windows") {
+        return Err("Klasörde gösterme bu platformda desteklenmiyor".into());
+    }
+    std::process::Command::new("explorer")
+        .arg(format!("/select,{}", path.display()))
+        .spawn()
+        .map_err(|e| format!("Dosya gezgini açılamadı: {e}"))?;
+    Ok(path.display().to_string())
 }
 
 /// Arşiv kaydına tek sayfalık saha raporu iliştirir (field_report.html + hash
@@ -652,6 +964,75 @@ pub fn attach_field_report(id: &str, html: &str) -> Result<ArchiveIndexEntry, St
     let index_entry = updated.ok_or_else(|| "Arşiv dizini bulunamadı".to_string())?;
     write_index(&idx)?;
     Ok(index_entry)
+}
+
+/// Operatörün saha doğrulama kararlarını arşiv kaydının `surface.json`ına yazar.
+///
+/// Kural TEK: karar paketin içinde (`structures.labels`) durur — yan dosya ya
+/// da ayrı bir etiket deposu YOK. Böylece kaydı yükleyen her yüzey (panel,
+/// 3B, etiketli sınama) aynı kaynaktan okur. Liste BÜTÜN olarak değiştirilir:
+/// panel son hâli gönderir, kısmi birleştirme yapılmaz (silinen karar geri
+/// gelmesin). `surface.json` içermeyen (Legacy) kayıt açıkça reddedilir.
+pub fn set_structure_labels(
+    id: &str,
+    labels: &[crate::surface::StructureLabel],
+) -> Result<(), String> {
+    let id = sanitize_id(id)?;
+    let entry_dir = archive_dir().join(&id);
+    if !entry_dir.is_dir() {
+        return Err("Arşiv kaydı bulunamadı".into());
+    }
+    let path = entry_dir.join("surface.json");
+    if !path.is_file() {
+        return Err("Bu kayıt görüntü analizi içermiyor (surface.json yok)".into());
+    }
+    for label in labels {
+        if label.status != "confirmed" && label.status != "rejected" {
+            return Err(format!("Geçersiz doğrulama durumu: {}", label.status));
+        }
+        if label.focus_id.trim().is_empty() || label.kind.trim().is_empty() {
+            return Err("Doğrulama kararı kimlik/tür taşımalı".into());
+        }
+        // Kaynak TEK sözlük: boş = GÖRÜNTÜ yapısı · csv · fusion. Başka değer
+        // (ileride eklenecek bir kaynağın sessizce "GÖRÜNTÜ" sayılması) reddedilir.
+        if !matches!(label.source.as_str(), "" | "csv" | "fusion") {
+            return Err(format!("Geçersiz doğrulama kaynağı: {}", label.source));
+        }
+        // CSV/füzyon tespiti yeniden üretilir: karar ÖLÇÜLEN merkez + çerçeve +
+        // girdi parmak izi olmadan eşleştirilemez. Eksik kayıt yazılmaz (yanlış
+        // tespiti etiketlemektense yazmamak doğrudur).
+        if !label.source.is_empty() {
+            if label.input.trim().is_empty() {
+                return Err("Tespit etiketi girdi parmak izi taşımalı".into());
+            }
+            if label.x.is_none()
+                || label.y.is_none()
+                || label.nx.is_none()
+                || label.ny.is_none()
+                || label.frame.is_none()
+            {
+                return Err("Tespit etiketi ölçülen merkez/çerçeve taşımalı".into());
+            }
+        }
+    }
+    // Kayıt ŞEMAYA BAĞIMLI OKUNMAZ: eski bir arşiv kaydında yeni alanlar eksik
+    // olabilir ve tip olarak çözmek onu "okunamadı" diye reddederdi — oysa
+    // operatör eski bir vakayı işaretleyebilmeli. Yalnız `structures.labels`
+    // değiştirilir; kaydın geri kalanı BAYT BAYT korunur (alan düşürülmez).
+    let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|e| format!("surface.json okunamadı: {e}"))?;
+    let structures = doc
+        .get_mut("structures")
+        .and_then(|value| value.as_object_mut())
+        .ok_or("surface.json içinde structures yok")?;
+    structures.insert(
+        "labels".into(),
+        serde_json::to_value(labels).map_err(|e| e.to_string())?,
+    );
+    let out = serde_json::to_string(&doc).map_err(|e| e.to_string())?;
+    fs::write(&path, out).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 pub fn list_entries() -> Result<Vec<ArchiveIndexEntry>, String> {
@@ -813,6 +1194,153 @@ mod tests {
         assert_eq!(back.sensitivity, Some(0.55));
     }
 
+    /// Operatör kararı PAKETE yazılır ve aynı kayıttan geri okunur.
+    ///
+    /// Sınama üretim yolunu kullanır (`colormap_to_surface`) — elle kurulmuş
+    /// bir `surface.json` şeması zamanla kayar. Kilitlenen davranışlar:
+    ///   • karar `structures.labels` olarak yazılır ve tip olarak geri okunur,
+    ///   • geçersiz durum (`reviewed`) REDDEDİLİR ve dosya değişmez,
+    ///   • `surface.json` taşımayan (Legacy) kayıt açık hata verir,
+    ///   • yanıt alanı `archiveId` dosyaya sızmaz.
+    #[test]
+    fn writes_and_relists_operator_structure_labels() {
+        use crate::surface::{colormap_to_surface, StructureLabel, Surface3D};
+        use image::{Rgba, RgbaImage};
+
+        let _guard = ARCHIVE_TEST_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+        let old_appdata = std::env::var_os("APPDATA");
+        let suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("votex-labels-test-{}-{suffix}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::env::set_var("APPDATA", &root);
+
+        let img = RgbaImage::from_pixel(640, 480, Rgba([120, 60, 30, 255]));
+        let soil = crate::soil_profile::SoilParams::identity("off", "Kapalı");
+        let surface = colormap_to_surface(
+            &img, 24, 48, Some("etiket.jpg".into()), "top", 0.45, "auto", &[], &soil, false, false,
+        )
+        .expect("sentetik yüzey");
+        let entry_dir = archive_dir().join("etiket-kaydi");
+        std::fs::create_dir_all(&entry_dir).unwrap();
+        std::fs::write(
+            entry_dir.join("surface.json"),
+            serde_json::to_string(&surface).unwrap(),
+        )
+        .unwrap();
+
+        // CSV dilim yapısı etiketi: kimlik SIRAYA değil ÖLÇÜYE dayanır — girdi
+        // parmak izi + kaynak biriminde merkez + ölçüm çerçevesi.
+        let frame = crate::surface::models::LabelFrame {
+            x_min: 0.0,
+            x_max: 30.0,
+            y_min: -10.0,
+            y_max: 10.0,
+        };
+        let labels = vec![
+            StructureLabel {
+                focus_id: "chamber-0".into(),
+                kind: "chamber".into(),
+                status: "confirmed".into(),
+                nx: Some(0.42),
+                ny: Some(0.31),
+                at: "2026-01-02T03:04:05".into(),
+                ..Default::default()
+            },
+            StructureLabel {
+                focus_id: "tunnel-1".into(),
+                kind: "tunnel".into(),
+                status: "rejected".into(),
+                nx: None,
+                ny: None,
+                at: "2026-01-02T03:05:00".into(),
+                ..Default::default()
+            },
+            StructureLabel {
+                focus_id: "csv:chamber:3".into(),
+                kind: "chamber".into(),
+                status: "confirmed".into(),
+                nx: Some(0.25),
+                ny: Some(0.5),
+                at: "2026-01-02T03:06:00".into(),
+                source: "csv".into(),
+                input: "img:etiket.jpg|csv:12:0,30,-10,10:4.5,1.2,88".into(),
+                x: Some(7.5),
+                y: Some(0.0),
+                frame: Some(frame.clone()),
+                width_m: Some(4.2),
+                length_m: Some(3.1),
+            },
+        ];
+        set_structure_labels("etiket-kaydi", &labels).unwrap();
+
+        let raw = std::fs::read_to_string(entry_dir.join("surface.json")).unwrap();
+        assert!(!raw.contains("archiveId"), "yanıt alanı pakete sızmamalı");
+        let back: Surface3D = serde_json::from_str(&raw).unwrap();
+        assert_eq!(back.structures.labels, labels, "karar aynen geri okunur");
+        assert_eq!(back.structures.labels[1].nx, None, "ölçülmemiş konum uydurulmaz");
+        assert_eq!(back.structures.labels[2].source, "csv", "tespit kaynağı korunur");
+        assert_eq!(
+            back.structures.labels[2].frame.as_ref().map(|f| f.x_max),
+            Some(30.0),
+            "ölçüm çerçevesi korunur"
+        );
+
+        // Kaynak sözlüğü kapalıdır: bilinmeyen kaynak yazılmaz.
+        let bad_source = vec![StructureLabel {
+            source: "legacy".into(),
+            ..labels[2].clone()
+        }];
+        assert!(set_structure_labels("etiket-kaydi", &bad_source).is_err());
+        // Tespit etiketi parmak izi olmadan eşleştirilemez — yazılmaz.
+        let no_input = vec![StructureLabel {
+            input: "".into(),
+            ..labels[2].clone()
+        }];
+        assert!(set_structure_labels("etiket-kaydi", &no_input).is_err());
+        // Çerçeve olmadan da kimlik kurulamaz.
+        let no_frame = vec![StructureLabel {
+            frame: None,
+            ..labels[2].clone()
+        }];
+        assert!(set_structure_labels("etiket-kaydi", &no_frame).is_err());
+        // Reddedilen yazımlar dosyayı DEĞİŞTİRMEDİ: üç etiket yerinde duruyor.
+        let unchanged: Surface3D =
+            serde_json::from_str(&std::fs::read_to_string(entry_dir.join("surface.json")).unwrap())
+                .unwrap();
+        assert_eq!(unchanged.structures.labels.len(), 3);
+
+        // Aynı kayda ikinci yazım listeyi BÜTÜN olarak değiştirir (silinen geri gelmez).
+        set_structure_labels("etiket-kaydi", &labels[..1]).unwrap();
+        let raw = std::fs::read_to_string(entry_dir.join("surface.json")).unwrap();
+        let back: Surface3D = serde_json::from_str(&raw).unwrap();
+        assert_eq!(back.structures.labels.len(), 1);
+
+        // Geçersiz durum reddedilir ve dosya DEĞİŞMEZ.
+        let before = std::fs::read_to_string(entry_dir.join("surface.json")).unwrap();
+        let bad = vec![StructureLabel {
+            status: "reviewed".into(),
+            ..labels[0].clone()
+        }];
+        assert!(set_structure_labels("etiket-kaydi", &bad).is_err());
+        assert_eq!(
+            std::fs::read_to_string(entry_dir.join("surface.json")).unwrap(),
+            before
+        );
+
+        // Görüntü kaydı olmayan (surface.json yok) kayıt açıkça reddedilir.
+        let legacy = archive_dir().join("legacy-kaydi");
+        std::fs::create_dir_all(&legacy).unwrap();
+        let err = set_structure_labels("legacy-kaydi", &labels).unwrap_err();
+        assert!(err.contains("surface.json"), "{err}");
+        assert!(set_structure_labels("yok-boyle-kayit", &labels).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
+        match old_appdata {
+            Some(value) => std::env::set_var("APPDATA", value),
+            None => std::env::remove_var("APPDATA"),
+        }
+    }
+
     #[test]
     fn verifies_legacy_archive_hashes_and_detects_tampering() {
         let _guard = ARCHIVE_TEST_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
@@ -842,6 +1370,97 @@ mod tests {
         assert_eq!(tampered.integrity.status, "mismatch");
         assert!(!tampered.integrity.verified);
         assert!(tampered.case_package.is_some());
+
+        let _ = std::fs::remove_dir_all(&root);
+        match old_appdata {
+            Some(value) => std::env::set_var("APPDATA", value),
+            None => std::env::remove_var("APPDATA"),
+        }
+    }
+
+    #[test]
+    fn attaches_and_verifies_session_recording() {
+        let _guard = ARCHIVE_TEST_LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
+        let old_appdata = std::env::var_os("APPDATA");
+        let suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("votex-archive-rec-{}-{suffix}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::env::set_var("APPDATA", &root);
+
+        let result = test_result();
+        let package = json!({
+            "schemaVersion": 1,
+            "source": { "fingerprint": "source-fingerprint" },
+            "analysis": { "fingerprint": "analysis-fingerprint" },
+            "derived": { "fieldModel": { "detections": [] } }
+        });
+        let entry = save_legacy_entry("recording.json", r#"{"scan":true}"#, &result, Some(&package)).unwrap();
+        assert!(entry.session_record_rel.is_empty());
+
+        // Yarım kayıt (yan dosya complete:false) iliştirilmez.
+        let source = root.join("cihaz-serial-20260101-000000-000.bin");
+        std::fs::write(&source, [1u8, 2, 3]).unwrap();
+        std::fs::write(
+            crate::session_record::meta_path_for(&source),
+            json!({"transport": "serial", "port": "COM4", "baud": 115200, "complete": false}).to_string(),
+        )
+        .unwrap();
+        let err = attach_session_recording(&entry.id, source.to_str().unwrap()).unwrap_err();
+        assert!(err.contains("hâlâ açık"), "{err}");
+        assert!(recording_file(&entry.id).is_err());
+
+        // Kapanmış kayıt tam bayt kopyalanır; künye meta/index'e yazılır.
+        std::fs::write(
+            crate::session_record::meta_path_for(&source),
+            json!({
+                "transport": "serial", "port": "COM4", "baud": 115200,
+                "startedAt": "2026-01-01T00:00:00Z", "stoppedAt": "2026-01-01T00:05:00Z",
+                "bytes": 3, "chunks": 1, "complete": true
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let updated = attach_session_recording(&entry.id, source.to_str().unwrap()).unwrap();
+        assert_eq!(updated.session_record_rel, format!("{}/session_record.bin", entry.id));
+        assert_eq!(updated.session_record_bytes, 3);
+        assert_eq!(updated.session_record_sha256, sha256_hex(&[1, 2, 3]));
+        let attached = std::fs::read(archive_dir().join(&entry.id).join(RECORD_FILE)).unwrap();
+        assert_eq!(attached, vec![1, 2, 3], "baytlar dönüşümsüz kopyalanır");
+
+        let loaded = load_legacy_entry(&entry.id).unwrap();
+        assert_eq!(loaded.integrity.status, "verified");
+        assert!(loaded.integrity.verified);
+        let info = loaded.session_record.expect("künye yüklenmeli");
+        assert_eq!(info.transport.as_deref(), Some("serial"));
+        assert_eq!(info.port.as_deref(), Some("COM4"));
+        assert_eq!(info.baud, Some(115_200));
+        assert_eq!(info.complete, Some(true));
+        assert_eq!(info.stopped_at.as_deref(), Some("2026-01-01T00:05:00Z"));
+
+        let preview = load_recording_preview(&entry.id, None).unwrap();
+        assert_eq!(preview.total_bytes, 3);
+        assert_eq!(preview.preview_bytes, 3);
+        assert!(!preview.truncated);
+        assert_eq!(B64.decode(&preview.base64).unwrap(), vec![1, 2, 3]);
+
+        // Kayıt dosyası değişirse bütünlük bozulur.
+        std::fs::write(archive_dir().join(&entry.id).join(RECORD_FILE), [9u8, 9]).unwrap();
+        let tampered = load_legacy_entry(&entry.id).unwrap();
+        assert_eq!(tampered.integrity.status, "mismatch");
+        assert!(!tampered.integrity.verified);
+
+        // Kayıt silinirse metadata eksik dosyayı açıkça bildirir.
+        std::fs::remove_file(archive_dir().join(&entry.id).join(RECORD_FILE)).unwrap();
+        let missing = load_legacy_entry(&entry.id).unwrap();
+        assert_eq!(missing.integrity.status, "missing");
+        assert!(missing.integrity.reason.contains("session_record.bin"));
+        assert!(load_recording_preview(&entry.id, None).is_err());
+
+        // Case Package taşımayan (görüntü) kayda iliştirme reddedilir.
+        let other = archive_dir().join("plain-entry");
+        std::fs::create_dir_all(&other).unwrap();
+        let err = attach_session_recording("plain-entry", source.to_str().unwrap()).unwrap_err();
+        assert!(err.contains("Case Package"), "{err}");
 
         let _ = std::fs::remove_dir_all(&root);
         match old_appdata {

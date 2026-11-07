@@ -463,10 +463,38 @@ fn handle_relay(mut stream: TcpStream) -> Result<(), String> {
     http::write_response(&mut stream, status, &payload)
 }
 
+/// Sayfa servisinin portu — ölçüm ve denetim AYNI sabitten okur.
+pub fn page_port() -> u16 {
+    TABLET_PAGE_ADDR
+        .rsplit(':')
+        .next()
+        .and_then(|port| port.parse().ok())
+        .unwrap_or(1421)
+}
+
+/// Köprü servisinin portu.
+pub fn relay_port() -> u16 {
+    TABLET_RELAY_ADDR
+        .rsplit(':')
+        .next()
+        .and_then(|port| port.parse().ok())
+        .unwrap_or(1422)
+}
+
+/// Bağlantı noktası ölçümü: yalnız gerçekten bağlantı kabul ediyorsa `true`.
+///
+/// Denetim (`commands::tablet_cmds`) bu ölçümü kullanır; ikinci bir port kuralı
+/// yazma. Bu modül KABUK/SÜREÇ ÇAĞIRMAZ (`tabletLinkContract` testi kilitler) —
+/// `netsh` sorgusu bu yüzden ayrı komut modülündedir.
+pub(crate) fn port_listening(port: u16) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    TcpStream::connect_timeout(&addr, Duration::from_millis(400)).is_ok()
+}
+
 /// Bu makinenin ağ adresi (tablet adresini yazmak için).
 ///
 /// UDP soketi bağlanır ama PAKET GÖNDERMEZ; yalnız yerel adresi okunur.
-fn lan_ip() -> Option<IpAddr> {
+pub(crate) fn lan_ip() -> Option<IpAddr> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("8.8.8.8:80").ok()?;
     socket.local_addr().ok().map(|addr| addr.ip())

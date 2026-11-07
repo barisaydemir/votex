@@ -86,7 +86,7 @@ pub fn label_for(method: &str, score: f32) -> String {
 pub fn label_metal_placement(
     cue_kind: &str,
     host_kind: &str,
-    metal_guess: &str,
+    _metal_guess: &str,
     score: f32,
 ) -> String {
     let pct = (score * 100.0).round() as i32;
@@ -97,20 +97,9 @@ pub fn label_metal_placement(
         "tunnel" => " · tünel içi",
         _ => "",
     };
-    let guess = match metal_guess {
-        "au_ag_fe" => " · Au/Ag/Fe varsayımı",
-        "iron" => " · demir varsayımı",
-        _ => "",
-    };
     let base = match cue_kind {
-        "metal" => {
-            if metal_guess == "au_ag_fe" {
-                format!("Güçlü metal merkezi (%{pct})")
-            } else {
-                format!("Ferromanyetik metal (%{pct})")
-            }
-        }
-        "oxidation" => format!("Oksitlenme izi (%{pct})"),
+        "metal" => format!("Metal anomalisi (%{pct})"),
+        "oxidation" => format!("Yaygın anomali — oksitlenme/mineralizasyon olası (%{pct})"),
         "surface_exit" => {
             // Host varsa yapı içi; yoksa pozitif alan çıkışı (eski “fışkırma” tabiri kaldırıldı)
             if matches!(host_kind, "room" | "tomb" | "shaft" | "tunnel") {
@@ -121,5 +110,5 @@ pub fn label_metal_placement(
         }
         _ => format!("Manyetik alan yayılımı (%{pct})"),
     };
-    format!("{base}{guess}{host}")
+    format!("{base}{host}")
 }
