@@ -1,14 +1,13 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.476",
-  "votexVersion": "0.4.476",
+  "version": "0.4.508",
+  "votexVersion": "0.4.508",
   "vpeVersion": "",
-  "releasedAt": "2026-11-04",
+  "releasedAt": "2026-11-07",
   "notes": [
-    "Tablet: masaüstü canlı ölçümünü tarayıcıda görme",
-    "Masaüstü cihazdan çözdüğü noktaları yerel köprüye basıyor (npm run relay, port 1422; yazma yalnız geri döngüden), tablet aynı noktaları köprüden okuyup aynı motordan haritayı/analizi kuruyor. Ham BLE baytı taşınmıyor; konum kapısı ve alan eşlemesi masaüstünde kalıyor. Yayın 6 sn sessiz kalırsa nokta döndürülmüyor ve durum satırı sebebi yazıyor; menzil birimi köprüden geliyor (adım ızgarasında metre iddiası yok).",
-    "VOTEX 0.4.476 Windows setup üretildi."
+    "Canli akis yolunda measured sinamasi",
+    "Olcum betigi: kayitlar canli yolun kendi zincirinden gecirilip dort ayirt edici (tekrar, yapi, sira, es) orada da kosuldu; canli yolda measured 0 kayit, esleme adayi 0. Eslemesiz canli yol 34/34 kayitta sutun cozmedi (hukum yok). Urun kodu degismedi."
   ],
   "files": {
     "votex": "Votex.exe",

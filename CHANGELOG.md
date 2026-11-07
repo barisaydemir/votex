@@ -1,3 +1,176 @@
+## 0.4.508 — 7 Kasım 2026
+
+### Canli akis yolunda measured sinamasi
+
+- Olcum betigi: kayitlar canli yolun kendi zincirinden gecirilip dort ayirt edici (tekrar, yapi, sira, es) orada da kosuldu; canli yolda measured 0 kayit, esleme adayi 0. Eslemesiz canli yol 34/34 kayitta sutun cozmedi (hukum yok). Urun kodu degismedi.
+
+## 0.4.507 — 7 Kasım 2026
+
+### Tablet2 derlemesi: saha katmanı tablette doğrulandı
+
+- Ürün kodu 0.4.506 ile aynı (ölçüm: 15:50–16:18 arasında `ui/` ve `src-tauri/src` içinde değişen dosya yok); tablet2 kurulumu için derleme yeniden alındı. İki setup üretildi: `Votex_0.4.507_Kurulum.exe` (290 241 071 bayt) ve `VotexArtemis_0.4.507_Kurulum.exe` (62 818 229 bayt).
+- Kanal iki yerde duyuruldu (depo kökü ve `modules/dft_packager/dist/UpdatePackage`) ve `update_probe` ile ölçüldü: bu derlemede "Güncel (0.4.507)", 0.4.506 kurulumunda "Güncelleme hazır · 0.4.506 → 0.4.507"; kurulu uygulama kendi kanal aramasıyla dist kanalını okuyor ve aynı sürümü görüyor. Üç kopyanın (kök kanal · dist kanal · kurulu `Program Files\Votex`) ikilisi bit bit aynı.
+
+## 0.4.506 — 7 Kasım 2026
+
+### Measured ciftler ayri olcumle sinandi
+
+- Taramanin buldugu 7 eslenmemis measured cift bagimsiz bir ayirt etme olcumuyle sinandi: hicbiri esleme adayi degil. Hepsi tek oturumda measured; duz kosu payi 0,01-0,07 (bilinen duz yuruyus 1,00, bilinen gurultu 0,00, esik 0,5); 1/7, 1/8, 1/9 ciftlerinde partner yerine gurultu konunca da measured (karar tek kanaldan); 7/12 adim CV 1,87. Satir sirasi karistirilinca hepsi no-walk. Sonuc: esleme onerisi cikmadi; kapinin measured hukmu tek basina konum kaniti degil. Olcum betigi ve 9 test eklendi, rapor yazildi.
+
+## 0.4.505 — 7 Kasım 2026
+
+### Saha seridi yatay tablet olcumu
+
+- Saha kerteriz seridinin yatay tablet (1280x800) yerlesimi olculdu: serit alt 225,9 / tuval ust 230,8 (once 184,8) -> 4,9 px bosluk, ortme yok, tuval 46,0 px asagi kaydi, yatay tasma 0, pointer-events none; karta dokunusta serit secilen tespitin kerterizini yazdi (ok 203,4 / 251,9 derece), kamera donunce ok degismedi, coklu secimde serit kapandi, ayni karta ikinci dokunus seridi korudu (23 olculdu + 1 olculemedi, exit 0). Kosucuya --viewport=WxH ve --out= eklendi; dikey 1024x768 olcumuyle karsilastirma raporu yazildi.
+
+## 0.4.504 — 7 Kasım 2026
+
+### Konum kapisi acik olcum denemesi
+
+- Konum kapisi acikken saha kerteriz seridini metre birimiyle olcme denemesi: 34 gercek kayitta kapinin measured dedigi kayit 0 (rotating 22, no-walk 10, unverified 1, kanit yok 1); 2244 ciftin 7si measured ama hepsi esik sinirinda (0,06-0,155) ve esleme onerisi degil; bagli/eslesmis cihaz 0 oldugu icin canli akis olcumu yapilamadi. Tek nokta ureten 6 satirlik kayitta analiz 0 satir verdi, serit/ok olculemedi. Olcum betigi scripts/positionGateScan.mjs ve iki rapor eklendi; urun kodu degismedi.
+
+## 0.4.503 — 7 Kasım 2026
+
+### Saha kerteriz e2e olcumu
+
+- K4 saha kerteriz seridi gercek kayitla olculdu: oynatma yolu konum kapisini gecemedigi icin nokta uretmiyor (41 kayitta yalniz 6 nokta); ayni gercek satirlar uretim sira izgarasindan gecirilip panelin kendi turu kosuldu ve karta dokunusta serit secilen tespitin menzil+kerterizini yazdi (ok 203,4 -> 251,9), kamera donunce ok degismedi, coklu secimde serit kapandi. Olcum betigi (npm run test:e2e:field-bearing), birim testleri ve rapor eklendi; uygulama kodu degismedi.
+
+## 0.4.502 — 7 Kasım 2026
+
+### Saha kerteriz seridi
+
+- Saha modunda secili tespitin menzil ve kerterizi 3B'nin ustunde okunur; yanindaki ok yalniz veri cercevesindeki kerteriz kadar doner (kamera acisi eklenmez) ve yon olculmediyse ok cizilmez. Metin mevcut hedef menzili kuralindan gelir; masaustu duzeni degismedi.
+
+## 0.4.501 — 7 Kasım 2026
+
+### Saha kart seridi: dokun, odakla
+
+- Saha katmaninda tespitler alt seritte buyuk dokunma kartlari olarak gosterilir; karta dokunmak 3B kamerayi o tespite getirir, ayni karta ikinci dokunus odagi korur. Kart metni ve secim yolu mevcut liste/kamera kodundan gelir; masaustu duzeni degismedi.
+
+## 0.4.500 — 7 Kasım 2026
+
+### Saha katmanı: tablette 3B ilk ekran, ray tek sekmeye iner
+
+- Yalnız dokunmatik + dar ekranda (pointer: coarse ve en çok 1366 px) açılan saha katmanı: 3B sahne ilk ekrana alınır ve viewport un %74 ünü kullanır, paneller alt şeride iner, ray 6 sekmeden CANLI 3D ye iner, masaüstüne ait DTA/VPE/Ekranı yorumla düğmeleri gizlenir ve yerine "SAHA · CANLI 3D" çipi gelir. Karar tek yerde (ui/app/fieldMode.js), gövde işareti body[data-saha="1"]; medya eşleşmezse işaret yazılmaz.
+- Masaüstü GARANTİSİ: CSS bloğundaki her seçici body[data-saha="1"] ile kapsanmış (fieldMode.test.js seçici seçici kilitler), masaüstü grid i, sekme listesi ve paneller değişmedi; masaüstü 1440x900 ölçümü önce/sonra birebir aynı (ops 400x837 · stage 641x837 · intel 340x837 · docH 986 · 51 düğme/7 devre dışı · ray 6). Panel/liste/sayaç kopyası yok, yeni sekme yok.
+- Ölçüm: saha 1024x768 (?saha=1) stage 993x589 y=125 → ilk ekranda, viewport %74 (önce 461x516, y≈983, ilk ekranda yok); ray yalnız live, aktif modül live; docH 1594→1274; görünür düğme 65→57. fieldMode.test.js 11; tam paket 287 dosya geçti; build ve git diff --check temiz. Sınır: tarayıcıda coarse emülasyonu yok, saha ölçümü ?saha=1 ile aynı CSS bloğu üzerinden yapıldı; devre dışı 22 düğme veri bekleyen panel kontrolleri (masaüstü kapısı değil).
+
+## 0.4.499 — 7 Kasım 2026
+
+### SİSTEM > Tablet bağlantısı: sahada üç kontrol tek düğmeyle
+
+- Sahada komut satırı yok: SİSTEM panelinde yeni Tablet bağlantısı katı, npm run lan ile AYNI üç kontrolü tek düğmeyle ölçer — sayfa servisi (1421) ve köprü (1422) gerçek TCP bağlantısıyla denenir, Windows güvenlik duvarı kuralı netsh ile sorulur — ve tablete yazılacak adresi basar. netsh koşmazsa hüküm "ölçülemedi" kalır ("yok" denmez); uygulama kuralı YAZMAZ, kural yoksa ekleme yolunu söyler.
+- Korunan sınır: tablet_link.rs ağa bakan servistir ve kabuk/süreç çağırmaz (tabletLinkContract testi kilitler). Bu yüzden netsh sorgusu ayrı komut modülüne (commands::tablet_cmds) taşındı; tablet_link yalnız port/IP ölçümü verir. Hüküm metni tek kaynakta (ui/app/tabletCheck.js) ve npm run lan hazırlık kuralıyla aynı.
+- Ölçüm: tabletCheck.test.js 13 + tabletCheckWiring.test.js 5 (panel düğümleri, tek bağlama, komut kaydı, kural adı eşitliği, portlar) + Rust tablet_link/tablet_cmds 11 test (netsh present/missing/unknown, rapor kural+port); tam paket 286 dosya geçti, npm run build ve git diff --check temiz. Tarayıcı (vite preview 1442): kat açıldı, düğme tıklandı, not ve durum çubuğu "masaüstü uygulamasında yapılır" yazdı, bu modülden konsol hatası yok. Sınır: masaüstü uygulamasında düğme tıklanmadı; gerçek netsh/port ölçümü Rust testinde koştu.
+
+## 0.4.498 — 6 Kasım 2026
+
+### Sahada tek komut: npm run lan (IP + 1421/1422 + duvar + tablet adresi)
+
+- Saha interneti olmadan tablet yayını için tek komut: LAN IP gerçek arayüzlerden seçilir (paket göndermez; loopback/IPv6/link-local elenir, 192.168 > 10 > 172.16-31), 1421/1422 TCP bağlantısıyla ölçülür, güvenlik duvarı kuralı netsh ile sorulur ve tablete yazılacak adres basılır. Kod 0 hazır · 1 eksik · 2 LAN IP yok; --json makine okunur, --exe kural yolunu seçer, --fix-firewall kuralı eklemeyi DENER (yönetici ister). Kural yazmak varsayılan değildir.
+- ÖLÇÜLEN KUSUR düzeltildi: ilk sürümde --fix-firewall yöneticisiz koşuda "kural eklendi" dedi ama kural YOKTU — netsh hatası stderr e gidiyor, sarmalayıcı "çıktı var" diye başarı sayıyordu. Artık hüküm yalnız ekleme sonrası YENİDEN SORGUYA bakıyor; ölçüldü: "kural EKLENEMEDİ — yönetici gerekir (...requires elevation)" ve netsh show "No rules match".
+- Ölçüm: iki servis kapalıyken "1421/1422 DİNLENMİYOR + kural YOK" (kod 1); npm run relay + vite preview --port 1421 açıkken "Sayfa/Köprü dinliyor"; vite preview --host 0.0.0.0 üretim paketi http://192.168.1.4:1431/ üzerinden 200 · 215 658 B ve assets/index-CmHgEfUY.js döndü. scripts/lanPublish.test.js 12 test; tam paket 284 dosya geçti, build ve git diff --check temiz. Not: kurulu uygulama bu makinede kapalıyken 1421/1422 dinlemiyordu (yalnız VotexProb.exe koşuyor) — gömülü servisler için güncel sürümü açın.
+
+## 0.4.497 — 6 Kasım 2026
+
+### Kart durumu kalıcı + ızgara tavanı dolunca yeni ölçüm görünür
+
+- CANLI 3D kartları (oturum kaydı · kare kaydı · oynatma · kimlik · tespitler) açık/kapalı durumunu ve son durum satırını oturumlar arası hatırlıyor; geri yüklenen metin "son durum (SS:DD) · …" diye yazılır, kopmuş kayıt "sürüyor" gösterilmez. Boş durum kaydı SİLMEZ (ölçülen kusur: ilk çizimden sonra geri yükleme yok oluyordu).
+- Sıra ızgarası 9 216 hücrede doyduğunda yeni adımlar artık görünür: pencere SON adımlardadır (windowed/droppedSteps). "ızgara doldu, sahne silindi, yeni ölçüm gelmiyor, programı yeniden başlatmak gerekiyor" belirtisinin ölçülen sebebi buydu.
+- Ölçüm: canlı tarayıcı (vite 1430) — kayıt kartı kayıtlı hâlde AÇIK, özet "son durum (21:50) · kayıt durdu · 1.8 MB · 12:04"; Tespitler "son durum (22:20) · 61 satır · 61 tespit". Tam paket 3808 geçti (283 dosya), npm run build ve git diff --check temiz. Sonda scripts/liveFillProbe.mjs: konum kapısı 128 000 satırda 21,8 ms; bu makinedeki 39 kaydın 38 i 0 çerçeve (yanlış cihaz) — canlı oturum kayıttan uçtan uca tekrarlanamadı.
+
+## 0.4.496 — 6 Kasım 2026
+
+### Kart durumu kalıcı + ızgara tavanı dolunca yeni ölçüm görünür
+
+- CANLI 3D kartları (oturum kaydı · kare kaydı · oynatma · kimlik · tespitler) açık/kapalı durumunu ve son durum satırını oturumlar arası hatırlıyor; geri yüklenen metin "son durum (SS:DD) · …" diye yazılır, kopmuş kayıt "sürüyor" gösterilmez.
+- Sıra ızgarası 9 216 hücrede doyduğunda yeni adımlar artık görünür: pencere SON adımlardadır (windowed/droppedSteps) ve not eski adımların pencerede olmadığını söyler — "ızgara doldu, sahne silindi, yeni ölçüm gelmiyor" belirtisinin ölçülen sebebi buydu.
+- Test: uiMemory 20 + stepGrid 18 + kalabalık/kart testleri; tam paket 3806 geçti; npm run build ve git diff --check temiz. Ölçüm sondası scripts/liveFillProbe.mjs (konum kapısı 128 000 satırda 21,8 ms; 39 kaydın 38 i 0 çerçeve — canlı oturum kayıttan tekrarlanamadı).
+
+## 0.4.495 — 6 Kasım 2026
+
+### gg
+
+- gg
+- VOTEX 0.4.495 Windows setup üretildi.
+
+## 0.4.494 — 6 Kasım 2026
+
+### Tespitler kartı da katlanır oldu
+
+- Sağ paneldeki Tespitler kartı aynı dile geçti: sayı tek satır özette (N satır · N tespit), liste gövdede; satırlar ilk geldiğinde kart kendiliğinden açılır, operatör kapattıysa sonraki tazelemeler dokunmaz, liste boşalınca kapanır.
+- Test: kalabalık kapısı 7 (Tespitler kartı sözleşmesi + açılma/kapanma davranışı) · tam paket 3803 geçti; npm run build ve git diff --check temiz.
+
+## 0.4.493 — 6 Kasım 2026
+
+### CANLI 3D sol kolonu sadeleşti
+
+- Oturum kaydı, kare kaydı ve oynatma kartları katlanır oldu; durum tek satır özette kalıyor, düğmeler ve uzun notlar açınca görünüyor. Kimlik testi de kapalı başlıyor — hiçbir işlev kaldırılmadı.
+- Kare notu yalnız gerçek sınır/atlama sayılarını yazar; sabit açıklama satırı kalktı (7 nokta sınır dışı gibi satırlar kalır).
+- Test: kalabalık kapısı 5 + tam paket 3801 geçti; npm run build ve git diff --check temiz.
+
+## 0.4.492 — 6 Kasım 2026
+
+### Kare kayıtları yazılıp tekrar oynatılıyor · tespitler sağ panelde · kimlik testi katlanır
+
+- CANLI 3D kare kaydı artık native diyalog yerine veri kökü altındaki live-frames klasörüne diyalogsuz yazılıyor (Rust live_frames; boş, karesiz ve yabancı kind reddedilir) ve listeden seçilen dosya geri yüklenip mevcut Oynat motoruyla tekrar oynatılıyor — ikinci bir oynatıcı yazılmadı.
+- Kimlik testi kartı kapalı bir details içine alındı (gerekince açılır; ölçüm ve koşu kuralı değişmedi). Tespit listesi ve hedef menzili sol analiz kartından sağ panele taşındı; liste 2B haritadan ÖNCE, kartın başında.
+- Test: frameRecord 17 (parse/geri yükleme/liste künyesi) + yerleşim sözleşmesi 9 + tam paket 3795 geçti; npm run build temiz, cargo check temiz, live_frames 7 test.
+
+## 0.4.491 — 6 Kasım 2026
+
+### derinlik
+
+- derinlik
+- VOTEX 0.4.491 Windows setup üretildi.
+
+## 0.4.490 — 6 Kasım 2026
+
+### Cihaz duruşu ölçülen yerçekimine hizalandı
+
+- CANLI 3D sanal prob artık ölçülen yerçekimi yönüne hizalanıyor (quaternion setFromUnitVectors); eski Euler pitch (atan2(#3,#2)) duruşu yanlış eksende ve 90 derece sapmayla gösteriyordu.
+- Ölçüm (çalışan uygulama + gerçek kayıt cihaz-ble-20261021-145804-380.bin): ch-val-1..3 = -17/921/485 -> beklenen (-0,0163, -0,4659, 0,8847), prob uç yönü aynı, dot 1,00000; eski yol aynı satırda 90,0 derece sapma.
+- Ölçüm yoksa duruş yazılmıyor (nötr, stance.measured=false); dönüş yaw proba uygulanmıyor. Test: probeRadarView 10 test, tam paket 3781 geçti, build temiz.
+
+## 0.4.489 — 6 Kasım 2026
+
+### boşluk3
+
+- boşluk4
+- VOTEX 0.4.489 Windows setup üretildi.
+
+## 0.4.488 — 5 Kasım 2026
+
+### boşluk12
+
+- boşluk
+- VOTEX 0.4.488 Windows setup üretildi.
+
+## 0.4.487 — 5 Kasım 2026
+
+### boşluk
+
+- boşluk
+- VOTEX 0.4.487 Windows setup üretildi.
+
+## 0.4.486 — 5 Kasım 2026
+
+### Kanal izleme stabil (0.4.485 ile aynı ikili)
+
+- Mükerrer bir yayın denemesi bu sürümü boş notla ve kanal hattında yasak olan bir satırla yazmıştı; taşıdığı ikili 0.4.485 ile birebir aynıdır (sha256 7cd16a11…) ve notlar gerçek değişiklikle düzeltildi. Sınıf etiketi pencere başına zıplıyordu; önce ölçüldü (scripts/channelClassProbe.mjs, 600 satır pencere): konum testi 12 kanalın 9-unu geçiriyor ve gösterilen sınıf pencere başına 4 kata kadar değişiyordu. Sınıf artık yalnız kanıtı olan ayrım: sabit (aralık 0) ve değişken (aralık büyük); konum ve sinyal etiketleri kaldırıldı, hareketlilik sınıf değil ölçüm olarak yazılıyor (her satırda değişen: #10, durma %2). X/Y eşlemesi artık taşınmıyor (sıra ölçümle ayrılmıyor) ve |B| yalnız eşlenen kanal ölü ise taşınıyor; sınıf ve eşleme değişimi 3 pencere histerezis ister. Ölçüldü: 4 kayıtta gösterilen sınıf değişimi 0 (eskiden kanal başına 4'e kadar); yeni oturumda (cihaz-ble-20261105-143212-892, 6 237 satır, 19 pencere) 0.
+
+## 0.4.485 — 5 Kasım 2026
+
+### Kanal izleme stabil
+
+- Sınıf etiketi pencere başına zıplıyordu; önce ölçüldü (scripts/channelClassProbe.mjs, 4 gerçek kayıt, 600 satır pencere): konum testi 12 kanalın 9-unu geçiriyor ve gösterilen sınıf pencere başına 4 kata kadar değişiyordu. Sınıf artık yalnız kanıtı olan ayrım: sabit (aralık 0) ve değişken (aralık büyük); konum ve sinyal etiketleri kaldırıldı, hareketlilik sınıf değil ölçüm olarak yazılıyor (her satırda değişen: #10, durma %2). X/Y eşlemesi artık taşınmıyor (sıra ölçümle ayrılmıyor) ve |B| yalnız eşlenen kanal ölü ise taşınıyor; sınıf ve eşleme değişimi 3 pencere histerezis ister. Ölçüldü: 4 kayıtta gösterilen sınıf değişimi 0 (eskiden kanal başına 4'e kadar).
+
+## 0.4.483 — 5 Kasım 2026
+
+### Kanal kimliği izleme: ölçülen sınıf + histerezis
+
+- Canlı 3D'de kanal kimliği artık ölçülüp izleniyor. Önce ölçüldü (scripts/fieldDriftAudit.mjs, 6 gerçek kayıt): kanal SIRASI oturumlar arasında değişmiyor (konum #2/#3, |B| #4-#6, sabit #11); değişen şey bir pencerede hangi kanalın canlı olduğu — cihaz durunca tüm kanallar birlikte sakinleşiyor. Bu yüzden statik eşleme doğru, eksik olan görünürlüktü. Yeni ui/device/channelFollow.js pencere başına kanal sınıfı ölçer (konum/sinyal/sabit, gerekçesi ölçülen sayıyla), yalnız EŞLENMİŞ rolleri izler (yeni rol uydurmaz), X/Y sırası ölçümle ayrılmadığı için iki konum kanalı birden değişirse karar vermez ve eşlemeyi ancak aynı öneri 3 pencere üst üste görülürse taşır. CANLI 3D > KANAL bölümünde durum satırı + 'otomatik izle' kutusu; yazma tek yoldan (deviceLink.saveDeviceFieldRoles). Ölçüm: channelFollow.test.js 14 test, tam JS paketi 3748 test, build ve git diff --check temiz.
+
 ## 0.4.482 — 5 Kasım 2026
 
 ### Tablet hattı uygulama açılışında kendiliğinden
