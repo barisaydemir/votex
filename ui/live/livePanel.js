@@ -1655,9 +1655,12 @@ function renderAnalysis() {
       const det = analysis?.detections?.[row.index] || null;
       const rangeText = typeof det?.rangeText === "string" && det.rangeText ? ` · ${det.rangeText}` : "";
       // Kayıtlı saha hükmü satırın BAŞINDA: ✓ doğrulandı · ✗ reddedildi.
-      item.textContent = fieldLabelMark(panel.labels, row, recordingName()) + formatObjectRow(row, index + 1) + rangeText;
+      item.textContent = fieldLabelMark(panel.labels, row, recordingName()) + formatObjectRow(row, row.number ?? index + 1) + rangeText;
       // Boşluk satırı MAVİ (3B gövdesiyle aynı aile; renk `styles.css`te).
       if (row.type === "void") item.classList?.add("obj-row-void");
+      // Birleşik gövde satırı listenin başında, üyeleri girintili altında.
+      if (row.merged) item.classList?.add("obj-row-merged");
+      if (row.parentBody) item.classList?.add("obj-row-member");
       // Seçili satırlar işaretlidir; tıklama 3B'de gövdeleri vurgular.
       const selected = panel.selectedIndices.includes(row.index);
       if (selected) item.classList?.add("active");
@@ -2017,7 +2020,7 @@ function runLiveAnalysis({ refit = true } = {}) {
   panel.listFocusIndex = null;
   panel.focusReturn = null;
   if (state.scene) {
-    showLiveStructures(state.scene, panel.analysis.detections);
+        showLiveStructures(state.scene, panel.analysis.detections, { bodies: panel.analysis.bodies || [] });
     if (refit && panel.analysis.detections.length > 0) {
       refitSurface({ surface: panel.scene, stage: stage(), invalidate });
     }
@@ -3413,7 +3416,7 @@ export function tickLivePanel() {
   // Sahne dışarıdan kaldırılmışsa (sekmeden çıkış) yüzey yeniden kuruldu:
   // analiz elde duruyorsa gövdeleri de geri konur — liste ile sahne ayrışmaz.
   if (turn.drawn && panel.analysis && state.scene && !liveStructuresGroup(state.scene)) {
-    showLiveStructures(state.scene, panel.analysis.detections);
+        showLiveStructures(state.scene, panel.analysis.detections, { bodies: panel.analysis.bodies || [] });
     // Seçim duruyorsa vurgu da geri konur (liste "seçili" derken gövde sönük kalmasın).
     const selected = panel.selectedIndices
       .map((index) => panel.analysis.detections[index])

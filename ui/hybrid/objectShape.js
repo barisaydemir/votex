@@ -63,17 +63,51 @@ function bandText(band) {
 }
 
 /**
+ * Ölçülen en/boy → bant eşleşmesi (TEK tablo `SHAPE_BANDS`).
+ *
+ * Tünel/metal/küp öncesi sıra korunur: oda-mezar → mezar → küp → sandık.
+ * Ayrı fonksiyon olmasının sebebi: birleşik boşluk da AYNI bant zincirini
+ * okur (`classifyObjectShape` void dalı) — ikinci bir bant sırası yazılmasın.
+ */
+function bandMatch(s, aspect, sizeText) {
+  // Oda-mezar: iki kenar da büyük.
+  if (s.short >= SHAPE_BANDS.tombRoom.minBoth) {
+    return { shape: "tombRoom", why: `oda-mezar ölçüsünde ${sizeText}`, inBand: true, expected: bandText(SHAPE_BANDS.tombRoom) };
+  }
+  // Mezar: uzun 1.6–2.4, kısa 0.45–1.05.
+  const g = SHAPE_BANDS.grave;
+  if (s.long >= g.longMin && s.long <= g.longMax && s.short >= g.shortMin && s.short <= g.shortMax) {
+    return { shape: "grave", why: `mezar ölçüsünde ${sizeText}`, inBand: true, expected: bandText(g) };
+  }
+  // Küp: iki eksende de küçük ve kareye yakın (pithos/küp gövdesi).
+  const j = SHAPE_BANDS.jar;
+  if (s.long <= j.sizeMax && s.short >= j.sizeMin && aspect <= j.maxAspect) {
+    return { shape: "jar", why: `küp ölçüsünde ${sizeText} (oran ${fmt(aspect)})`, inBand: true, expected: bandText(j) };
+  }
+  // Sandık: mezar kadar uzun değil, küp kadar da kare değil.
+  const c = SHAPE_BANDS.chest;
+  if (s.long >= c.longMin && s.long <= c.longMax && s.short >= c.shortMin && s.short <= c.shortMax) {
+    return { shape: "chest", why: `sandık ölçüsünde ${sizeText}`, inBand: true, expected: bandText(c) };
+  }
+  return { shape: "unknown", why: `bilinen obje bant dışı: ${sizeText} — tür uydurulmadı`, inBand: false, expected: null };
+}
+
+/**
  * Ölçülen ayak izi + kaynak türü → obje türü ve GEREKÇE.
  *
  * @param {Object} input
  * @param {string} [input.type] — kaynak türü ("metal" · "tunnel" · "chamber" · "void")
+ * @param {{merged?:boolean, recurrence?:number}} [input.evidence] — BİRLEŞME
+ *   kanıtı (CANLI 3D `structureMerge`): yalnız boşluk dalında okunur. Tek
+ *   boşluğa tür verme yasağı (0.4.339) durur; kanıt varsa bant AYNI tablodan
+ *   aranır, gerekçe birleşmeyi söyler.
  * @param {number} [input.widthM]
  * @param {number} [input.lengthM]
  * @param {boolean} [input.region] — anomali alanı (obje değil)
  * @returns {{shape:string, label:string, why:string, inBand:boolean,
  *   expected:string|null, measured:{widthM:number, lengthM:number}|null}}
  */
-export function classifyObjectShape({ type = "", widthM = null, lengthM = null, region = false } = {}) {
+export function classifyObjectShape({ type = "", widthM = null, lengthM = null, region = false, evidence = null } = {}) {
   const s = sides(widthM, lengthM);
   const kind = String(type ?? "").toLowerCase();
   const measured = s ? { widthM: s.widthM, lengthM: s.lengthM } : null;
@@ -105,6 +139,20 @@ export function classifyObjectShape({ type = "", widthM = null, lengthM = null, 
   // "sandık", 2,1 × 0,7 m'lik "mezar" diye yazılıyor ve mavi gövde sandık/mezar
   // biçiminde çiziliyordu (ölçüldü: `classifyObjectShape({type:"void"…})`).
   if (kind === "void") {
+    // BİRLEŞİK BOŞLUK: tekrar eden ölçü (aynı EN/BOY bandında ≥ 2 tespit) varsa
+    // biçim AYNI bant tablosundan okunur — kanıt birleşmedir, uydurma değil.
+    const recurrence = Number(evidence?.recurrence);
+    if (evidence?.merged === true && Number.isFinite(recurrence) && recurrence >= 2) {
+      const band = bandMatch(s, aspect, sizeText);
+      if (band.shape === "unknown") {
+        return base("unknown", `birleşik boşluk: tekrar eden birim ${sizeText} — ${band.why}`);
+      }
+      return base(
+        band.shape,
+        `birleşik boşluk: ${Math.floor(recurrence)} tespit aynı EN/BOY bandında · ${band.why}`,
+        { inBand: band.inBand, expected: band.expected },
+      );
+    }
     return base(
       "unknown",
       `boşluk: ölçülen ayak izi ${sizeText} — obje türü iddia edilmez (boşluk alanın düşük olduğu yerdir)`,
@@ -133,37 +181,8 @@ export function classifyObjectShape({ type = "", widthM = null, lengthM = null, 
     );
   }
 
-  // Oda-mezar: iki kenar da büyük.
-  if (s.short >= SHAPE_BANDS.tombRoom.minBoth) {
-    return base("tombRoom", `oda-mezar ölçüsünde ${sizeText}`, { inBand: true });
-  }
-
-  // Mezar: uzun 1.6–2.4, kısa 0.45–1.05.
-  const g = SHAPE_BANDS.grave;
-  if (s.long >= g.longMin && s.long <= g.longMax && s.short >= g.shortMin && s.short <= g.shortMax) {
-    return base("grave", `mezar ölçüsünde ${sizeText}`, { inBand: true, expected: bandText(g) });
-  }
-
-  // Küp: iki eksende de küçük ve kareye yakın (pithos/küp gövdesi).
-  const j = SHAPE_BANDS.jar;
-  if (
-    s.long <= j.sizeMax &&
-    s.short >= j.sizeMin &&
-    aspect <= j.maxAspect
-  ) {
-    return base("jar", `küp ölçüsünde ${sizeText} (oran ${fmt(aspect)})`, {
-      inBand: true,
-      expected: bandText(j),
-    });
-  }
-
-  // Sandık: mezar kadar uzun değil, küp kadar da kare değil.
-  const c = SHAPE_BANDS.chest;
-  if (s.long >= c.longMin && s.long <= c.longMax && s.short >= c.shortMin && s.short <= c.shortMax) {
-    return base("chest", `sandık ölçüsünde ${sizeText}`, { inBand: true, expected: bandText(c) });
-  }
-
-  return base("unknown", `bilinen obje bant dışı: ${sizeText} — tür uydurulmadı`);
+  const band = bandMatch(s, aspect, sizeText);
+  return base(band.shape, band.why, { inBand: band.inBand, expected: band.expected });
 }
 
 /** Satır/künye metni: "mezar ölçüsünde 2.1 × 0.7 m". */

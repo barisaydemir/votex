@@ -546,7 +546,10 @@ export function liveStructuresGroup(scene) {
  * @param {Array} detections — `structureTiers` çıktısı ({type,shape,x,y,z,widthM,lengthM,…})
  * @returns {{group:THREE.Group|null, bodies:number, labels:number}}
  */
-export function showLiveStructures(scene, detections = []) {
+/** Giriş adayı işaret rengi (amber) — yalnız ÖLÇÜLMÜŞ girişte çizilir. */
+const ENTRANCE_MARKER_COLOR = 0xffd166;
+
+export function showLiveStructures(scene, detections = [], { bodies = [] } = {}) {
   const host = liveSceneGroup(scene);
   if (!host) return { group: null, bodies: 0, labels: 0 };
   clearLiveStructures(scene);
@@ -587,6 +590,57 @@ export function showLiveStructures(scene, detections = []) {
     mesh.userData = { structure: det, live: true, highlighted: false };
     recordBaseStyle(mesh);
     group.add(mesh);
+  });
+  // BİRLEŞİK GÖVDELER (`structureMerge`): üyelerin toplamı DEĞİL, ÖLÇÜLEN
+  // birleşim ayak izi çizilir; tür tekrar eden birimden okunmuş biçimdir.
+  // Gövde daha saydam ve camgöbeği kenarlıdır: tek tespitlerle karışmaz.
+  // GİRİŞ ADAYI yalnız ölçülmüşse işaretlenir (`entrance`), uydurma işaret yok.
+  const mergedBodies = (Array.isArray(bodies) ? bodies : []).filter((body) => body && body.merged === true);
+  mergedBodies.forEach((body, index) => {
+    const color = detectionBodyColor({ type: "void", sign: -1 });
+    const material = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: BODY_EMISSIVE * 0.6,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+    });
+    const mesh = buildStructureMesh({
+      shape: body.shape || "unknown",
+      widthM: body.widthM ?? null,
+      lengthM: body.lengthM ?? null,
+      heightM: null,
+      material,
+      x0: body.x0,
+      z0: body.z0,
+      x1: body.x1,
+      z1: body.z1,
+    });
+    mesh.name = `${LIVE_STRUCTURES_NAME}-merged-${index + 1}`;
+    mesh.position.set(Number(body.x) || 0, Number(body.y) || 0, Number(body.z) || 0);
+    // Seçim kimliği ÜYENİN kendisidir: liste satırı tespit indeksiyle seçer
+    // (`livePanel.applySelection`) — gövdeye ikinci bir kimlik şeması yazma.
+    const firstMember = Array.isArray(body.members) ? detections[body.members[0]] : null;
+    mesh.userData = { structure: firstMember ?? body, body, merged: true, live: true, highlighted: false };
+    recordBaseStyle(mesh);
+    group.add(mesh);
+    if (body.entrance && Number.isFinite(Number(body.entrance.x))) {
+      const markerMat = new THREE.MeshStandardMaterial({
+        color: ENTRANCE_MARKER_COLOR,
+        emissive: ENTRANCE_MARKER_COLOR,
+        emissiveIntensity: 0.7,
+      });
+      const marker = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 8), markerMat);
+      marker.name = `${LIVE_STRUCTURES_NAME}-entrance-${index + 1}`;
+      marker.position.set(
+        Number(body.entrance.x) || 0,
+        Number(body.y) || 0,
+        Number(body.entrance.z) || 0,
+      );
+      marker.userData = { entrance: body.entrance, merged: true, live: true };
+      group.add(marker);
+    }
   });
   // Etiket ölçeği grupta saklanır: seçim değişince etiket AYNI çerçeveyle kurulur.
   group.userData.labelFrame = labelFrame;

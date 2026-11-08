@@ -7133,3 +7133,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   border-color: rgba(232, 160, 32, 0.55);
   background: #e8a0201a;
 }
+
+/* CANLI 3D liste: birleşik gövde satırı ve girintili üyeleri */
+.obj-row-merged { font-weight: 600; }
+.obj-row-member { padding-left: 1.4em; opacity: .85; }

@@ -1,3 +1,9 @@
+## 0.4.510 — 9 Kasım 2026
+
+### Canlı 3B: birleşik boşluk gövdesi, simetrik çıkıntı ve giriş adayı
+
+- Tekrar eden EN/BOY/derinlikteki boşluklar tek gövdede birleşiyor; biçim tekrar eden birimden okunuyor, simetrik çıkıntı çiftleri ve ölçülmüş giriş adayı işaretleniyor. Liste gövdeyi üstte, üyeleri girintili gösteriyor ve üyeleri çift saymıyor.
+
 ## 0.4.509 — 7 Kasım 2026
 
 ### boşluk

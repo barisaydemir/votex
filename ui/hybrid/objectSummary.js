@@ -791,6 +791,16 @@ export function objectRow(det = {}, index = 0) {
     // `area` yazar; ELIC/CSV satırlarında alan yok → `null` (uydurulmaz).
     // Satır bunu basar: kaba ızgarada tespit SAYISI yanlı, kaplanan hücre doğru
     // ölçüdür (`structureTiers.claimsAreaCells`).
+    // BİRLEŞİK BOŞLUK (CANLI 3D `structureMerge`): satır iç içe listelenir
+    // (`objectRows`), ölçü union ayak izidir, tür tekrar eden birimden okunur
+    // (`shapeWhy`). Üye satırı `parentBody` taşır: sayıya girmez, girintilenir.
+    merged: det.merged === true,
+    memberCount: num(det.memberCount),
+    parentBody: det.parentBody === true,
+    mergeText: typeof det.mergeText === "string" ? det.mergeText : null,
+    protrusionText: typeof det.protrusionWhy === "string" && det.protrusionWhy ? det.protrusionWhy : null,
+    entranceScanX: num(det.entranceScanX),
+    entranceScanY: num(det.entranceScanY),
     area: num(det.area),
   };
 }
@@ -806,7 +816,7 @@ export function objectRow(det = {}, index = 0) {
  * @param {{limit?: number|null}} [options]
  * @returns {{rows:Array, total:number, hidden:number}}
  */
-export function objectRows(detections = [], { limit = null } = {}) {
+export function objectRows(detections = [], { limit = null, bodies = [] } = {}) {
   const list = (Array.isArray(detections) ? detections : []).filter((d) => d && typeof d === "object");
   const all = list.map((d, i) => objectRow(d, i)).sort((a, b) => {
     // 1) Güç kademesi: güçlü → orta → zayıf (zayıf her koşulda sonda).
@@ -818,7 +828,51 @@ export function objectRows(detections = [], { limit = null } = {}) {
     return (b.zScore || 0) - (a.zScore || 0);
   });
   const max = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.floor(Number(limit)) : all.length;
-  return { rows: all.slice(0, max), total: all.length, hidden: Math.max(0, all.length - max) };
+  // BİRLEŞİK GÖVDELER: gövde satırı üstte, üyeleri GİRİNTİLİ altında. Numara
+  // burada üretilir ("1", "1.1") — panel kendi numaralamasını yazmaz, üyeler
+  // tür sayımına girmez (`formatObjectCounts`).
+  const groups = (Array.isArray(bodies) ? bodies : [])
+    .filter((body) => body && Array.isArray(body.members) && body.members.length);
+  if (!groups.length) {
+    const plain = all.slice(0, max);
+    return { rows: plain, total: all.length, hidden: Math.max(0, all.length - max) };
+  }
+  const byIndex = new Map(all.map((row) => [row.index, row]));
+  const consumed = new Set();
+  const out = [];
+  groups.forEach((body, gi) => {
+    const bodyRow = objectRow({ ...body, parentBody: false }, body.members[0] ?? 0);
+    bodyRow.merged = true;
+    bodyRow.memberCount = num(body.memberCount) ?? body.members.length;
+    bodyRow.depth = 0;
+    bodyRow.number = String(gi + 1);
+    out.push(bodyRow);
+    body.members.forEach((index, mi) => {
+      const row = byIndex.get(index);
+      if (!row || consumed.has(index)) return;
+      consumed.add(index);
+      row.parentBody = true;
+      row.depth = 1;
+      row.number = `${gi + 1}.${mi + 1}`;
+      out.push(row);
+    });
+  });
+  let nextNumber = groups.length + 1;
+  for (const row of all) {
+    if (consumed.has(row.index)) continue;
+    row.depth = 0;
+    row.number = String(nextNumber);
+    nextNumber += 1;
+    out.push(row);
+  }
+  // Kırpma SINIRI grup sonrası satır sayısından: gövde üyeleri dosyaya eklenir,
+  // tespit sayısıyla kırpmak son üyeyi sessizce düşürüyordu.
+  const cap = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.floor(Number(limit)) : out.length;
+  return {
+    rows: out.slice(0, cap),
+    total: out.length,
+    hidden: Math.max(0, out.length - cap),
+  };
 }
 
 /**
@@ -947,6 +1001,13 @@ export function formatObjectRow(row = {}, n = 1) {
   if (!row.region && num(row.symmetryPct) !== null) parts.push(`simetri %${row.symmetryPct}`);
   if (row.metalLabel && row.metalClass && row.metalClass !== "uncertain") parts.push(row.metalLabel);
   if (row.independent) parts.push(INDEPENDENT_METAL_NOTE);
+  // Birleşik gövde: kaç tespitin birleştiği ve GİRİŞ ADAYI (ölçülmüşse).
+  // İkisi de ölçü yoksa yazılmaz (uydurma işaret yok).
+  if (row.merged && num(row.memberCount) > 0) parts.push(`${Math.round(num(row.memberCount))} tespit`);
+  const entranceAt = num(row.entranceScanX) !== null && num(row.entranceScanY) !== null
+    ? formatObjectScanPosition({ scanX: row.entranceScanX, scanY: row.entranceScanY })
+    : null;
+  if (entranceAt) parts.push(`giriş adayı ${entranceAt}`);
   if (num(row.confidencePct) !== null) parts.push(`%${row.confidencePct} güven`);
   if (row.strengthWord) parts.push(row.strengthWord);
   // Çelişki satırın SONUNDA kısa işaretle: ayrıntı obje kartında (\"Uyarı\").
@@ -1042,6 +1103,9 @@ export function objectCardFields(row = {}) {
 export function formatObjectCounts(rows = []) {
   const counts = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
+    // Birleşik gövdenin ÜYELERİ ayrı satırdır ama ayrı obje DEĞİLDİR: sayıya
+    // girmezler (gövde bir kez sayılır — çift sayım yok).
+    if (row?.parentBody === true) continue;
     // BÖLGE satırı tür kovasına değil kendi kovasına yazılır (çift sayım yok).
     if (row?.region) {
       counts.set("region", (counts.get("region") || 0) + 1);

@@ -32,6 +32,7 @@ import { LOW_FIELD_K } from "../hybrid/lowField.js";
 import { calculateSensitivityParameters, tieredStructureSets } from "../hybrid/sensitivity.js";
 import { depthSpanM, formatObjectCounts, objectRows, objectSceneLabel } from "../hybrid/objectSummary.js";
 import { nearestTarget, targetRange } from "../hybrid/targetRange.js";
+import { mergeNoteText, mergeVoids, mergedBodyText, symmetricProtrusions } from "./structureMerge.js";
 
 /**
  * Varsayılan hassasiyet (%) — HİBRİT panelinin varsayılanıyla AYNI.
@@ -127,6 +128,7 @@ export function liveAnalysisText({
   parameters = null,
   sensitivity = LIVE_ANALYSIS_SENSITIVITY,
   claimedArea = 0,
+  mergeNote = "",
 } = {}) {
   const total = Math.max(0, Math.floor(Number(cells) || 0));
   if (total === 0) {
@@ -148,7 +150,9 @@ export function liveAnalysisText({
   const range = span
     ? ` · derinlik ${metres(span.min)}–${metres(span.max)} m (birim modeli)`
     : "";
-  return `${head} · ${counts}${massText}${range}`;
+  // Birleşik gövde varsa künye onu da söyler (`structureMerge.mergeNoteText`).
+  const merged = typeof mergeNote === "string" && mergeNote.includes("birleşik:") ? ` · ${mergeNote}` : "";
+  return `${head} · ${counts}${massText}${range}${merged}`;
 }
 
 /**
@@ -376,7 +380,37 @@ export function analyzeLiveCells({
   // MENZİL/YÖN: referans probun son ölçüm noktası, hedef tespitin TARAMA konumu
   // (`scanX/scanY`). Kural `hybrid/targetRange`te; burada ikinci hesap yok.
   const ranged = withTargetRange(placed, { from, unit, scale });
-  const { rows, total } = objectRows(ranged);
+  // BİRLEŞİK GÖVDE: tekrar eden EN/BOY + derinlikten (kural `structureMerge`te,
+  // burada ikinci bir birleştirme kuralı YOK). Ölçü tekrar etmiyorsa `bodies`
+  // boş kalır ve çizim/liste bugünkü gibi kalır.
+  const merge = mergeVoids(ranged, { frame: resolvedFrame, gridRes: res });
+  const bodies = merge.bodies.map((body) => {
+    // Çıkıntı/giriş: aynı hücreler, aynı tohum eşiği (yeni sayı yazılmadı).
+    const protrusion = symmetricProtrusions(body, {
+      cells: list,
+      frame: resolvedFrame,
+      gridRes: res,
+      seedZ: parameters.seedZ,
+    });
+    // Giriş noktası da gövde gibi TARAMA konumuna çevrilir (aynı dönüşüm).
+    const [placedBody] = withScanPosition([{ ...body }], { frame: resolvedFrame, origin });
+    const entrancePlaced = protrusion.entrance
+      ? withScanPosition([{ x: protrusion.entrance.x, z: protrusion.entrance.z }], { frame: resolvedFrame, origin })[0]
+      : null;
+    return {
+      ...(placedBody || body),
+      protrusion,
+      protrusionWhy: protrusion.why,
+      entrance: protrusion.entrance,
+      entranceScanX: entrancePlaced?.scanX ?? null,
+      entranceScanY: entrancePlaced?.scanY ?? null,
+      mergeText: mergedBodyText(body),
+    };
+  });
+  const mergeNote = mergeNoteText({ bodies, note: merge.note });
+  // Liste iç içe kurulur: birleşik gövde satırı üstte, üyeleri altında (numara
+  // `objectRows`ta üretilir — panel ikinci bir numaralama yazmaz).
+  const { rows, total } = objectRows(ranged, { bodies });
   const claimedArea = claimsAreaCells(ranged);
   return {
     cells: list.length,
@@ -387,6 +421,9 @@ export function analyzeLiveCells({
     sensitivity: percent,
     // Liste ve 3B gövdeler AYNI diziden okur (ikinci kez tespit üretilmez).
     detections: ranged,
+    // Birleşik gövdeler: sahne ve liste AYNI diziden okur (ikinci hesap yok).
+    bodies,
+    mergeNote,
     rows,
     total,
     claimedArea,
@@ -397,6 +434,7 @@ export function analyzeLiveCells({
       parameters,
       sensitivity: percent,
       claimedArea,
+      mergeNote,
     }),
     // Hedef menzili satırı (referans + en yakın hedef) — panel kendi cümlesini kurmaz.
     rangeNote: liveRangeNoteText({ from, detections: ranged, unit, scale }),

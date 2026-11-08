@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.508",
-  "votexVersion": "0.4.508",
+  "version": "0.4.510",
+  "votexVersion": "0.4.510",
   "vpeVersion": "",
-  "releasedAt": "2026-11-07",
+  "releasedAt": "2026-11-09",
   "notes": [
-    "Canli akis yolunda measured sinamasi",
-    "Olcum betigi: kayitlar canli yolun kendi zincirinden gecirilip dort ayirt edici (tekrar, yapi, sira, es) orada da kosuldu; canli yolda measured 0 kayit, esleme adayi 0. Eslemesiz canli yol 34/34 kayitta sutun cozmedi (hukum yok). Urun kodu degismedi."
+    "Canlı 3B: birleşik boşluk gövdesi, simetrik çıkıntı ve giriş adayı",
+    "Tekrar eden EN/BOY/derinlikteki boşluklar tek gövdede birleşiyor; biçim tekrar eden birimden okunuyor, simetrik çıkıntı çiftleri ve ölçülmüş giriş adayı işaretleniyor. Liste gövdeyi üstte, üyeleri girintili gösteriyor ve üyeleri çift saymıyor."
   ],
   "files": {
     "votex": "Votex.exe",
