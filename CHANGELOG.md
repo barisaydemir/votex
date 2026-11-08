@@ -1,3 +1,11 @@
+## 0.4.511 — 9 Kasım 2026
+
+### Yalnız Votex setup hattı
+
+- release betiği --only votex ile çalışıyor: Artemis derlemesi, paketi ve duman testi hiç başlamıyor; yeni-surum.bat bu hattı varsayılan yapar.
+- Votex setup ve kanal yayını önceki adımlarla aynı: sürüm senkronu, testler, Inno paketi, sessiz kurulum duman testi, kanal doğrulaması.
+- VOTEX 0.4.511 Windows setup üretildi.
+
 ## 0.4.510 — 9 Kasım 2026
 
 ### Canlı 3B: birleşik boşluk gövdesi, simetrik çıkıntı ve giriş adayı

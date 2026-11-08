@@ -23,7 +23,7 @@ echo.
 echo  ==========================================================
 echo   VOTEX - YENI SURUM + KURULUM PAKETLERI
 echo   Uretir: KURULUM_PAKETLERI\Votex_^<surum^>_Kurulum.exe
-echo           KURULUM_PAKETLERI\VotexArtemis_^<surum^>_Kurulum.exe
+echo           Artemis setup URETILMEZ ^(--only votex^)
 echo  ==========================================================
 echo.
 
@@ -143,8 +143,8 @@ echo   Baslik       : !TITLE!
 echo   Not 1        : !N1!
 if defined N2 echo   Not 2        : !N2!
 if defined N3 echo   Not 3        : !N3!
-echo   Yapilacak    : 8 dosyada surum senkronu + testler + Votex ve
-echo                  VotexArtemis derlemesi + iki Inno setup + duman testi
+echo   Yapilacak    : 8 dosyada surum senkronu + testler + yalniz Votex
+echo                  derlemesi + Votex Inno setup + duman testi ^(Artemis URETILMEZ^)
 echo  ----------------------------------------------------------
 echo.
 if defined DRY echo  [PROVA] Derleme ve yazma adimlari atlanacak.
@@ -155,10 +155,10 @@ REM ------------------------------------------------------------
 REM  4) Release
 REM ------------------------------------------------------------
 echo.
-echo  === RELEASE BASLIYOR - uzun surebilir: Rust derlemesi + iki setup ===
+echo  === RELEASE BASLIYOR - uzun surebilir: Rust derlemesi + Votex setup ===
 echo      (pencereyi kapatmayin; cikti asagida akar^)
 echo.
-call npm run release -- !KIND! --title "!TITLE!" -m "!N1!" !N2ARG! !N3ARG! !DRY!
+call npm run release -- !KIND! --title "!TITLE!" -m "!N1!" !N2ARG! !N3ARG! --only votex !DRY!
 set "RC=!ERRORLEVEL!"
 
 set "VER="
@@ -187,18 +187,18 @@ if defined DRY (
 if not "!RC!"=="0" goto :release_failed
 
 REM ------------------------------------------------------------
-REM  5) Cikti dogrulama (surum + iki paket)
+REM  5) Cikti dogrulama (surum + tek Votex paketi)
 REM ------------------------------------------------------------
 set "VX=KURULUM_PAKETLERI\Votex_!VER!_Kurulum.exe"
-set "AR=KURULUM_PAKETLERI\VotexArtemis_!VER!_Kurulum.exe"
+rem  Artemis paketi uretilmiyor (--only votex): AR beklenmiyor
 set "MISSING="
 if not exist "!VX!" set "MISSING=1"
-if not exist "!AR!" set "MISSING=1"
+rem  Artemis kontrolu yok
 if defined MISSING (
   echo.
   echo  [HATA] Release basarili gorunuyor ama beklenen paket(ler) yok:
   echo         !VX!
-  echo         !AR!
+  echo         (Artemis paketi bu hatta uretilmez)
   echo         Surum: !VER!
   goto :release_failed
 )
@@ -208,7 +208,7 @@ echo  ==========================================================
 echo   TAMAM - SURUM !VER!
 echo  ==========================================================
 for %%f in ("!VX!") do echo   Votex        : !VX!  - %%~zf bayt
-for %%f in ("!AR!") do echo   VotexArtemis : !AR!  - %%~zf bayt
+echo   Artemis      : uretilmedi ^(--only votex^)
 echo.
 echo   Kullaniciya bu klasorden verin: KURULUM_PAKETLERI
 echo   Kanal yayini ve guncelleme dogrulamasi release icinde yapildi.

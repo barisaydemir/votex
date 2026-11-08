@@ -118,10 +118,17 @@ export function resolveHashGateAction({ exeHash, stagedHash, skipBuild, nsisSetu
  * staging yazmadığı için eski/bayat staging'e bakmak yanlış "paket bayat"
  * hatası verirdi.
  */
-export function resolveArtifactLane({ noSetup = false, skipBuild = false } = {}) {
+export function resolveArtifactLane({ noSetup = false, skipBuild = false, only = "" } = {}) {
   const buildSetup = !noSetup;
+  // ÜRÜN SEÇİMİ (--only): Artemis hattı emekli (operatör kararı). "Yalnız Votex"
+  // denince Artemis DERLEMESİ, PAKETİ ve DUMAN TESTİ hiç başlamaz — ikinci Rust
+  // derlemesi dakikalar ve yüzlerce MB setup boşuna üretilmez.
+  const onlyProduct = only === "votex" || only === "artemis" ? only : "";
   return {
     buildSetup,
+    onlyProduct,
+    votexBuild: !skipBuild && onlyProduct !== "artemis",
+    artemisBuild: !skipBuild && onlyProduct !== "votex",
     binaryBuild: !skipBuild,
     setupHashGate: buildSetup && !skipBuild,
     installerSmoke: buildSetup && !skipBuild,
@@ -578,6 +585,7 @@ function printHelp() {
       "  · --channel-check-only: sürüm artırmadan yalnız kanal doğrulaması (mevcut sürüm kanalda mı?)\n" +
       "  · --publish-only [--dir <kanal>]: bump/derleme yok — mevcut derlemeyi kanallara yaz ve yazdıklarını doğrula\n" +
       "  · --dir <kanal>: yayını o klasöre daraltır (7. adım aynı klasörü doğrular)\n" +
+      "  · --only votex|artemis|both: yalnız o ürünün derlemesi/setup'ı/duman testi (varsayılan both)\n" +
       "Yayın VAR OLAN her kanala yazılır (depo kanalı + uygulamanın kayıtlı kanalı).\n" +
       "Her kanal uygulamanın kendi güncelleme okuma yoluyla sınanır: ekran \"Güncel\" ve\n" +
       "önceki sürümden \"Güncelleme hazır · a → b\" demeli (update_probe).\n" +
@@ -1060,6 +1068,7 @@ function main() {
   let keepSetups = DEFAULT_KEEP_SETUPS;
   let channelCheckOnly = false;
   let publishOnly = false;
+  let onlyArg = "";
   let dirArg = "";
   let dryRun = false;
 
@@ -1085,6 +1094,14 @@ function main() {
     }
     else if (a === "--channel-check-only") channelCheckOnly = true;
     else if (a === "--publish-only") publishOnly = true;
+    else if (a === "--only") {
+      const v = String(argv[++i] ?? "").trim().toLowerCase();
+      if (!["votex", "artemis", "both"].includes(v)) {
+        console.error(`❌ --only votex|artemis|both olmalı (verilen: ${v || "boş"}).`);
+        process.exit(1);
+      }
+      onlyArg = v === "both" ? "" : v;
+    }
     else if (a === "--dir") dirArg = argv[++i] ?? "";
     else if (a === "--dry-run") dryRun = true;
     else if (a === "-h" || a === "--help") return printHelp();
@@ -1205,7 +1222,7 @@ function main() {
   // üretilmeyeceğini CHANGELOG notu da okur. `!skipBuild && !dryRun` yazmak
   // yanlıştı: `--no-setup` hattında paket üretilmediği hâlde "Windows setup
   // üretildi" satırı düşüyordu (0.4.483'te ölçüldü).
-  const lane = resolveArtifactLane({ noSetup, skipBuild });
+  const lane = resolveArtifactLane({ noSetup, skipBuild, only: onlyArg });
 
   // 1–2. Senkronizasyon
   process.stdout.write(`\n📝 Sürüm senkronizasyonu (${dryRun ? "dry-run" : "yazılıyor"}):\n`);
@@ -1247,13 +1264,15 @@ function main() {
   }
 
   // 4. Üretim — iki program: Votex (elic) + VotexArtemis (LEGACY3DMAG)
-  if (lane.binaryBuild) {
+  if (!lane.votexBuild) {
+    console.log("--only artemis: Votex derlemesi ve setup'ı ÜRETİLMEDİ (yalnız VotexArtemis).");
+  } else if (lane.binaryBuild) {
     run(
       lane.buildSetup ? "NSIS Installer (tauri build)" : "Votex ikilisi (tauri build --no-bundle)",
       lane.buildSetup ? "npm run build:installer" : "npm run build:binary"
     );
   }
-  if (lane.innoSteps) {
+  if (lane.innoSteps && lane.votexBuild) {
     run(
       "Birleşik Setup (build_single_setup.py --skip-tauri)",
       "python modules/dft_packager/build_single_setup.py --skip-tauri"
@@ -1265,7 +1284,7 @@ function main() {
   //    hedefi olduğu için ona güvenilmez.
   const exe = "target/release/votex-elic.exe";
   const staged = "modules/dft_packager/staging/VOTEX/Votex.exe";
-  if (lane.setupHashGate && existsSync(join(ROOT, exe)) && existsSync(join(ROOT, staged))) {
+  if (lane.setupHashGate && lane.votexBuild && existsSync(join(ROOT, exe)) && existsSync(join(ROOT, staged))) {
     const a = sha256(exe);
     const b = sha256(staged);
     console.log(`\n🔑 votex.exe hash:      ${a.slice(0, 16)}…`);
@@ -1323,7 +1342,7 @@ function main() {
 
   const artemisExe = "target/release/votex-artemis.exe";
   const artemisStaged = "modules/dft_packager/staging_artemis/VotexArtemis/VotexArtemis.exe";
-  if (!skipBuild) {
+  if (!skipBuild && lane.artemisBuild) {
     // 6. İkinci program: VotexArtemis — aynı kaynak, LEGACY3DMAG arayüzü.
     //    İkili votex-artemis.exe olarak saklanır; birleşik Artemis setup'ı
     //    Inno ile doğrudan staging'den paketlenir (iç içe Tauri setup yok).
@@ -1338,7 +1357,7 @@ function main() {
       );
     }
   }
-  if (lane.setupHashGate && existsSync(join(ROOT, artemisExe)) && existsSync(join(ROOT, artemisStaged))) {
+  if (lane.setupHashGate && lane.artemisBuild && existsSync(join(ROOT, artemisExe)) && existsSync(join(ROOT, artemisStaged))) {
     const a = sha256(artemisExe);
     const b = sha256(artemisStaged);
     console.log(`\n🔑 votex-artemis.exe hash:     ${a.slice(0, 16)}…`);
@@ -1348,6 +1367,8 @@ function main() {
       process.exit(1);
     }
     console.log("✅ Artemis hash'leri birebir aynı — paket taze Artemis derlemesi içeriyor.");
+  } else if (!lane.artemisBuild) {
+    console.log("--only votex: Artemis paketi üretilmedi — doğrulanacak Artemis ikilisi yok.");
   } else if (!lane.setupHashGate) {
     console.log(
       "\n⏭️  Artemis paket hash'i doğrulanmadı — " +
@@ -1370,7 +1391,7 @@ function main() {
     try {
       run(
         "Kurulum duman testi (sessiz kur → doğrula → kaldır)",
-        `node scripts/installerSmoke.mjs --version ${version}`
+        `node scripts/installerSmoke.mjs --version ${version}${lane.onlyProduct ? ` --only ${lane.onlyProduct}` : ""}`
       );
     } catch {
       console.error("\n❌ KURULUM DUMAN TESTİ BAŞARISIZ — paket yayınlanmadı.");
@@ -1385,15 +1406,24 @@ function main() {
     console.log("\n⏭️  Kurulum duman testi atlandı (--skip-installer-smoke).");
   }
 
+  const votexArtifacts = [
+    `KURULUM_PAKETLERI/Votex_${version}_Kurulum.exe`,
+    `modules/dft_packager/dist/DFT_Suite_Setup_${version}.exe`,
+    `target/release/bundle/nsis/Votex_${version}_x64-setup.exe`,
+  ];
+  const artemisArtifacts = [
+    `KURULUM_PAKETLERI/VotexArtemis_${version}_Kurulum.exe`,
+    `modules/dft_packager/dist/VotexArtemis_Setup_${version}.exe`,
+  ];
   const artifacts = lane.buildSetup
     ? [
-        `KURULUM_PAKETLERI/Votex_${version}_Kurulum.exe`,
-        `modules/dft_packager/dist/DFT_Suite_Setup_${version}.exe`,
-        `target/release/bundle/nsis/Votex_${version}_x64-setup.exe`,
-        `KURULUM_PAKETLERI/VotexArtemis_${version}_Kurulum.exe`,
-        `modules/dft_packager/dist/VotexArtemis_Setup_${version}.exe`,
+        ...(lane.votexBuild ? votexArtifacts : []),
+        ...(lane.artemisBuild ? artemisArtifacts : []),
       ]
-    : ["target/release/votex-elic.exe", "target/release/votex-artemis.exe"];
+    : [
+        ...(lane.votexBuild ? ["target/release/votex-elic.exe"] : []),
+        ...(lane.artemisBuild ? ["target/release/votex-artemis.exe"] : []),
+      ];
   console.log(lane.buildSetup ? "\n📦 Üretilen paketler:" : "\n📦 Üretilen ikililer (setup yok):");
   for (const rel of artifacts) {
     const abs = join(ROOT, rel);
@@ -1473,7 +1503,9 @@ function main() {
   console.log(
     lane.buildSetup
       ? `\n🎉 VOTEX ${version} TAMAM — Votex: KURULUM_PAKETLERI/Votex_${version}_Kurulum.exe` +
-          ` · VotexArtemis: KURULUM_PAKETLERI/VotexArtemis_${version}_Kurulum.exe`
+          (lane.artemisBuild
+            ? ` · VotexArtemis: KURULUM_PAKETLERI/VotexArtemis_${version}_Kurulum.exe`
+            : ` · VotexArtemis: ÜRETİLMEDİ (--only votex)`)
       : `\n🎉 VOTEX ${version} TAMAM — kanal yayınlandı, setup ÜRETİLMEDİ (--no-setup).` +
           `\n   Güncelleme: uygulama → SİSTEM > Güncelleme (installer çalıştırılmaz).`
   );

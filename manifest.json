@@ -1,13 +1,15 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.510",
-  "votexVersion": "0.4.510",
+  "version": "0.4.511",
+  "votexVersion": "0.4.511",
   "vpeVersion": "",
   "releasedAt": "2026-11-09",
   "notes": [
-    "Canlı 3B: birleşik boşluk gövdesi, simetrik çıkıntı ve giriş adayı",
-    "Tekrar eden EN/BOY/derinlikteki boşluklar tek gövdede birleşiyor; biçim tekrar eden birimden okunuyor, simetrik çıkıntı çiftleri ve ölçülmüş giriş adayı işaretleniyor. Liste gövdeyi üstte, üyeleri girintili gösteriyor ve üyeleri çift saymıyor."
+    "Yalnız Votex setup hattı",
+    "release betiği --only votex ile çalışıyor: Artemis derlemesi, paketi ve duman testi hiç başlamıyor; yeni-surum.bat bu hattı varsayılan yapar.",
+    "Votex setup ve kanal yayını önceki adımlarla aynı: sürüm senkronu, testler, Inno paketi, sessiz kurulum duman testi, kanal doğrulaması.",
+    "VOTEX 0.4.511 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
