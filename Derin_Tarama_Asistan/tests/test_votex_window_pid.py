@@ -10,6 +10,7 @@ import json
 
 import actions.votex_chat as vc
 import actions.votex_vision as vv
+import actions.windows_utils as wu
 from actions.windows_utils import find_window_hwnd_by_pid
 
 
@@ -106,7 +107,6 @@ def test_without_bridge_pid_capture_falls_back_to_title(monkeypatch, tmp_path):
 def test_bridge_pid_is_read_from_health(monkeypatch):
     monkeypatch.setattr(vc, "_http_json", lambda method, path, payload=None: {"ok": True, "pid": 777})
     assert vc.fetch_health()["pid"] == 777
-    assert vv._bridge_pid.__name__ == "_bridge_pid"  # gerçek fonksiyon yerinde
 
     monkeypatch.setattr(vc, "_http_json", lambda *a, **k: {"ok": True})
     assert "pid" not in (vc.fetch_health() or {})
@@ -121,3 +121,44 @@ def test_bridge_pid_is_read_from_health(monkeypatch):
 def test_zero_pid_never_matches_a_window():
     # PID bilinmiyorken pencere araması YAPILMAZ (yanlış eşleşme riski yok).
     assert find_window_hwnd_by_pid(0) == 0
+
+
+def _fake_capture_env(monkeypatch, *, pid_hwnd):
+    """Gerçek capture_window gövdesini Win32 olmadan koşturur."""
+    from PIL import Image
+
+    monkeypatch.setattr(wu, "IS_WINDOWS", True)
+    monkeypatch.setattr(wu, "_ensure_dpi_aware", lambda: None)
+    monkeypatch.setattr(wu, "get_window_hwnd_and_title", lambda target: (0, "", ""))
+    monkeypatch.setattr(wu, "find_window_hwnd_by_pid", lambda pid: pid_hwnd)
+    monkeypatch.setattr(wu, "get_window_title", lambda hwnd: "Votex 0.4.569")
+    monkeypatch.setattr(wu, "window_pid", lambda hwnd: 4242)
+    monkeypatch.setattr(wu, "_window_rect", lambda hwnd: (0, 0, 200, 120))
+    monkeypatch.setattr(wu, "_monitor_rect_for_hwnd", lambda hwnd: (0, 0, 200, 120))
+    monkeypatch.setattr(wu, "_capture_hwnd_printwindow", lambda hwnd: Image.new("RGB", (200, 120)))
+    monkeypatch.setattr(wu, "_looks_blank", lambda im: False)
+    monkeypatch.setattr(wu, "_log_capture", lambda msg: None)
+    monkeypatch.setattr(wu, "raise_window_topmost", lambda *a, **k: False)
+
+
+def test_capture_by_pid_succeeds(monkeypatch, tmp_path):
+    """PID kapısı açıkken yakalama GERÇEKTEN çalışmalı (gölgeleme regresyonu)."""
+    _fake_capture_env(monkeypatch, pid_hwnd=111)
+    out = tmp_path / "shot.png"
+    ok, detail, payload = wu.capture_window(
+        "Votex", output_path=out, clip_to_window=True, expect_pid=4242
+    )
+    assert ok is True, detail
+    assert payload["detail"] == "window_crop_printwindow", payload
+    assert payload["hwnd"] == 111
+    assert payload["window_pid"] == 4242
+    assert out.exists() and out.stat().st_size > 0
+
+
+def test_capture_without_pid_window_reports_clearly(monkeypatch, tmp_path):
+    _fake_capture_env(monkeypatch, pid_hwnd=0)
+    ok, detail, payload = wu.capture_window(
+        "Votex", output_path=tmp_path / "shot.png", clip_to_window=True, expect_pid=4242
+    )
+    assert ok is False
+    assert "4242" in detail and payload == {}

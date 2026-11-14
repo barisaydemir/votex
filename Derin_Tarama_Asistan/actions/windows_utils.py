@@ -575,8 +575,12 @@ def window_pid(hwnd: int) -> int:
         return 0
 
 
-def window_title(hwnd: int) -> str:
-    """Pencere başlığı (pencere yoksa boş dize)."""
+def get_window_title(hwnd: int) -> str:
+    """Pencere başlığı (pencere yoksa boş dize).
+
+    Ad `window_title` DEĞİL: `capture_window` içinde aynı adlı yerel değişken
+    bu yardımcıyı gölgeliyordu ("'str' object is not callable").
+    """
     if not IS_WINDOWS or not hwnd:
         return ""
     try:
@@ -658,7 +662,7 @@ def capture_window(
             if not pid_hwnd:
                 return False, f"PID {int(expect_pid)} icin gorunur pencere yok.", {}
             hwnd = pid_hwnd
-            window_title = window_title(hwnd) or window_title
+            window_title = get_window_title(hwnd) or window_title
 
         if target != "active_window" and not hwnd:
             return False, f"'{target}' isimli pencere bulunamadi.", {}
