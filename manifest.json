@@ -1,30 +1,40 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.567",
-  "votexVersion": "0.4.567",
+  "version": "0.4.568",
+  "votexVersion": "0.4.568",
   "vpeVersion": "",
   "releasedAt": "2026-11-14",
   "notes": [
-    "Temiz agactan yayin: kaynak izi tek commit'e bagli",
-    "0.4.566 kirli agactan derlenmisti (manifest source.dirty=true, 319 dosya). 0.4.567 ayni kodu temiz agactan derler: manifest source.dirty=false ve gitSha tek bir commit'i gosterir, boylece 'hangi kod calisiyor' sorusu tahmine kalmaz.",
-    "Yerel birikim de commit'lendi (canli katman, DTA modulleri, olcum betikleri); agir olcum artefaktlari ve .aethon_keys ignore'da."
+    "54",
+    "54",
+    "VOTEX 0.4.568 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "94a50638e0f911fa8dd58d1c288d514f6003938b",
+    "gitSha": "7c7ab155096619f070723acdbecf6b2890b7799e",
     "branch": "cursor/legacy-dik-viewer-fixes",
-    "dirty": false,
-    "dirtyCount": 0,
-    "dirtyFiles": []
+    "dirty": true,
+    "dirtyCount": 9,
+    "dirtyFiles": [
+      "M CHANGELOG.md",
+      "M Cargo.lock",
+      "M modules/dft_packager/DFT_Suite.iss",
+      "M modules/dft_packager/build_single_setup.py",
+      "M package-lock.json",
+      "M package.json",
+      "M src-tauri/Cargo.toml",
+      "M src-tauri/tauri.artemis.conf.json",
+      "M src-tauri/tauri.conf.json"
+    ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.567",
+  "dtaVersion": "0.4.568",
   "dtaUi": {
-    "version": "0.4.567",
+    "version": "0.4.568",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

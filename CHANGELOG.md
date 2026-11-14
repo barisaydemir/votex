@@ -1,3 +1,10 @@
+## 0.4.568 — 14 Kasım 2026
+
+### 54
+
+- 54
+- VOTEX 0.4.568 Windows setup üretildi.
+
 ## 0.4.567 — 14 Kasım 2026
 
 ### Temiz agactan yayin: kaynak izi tek commit'e bagli
