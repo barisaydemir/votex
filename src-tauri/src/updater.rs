@@ -412,10 +412,34 @@ fn staging_dir() -> PathBuf {
     local.join("Programs").join("VOTEX").join("update_staging")
 }
 
+/// Klasör bir git çalışma ağacının İÇİNDE mi?
+///
+/// Yalnız klasörün kendisine değil ÜST dizinlere de bakılır: depoda
+/// `Derin_Tarama_Asistan/` klasörünün kendi `.git`'i yoktur (`.git` depo
+/// kökündedir), o yüzden tek seviyelik kontrol repoyu "kurulum" sanıp kanal
+/// yayınının geliştiricinin çalışma ağacını ezmesine izin veriyordu.
+/// `.git` dizin ya da dosya olabilir (worktree/submodule); ikisi de sayılır.
+fn is_git_worktree(dir: &Path) -> bool {
+    dir.ancestors()
+        .filter(|d| !d.as_os_str().is_empty())
+        .any(|d| d.join(".git").exists())
+}
+
+/// DTA yükünün yazılabileceği KURULU klasör mü? (saf; ayar okumaz)
+///
+/// Kurulum sayılması için `ui.py` olmalı ve klasör git çalışma ağacında
+/// olmamalı — geliştirme kopyası güncellenmez.
+fn dta_install_target(dir: &Path) -> Option<PathBuf> {
+    if !dir.join("ui.py").is_file() || is_git_worktree(dir) {
+        return None;
+    }
+    Some(dir.to_path_buf())
+}
+
 /// Kurulu DTA klasörü — ayarlardaki başlatma yolundan (`launcher.py`/
-/// `baslat.vbs`) çıkar. Geliştirme kopyası (içinde `.git` olan kaynak ağacı)
-/// GÜNCELLENMEZ: kanal yayını operatörün deposunu ezmemeli; `ui.py` yoksa da
-/// o klasör DTA sayılmaz.
+/// `baslat.vbs`) çıkar. Geliştirme kopyası (kendisinde YA DA üst dizinlerinde
+/// `.git` olan kaynak ağacı) GÜNCELLENMEZ: kanal yayını operatörün deposunu
+/// ezmemeli; `ui.py` yoksa da o klasör DTA sayılmaz.
 pub fn dta_install_dir() -> Option<PathBuf> {
     let s = load_settings();
     let raw = s.dta_launch_path.trim();
@@ -428,10 +452,7 @@ pub fn dta_install_dir() -> Option<PathBuf> {
     } else {
         path.parent()?.to_path_buf()
     };
-    if !dir.join("ui.py").is_file() || dir.join(".git").exists() {
-        return None;
-    }
-    Some(dir)
+    dta_install_target(&dir)
 }
 
 /// Kurulu derlemenin kaynak parmak izi — ikilinin yanındaki `build_meta.json`.
@@ -937,6 +958,51 @@ mod tests {
         assert_eq!(read_dta_version(&dir).as_deref(), Some("0.4.566"));
         fs::write(dir.join("dta_ui_version.txt"), "  \n").unwrap();
         assert!(read_dta_version(&dir).is_none());
+    }
+
+    #[test]
+    fn dta_install_target_refuses_a_repo_worktree() {
+        // Depo kökünde .git, DTA bir alt klasörde (bu makinedeki gerçek durum:
+        // D:\votex_Artemis\.git + D:\votex_Artemis\Derin_Tarama_Asistan).
+        let repo = tmp("dta-repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        let dta = repo.join("Derin_Tarama_Asistan");
+        fs::create_dir_all(&dta).unwrap();
+        fs::write(dta.join("ui.py"), "print('ui')\n").unwrap();
+        assert!(
+            dta_install_target(&dta).is_none(),
+            "depo içindeki DTA kurulum sayılmamalı"
+        );
+        assert!(is_git_worktree(&dta));
+
+        // Daha derin gömülme de yakalanır.
+        let deep = repo.join("a/b/Derin_Tarama_Asistan");
+        fs::create_dir_all(&deep).unwrap();
+        fs::write(deep.join("ui.py"), "x\n").unwrap();
+        assert!(dta_install_target(&deep).is_none());
+
+        // `.git` dosya da olabilir (worktree/submodule).
+        let wt = tmp("dta-worktree");
+        fs::write(wt.join(".git"), "gitdir: ../x\n").unwrap();
+        let nested = wt.join("Derin_Tarama_Asistan");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(nested.join("ui.py"), "x\n").unwrap();
+        assert!(dta_install_target(&nested).is_none());
+    }
+
+    #[test]
+    fn dta_install_target_accepts_a_standalone_install() {
+        let dir = tmp("dta-standalone");
+        fs::write(dir.join("ui.py"), "x\n").unwrap();
+        assert!(
+            !is_git_worktree(&dir),
+            "test ortamı: geçici klasörün üst dizinlerinde .git olmamalı"
+        );
+        assert_eq!(dta_install_target(&dir), Some(dir.clone()));
+
+        // ui.py yoksa kurulum değil.
+        let empty = tmp("dta-noui");
+        assert_eq!(dta_install_target(&empty), None);
     }
 
     #[test]
