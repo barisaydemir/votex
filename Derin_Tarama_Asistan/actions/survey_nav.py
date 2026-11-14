@@ -1,4 +1,11 @@
-"""ELIC saha taramasi: kose kaydi, 4. kose hesabi, sesli yonlendirme."""
+"""Saha taramasi: kose kaydi, 4. kose hesabi, sesli yonlendirme.
+
+PROFIL YONLENDIRMESI (tek yer):
+- `artemis_legacy3dmag` (VOTEX) → konum/bas CANLI 3D özetindeki `pose`dan gelir
+  (`votex_live3d`); konum ölçülmediyse "konum ölçülmedi" denir, uydurulmaz.
+- `proton_elic` → eski ELIC yolu AYNEN durur (ELIC penceresi + HUD okuma);
+  VOTEX pozu bu profilde okunmaz.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +17,12 @@ from pathlib import Path
 from typing import Any
 
 from actions.compass_reader import read_elic_hud
+from actions.relative_targets import pose_from_snapshot
+from actions.sensor_validation import (
+    DEVICE_PROFILE_PROTON_ELIC,
+    normalize_device_profile,
+)
+from actions.votex_session import last_snapshot
 from actions.windows_utils import capture_window
 from app_config import get_app_config_value
 from core.license_manager import max_corners_allowed
@@ -50,7 +63,8 @@ def _save_session(data: dict[str, Any]) -> None:
     SESSION_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-def _capture_hud() -> tuple[bool, str, dict[str, Any]]:
+def _capture_elic_hud() -> tuple[bool, str, dict[str, Any]]:
+    """ELIC yolu (profil `proton_elic`): pencere yakala + HUD oku — DEĞİŞMEDİ."""
     target = str(get_app_config_value("elic_window_title", "Proton ELIC") or "Proton ELIC").strip()
     depth_cap = float(get_app_config_value("elic_depth_cap_m", 10) or 10)
     ok, detail, payload = capture_window(target)
@@ -68,6 +82,29 @@ def _capture_hud() -> tuple[bool, str, dict[str, Any]]:
             pass
 
 
+def _capture_votex_pose() -> tuple[bool, str, dict[str, Any]]:
+    """VOTEX pozu (DTA'ya en son gelen özetten); bu profilde ekran OCR'ı yok."""
+    snapshot = last_snapshot()
+    if not snapshot:
+        return False, "VOTEX özeti yok — CANLI 3D > 🧠 DTA'ya özet gönderilmeli", {}
+    pose = pose_from_snapshot(snapshot)
+    return True, "ok", {
+        "heading_deg": pose.heading_deg,
+        "x_m": pose.x_m,
+        "y_m": pose.y_m,
+        "depth_m": None,
+        "surface_ref_ok": None,
+        "note": pose.note,
+    }
+
+
+def _capture_hud(device_profile: str | None = None) -> tuple[bool, str, dict[str, Any]]:
+    """Profilin kendi kaynağı: ELIC → HUD, VOTEX → CANLI 3D pozu."""
+    if normalize_device_profile(device_profile) == DEVICE_PROFILE_PROTON_ELIC:
+        return _capture_elic_hud()
+    return _capture_votex_pose()
+
+
 def start_survey(width_m: float, length_m: float) -> str:
     w = max(1.0, float(width_m or 1))
     l = max(1.0, float(length_m or 1))
@@ -83,7 +120,7 @@ def start_survey(width_m: float, length_m: float) -> str:
     return f"Tarama baslatildi. Saha boyutu {w:.0f} x {l:.0f} metre. Birinci koseye gidip 'kose bir' deyin."
 
 
-def mark_survey_corner(corner_index: int) -> str:
+def mark_survey_corner(corner_index: int, device_profile: str | None = None) -> str:
     session = _load_session()
     if not session.get("active"):
         return "Once taramayi baslatin. Ornek: 'Taramayi baslat, on metre on bes metre'."
@@ -106,17 +143,27 @@ def mark_survey_corner(corner_index: int) -> str:
     if any(int(c.get("index", 0)) == idx for c in corners):
         return f"Kose {idx} zaten isaretlendi."
 
-    ok, detail, hud = _capture_hud()
+    ok, detail, hud = _capture_hud(device_profile)
     if not ok:
-        return f"ELIC ekrani alinamadi: {detail}"
+        source = (
+            "ELIC ekrani alinamadi"
+            if normalize_device_profile(device_profile) == DEVICE_PROFILE_PROTON_ELIC
+            else "VOTEX pozu alinamadi"
+        )
+        return f"{source}: {detail}"
 
     w = float(session.get("width_m", 1))
     l = float(session.get("length_m", 1))
     rx, ry = CORNER_POSITIONS.get(idx, (0.0, 0.0))
+    # Konum ÖLÇÜLDÜYSE köşe gerçek noktadır; ölçülmediyse dikdörtgen sırası
+    # kullanılır ve metin bunu söyler (uydurma konum yazılmaz).
+    pose_x = hud.get("x_m")
+    pose_y = hud.get("y_m")
+    measured = pose_x is not None and pose_y is not None
     corner = SurveyCorner(
         index=idx,
-        x_m=rx * w,
-        y_m=ry * l,
+        x_m=float(pose_x) if measured else rx * w,
+        y_m=float(pose_y) if measured else ry * l,
         heading_deg=hud.get("heading_deg"),
         depth_m=hud.get("depth_m"),
         surface_ref_ok=hud.get("surface_ref_ok"),
@@ -126,8 +173,15 @@ def mark_survey_corner(corner_index: int) -> str:
     session["corners"] = corners
 
     msg = (
-        f"Kose {idx} kaydedildi. Konum ({corner.x_m:.1f}, {corner.y_m:.1f}) m. "
-        f"Pusula: {hud.get('heading_cardinal') or hud.get('heading_deg') or 'okunamadi'}. "
+        f"Kose {idx} kaydedildi. Konum ({corner.x_m:.1f}, {corner.y_m:.1f}) m"
+        + (" (ölçüldü). " if measured else " (konum ölçülmedi; dikdörtgen sırası). ")
+        + "Pusula: "
+        + (
+            str(hud.get("heading_cardinal"))
+            if hud.get("heading_cardinal")
+            else (f"{hud['heading_deg']}" if hud.get("heading_deg") is not None else "ölçülmedi")
+        )
+        + ". "
     )
     if corner.depth_m is not None:
         msg += f"Derinlik: {corner.depth_m:.1f} m. "
@@ -227,7 +281,7 @@ CARDINAL_NAMES = [
 ]
 
 
-def get_navigation_guidance() -> str:
+def get_navigation_guidance(device_profile: str | None = None) -> str:
     session = _load_session()
     if not session.get("active"):
         return "Aktif tarama yok. Once 'taramayi baslat' deyin."
@@ -242,9 +296,9 @@ def get_navigation_guidance() -> str:
         session["corner4"] = c4
         _save_session(session)
 
-    ok, detail, hud = _capture_hud()
+    ok, detail, hud = _capture_hud(device_profile)
     if not ok:
-        return f"Yonlendirme icin ELIC ekrani alinamadi: {detail}"
+        return f"Yonlendirme icin konum alinamadi: {detail}"
 
     corners = session.get("corners") or []
     if corners:

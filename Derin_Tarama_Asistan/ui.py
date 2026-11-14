@@ -1,7 +1,7 @@
 """
-JARVIS Windows — UI v3
+Derin Tarama Asistan (DTA) — VOTEX CANLI 3D arayüzü
 Concentric teal rings · Segmented arcs
-RÜZGARTOLGAY tarafından yapılmıştır — CanFPV tarafından özelleştirildi
+Üretici: Barış Aydemir — Digital Future Tech
 """
 
 import os, time, math, random, signal, threading
@@ -12,6 +12,25 @@ from pathlib import Path
 import psutil
 from PIL import Image, ImageTk
 
+# Yerleşim sabitleri + hesabı TEK kaynakta: dta_layout (saf, tkinter'sız).
+# Buradaki adlar geriye dönük import'lar için yeniden dışa aktarılır
+# (`from ui import INPUT_H` gibi).
+from dta_layout import (
+    CHAT_ROW_GAP,
+    CONTROL_H,
+    CONTROL_H_TABLET,
+    FOOTER_H,
+    HDR_H,
+    HDR_H_TABLET,
+    H_TABLET,
+    H_TARGET,
+    INPUT_H,
+    LEFT_W_T,
+    RIGHT_W_T,
+    W_TABLET,
+    W_TARGET,
+    compute_layout,
+)
 from app_config import (
     has_gemini_api_key,
     is_panel_hide_quiet,
@@ -30,7 +49,6 @@ from core.license_manager import (
     license_banner_text,
     require_valid_license,
 )
-from actions.elic_recorder import get_recorder, pause_recording, start_recording, stop_recording
 from actions.weather import get_weather_summary
 from actions.windows_utils import open_url, play_audio_file
 from actions.survey_nav import get_survey_ui_state
@@ -59,23 +77,27 @@ def _assistant_name() -> str:
 
 
 SYSTEM_NAME = _assistant_name()
-MODEL_BADGE = f"{PRODUCT_SHORT} · DERİN TARAMA"
+# Arayüz kimliği tek yerde: başlık, rozet, alt başlık ve splash buradan türer.
+UI_BRAND = "VOTEX CANLI 3D"
+MODEL_BADGE = f"{PRODUCT_SHORT} · {UI_BRAND}"
+WINDOW_TITLE = f"{SYSTEM_NAME} · {UI_BRAND}"
 
 # ── Renk paleti ──────────────────────────────────────────────────────────────
-C_BG      = "#020617"
-C_PRI     = "#3b82f6"
-C_ORG     = "#f97316"
-C_ORG2    = "#fb923c"
-C_MID     = "#1e3a8a"
-C_DIM     = "#0f172a"
-C_DIMMER  = "#020617"
-C_TEXT    = "#bfdbfe"
-C_PANEL   = "#0b1120"
-C_GREEN   = "#10b981"
-C_RED     = "#ef4444"
-C_MUTED   = "#be123c"
-C_BLUE    = "#60a5fa"
-C_GOLD    = "#eab308"
+# VOTEX paleti (ui/styles.css ile aynı aksanlar)
+C_BG      = "#070a0e"
+C_PRI     = "#3edc8c"
+C_ORG     = "#e8a020"
+C_ORG2    = "#f2b84b"
+C_MID     = "#7a8a96"
+C_DIM     = "#2a3b47"
+C_DIMMER  = "#070a0e"
+C_TEXT    = "#e6edf2"
+C_PANEL   = "#0d141a"
+C_GREEN   = "#3edc8c"
+C_RED     = "#e23a3a"
+C_MUTED   = "#b83232"
+C_BLUE    = "#3aa8ff"
+C_GOLD    = "#e8a020"
 
 # Orb durum renkleri
 ORB_COLORS = {
@@ -89,18 +111,11 @@ ORB_COLORS = {
 }
 
 # ── Boyutlar ─────────────────────────────────────────────────────────────────
-W_TARGET = 2200
-H_TARGET = 1320
-W_TABLET = 420
-H_TABLET = 780
-LEFT_W_T = 400
-RIGHT_W_T = 410
-HDR_H    = 72
-HDR_H_TABLET = 58
-FOOTER_H = 26
-INPUT_H  = 34
-CONTROL_H = 146
-CONTROL_H_TABLET = 108
+# Değerler `dta_layout`ta tanımlı ve yukarıda import edildi; yerleşim hesabı da
+# orada (saf) — burada ikinci bir formül yazma, test matrisi orayı ölçüyor.
+#   W_TARGET · H_TARGET · W_TABLET · H_TABLET · LEFT_W_T · RIGHT_W_T ·
+#   HDR_H · HDR_H_TABLET · FOOTER_H · INPUT_H · CHAT_ROW_GAP ·
+#   CONTROL_H · CONTROL_H_TABLET
 
 VOICES = ["Charon", "Puck", "Aoede", "Kore", "Fenrir", "Leda", "Orus", "Zephyr"]
 
@@ -154,8 +169,9 @@ STATE_LABELS_TR = {
     "ERROR": "BAĞLANTI HATASI",
 }
 DEVICE_PROFILE_LABELS = {
+    # Yalnız geriye dönük profil sözleşmesi; çalışma zamanı bu profili reddeder.
     "proton_elic": "PROTON ELIC",
-    "artemis_legacy3dmag": "ARTEMIS / LEGACY3DMAG",
+    "artemis_legacy3dmag": "VOTEX · CANLI 3D",
 }
 
 
@@ -537,7 +553,7 @@ class JarvisUI:
         self.root = tk.Tk()
         self._tablet_mode = is_tablet_ui()
         self.root.configure(bg=C_BG)
-        self.root.title(_assistant_name())
+        self.root.title(WINDOW_TITLE)
         self.root.update_idletasks()
 
         sw = max(320, int(self.root.winfo_screenwidth() or 800))
@@ -570,8 +586,8 @@ class JarvisUI:
         # Grift Text'ten ONCE koyu splash — beyaz ekran donmasini engeller
         self._boot_splash = tk.Label(
             self.root,
-            text="Derin Tarama Asistan\nYukleniyor...",
-            fg="#7ee8d8",
+            text=f"{SYSTEM_NAME}\n{UI_BRAND}",
+            fg=C_PRI,
             bg=C_BG,
             font=("Segoe UI", 14, "bold"),
             justify="center",
@@ -584,7 +600,7 @@ class JarvisUI:
         _ui_boot(f"splash ok tablet={self._tablet_mode} geo={_geo}")
         for delay in (80, 220, 600, 1200):
             self.root.after(delay, self._force_startup_size)
-        # Tablette ELIC sürekli öne geliyordu — topmost kalsın
+        # Tablette panel sürekli öne geliyordu — topmost kalsın
         if self._tablet_mode:
             self.root.attributes("-topmost", True)
         else:
@@ -611,7 +627,7 @@ class JarvisUI:
         self.pulse_r         = []
         self.status_blink    = True
         self._jarvis_state   = "INITIALISING"
-        self._device_profile = "proton_elic"
+        self._device_profile = "artemis_legacy3dmag"
         self._user_speaking_until = 0.0
 
         # ── Health overlay ───────────────────────────────────────────────────
@@ -644,11 +660,6 @@ class JarvisUI:
             "panel_w": min(300, self.W - 16) if self._tablet_mode else 320,
             "panel_h": 322 if self._tablet_mode else 342,
         }
-        # Baslik pencere adi — guncel urun adi
-        try:
-            self.root.title(_assistant_name())
-        except Exception:
-            pass
         self.setup_frame = None
         self.api_entry = None
         self.youtube_api_entry = None
@@ -758,26 +769,25 @@ class JarvisUI:
         self.bg.place(x=0, y=0)
 
         # ── Log ──────────────────────────────────────────────────────────────
-        self.log_frame = tk.Frame(self.root, bg="#030e0e",
+        self.log_frame = tk.Frame(self.root, bg=C_PANEL,
                                   highlightbackground=C_MID,
                                   highlightthickness=1)
         self.log_frame.place(x=self.CHAT_X, y=self.CHAT_Y,
                              width=self.CHAT_W, height=self.CHAT_H)
         self.log_text = tk.Text(
-            self.log_frame, fg=C_TEXT, bg="#030e0e",
+            self.log_frame, fg=C_TEXT, bg=C_PANEL,
             insertbackground=C_TEXT, borderwidth=0,
             wrap="word", font=font_body(11 if self._tablet_mode else 12),
             padx=12, pady=8)
         self.log_text.pack(fill="both", expand=True)
         self.log_text.configure(state="disabled")
-        self.log_text.tag_config("you", foreground="#d0f0ee")
+        self.log_text.tag_config("you", foreground=C_TEXT)
         self.log_text.tag_config("ai",  foreground=C_PRI)
         self.log_text.tag_config("sys", foreground=C_GOLD)
         self.log_text.tag_config("err", foreground=C_RED)
         _ui_boot("Text ok")
 
-        self._build_input_bar(self.CHAT_W)
-        self._build_rec_buttons()
+        self._build_input_bar()
         self._build_mute_button()
         self._build_pause_button()
         self._build_shutdown_button()
@@ -888,7 +898,7 @@ class JarvisUI:
         self.root.update_idletasks()
 
     def bring_to_front(self):
-        """ELIC yakalama sonrasi DTA'yi one al (tablet topmost).
+        """VOTEX yakalama sonrası DTA'yi öne al (tablet topmost).
         VOTEX paneli pencereyi tray'e gizlediyse no-op: pencere, panel
         'D'yi göster' isteklendikçe gizli kalmalı (kendi kendine restore yok).
         """
@@ -953,57 +963,35 @@ class JarvisUI:
         self._resize_surface(sw, sh)
 
     def _set_layout_metrics(self, width: int, height: int):
-        self.W = int(width)
-        self.H = int(height)
-        hdr = HDR_H_TABLET if self._tablet_mode else HDR_H
-        control_h = CONTROL_H_TABLET if self._tablet_mode else CONTROL_H
+        """Yerleşimi uygular — hesap saf modülde (`dta_layout.compute_layout`).
 
-        if self._tablet_mode:
-            # Ortalama (FCX) bozulmasin: chat ayri, merkez W/2
-            self.LEFT_W = 0
-            self.RIGHT_W = 0
-            orb_area_h = max(150, int(self.H * 0.28))
-            self.FCX = self.W // 2
-            self.FCY = hdr + orb_area_h // 2 + 2
-            self.FACE = min(int(orb_area_h * 0.82), int(self.W * 0.42), 160)
-            self.CENTER_X0 = 0
-            self.CENTER_X1 = self.W
-            self.CTRL_X = 10
-            self.CTRL_Y = hdr + orb_area_h
-            self.CTRL_W = self.W - 20
-            self.CHAT_PANEL_X = 8
-            self.CHAT_PANEL_W = max(200, self.W - 16)
-            chat_top = self.CTRL_Y + control_h + 2
-            self.CHAT_PANEL_Y = chat_top
-            self.CHAT_PANEL_H = max(160, self.H - chat_top - FOOTER_H - 6)
-        else:
-            self.LEFT_W = min(LEFT_W_T, int(self.W * 0.23))
-            self.RIGHT_W = min(RIGHT_W_T, int(self.W * 0.25))
-            orb_area_h = self.H - hdr - control_h - FOOTER_H - 24
-            center_w = self.W - self.LEFT_W - self.RIGHT_W
-            self.FCX = self.LEFT_W + center_w // 2
-            self.FCY = hdr + orb_area_h // 2 + 6
-            self.FACE = min(int(orb_area_h * 0.90), int(center_w * 0.86), 860)
-            self.CENTER_X0 = self.LEFT_W
-            self.CENTER_X1 = self.W - self.RIGHT_W
-            self.CTRL_X = self.LEFT_W + 18
-            self.CTRL_Y = hdr + orb_area_h + 2
-            self.CTRL_W = center_w - 36
-            self.CHAT_PANEL_X = max(8, self.W - self.RIGHT_W + 8)
-            self.CHAT_PANEL_Y = hdr + 8
-            self.CHAT_PANEL_H = self.H - hdr - FOOTER_H - 16
-            self.CHAT_PANEL_W = max(120, self.RIGHT_W - 14)
-
-        self._hdr_h = hdr
-        self._control_h = control_h
-        self.CHAT_X = self.CHAT_PANEL_X + 8
-        self.CHAT_Y = self.CHAT_PANEL_Y + (28 if self._tablet_mode else 34)
-        self.CHAT_W = self.CHAT_PANEL_W - 16
-        # Altta yazı satırı + VOTEX butonu (2. satır) — chat yüksekliğini buna göre kıs
-        input_reserve = (78 if self._tablet_mode else 90) + INPUT_H + 8
-        self.CHAT_H = max(60, self.CHAT_PANEL_H - input_reserve)
-        self.CHAT_INPUT_Y = self.CHAT_PANEL_Y + self.CHAT_PANEL_H - INPUT_H - 8 - INPUT_H - 6
-        self.CHAT_VOTEX_Y = self.CHAT_PANEL_Y + self.CHAT_PANEL_H - INPUT_H - 8
+        Burada aritmetik YOK: formül ikinci bir yerde yaşarsa tablet/masaüstü
+        matrisi (420×780 · 1024×600 · 1872×1021) sessizce çakışabilir.
+        """
+        m = compute_layout(width, height, tablet=self._tablet_mode)
+        self.W = m.width
+        self.H = m.height
+        self.LEFT_W = m.left_w
+        self.RIGHT_W = m.right_w
+        self.FCX = m.fcx
+        self.FCY = m.fcy
+        self.FACE = m.face
+        self.CENTER_X0 = m.center_x0
+        self.CENTER_X1 = m.center_x1
+        self.CTRL_X = m.ctrl_x
+        self.CTRL_Y = m.ctrl_y
+        self.CTRL_W = m.ctrl_w
+        self.CHAT_PANEL_X = m.chat_panel_x
+        self.CHAT_PANEL_Y = m.chat_panel_y
+        self.CHAT_PANEL_W = m.chat_panel_w
+        self.CHAT_PANEL_H = m.chat_panel_h
+        self._hdr_h = m.hdr_h
+        self._control_h = m.control_h
+        self.CHAT_X = m.chat_x
+        self.CHAT_Y = m.chat_y
+        self.CHAT_W = m.chat_w
+        self.CHAT_INPUT_Y = m.chat_input_y
+        self.CHAT_H = m.chat_h
 
     # ── Social bar ───────────────────────────────────────────────────────────
     def _build_social_bar(self):
@@ -1086,7 +1074,7 @@ class JarvisUI:
 
         self._settings_panel = tk.Frame(
             self.root,
-            bg="#041111",
+            bg=C_PANEL,
             highlightbackground=C_MID,
             highlightthickness=1,
         )
@@ -1096,14 +1084,14 @@ class JarvisUI:
             self._settings_panel,
             text="SETTINGS",
             fg=C_PRI,
-            bg="#041111",
+            bg=C_PANEL,
             font=font_display(11),
         )
         self._settings_tab_settings = tk.Canvas(
             self._settings_panel,
             width=108,
             height=28,
-            bg="#041111",
+            bg=C_PANEL,
             highlightthickness=0,
             cursor="hand2",
         )
@@ -1112,18 +1100,18 @@ class JarvisUI:
             self._settings_panel,
             width=96,
             height=28,
-            bg="#041111",
+            bg=C_PANEL,
             highlightthickness=0,
             cursor="hand2",
         )
         self._settings_tab_debug.bind("<Button-1>", lambda e: self._set_settings_tab("debug"))
-        self._settings_body = tk.Frame(self._settings_panel, bg="#041111")
-        self._debug_body = tk.Frame(self._settings_panel, bg="#041111")
+        self._settings_body = tk.Frame(self._settings_panel, bg=C_PANEL)
+        self._debug_body = tk.Frame(self._settings_panel, bg=C_PANEL)
         self._settings_sfx_label = tk.Label(
             self._settings_body,
             text="SFX",
             fg=C_MID,
-            bg="#041111",
+            bg=C_PANEL,
             font=font_body_bold(8),
         )
         self._panel_quiet_var = tk.BooleanVar(value=is_panel_hide_quiet())
@@ -1133,10 +1121,10 @@ class JarvisUI:
             variable=self._panel_quiet_var,
             command=self._on_panel_quiet_toggle,
             fg=C_TEXT,
-            bg="#041111",
-            activebackground="#041111",
+            bg=C_PANEL,
+            activebackground=C_PANEL,
             activeforeground=C_TEXT,
-            selectcolor="#02110f",
+            selectcolor=C_BG,
             font=font_body_bold(9),
             anchor="w",
             highlightthickness=0,
@@ -1146,7 +1134,7 @@ class JarvisUI:
             self._settings_body,
             text="",
             fg=C_TEXT,
-            bg="#041111",
+            bg=C_PANEL,
             font=font_body_bold(9),
             anchor="w",
             justify="left",
@@ -1155,7 +1143,7 @@ class JarvisUI:
             self._settings_body,
             text="",
             fg=C_MID,
-            bg="#041111",
+            bg=C_PANEL,
             font=font_body(9),
             anchor="w",
             justify="left",
@@ -1163,8 +1151,8 @@ class JarvisUI:
         self._settings_vendor_label = tk.Label(
             self._settings_body,
             text=VENDOR_CREDIT,
-            fg="#f0f4f3",
-            bg="#041111",
+            fg=C_TEXT,
+            bg=C_PANEL,
             font=font_body_bold(9),
             anchor="w",
             justify="left",
@@ -1173,7 +1161,7 @@ class JarvisUI:
         self._debug_text = tk.Text(
             self._debug_body,
             fg=C_TEXT,
-            bg="#020a0a",
+            bg=C_BG,
             insertbackground=C_TEXT,
             borderwidth=0,
             wrap="word",
@@ -1197,7 +1185,7 @@ class JarvisUI:
         bh = int(c["height"])
         c.delete("all")
         accent = C_BLUE if self._settings_open else C_MID
-        inner = "#062020" if self._settings_open else "#021010"
+        inner = C_DIM if self._settings_open else C_DIM
         c.create_rectangle(0, 0, bw, bh, fill=inner, outline="")
         bl = 7 if self._tablet_mode else 9
         for bx, by, sx, sy in [(0, 0, 1, 1), (bw, 0, -1, 1), (0, bh, 1, -1), (bw, bh, -1, -1)]:
@@ -1209,7 +1197,7 @@ class JarvisUI:
                           fill=accent, font=font_display(10), anchor="e")
         else:
             c.create_text(14, 15, text="SYSTEM SETTINGS", fill=C_PRI, font=font_display(10), anchor="w")
-            c.create_text(14, 33, text=MODEL_BADGE, fill="#4f7b78", font=font_body(9), anchor="w")
+            c.create_text(14, 33, text=MODEL_BADGE, fill=C_MID, font=font_body(9), anchor="w")
             c.create_text(bw - 14, bh // 2, text="▾" if self._settings_open else "▸",
                           fill=accent, font=font_display(14), anchor="e")
 
@@ -1248,8 +1236,8 @@ class JarvisUI:
             bh = int(canvas["height"])
             canvas.delete("all")
             outline = C_PRI if active else C_DIM
-            fill = "#082020" if active else "#041111"
-            text_col = C_PRI if active else "#5ea7a0"
+            fill = C_PANEL if active else C_PANEL
+            text_col = C_PRI if active else C_MID
             canvas.create_rectangle(0, 0, bw, bh, fill=fill, outline="")
             bl = 7
             for bx, by, sx, sy in [(0, 0, 1, 1), (bw, 0, -1, 1), (0, bh, 1, -1), (bw, bh, -1, -1)]:
@@ -1363,7 +1351,7 @@ class JarvisUI:
             length=slider_w,
             showvalue=False,
             resolution=1,
-            troughcolor="#071818",
+            troughcolor=C_DIM,
             bg=parent.cget("bg"),
             fg=C_TEXT,
             activebackground=C_PRI,
@@ -1534,17 +1522,17 @@ class JarvisUI:
         self._draw_pause_button()
         if self.paused:
             self.set_state("PAUSED")
-            self.write_log("SYS: JARVIS duraklatıldı.")
+            self.write_log(f"SYS: DTA duraklatıldı ({UI_BRAND}).")
         else:
             self.set_state("THINKING")
-            self.write_log("SYS: JARVIS devam ediyor...")
+            self.write_log("SYS: DTA devam ediyor...")
         self._sync_sound_state()
         if self.on_pause_toggle:
             threading.Thread(target=self.on_pause_toggle, args=(self.paused,), daemon=True).start()
 
     def _shutdown(self):
         self.sound.stop_all()
-        self.write_log("SYS: JARVIS kapatılıyor...")
+        self.write_log("SYS: DTA kapatılıyor...")
         self.root.after(380, os._exit, 0)
 
     def _toggle_fullscreen(self):
@@ -1568,118 +1556,56 @@ class JarvisUI:
             p["y"] %= self.H
 
     # ── Input bar ────────────────────────────────────────────────────────────
-    def _build_input_bar(self, lw: int):
-        x0 = self.CHAT_X
-        btn_w = 76
-        gap = 8
-        btn_row_w = btn_w * 3 + gap * 2
-        inp_w = lw - btn_row_w
+    def _place_action_row(self, width: int) -> None:
+        """NAV / VOTEX / RAPOR / GÖNDER — girişin altında eşit dört düğme."""
+        gap = 6 if self._tablet_mode else 8
+        btn_w = max(48, (int(width) - gap * 3) // 4)
+        y = self.CHAT_INPUT_Y + INPUT_H + CHAT_ROW_GAP
+        for index, btn in enumerate(
+            (self._nav_btn, self._votex_btn, self._report_btn, self._send_btn)
+        ):
+            btn.place(
+                x=self.CHAT_X + index * (btn_w + gap),
+                y=y, width=btn_w, height=INPUT_H,
+            )
 
+    def _build_input_bar(self):
+        """Giriş ve eylem düğmelerini kurar; yerleştirmeyi _place_layout_widgets yapar."""
         self._input_var   = tk.StringVar()
         self._input_entry = tk.Entry(
             self.root, textvariable=self._input_var,
-            fg=C_TEXT, bg="#041212", insertbackground=C_TEXT,
+            fg=C_TEXT, bg=C_DIM, insertbackground=C_TEXT,
             borderwidth=0, font=font_body(11),
             highlightthickness=1, highlightbackground=C_DIM,
             highlightcolor=C_PRI)
-        self._input_entry.place(
-            x=x0, y=self.CHAT_INPUT_Y, width=inp_w, height=INPUT_H)
         self._input_entry.bind("<Return>",   self._on_input_submit)
         self._input_entry.bind("<KP_Enter>", self._on_input_submit)
 
         self._nav_btn = tk.Button(
-            self.root, text="NAV ▸",
-            command=self._on_nav_click,
-            fg="#38bdf8", bg=C_PANEL,
-            activeforeground=C_BG, activebackground="#38bdf8",
-            font=font_body_bold(10),
-            borderwidth=0, cursor="hand2",
-            highlightthickness=1, highlightbackground="#38bdf8")
-        self._nav_btn.place(
-            x=x0 + inp_w + gap, y=self.CHAT_INPUT_Y,
-            width=btn_w, height=INPUT_H)
-
-        self._elic_btn = tk.Button(
-            self.root, text="ELIC ▸",
-            command=self._on_elic_click,
-            fg="#10b981", bg=C_PANEL,
-            activeforeground=C_BG, activebackground="#10b981",
-            font=font_body_bold(10),
-            borderwidth=0, cursor="hand2",
-            highlightthickness=1, highlightbackground="#10b981")
-        self._elic_btn.place(
-            x=x0 + inp_w + gap * 2 + btn_w, y=self.CHAT_INPUT_Y,
-            width=btn_w, height=INPUT_H)
-
-        self._send_btn = tk.Button(
-            self.root, text="SEND ▸",
-            command=self._on_input_submit,
-            fg=C_ORG, bg=C_PANEL,
-            activeforeground=C_BG, activebackground=C_ORG,
-            font=font_body_bold(10),
-            borderwidth=0, cursor="hand2",
-            highlightthickness=1, highlightbackground=C_ORG)
-        self._send_btn.place(
-            x=x0 + inp_w + gap * 3 + btn_w * 2, y=self.CHAT_INPUT_Y,
-            width=btn_w, height=INPUT_H)
-
-        # 2. satır: VOTEX yorum — üst satır bütünlüğünü bozmaz
-        votex_y = getattr(self, "CHAT_VOTEX_Y", self.CHAT_INPUT_Y + INPUT_H + 6)
+            self.root, text="NAV ▸", command=self._on_nav_click,
+            fg=C_BLUE, bg=C_PANEL,
+            activeforeground=C_BG, activebackground=C_BLUE,
+            font=font_body_bold(10), borderwidth=0, cursor="hand2",
+            highlightthickness=1, highlightbackground=C_BLUE)
         self._votex_btn = tk.Button(
-            self.root, text="VOTEX ekranı yorumla ▸",
-            command=self._on_votex_click,
-            fg="#3aa8ff", bg=C_PANEL,
-            activeforeground=C_BG, activebackground="#3aa8ff",
-            font=font_body_bold(10),
-            borderwidth=0, cursor="hand2",
-            highlightthickness=1, highlightbackground="#3aa8ff")
-        self._votex_btn.place(
-            x=x0, y=votex_y,
-            width=lw, height=INPUT_H)
-
-    def _build_rec_buttons(self):
-        """Proton ELIC ekran kaydi: Basla / Bekle / Bitir."""
-        btn_w = 78 if self._tablet_mode else 110
-        btn_h = 30 if self._tablet_mode else INPUT_H
-        self._rec_btn_w = btn_w
-        self._rec_btn_h = btn_h
-        fsz = 9 if self._tablet_mode else 10
-
-        self._rec_start_btn = tk.Button(
-            self.root, text="BAŞLA",
-            command=self._on_rec_start,
-            fg="#10b981", bg=C_PANEL,
-            activeforeground=C_BG, activebackground="#10b981",
-            font=font_body_bold(fsz),
-            borderwidth=0, cursor="hand2",
-            highlightthickness=1, highlightbackground="#10b981")
-        self._rec_pause_btn = tk.Button(
-            self.root, text="BEKLE",
-            command=self._on_rec_pause,
+            self.root, text="VOTEX ▸", command=self._on_votex_click,
+            fg=C_PRI, bg=C_PANEL,
+            activeforeground=C_BG, activebackground=C_PRI,
+            font=font_body_bold(10), borderwidth=0, cursor="hand2",
+            highlightthickness=1, highlightbackground=C_PRI)
+        self._report_btn = tk.Button(
+            self.root, text="RAPOR ▸", command=self._on_votex_report_click,
             fg=C_GOLD, bg=C_PANEL,
             activeforeground=C_BG, activebackground=C_GOLD,
-            font=font_body_bold(fsz),
-            borderwidth=0, cursor="hand2",
+            font=font_body_bold(10), borderwidth=0, cursor="hand2",
             highlightthickness=1, highlightbackground=C_GOLD)
-        self._rec_stop_btn = tk.Button(
-            self.root, text="BİTİR",
-            command=self._on_rec_stop,
-            fg=C_RED, bg=C_PANEL,
-            activeforeground=C_BG, activebackground=C_RED,
-            font=font_body_bold(fsz),
-            borderwidth=0, cursor="hand2",
-            highlightthickness=1, highlightbackground=C_RED)
-        self._report_btn = tk.Button(
-            self.root, text="RAPOR",
-            command=self._on_report_click,
-            fg="#38bdf8", bg=C_PANEL,
-            activeforeground=C_BG, activebackground="#38bdf8",
-            font=font_body_bold(fsz),
-            borderwidth=0, cursor="hand2",
-            highlightthickness=1, highlightbackground="#38bdf8")
+        self._send_btn = tk.Button(
+            self.root, text="GÖNDER ▸", command=self._on_input_submit,
+            fg=C_ORG2, bg=C_PANEL,
+            activeforeground=C_BG, activebackground=C_ORG2,
+            font=font_body_bold(10), borderwidth=0, cursor="hand2",
+            highlightthickness=1, highlightbackground=C_ORG2)
 
-        rec = get_recorder()
-        rec.set_status_callback(self._on_rec_status)
 
     def _place_layout_widgets(self):
         self.log_frame.place(x=self.CHAT_X, y=self.CHAT_Y, width=self.CHAT_W, height=self.CHAT_H)
@@ -1702,26 +1628,6 @@ class JarvisUI:
         self._mute_canvas.place(x=start_x, y=row1_y)
         self._pause_canvas.place(x=start_x + mute_w + gap, y=row1_y)
         self._shutdown_canvas.place(x=start_x + mute_w + pause_w + gap * 2, y=row1_y)
-
-        # Kayit + rapor satiri: Basla / Bekle / Bitir / Rapor
-        if hasattr(self, "_rec_start_btn"):
-            margin = 10
-            avail = max(180, self.W - margin * 2)
-            rec_gap = 5 if self._tablet_mode else 6
-            n_btns = 4 if hasattr(self, "_report_btn") else 3
-            rec_w = max(64, (avail - rec_gap * (n_btns - 1)) // n_btns)
-            rec_h = getattr(self, "_rec_btn_h", 30)
-            rec_total = rec_w * n_btns + rec_gap * (n_btns - 1)
-            rec_x = max(margin, (self.W - rec_total) // 2)
-            row1_h = int(self._mute_canvas["height"])
-            rec_y = row1_y + row1_h + (6 if self._tablet_mode else 10)
-            self._rec_start_btn.place(x=rec_x, y=rec_y, width=rec_w, height=rec_h)
-            self._rec_pause_btn.place(x=rec_x + rec_w + rec_gap, y=rec_y, width=rec_w, height=rec_h)
-            self._rec_stop_btn.place(x=rec_x + 2 * (rec_w + rec_gap), y=rec_y, width=rec_w, height=rec_h)
-            if hasattr(self, "_report_btn"):
-                self._report_btn.place(
-                    x=rec_x + 3 * (rec_w + rec_gap), y=rec_y, width=rec_w, height=rec_h,
-                )
 
         geo = self._settings_geometry
         panel_x = geo["panel_x"]
@@ -1751,96 +1657,29 @@ class JarvisUI:
             self._settings_body.place_forget()
             self._debug_body.place_forget()
 
-        # Alt input satiri
-        if self._tablet_mode:
-            btn_w = max(56, min(70, (self.CHAT_W - 16) // 5))
-            gap_i = 4
-            inp_w = max(80, self.CHAT_W - (btn_w * 3 + gap_i * 3))
-            self._input_entry.place(x=self.CHAT_X, y=self.CHAT_INPUT_Y, width=inp_w, height=INPUT_H)
-            self._nav_btn.place(x=self.CHAT_X + inp_w + gap_i, y=self.CHAT_INPUT_Y, width=btn_w, height=INPUT_H)
-            self._elic_btn.place(x=self.CHAT_X + inp_w + gap_i * 2 + btn_w, y=self.CHAT_INPUT_Y, width=btn_w, height=INPUT_H)
-            self._send_btn.place(x=self.CHAT_X + inp_w + gap_i * 3 + btn_w * 2, y=self.CHAT_INPUT_Y, width=btn_w, height=INPUT_H)
-            votex_y = getattr(self, "CHAT_VOTEX_Y", self.CHAT_INPUT_Y + INPUT_H + 6)
-            if hasattr(self, "_votex_btn"):
-                self._votex_btn.place(x=self.CHAT_X, y=votex_y, width=self.CHAT_W, height=INPUT_H)
-        else:
-            inp_w = self.CHAT_W - 244
-            self._input_entry.place(x=self.CHAT_X, y=self.CHAT_INPUT_Y, width=inp_w, height=INPUT_H)
-            self._nav_btn.place(x=self.CHAT_X + inp_w + 8, y=self.CHAT_INPUT_Y, width=76, height=INPUT_H)
-            self._elic_btn.place(x=self.CHAT_X + inp_w + 92, y=self.CHAT_INPUT_Y, width=76, height=INPUT_H)
-            self._send_btn.place(x=self.CHAT_X + inp_w + 176, y=self.CHAT_INPUT_Y, width=76, height=INPUT_H)
-            votex_y = getattr(self, "CHAT_VOTEX_Y", self.CHAT_INPUT_Y + INPUT_H + 6)
-            if hasattr(self, "_votex_btn"):
-                self._votex_btn.place(x=self.CHAT_X, y=votex_y, width=self.CHAT_W, height=INPUT_H)
+        # Alt iki satır: tam genişlik giriş + NAV / VOTEX / RAPOR / GÖNDER
+        self._input_entry.place(
+            x=self.CHAT_X, y=self.CHAT_INPUT_Y, width=self.CHAT_W, height=INPUT_H
+        )
+        self._place_action_row(self.CHAT_W)
 
-    def _on_rec_status(self, message: str):
-        try:
-            self.root.after(0, lambda: self.write_log(f"REC: {message}"))
-        except Exception:
-            pass
-
-    def _on_rec_start(self, event=None):
-        def _run():
-            msg = start_recording(fps=2.0)
-            self.root.after(0, lambda: self.write_log(f"SYS: {msg}"))
-        threading.Thread(target=_run, daemon=True).start()
-
-    def _on_rec_pause(self, event=None):
-        def _run():
-            from actions.elic_recorder import recording_status
-            st = recording_status()
-            if st.get("state") == "paused":
-                from actions.elic_recorder import resume_recording
-                msg = resume_recording()
-            else:
-                msg = pause_recording()
-            self.root.after(0, lambda: self.write_log(f"SYS: {msg}"))
-        threading.Thread(target=_run, daemon=True).start()
-
-    def _on_rec_stop(self, event=None):
-        def _run():
-            msg = stop_recording()
-            self.root.after(0, lambda: self.write_log(f"SYS: {msg}"))
-        threading.Thread(target=_run, daemon=True).start()
-
-    def _on_report_click(self, event=None):
+    def _on_votex_report_click(self, event=None):
+        """VOTEX oturum raporu (CANLI 3D kayıtlarından) — yol log'a yazılır."""
         if self.paused:
             self.write_log(f"SYS: {_assistant_name()} duraklatilmis durumda.")
             return
-        if not self.ensure_license():
-            self.write_log("SYS: Rapor icin lisans gerekli.")
-            return
-        self.write_log("SYS: ELIC Case raporu hazirlaniyor...")
+        self.write_log("SYS: VOTEX oturum raporu hazirlaniyor...")
 
         def _run():
             try:
-                from core.license_manager import check_tool_allowed, record_tool_usage
-                ok, msg = check_tool_allowed("export_elic_case")
-                if not ok:
-                    self.root.after(0, lambda: self.write_log(f"SYS: {msg}"))
-                    return
-                from actions.elic_case_export import create_field_report
-                result = create_field_report()
-                if "kaydedildi" in (result or "").lower() or "schema" in (result or "").lower():
-                    if "alinamadi" not in (result or "").lower() and "dogrulanamadi" not in (result or "").lower():
-                        record_tool_usage("export_elic_case")
-                self.root.after(0, lambda: self.write_log(f"SYS: {result}"))
+                from actions import votex_session
+                path, message = votex_session.write_report()
+                line = f"{message}" + (f" · {path}" if path else "")
+                self.root.after(0, lambda: self.write_log(f"SYS: {line}"))
             except Exception as exc:
                 self.root.after(0, lambda: self.write_log(f"SYS: Rapor hatasi: {exc}"))
 
         threading.Thread(target=_run, daemon=True).start()
-
-    def _on_elic_click(self, event=None):
-        if self.paused:
-            self.write_log(f"SYS: {_assistant_name()} duraklatilmis durumda.")
-            return
-        self.write_log("USR: ELIC ekranini analiz et")
-        if self.on_text_command:
-            threading.Thread(
-                target=self.on_text_command,
-                args=("ELIC ekranini yorumla",),
-                daemon=True,
-            ).start()
 
     def _on_votex_click(self, event=None):
         if self.paused:
@@ -1981,8 +1820,8 @@ class JarvisUI:
         if c4:
             px, py = to_px(float(c4["x_m"]), float(c4["y_m"]))
             rad = 3 if self._tablet_mode else 4
-            c.create_oval(px - rad, py - rad, px + rad, py + rad, outline="#38bdf8", fill="", width=2)
-            c.create_text(px, py - 8, text="4?", fill="#38bdf8", font=font_body(7))
+            c.create_oval(px - rad, py - rad, px + rad, py + rad, outline=C_BLUE, fill="", width=2)
+            c.create_text(px, py - 8, text="4?", fill=C_BLUE, font=font_body(7))
             pts.append((px, py))
 
         if len(pts) >= 2:
@@ -2001,7 +1840,7 @@ class JarvisUI:
         if not text:
             return
         if self.paused:
-            self.write_log("SYS: JARVIS duraklatılmış durumda. Devam etmek için pause'u kapat.")
+            self.write_log("SYS: DTA duraklatılmış durumda. Devam etmek için pause'u kapat.")
             return
         self._input_var.set("")
         if text.lower() in ("sus", "dur", "stop", "sessiz", "kes"):
@@ -2934,7 +2773,7 @@ class JarvisUI:
             title_sz = 26
             c.create_text(W // 2, 24, text=_assistant_name(),
                           fill=C_PRI, font=font_display(title_sz))
-            subtitle = "Just A Rather Very Intelligent System"
+            subtitle = f"{UI_BRAND} · Sesli Saha Yardımcısı"
             c.create_text(W // 2, 52, text=subtitle,
                           fill=C_MID, font=font_body(11))
             try:
@@ -3026,10 +2865,13 @@ class JarvisUI:
                         self._lic_cache_text = "LISANS YOK"
                         self._lic_cache_col = C_ORG
             except Exception:
-                self._lic_cache_text = "Proton ELIC"
+                self._lic_cache_text = UI_BRAND
                 self._lic_cache_col = C_MID
             self._lic_cache_ts = now
-        lic = getattr(self, "_lic_cache_text", "Proton ELIC")
+        # Tablet basligi calisma modunu da gostersin (VOTEX CANLI 3D).
+        lic = getattr(self, "_lic_cache_text", UI_BRAND)
+        if lic != UI_BRAND:
+            lic = f"VOTEX · {lic}"
         lic_col = getattr(self, "_lic_cache_col", C_MID)
         lic_sz = 8
         while lic_sz >= 7:
@@ -3066,19 +2908,19 @@ class JarvisUI:
 
     def _show_license_ui(self):
         self._close_license_ui()
-        frame = tk.Frame(self.root, bg="#00080d", highlightbackground=C_PRI, highlightthickness=1)
+        frame = tk.Frame(self.root, bg=C_BG, highlightbackground=C_PRI, highlightthickness=1)
         w = min(720, max(480, int(self.W * 0.9)))
         h = min(420, max(320, int(self.H * 0.55)))
         frame.place(relx=0.5, rely=0.5, anchor="center", width=w, height=h)
         self._license_frame = frame
 
         status = get_license_status()
-        tk.Label(frame, text="LISANS AKTIVASYONU", fg=C_PRI, bg="#00080d", font=font_display(18)).pack(pady=(22, 6))
+        tk.Label(frame, text="LISANS AKTIVASYONU", fg=C_PRI, bg=C_BG, font=font_display(18)).pack(pady=(22, 6))
         tk.Label(
             frame,
             text=str(status.get("message", "Lisans gerekli.")),
             fg=C_MID,
-            bg="#00080d",
+            bg=C_BG,
             font=font_body(11),
             wraplength=w - 40,
         ).pack(pady=(0, 8))
@@ -3086,10 +2928,10 @@ class JarvisUI:
             frame,
             text=f"Cihaz ID: {status.get('hwid_short', '')}",
             fg=C_DIM,
-            bg="#00080d",
+            bg=C_BG,
             font=font_body(10),
         ).pack(pady=(0, 12))
-        tk.Label(frame, text="LISANS KODU", fg=C_DIM, bg="#00080d", font=font_body(11)).pack()
+        tk.Label(frame, text="LISANS KODU", fg=C_DIM, bg=C_BG, font=font_body(11)).pack()
         entry = tk.Entry(
             frame, width=72, fg=C_TEXT, bg="#000d12", insertbackground=C_TEXT,
             borderwidth=0, font=font_body(10),
@@ -3097,7 +2939,7 @@ class JarvisUI:
         entry.pack(pady=(4, 10), ipady=4)
         self._license_entry = entry
 
-        msg = tk.Label(frame, text="", fg=C_ORG, bg="#00080d", font=font_body(10))
+        msg = tk.Label(frame, text="", fg=C_ORG, bg=C_BG, font=font_body(10))
         msg.pack(pady=(0, 6))
         self._license_msg = msg
 
@@ -3112,7 +2954,7 @@ class JarvisUI:
         def _exit():
             self.root.destroy()
 
-        row = tk.Frame(frame, bg="#00080d")
+        row = tk.Frame(frame, bg=C_BG)
         row.pack(pady=8)
         tk.Button(row, text="AKTIVE ET", command=_activate, fg=C_BG, bg=C_PRI, font=font_body_bold(10), borderwidth=0, padx=12).pack(side="left", padx=6)
         tk.Button(row, text="CIKIS", command=_exit, fg=C_TEXT, bg=C_PANEL, font=font_body_bold(10), borderwidth=0, padx=12).pack(side="left", padx=6)
@@ -3121,7 +2963,7 @@ class JarvisUI:
             frame,
             text="DEMO: 2 kose, gunluk analiz limiti. Tam lisans: NAV + termal + 4 kose.",
             fg=C_DIM,
-            bg="#00080d",
+            bg=C_BG,
             font=font_body(9),
             wraplength=w - 40,
         ).pack(pady=(10, 0))
@@ -3138,7 +2980,7 @@ class JarvisUI:
     def _show_setup_ui(self, edit_mode: bool = False):
         self._close_setup_ui()
 
-        self.setup_frame = tk.Frame(self.root, bg="#00080d",
+        self.setup_frame = tk.Frame(self.root, bg=C_BG,
                                     highlightbackground=C_PRI,
                                     highlightthickness=1)
         setup_w = min(760, max(560, int(self.W * 0.42)))
@@ -3155,11 +2997,11 @@ class JarvisUI:
         config = load_app_config()
 
         tk.Label(self.setup_frame, text=title,
-                 fg=C_PRI, bg="#00080d", font=font_display(20)).pack(pady=(28, 6))
+                 fg=C_PRI, bg=C_BG, font=font_display(20)).pack(pady=(28, 6))
         tk.Label(self.setup_frame, text=subtitle,
-                 fg=C_MID, bg="#00080d", font=font_body(13)).pack(pady=(0, 14))
+                 fg=C_MID, bg=C_BG, font=font_body(13)).pack(pady=(0, 14))
         tk.Label(self.setup_frame, text="GEMINI API KEY",
-                 fg=C_DIM, bg="#00080d", font=font_body(12)).pack(pady=(8, 4))
+                 fg=C_DIM, bg=C_BG, font=font_body(12)).pack(pady=(8, 4))
 
         self.api_entry = tk.Entry(
             self.setup_frame, width=60,
@@ -3172,7 +3014,7 @@ class JarvisUI:
             self.api_entry.insert(0, current_key)
 
         tk.Label(self.setup_frame, text="YOUTUBE API KEY",
-                 fg=C_DIM, bg="#00080d", font=font_body(12)).pack(pady=(10, 4))
+                 fg=C_DIM, bg=C_BG, font=font_body(12)).pack(pady=(10, 4))
 
         self.youtube_api_entry = tk.Entry(
             self.setup_frame, width=60,
@@ -3184,7 +3026,7 @@ class JarvisUI:
             self.youtube_api_entry.insert(0, current_youtube_key)
 
         tk.Label(self.setup_frame, text="YOUTUBE HANDLE / CHANNEL",
-                 fg=C_DIM, bg="#00080d", font=font_body(12)).pack(pady=(10, 4))
+                 fg=C_DIM, bg=C_BG, font=font_body(12)).pack(pady=(10, 4))
 
         self.youtube_handle_entry = tk.Entry(
             self.setup_frame, width=60,
@@ -3195,7 +3037,7 @@ class JarvisUI:
         if current_handle:
             self.youtube_handle_entry.insert(0, current_handle)
 
-        buttons = tk.Frame(self.setup_frame, bg="#00080d")
+        buttons = tk.Frame(self.setup_frame, bg=C_BG)
         buttons.pack(pady=14)
 
         tk.Button(buttons, text="▸ KAYDET",

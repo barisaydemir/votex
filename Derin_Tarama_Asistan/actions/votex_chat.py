@@ -101,6 +101,24 @@ def push_chat_turns(
     return last_err
 
 
+def fetch_live_state() -> dict[str, Any] | None:
+    """VOTEX CANLI 3D panelinin son durum özetini okur (`GET /live/state`).
+
+    Dönen sözlük `votex_live_state` şemasındadır; panel hiç yayın yapmadıysa
+    `None` döner. Tahmin/ikinci durum üretilmez.
+    """
+    try:
+        out = _http_json("GET", "/live/state")
+    except Exception:
+        return None
+    state = out.get("state") if isinstance(out, dict) else None
+    if not isinstance(state, dict):
+        return None
+    if state.get("schema") != "votex_live_state":
+        return None
+    return state
+
+
 def fetch_pending_panel_messages() -> list[dict[str, Any]]:
     """VOTEX panelinden gelen, henüz ack'lenmemiş mesajları çeker."""
     global _ack_cursor
@@ -131,6 +149,13 @@ def _dispatch_panel_message(msg: dict[str, Any], on_message: Callable[..., Any])
     device_context = msg.get("deviceContext")
 
     # Sistem kontrol mesajları sohbet metni olarak modele gönderilmez.
+    if meta == "report" and text == "__report__":
+        # Rapor DOĞRUDAN çalışır: model araç seçmez, ELIC/ekran görüntüsü
+        # aramaz. Eski DTA kopyalarındaki `export_elic_case` sapması kapanır.
+        try:
+            return bool(on_report(text))
+        except Exception:
+            return False
     if meta == "device-profile":
         normalized_profile = normalize_device_profile(profile)
         if normalized_profile is None:
@@ -233,16 +258,20 @@ def _poll_loop(on_message: Callable[..., None]) -> None:
 # Pencere istek geri çağrıları (main.py bağlar; imza: (text) -> None)
 _on_window_hide: Callable[[str], None] | None = None
 _on_window_restore: Callable[[str], None] | None = None
+# Rapor eylemi geri çağrısı (main.py bağlar; imza: (text) -> bool)
+_on_report: Callable[[str], bool] | None = None
 
 
 def set_window_handlers(
     on_hide: Callable[[str], None] | None,
     on_restore: Callable[[str], None] | None,
+    on_report: Callable[[str], bool] | None = None,
 ) -> None:
-    """Pencere gizle/geri getir isteklerinin işleyicilerini bağlar."""
-    global _on_window_hide, _on_window_restore
+    """Pencere ve rapor isteklerinin işleyicilerini bağlar."""
+    global _on_window_hide, _on_window_restore, _on_report
     _on_window_hide = on_hide
     _on_window_restore = on_restore
+    _on_report = on_report
 
 
 def on_window_hide(text: str) -> bool:
@@ -257,6 +286,12 @@ def on_window_restore(text: str) -> bool:
         return False
     _on_window_restore(text)
     return True
+
+
+def on_report(text: str) -> bool:
+    if not _on_report:
+        return False
+    return bool(_on_report(text))
 
 
 def start_panel_message_poller(on_message: Callable[..., Any]) -> None:

@@ -696,6 +696,49 @@ pub fn send_dta_panel_message(
     })
 }
 
+/// CANLI 3D panel durumunu köprü belleğine yazar (DTA `GET /live/state`).
+///
+/// Şema ve boyut kapısı TEK yerde: HTTP yolu ile Tauri komutu aynı depoyu
+/// kullanır; ikinci bir doğrulama kopyası yazılmaz.
+pub(crate) fn store_live_state(
+    state: &AppState,
+    payload: serde_json::Value,
+) -> Result<usize, String> {
+    if !payload.is_object() {
+        return Err("CANLI 3D durumu nesne olmalı".into());
+    }
+    if payload.get("schema").and_then(serde_json::Value::as_str) != Some("votex_live_state") {
+        return Err("Geçersiz CANLI 3D durum şeması".into());
+    }
+    let bytes = serde_json::to_vec(&payload)
+        .map_err(|error| error.to_string())?
+        .len();
+    if bytes > 32 * 1024 {
+        return Err("CANLI 3D durumu 32 KiB sınırını aşıyor".into());
+    }
+    let mut slot = state.live_state.lock().map_err(|e| e.to_string())?;
+    *slot = Some(payload);
+    Ok(bytes)
+}
+
+/// DTA'dan çekim raporu ister — doğrudan `report` eylemi, model araç seçmez.
+#[tauri::command]
+pub fn request_dta_report(
+    ring: tauri::State<'_, crate::dta_chat::ChatRing>,
+) -> Result<u64, String> {
+    Ok(ring.push_report_request())
+}
+
+/// CANLI 3D panel durumunu yayınlar (VOTEX → köprü belleği).
+#[tauri::command]
+pub fn publish_live_state(
+    state: tauri::State<'_, AppState>,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let bytes = store_live_state(&state, payload)?;
+    Ok(serde_json::json!({ "ok": true, "bytes": bytes }))
+}
+
 /// DTA'nın etkin analiz cihazını VOTEX panelinden gelen açık seçime göre değiştirir.
 #[tauri::command]
 pub fn set_dta_device_profile(

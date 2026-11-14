@@ -10,6 +10,9 @@
 //!     ağdan (salt-okuma), `POST /command` ağdan yalnız sabit iki eylem,
 //!     `GET /commands` yalnız geri döngüden. Sınırlar da aynıdır; iki tarafı
 //!     `ui/live/__tests__/tabletLinkContract.test.js` kilitler (sessiz kayma yok).
+//!     **Ayrıca SAYFA:** tablet eski adresi (`http://<PC-IP>:1422/`) açınca JSON
+//!     değil ARAYÜZ görür — `/`, `/index.html` ve `/assets/*` gömülü varlıktan
+//!     servis edilir (`relay_page_path`); JSON bilgi `/info`'dadır.
 //!  2) TABLET SAYFASI `0.0.0.0:1421` — uygulamanın GÖMÜLÜ arayüzü
 //!     (`frontendDist`) HTTP ile servis edilir: ikinci bir dosya kopyası,
 //!     ikinci bir derleme yok (`AssetResolver`).
@@ -307,11 +310,12 @@ pub fn relay_response(
                 .unwrap_or_default();
             (200, json!({ "ok": true, "commands": list }).to_string())
         }
-        ("GET", "/") => (
+        ("GET", "/") | ("GET", "/info") => (
             200,
             json!({
                 "ok": true,
                 "role": "Votex canlı yayın köprüsü (uygulama içinde)",
+                "page": "GET / (gömülü arayüz) · bu bilgi: GET /info",
                 "write": "POST /publish (yalnız geri döngü)",
                 "read": "GET /snapshot (ağ, salt-okuma)",
                 "command": "POST /command (ağ: yalnız kayıt başlat/durdur) · GET /commands (yalnız geri döngü)",
@@ -437,7 +441,27 @@ fn handle_page(app: &AppHandle, mut stream: TcpStream) -> Result<(), String> {
     write_bytes(&mut stream, status, &bytes, &mime)
 }
 
-fn handle_relay(mut stream: TcpStream) -> Result<(), String> {
+/// Köprü portunda SAYFA olarak servis edilen yollar.
+///
+/// Tablet sahada eski adresi (`:1422/`) açar; orada JSON görmek yerine arayüzü
+/// görsün diye `/`, `/index.html`, `/assets/*` ve kök görseller gömülü varlıktan
+/// sunulur. Köprünün JSON yolları (`/snapshot`, `/publish`, `/command`,
+/// `/commands`, `/info`) bu kapının DIŞINDADIR — sözleşme değişmez.
+pub fn relay_page_path(path: &str) -> bool {
+    let p = path.split('?').next().unwrap_or("/");
+    if p == "/" || p == "/index.html" {
+        return true;
+    }
+    if let Some(rest) = p.strip_prefix("/assets/") {
+        return !rest.is_empty()
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    }
+    matches!(p, "/votex-logo.webp" | "/votex-logo.png" | "/favicon.ico")
+}
+
+fn handle_relay(app: &AppHandle, mut stream: TcpStream) -> Result<(), String> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let loopback = stream
         .peer_addr()
@@ -459,6 +483,13 @@ fn handle_relay(mut stream: TcpStream) -> Result<(), String> {
     }
     let raw = String::from_utf8_lossy(&buf);
     let (method, path, body) = http::parse_http(&raw)?;
+    // SAYFA önce: tablet eski adresi açınca JSON değil arayüz görür.
+    if (method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD"))
+        && relay_page_path(&path)
+    {
+        let (status, bytes, mime) = asset_response(app, &path);
+        return write_bytes(&mut stream, status, &bytes, &mime);
+    }
     let (status, payload) = relay_response(store(), &method, &path, body, loopback, now_ms());
     http::write_response(&mut stream, status, &payload)
 }
@@ -545,8 +576,9 @@ fn spawn_relay(app: AppHandle) {
         for stream in listener.incoming() {
             match stream {
                 Ok(stream) => {
+                    let app = app.clone();
                     thread::spawn(move || {
-                        if let Err(err) = handle_relay(stream) {
+                        if let Err(err) = handle_relay(&app, stream) {
                             eprintln!("[votex] köprü isteği: {err}");
                         }
                     });
@@ -741,6 +773,22 @@ mod tests {
     }
 
     #[test]
+    fn relay_serves_page_paths_only() {
+        // Tablet eski adresi açınca ARAYÜZ görür (JSON değil).
+        assert!(relay_page_path("/"));
+        assert!(relay_page_path("/index.html"));
+        assert!(relay_page_path("/assets/main-DZcxjfzD.js"));
+        assert!(relay_page_path("/votex-logo.webp"));
+        assert!(relay_page_path("/?saha=1"));
+        // Köprü sözleşmesi korunur: JSON yolları sayfa sayılmaz.
+        assert!(!relay_page_path("/snapshot"));
+        assert!(!relay_page_path("/info"));
+        assert!(!relay_page_path("/commands"));
+        assert!(!relay_page_path("/assets/../gizli.txt"));
+        assert!(!relay_page_path("/assets/"));
+    }
+
+    #[test]
     fn options_and_unknown_path() {
         let store = RelayStore::default();
         assert_eq!(relay_response(&store, "OPTIONS", "/publish", "", false, 0).0, 204);
@@ -754,6 +802,7 @@ mod tests {
     fn asset_paths_cannot_escape_root() {
         assert_eq!(asset_key("/").as_deref(), Some("index.html"));
         assert_eq!(asset_key("/assets/app.js").as_deref(), Some("assets/app.js"));
+        // AYRI tablet modülü gömülü servisten servis edilir (kendi sayfası).
         assert_eq!(asset_key("/x.png?cache=1").as_deref(), Some("x.png"));
         assert_eq!(asset_key("/../gizli.txt"), None);
         assert_eq!(asset_key("/a/../b.js"), None);

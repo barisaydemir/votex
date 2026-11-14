@@ -15,6 +15,7 @@ ZIP_PATH = DIST / "Derin_Tarama_Asistan_Tablet.zip"
 
 COPY_FILES = (
     "app_config.py",
+    "dta_layout.py",
     "main.py",
     "ui.py",
     "requirements.txt",

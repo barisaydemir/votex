@@ -351,7 +351,16 @@ def create_field_report(*, use_gemini_hud: bool = False, include_recording: bool
     target = str(get_app_config_value("elic_window_title", "Proton ELIC") or "Proton ELIC").strip()
     ok, detail, payload = capture_window(target)
     if not ok:
-        return f"Rapor alinamadi: {detail}"
+        # VOTEX-ONLY ÇALIŞMA ZAMANI: ELIC penceresi artık yok. Eski RAPOR
+        # düğmesi bu yola düşse bile "pencere bulunamadı" hatası verilmez;
+        # rapor VOTEX oturum kayıtlarından üretilir (ekran görüntüsü değil).
+        try:
+            from actions import votex_session
+
+            path, message = votex_session.write_report()
+            return message + (f" Dosya: {path}" if path else "")
+        except Exception as exc:
+            return f"Rapor alinamadi: {detail} ({exc})"
 
     image_path = Path(str(payload.get("image_path", "")))
     try:

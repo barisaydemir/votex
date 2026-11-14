@@ -9,12 +9,25 @@ DEVICE_PROFILE_ARTEMIS_LEGACY3DMAG = "artemis_legacy3dmag"
 DEVICE_PROFILES = frozenset({DEVICE_PROFILE_PROTON_ELIC, DEVICE_PROFILE_ARTEMIS_LEGACY3DMAG})
 
 COMMON_TOOLS = frozenset({"sys_info", "save_memory", "delete_memory"})
-ELIC_ONLY_TOOLS = frozenset({
-    "export_elic_case",
+# VOTEX CANLI 3D akışı: yönlü tarif, oturum kaydı, çekim raporu ve bağlantı
+# yönlendirmesi — YALNIZ VOTEX profili (ELIC'te CANLI 3D özeti yok; ELIC kendi
+# ekran/HUD araçlarını kullanır).
+LIVE_TOOLS = frozenset({
+    "get_live_state",
+    "describe_targets",
+    "record_observation",
+    "finish_survey_report",
+    "guide_device_connection",
+})
+# Saha taraması artık VOTEX pozundan yürür; ELIC'e kilitli değildir.
+SURVEY_TOOLS = frozenset({
     "start_survey",
     "mark_survey_corner",
     "get_navigation_guidance",
     "get_survey_status",
+})
+ELIC_ONLY_TOOLS = frozenset({
+    "export_elic_case",
     "recommend_sensor_switch",
     "verify_with_thermal",
 })
@@ -27,6 +40,8 @@ PROFILE_ROUTED_SCREEN_TOOLS = frozenset({
 DEVICE_TOOL_CAPABILITIES = {
     **{name: frozenset({DEVICE_PROFILE_PROTON_ELIC}) for name in ELIC_ONLY_TOOLS},
     **{name: frozenset({DEVICE_PROFILE_ARTEMIS_LEGACY3DMAG}) for name in ARTEMIS_ONLY_TOOLS},
+    **{name: frozenset({DEVICE_PROFILE_ARTEMIS_LEGACY3DMAG}) for name in LIVE_TOOLS},
+    **{name: DEVICE_PROFILES for name in SURVEY_TOOLS},
     **{name: DEVICE_PROFILES for name in PROFILE_ROUTED_SCREEN_TOOLS},
 }
 ALL_DTA_TOOLS = COMMON_TOOLS | frozenset(DEVICE_TOOL_CAPABILITIES)
@@ -41,6 +56,7 @@ def allowed_device_tools(device_profile: str | None) -> frozenset[str]:
     return COMMON_TOOLS | frozenset(
         name for name, profiles in DEVICE_TOOL_CAPABILITIES.items() if profile in profiles
     )
+
 
 
 def normalize_device_profile(value: Any) -> str | None:
@@ -65,10 +81,9 @@ def device_profile_block_message(device_profile: str | None) -> str:
     profile = normalize_device_profile(device_profile)
     if profile == DEVICE_PROFILE_ARTEMIS_LEGACY3DMAG:
         return (
-            "Aktif analiz profili Artemis / Legacy3DMAG. Bu cihaz akışında Proton ELIC "
-            "ekranı, ELIC saha araçları ve termal sensör doğrulaması kullanılamaz. "
-            "Legacy3DMAG JSON ölçümleri ve VOTEX hedef özetini kullanın. Proton ELIC'e "
-            "geçmek için cihaz seçimini açıkça değiştirin."
+            "Aktif analiz profili Artemis / Legacy3DMAG (VOTEX CANLI 3D). Bu araç bu akışta tanımlı "
+            "değil; VOTEX CANLI 3D "
+            "özeti, ölçüm araçları ve yönlü tarif kullanılır."
         )
     if profile == DEVICE_PROFILE_PROTON_ELIC:
         return (
@@ -237,3 +252,20 @@ def verify_with_thermal(thermal_analysis: dict[str, Any]) -> str:
     if thermal_analysis.get("active_sensor") != "thermal":
         return "Ekran hala manyetik modda gorunuyor. ELIC'te termal sensore gecip tekrar deneyin."
     return compare_magnetic_thermal(mag, thermal_analysis)
+
+
+# ÜRÜN ÇALIŞMA ZAMANI: DTA yalnız VOTEX / CANLI 3D ile çalışır. Yukarıdaki ELIC
+# profili ve ELIC araç yetenekleri geriye dönük profil sözleşmeleri için tanımlı
+# kalır; modele BİLDİRİLMEZ ve çalışma zamanında YÜRÜTÜLMEZ.
+RUNTIME_DEVICE_PROFILE = DEVICE_PROFILE_ARTEMIS_LEGACY3DMAG
+# ELIC'e özel yetenek adları; runtime bildirim kümesinden çıkarılır.
+# analyze_screen, analyze_elic_screen'in aliasıdır ve yetenek tablosunda kayıtlıdır.
+ELIC_RUNTIME_TOOLS = frozenset({
+    "analyze_elic_screen",
+    "analyze_screen",
+    "analyze_workspace_screens",
+    "export_elic_case",
+    "recommend_sensor_switch",
+    "verify_with_thermal",
+})
+RUNTIME_TOOL_NAMES = allowed_device_tools(RUNTIME_DEVICE_PROFILE) - ELIC_RUNTIME_TOOLS

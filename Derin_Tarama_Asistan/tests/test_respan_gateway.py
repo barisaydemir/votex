@@ -24,6 +24,33 @@ sys.path.insert(0, str(ROOT))
 from actions import respan_gateway  # noqa: E402
 from actions.compass_reader import _read_hud_with_gemini  # noqa: E402
 
+
+def _gateway_backend_available() -> bool:
+    """`respan-gateway` paketi bu ortamda kurulu mu?
+
+    Paket yoksa köprü `None` döner (tasarım gereği: zorunlu bağımlılık değil),
+    yani gateway isteğini ölçen iddialar ne doğrulanabilir ne de yanlışlanabilir.
+    Bu durumda test ATLANIR (yanlış kırmızı üretmek yerine) ve paketin içinde
+    modülün bulunduğu ayrı bir paketleme testiyle kilitlenir:
+    `modules/dft_packager/test_prepare_installer.py` → PackagedRespanGatewayTests.
+    """
+    try:
+        import respan.gateway  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+GATEWAY_BACKEND_AVAILABLE = _gateway_backend_available()
+needs_gateway_backend = pytest.mark.skipif(
+    not GATEWAY_BACKEND_AVAILABLE,
+    reason=(
+        "respan-gateway kurulu değil (pip install respan-gateway==0.3.0) — gateway "
+        "isteği ölçülemez; paketli DTA'da modülün varlığı "
+        "modules/dft_packager/test_prepare_installer.py ile doğrulanır"
+    ),
+)
+
 COMPASS_READER_PATH = ROOT / "actions" / "compass_reader.py"
 SAMPLE_SCREEN = ROOT / "tests" / "sample_elic_screen.png"
 
@@ -162,6 +189,7 @@ def test_no_key_means_no_gateway_and_no_request(provider):
     assert fake.chat_posts() == []
 
 
+@needs_gateway_backend
 def test_gateway_carries_the_image_request_to_the_provider(provider):
     fake = provider('{"depth_m": 1.5}')
     text = respan_gateway.generate_image_text(
@@ -182,6 +210,7 @@ def test_gateway_carries_the_image_request_to_the_provider(provider):
     assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
 
 
+@needs_gateway_backend
 def test_gateway_keeps_a_request_log_for_the_operator(provider):
     fake = provider('{"depth_m": 1.5}')
     with respan_gateway.gateway_session("test-anahtar", provider_url=fake.url) as gw:
@@ -216,6 +245,7 @@ def test_provider_error_returns_none_instead_of_raising(provider):
     )
 
 
+@needs_gateway_backend
 def test_hud_read_goes_through_the_gateway(provider, monkeypatch):
     fake = provider(HUD_JSON)
     monkeypatch.setenv(respan_gateway.PROVIDER_URL_ENV, fake.url)
@@ -232,6 +262,7 @@ def test_hud_read_goes_through_the_gateway(provider, monkeypatch):
     assert prompt.startswith("Bu Proton ELIC ekran goruntusunden")
 
 
+@needs_gateway_backend
 def test_hud_read_falls_back_to_the_sdk_when_the_gateway_answers_nothing(provider, monkeypatch):
     fake = provider("", status=500)
     monkeypatch.setenv(respan_gateway.PROVIDER_URL_ENV, fake.url)

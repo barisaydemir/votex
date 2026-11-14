@@ -58,6 +58,37 @@ def test_dispatch_does_not_ack_window_events_without_handler(monkeypatch):
     )
 
 
+def test_report_action_runs_direct_handler_and_not_chat(monkeypatch):
+    calls = []
+    chat_calls = []
+    monkeypatch.setattr(votex_chat, "_on_report", lambda text: calls.append(text) or True)
+    event = {"id": 7, "text": "__report__", "meta": "report", "role": "system"}
+
+    assert votex_chat._dispatch_panel_message(event, lambda *args: chat_calls.append(args) or True)
+    assert calls == ["__report__"]
+    assert chat_calls == []
+
+
+def test_report_action_without_handler_is_not_acked(monkeypatch):
+    monkeypatch.setattr(votex_chat, "_on_report", None)
+    assert not votex_chat._dispatch_panel_message(
+        {"id": 8, "text": "__report__", "meta": "report"}, lambda *_args: True
+    )
+
+
+def test_fetch_live_state_validates_schema(monkeypatch):
+    good = {"schema": "votex_live_state", "revision": 3, "scene": {"cells": 12}}
+    monkeypatch.setattr(votex_chat, "_http_json", lambda *_args, **_kwargs: {"ok": True, "state": good})
+    assert votex_chat.fetch_live_state() == good
+
+    monkeypatch.setattr(
+        votex_chat,
+        "_http_json",
+        lambda *_args, **_kwargs: {"ok": True, "state": {"schema": "votex_live3d"}},
+    )
+    assert votex_chat.fetch_live_state() is None
+
+
 def test_legacy_context_is_dispatched_before_ack(monkeypatch):
     event = {
         "id": 1,

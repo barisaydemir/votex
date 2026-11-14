@@ -1,3 +1,5 @@
+> Not (2026-11-13): ELIC ekran analizi, kayıt düğmeleri ve ELIC araçları DTA arayüzünden VE model çalışma zamanından kaldırıldı (VOTEX-only); bu liste tarihseldir.
+
 # ELIC Saha Test Checklist
 
 Bu liste, Windows tablette Proton ELIC programi yaninda ELIC Asistan'in dogrulanmasi icindir.

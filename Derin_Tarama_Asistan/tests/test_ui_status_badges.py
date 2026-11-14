@@ -24,7 +24,7 @@ def test_status_badges_cover_runtime_states_in_turkish():
 
 def test_device_badge_displays_selected_profile_without_guessing():
     assert device_profile_label("proton_elic") == "PROTON ELIC"
-    assert device_profile_label("artemis_legacy3dmag") == "ARTEMIS / LEGACY3DMAG"
+    assert device_profile_label("artemis_legacy3dmag") == "VOTEX · CANLI 3D"
     assert device_profile_label(None) == "CİHAZ SEÇİLMEDİ"
     assert JarvisUI.set_device_profile(object.__new__(JarvisUI), "artemis_legacy3dmag")
     assert not JarvisUI.set_device_profile(object.__new__(JarvisUI), "guessed from text")

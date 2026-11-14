@@ -85,6 +85,9 @@ pub struct AppState {
     pub record: Mutex<Option<crate::session_record::SessionRecorder>>,
     /// DTA penceresi panel tarafından gizli mi (tray modu)
     pub dta_window_hidden: AtomicBool,
+    /// CANLI 3D panelinin son durum özeti (`votex_live_state`) — DTA
+    /// `GET /live/state` ile okur; yalnız UI'nın ürettiği yerel veridir.
+    pub live_state: Mutex<Option<serde_json::Value>>,
 }
 
 impl Default for AppState {
@@ -101,6 +104,7 @@ impl Default for AppState {
             mag_signal: Mutex::new(crate::mag_signal::MagSignal::default()),
             record: Mutex::new(None),
             dta_window_hidden: AtomicBool::new(false),
+            live_state: Mutex::new(None),
         }
     }
 }

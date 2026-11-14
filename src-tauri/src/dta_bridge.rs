@@ -128,6 +128,48 @@ fn handle_connection(mut stream: std::net::TcpStream, app: &AppHandle) -> Result
     }
 
     let (status, payload) = match (method.as_str(), path.as_str()) {
+        ("POST", "/dta/report") => {
+            // Deterministik rapor: sohbet turu değil, DTA poller'ının doğrudan
+            // çalıştırdığı sistem eylemi. Eski `create_field_report` yolu bu
+            // uçtan ASLA çağrılmaz.
+            let ring = app.state::<ChatRing>();
+            let id = ring.push_report_request();
+            let resp = serde_json::json!({
+                "ok": true,
+                "action": "report",
+                "lastId": id,
+                "pending": ring.pending(),
+            });
+            (200, resp.to_string())
+        }
+        ("GET", "/live/state") => {
+            let app_state = app.state::<AppState>();
+            let snapshot = app_state
+                .live_state
+                .lock()
+                .map_err(|e| e.to_string())?
+                .clone();
+            let resp = serde_json::json!({
+                "ok": true,
+                "state": snapshot,
+            });
+            (200, resp.to_string())
+        }
+        ("POST", "/live/state") => {
+            let value: serde_json::Value = serde_json::from_str(body)
+                .map_err(|e| format!("live state JSON: {e}"))?;
+            let app_state = app.state::<AppState>();
+            match crate::commands::dta_cmds::store_live_state(&app_state, value) {
+                Ok(bytes) => (
+                    200,
+                    serde_json::json!({"ok": true, "bytes": bytes}).to_string(),
+                ),
+                Err(error) => (
+                    400,
+                    serde_json::json!({"ok": false, "message": error}).to_string(),
+                ),
+            }
+        }
         ("GET", "/status") => {
             let state = app.state::<AppState>();
             let hints = state.dta_hints.lock().map_err(|e| e.to_string())?;

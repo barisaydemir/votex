@@ -289,9 +289,16 @@ pub fn link_record_start(
     transport: String,
     port: String,
     baud: Option<u32>,
+    // ÇÖZÜM İZLERİ (opsiyonel): panel kayıt anındaki eşleme/birim/çerçeveyi
+    // verir; künyeye yazılır ve oynatma bunu İLK tercih olarak okur.
+    field_roles: Option<serde_json::Value>,
+    unit: Option<String>,
+    frame: Option<serde_json::Value>,
+    mapping_key: Option<String>,
 ) -> Result<crate::session_record::RecordStatus, String> {
     let _ = crate::session_record::stop(&state);
-    let recorder = crate::session_record::SessionRecorder::start(&transport, &port, baud)?;
+    let cues = crate::session_record::RecordCues { field_roles, unit, frame, mapping_key };
+    let recorder = crate::session_record::SessionRecorder::start_with(&transport, &port, baud, cues)?;
     let status = recorder.snapshot();
     {
         let mut guard = state
@@ -323,6 +330,71 @@ pub fn link_record_status(state: State<'_, AppState>) -> crate::session_record::
 #[tauri::command]
 pub fn session_recording_library() -> Result<crate::session_record::RecordingLibrary, String> {
     crate::session_record::library()
+}
+
+/// Kaydı BAŞKA klasöre kopyalar (tablet → USB/ortak klasör aktarımı).
+///
+/// Tek dokunuşlu aktarım: kaynak `path`, hedef `dir` (kullanıcının seçtiği USB
+/// klasörü). `.bin` ile birlikte aynı adı taşıyan `*meta.json` künyesi de
+/// kopyalanır; kopya SONRASI boyut doğrulanır — yarım dosya "aktarıldı"
+/// sayılmaz (0.4.554: tablette kayıt tutulup masaüstüne taşınıyor).
+#[tauri::command]
+pub fn session_recording_export(
+    path: String,
+    dir: String,
+) -> Result<serde_json::Value, String> {
+    let source = std::path::PathBuf::from(path.trim());
+    if !source.is_file() {
+        return Err(format!("kayıt bulunamadı: {}", source.display()));
+    }
+    let target_dir = std::path::PathBuf::from(dir.trim());
+    if !target_dir.is_dir() {
+        return Err(format!("hedef klasör yok: {}", target_dir.display()));
+    }
+    let Some(file_name) = source.file_name().map(|n| n.to_string_lossy().to_string()) else {
+        return Err("dosya adı okunamadı".to_string());
+    };
+    let target = target_dir.join(&file_name);
+    if target == source {
+        return Err("kaynak ve hedef aynı — başka klasör seçin".to_string());
+    }
+    let bytes = std::fs::copy(&source, &target).map_err(|e| format!("kopyalama hatası: {e}"))?;
+    let written = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+    if written != bytes {
+        return Err(format!("kopya eksik: {written}/{bytes} bayt"));
+    }
+
+    // Yan künye (varsa) AYNI adla gider: masaüstü kaydı kendi çözümüyle açar.
+    let mut meta: Option<String> = None;
+    if let Some(parent) = source.parent() {
+        if let Ok(entries) = std::fs::read_dir(parent) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with(&file_name) && name.ends_with("meta.json") {
+                    let dst = target_dir.join(&name);
+                    std::fs::copy(entry.path(), &dst)
+                        .map_err(|e| format!("künye kopyalanamadı: {e}"))?;
+                    meta = Some(dst.to_string_lossy().to_string());
+                }
+            }
+        }
+    }
+
+    Ok(serde_json::json!({
+        "ok": true,
+        "target": target.to_string_lossy(),
+        "bytes": written,
+        "meta": meta,
+    }))
+}
+
+/// Aktarım klasörü seçtirir (USB bellek / ortak klasör). İptal → `None`.
+#[tauri::command]
+pub fn pick_export_folder() -> Result<Option<String>, String> {
+    Ok(rfd::FileDialog::new()
+        .set_title("VOTEX Lite — aktarım klasörü (USB)")
+        .pick_folder()
+        .map(|p| p.to_string_lossy().to_string()))
 }
 
 /// Kayıt klasörünü dosya gezgininde açar ve yolu döner (CANLI 3D düğmesi).
@@ -394,15 +466,29 @@ pub struct RecordingBytes {
     pub transport: Option<String>,
     /// Seri port (BLE kaydında `None`) — cihaz anahtarının (`serial:COM5`) parçası.
     pub port: Option<String>,
+    /// KAYIT KÜNYESİNDEKİ ÇÖZÜM İZLERİ (0.4.531): alan eşlemesi · birim ·
+    /// çerçeve · eşleme anahtarı. Oynatma bunları İLK tercih olarak kullanır;
+    /// eski kayıtlarda `None` → eski davranış (kayıtlı profillerden çözüm).
+    pub field_roles: Option<serde_json::Value>,
+    pub unit: Option<String>,
+    pub frame: Option<serde_json::Value>,
+    pub mapping_key: Option<String>,
 }
 
-/// Yan künyedeki taşıma/port (okunamıyorsa `None`; uydurulmaz).
-fn meta_transport_port(path: &std::path::Path) -> (Option<String>, Option<String>) {
+/// Yan künyedeki taşıma/port + çözüm izleri (okunamıyorsa `None`; uydurulmaz).
+fn meta_cues(
+    path: &std::path::Path,
+) -> (
+    Option<String>,
+    Option<String>,
+    crate::session_record::RecordCues,
+) {
+    let empty = crate::session_record::RecordCues::default();
     let Ok(text) = std::fs::read_to_string(crate::session_record::meta_path_for(path)) else {
-        return (None, None);
+        return (None, None, empty);
     };
     let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return (None, None);
+        return (None, None, empty);
     };
     let read = |key: &str| {
         value
@@ -411,7 +497,13 @@ fn meta_transport_port(path: &std::path::Path) -> (Option<String>, Option<String
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
     };
-    (read("transport"), read("port"))
+    // `cues` yoksa/bozuksa boş: eski künye "iz yok" demektir, uydurma yok.
+    let cues = value
+        .get("cues")
+        .cloned()
+        .and_then(|raw| serde_json::from_value::<crate::session_record::RecordCues>(raw).ok())
+        .unwrap_or_default();
+    (read("transport"), read("port"), cues)
 }
 
 /// Kayıt dosyasının ilk `max_bytes` baytını okur (oynatma girdisi).
@@ -439,7 +531,7 @@ pub fn read_recording_capped(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let (transport, port) = meta_transport_port(path);
+    let (transport, port, cues) = meta_cues(path);
     Ok(RecordingBytes {
         path: path.display().to_string(),
         file_name,
@@ -449,6 +541,10 @@ pub fn read_recording_capped(
         truncated: (data.len() as u64) < meta.len(),
         transport,
         port,
+        field_roles: cues.field_roles,
+        unit: cues.unit,
+        frame: cues.frame,
+        mapping_key: cues.mapping_key,
     })
 }
 

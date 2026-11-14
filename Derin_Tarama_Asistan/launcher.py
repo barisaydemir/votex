@@ -236,7 +236,7 @@ class SplashApp:
 
         tk.Label(
             frame,
-            text="DTA · Digital Future Tech",
+            text="DTA · VOTEX CANLI 3D · Digital Future Tech",
             font=("Segoe UI", 9),
             fg=C_MUTED,
             bg=C_BG,

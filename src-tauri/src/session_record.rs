@@ -15,7 +15,7 @@
 //! yeterli, `archive.rs`teki yaklaşımla aynı sınır).
 
 use crate::commands::AppState;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -29,6 +29,36 @@ pub const RECORD_EXT: &str = "bin";
 
 /// Meta yan dosyası soneki.
 pub const META_SUFFIX: &str = ".meta.json";
+
+/// Kayıt künyesine yazılan ÇÖZÜM İZLERİ.
+///
+/// Neden: kayıt ham bayttır, sütun adı taşımaz. Oynatma cihaz kapalıyken
+/// yapıldığı için alan eşlemesi ortamdan (bugünkü kayıtlı profilden) çözülüyordu;
+/// eşleme sonradan değişince aynı kayıt HARİTASIZ açılıyordu (ölçüldü: 37 kayıtta
+/// oynatmada harita çizen tek kayıt). Bu alanlar kayıt ANINDAKİ çözümü saklar ve
+/// oynatmada İLK tercihtir; boşsa eski davranış aynen geçerlidir.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordCues {
+    /// Alan eşlemesi (rol → akıştaki alan adı); `None` = kayıtta yok.
+    pub field_roles: Option<serde_json::Value>,
+    /// Koordinat birimi (`cm` / `mm` / `m`).
+    pub unit: Option<String>,
+    /// Oynatma çerçevesi (`{widthM, lengthM, square}`) — kayıt anındaki tercih.
+    pub frame: Option<serde_json::Value>,
+    /// Eşlemenin geldiği cihaz anahtarı (`ble:PROTON` gibi).
+    pub mapping_key: Option<String>,
+}
+
+impl RecordCues {
+    /// Hiçbir iz yok mu (eski künyelerle aynı davranış).
+    pub fn is_empty(&self) -> bool {
+        self.field_roles.is_none()
+            && self.unit.is_none()
+            && self.frame.is_none()
+            && self.mapping_key.is_none()
+    }
+}
 
 /// Panelin okuduğu kayıt durumu.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -274,6 +304,8 @@ pub fn open_library() -> Result<String, String> {
 pub struct SessionRecorder {
     file: File,
     status: RecordStatus,
+    /// Kayıt anındaki çözüm izleri (künyeye yazılır, oynatma okur).
+    cues: RecordCues,
 }
 
 impl SessionRecorder {
@@ -283,6 +315,17 @@ impl SessionRecorder {
         transport: &str,
         port: &str,
         baud: Option<u32>,
+    ) -> Result<Self, String> {
+        Self::start_in_with(dir, transport, port, baud, RecordCues::default())
+    }
+
+    /// Kaydı çözüm izleriyle başlatır (eşleme/birim/çerçeve künyeye yazılır).
+    pub fn start_in_with(
+        dir: &Path,
+        transport: &str,
+        port: &str,
+        baud: Option<u32>,
+        cues: RecordCues,
     ) -> Result<Self, String> {
         fs::create_dir_all(dir).map_err(|e| format!("Kayıt klasörü açılamadı: {e}"))?;
         let now = unix_ms();
@@ -301,6 +344,7 @@ impl SessionRecorder {
         let meta_path = dir.join(format!("{stem}{META_SUFFIX}"));
         let mut recorder = Self {
             file,
+            cues,
             status: RecordStatus {
                 active: true,
                 path: Some(path.display().to_string()),
@@ -330,6 +374,16 @@ impl SessionRecorder {
     /// Verilen klasörde (varsayılan `recordings`) kayıt başlatır.
     pub fn start(transport: &str, port: &str, baud: Option<u32>) -> Result<Self, String> {
         Self::start_in(&record_dir()?, transport, port, baud)
+    }
+
+    /// Varsayılan klasörde çözüm izleriyle başlatır (`link_record_start`).
+    pub fn start_with(
+        transport: &str,
+        port: &str,
+        baud: Option<u32>,
+        cues: RecordCues,
+    ) -> Result<Self, String> {
+        Self::start_in_with(&record_dir()?, transport, port, baud, cues)
     }
 
     /// Gelen baytları ANINDA diske yazar (tampon yok → çökmede veri durur).
@@ -382,6 +436,8 @@ impl SessionRecorder {
             "complete": complete,
             "lastError": self.status.last_error,
             "dataFile": self.status.path,
+            // ÇÖZÜM İZLERİ: oynatma bunları İLK tercih olarak okur (boşsa eski yol).
+            "cues": serde_json::to_value(&self.cues).unwrap_or(serde_json::Value::Null),
         });
         let raw = serde_json::to_string_pretty(&meta).map_err(|e| format!("Meta yazılamadı: {e}"))?;
         fs::write(&meta_path, raw).map_err(|e| format!("Meta dosyası yazılamadı: {e}"))
@@ -471,6 +527,32 @@ mod tests {
         assert_eq!(meta["baud"], 115_200);
         assert!(meta["stoppedAt"].as_str().is_some());
         assert_eq!(meta["dataFile"].as_str().unwrap(), path.display().to_string());
+        // İz verilmeyen kayıtta da alan var ama boş (eski davranış korunur).
+        assert_eq!(meta["cues"]["unit"], serde_json::Value::Null);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn cozum_izleri_kunyeye_yazilir() {
+        let dir = temp_dir("cues");
+        let cues = RecordCues {
+            field_roles: Some(serde_json::json!({"x_pos": "#2", "y_pos": "#3"})),
+            unit: Some("cm".to_string()),
+            frame: Some(serde_json::json!({"widthM": 11.0, "lengthM": 6.3, "square": false})),
+            mapping_key: Some("ble:PROTON".to_string()),
+        };
+        assert!(!cues.is_empty());
+        let rec = SessionRecorder::start_in_with(&dir, "ble", "", None, cues.clone()).unwrap();
+        let meta_path = rec.status.meta_path.clone().unwrap();
+        rec.stop();
+        let meta: serde_json::Value = serde_json::from_str(&fs::read_to_string(&meta_path).unwrap()).unwrap();
+        assert_eq!(meta["cues"]["unit"], "cm");
+        assert_eq!(meta["cues"]["mappingKey"], "ble:PROTON");
+        assert_eq!(meta["cues"]["fieldRoles"]["x_pos"], "#2");
+        assert_eq!(meta["cues"]["frame"]["widthM"], 11.0);
+        // Oynatma aynı alanları okuyabilir: serde turu kayıpsız.
+        let read: RecordCues = serde_json::from_value(meta["cues"].clone()).unwrap();
+        assert_eq!(read, cues);
         fs::remove_dir_all(&dir).ok();
     }
 

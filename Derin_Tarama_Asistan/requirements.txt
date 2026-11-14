@@ -1,15 +1,17 @@
-# JARVIS Windows - Gerekli paketler
-google-genai
+# DTA Windows — gerekli paketler (TAM SABİT: wheels/ klasörüyle birebir).
+# Çevrimdışı derleme bu sürümlerden kurulur; sürüm değişecekse wheel deposu da yenilenir:
+#   python -m pip download -r Derin_Tarama_Asistan/requirements.txt -d Derin_Tarama_Asistan/wheels --only-binary=:all:
+google-genai==3.3.0
 # Respan Gateway (süreç içi LLM geçidi; HUD okuması Gemini'ye buradan gider). Python 3.10+.
 respan-gateway==0.3.0
 # Respan izleme (opsiyonel; RESPAN_API_KEY yoksa no-op). Python 3.11-3.13 ister.
 respan-ai==4.2.4
-SpeechRecognition
-pyaudio
-psutil
-Pillow
-requests
-pyautogui
-Flask
-imageio
-imageio-ffmpeg
+SpeechRecognition==3.17.0
+pyaudio==0.2.14
+psutil==7.2.2
+Pillow==13.0.0
+requests==2.34.2
+pyautogui==0.9.54
+Flask==3.1.3
+imageio==2.38.1
+imageio-ffmpeg==0.8.1

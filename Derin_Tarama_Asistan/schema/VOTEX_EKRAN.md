@@ -105,3 +105,39 @@ VOTEX'e Legacy3DMAG JSON yüklendiğinde ekran dik çekim (adım karesi) moduna 
 1. Tüm değerleri proxy olarak sun; malzeme kimliği veya kesin teşhis verme.
 2. Lateral çizgiyi "aynı hedef olabilir" diye anlat; "kesin birleşti" DEME.
 3. Derinlik + güven + lateral adayları birlikte yorumla; çapraz tarama öner.
+
+## Sayısal okuma (CANLI 3D) — renk yorumu değil, veri
+
+Eski okuma yolu ekran görüntüsünden renk/leke yorumlamaktı. CANLI 3D'de cihaz
+sayı üretir; kanıt SAYIDIR, renk yalnız gösterimdir. DTA'ya giden özet
+(`votex_live3d`) bu yüzden ölçümün kendisini taşır:
+
+| Ölçüm | Özet alanı | Anlamı |
+|---|---|---|
+| Konum | `frame`, `pose`, `detections[].xM/yM` | Ölçülen tarama uzayı (m); kapı reddettiyse konum yok |
+| Bileşenler | kanal eşlemesi `bx/by/bz` | Ham manyetik bileşenler (nT) |
+| Büyüklük | `detections[].magnetic`, hücre `magnetic` | `|B| = hipot(bx,by,bz)` (nT) |
+| Taban | `field.median` | Robust medyan alan (nT) |
+| Saçılma | `field.sigma` | Robust sigma (MAD tabanlı, nT) |
+| Anomali | `detections[].anomaly` | `|B| − taban` (nT, işaretli) |
+| z | `detections[].zScore` | `sapma / sigma` — TANIMLAYICI ölçü, eşik değil |
+| Kademe | `detections[].tier` · `score` · `confidencePct` · `measuredRegion` | Uygulamanın kendi kademe kararı (onaylı/aday/gürültü) |
+| Kademe eşiği | `analysis.sensitivity` | `confirmedZ`, `confirmedConf`, `minConfidence`, `minArea`, `seedZ`, `lowSeedZ` |
+| Tepe | `field.min/max/peakAnomaly` | Ölçülen uç değerler ve en büyük sapma |
+| Düşük alan | `field.lowThreshold/lowCells/lowShare` | `taban − k·sigma` altındaki hücreler (boşluk adayı) |
+| Gürültü tabanı | `field.noiseFloor` | Durgun durakta ölçülen sigma (nT); varsa altındaki sapma bulgu değil |
+
+Okuma kuralları:
+
+- **Boşluk**: düşük alan bölgesi (eşik altı hücreler) + ölçülen ayak izi. "Oda
+  var/boş" denmez; "boşluk adayı" denir.
+- **Metal anomalisi**: yüksek `|B|` kümesi (pozitif sapma, yüksek z). Malzeme
+  adı ve kesin derinlik verilmez; derinlik `depthKnown` ise "proxy" olarak
+  söylenir.
+- **İçinde metal**: boşluk ayak izinin içine düşen yüksek alan kümesi ayrı
+  bulgu gibi anlatılmaz: "içinde metal anomalisi var".
+- **Sayı söylenir**: "taban 41,3 nT, tepe 58,2 nT, sapma +16,9 nT, z 4,2".
+  Ölçüm yoksa sayı uydurulmaz, "ölçülmedi" denir.
+- **Kademe uydurulmaz**: sabit z bandı ("|z| > 6 belirgin" gibi) YOKTUR; onaylı/aday
+  ayrımı `tier` ve `analysis.sensitivity` eşiklerinden okunur. `zScore` tanımlayıcıdır,
+  tek başına eşik sayılmaz; `tier` gürültü ise bulgu diye sunulmaz.
