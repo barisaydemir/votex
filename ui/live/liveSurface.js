@@ -13,10 +13,12 @@
  *    `liveFrameFromBounds`, kaynak `"measured"`), veri yokken operatörün
  *    çerçevesi (`"operator"`); OYNATMA kaydın planı (`"recording"`). Bu modül
  *    çerçeve SEÇMEZ, yalnız çizer ve kaynağını kutuya yazar.
- *  - Izgara çözünürlüğü `surface.gridRes`te saklanır ve PENCERE DEĞİŞMEDİKÇE
- *    yeniden çözülmez: her turda yeniden çözülseydi hücre ızgarası kayar,
- *    yüzey zıplardı. Pencere büyüyünce hücre boyu yeni pencereye göre kurulur
- *    (yoksa hücreler tarama büyüdükçe kabalaşırdı).
+ *  - Izgara `liveGridPlan` kafesinden gelir: **hücre boyu metre cinsinden
+ *    SABİT** ve taban (origin) kafese çakılıdır; pencere büyüdüğünde çerçeve
+ *    tam hücre adımlarıyla büyür. Eskiden çözünürlük her pencere büyümesinde
+ *    yeniden çözülüyor, `buildDataGrid` de veriyi çerçeveye ortalıyordu:
+ *    aynı yer her turda başka hücreye düşüyordu (ölçüldü: tespitler turdan
+ *    tura p90 1,85–2,11 m kayıyordu).
  *  - Kadraj İLK dolan yüzeyde ve pencere BÜYÜDÜĞÜNDE YUMUŞAK bir uçuşla
  *    kurulur. Canlı pencere ölçülen sınıra TAM oturduğu için (`liveFrameFromBounds`)
  *    hemen her turda biraz büyür — ani tazeleme sahayı zıplatırdı, uçuş ise
@@ -31,6 +33,7 @@
  */
 
 import { buildDataGrid, suggestDataGridRes } from "../hybrid/dataGrid.js";
+import { planLiveGrid } from "./liveGridPlan.js";
 import { normaliseFrame } from "../hybrid/frameScale.js";
 import { LOW_FIELD_RGB, lowFieldSummary } from "../hybrid/lowField.js";
 import { noiseFloor } from "./noiseFloor.js";
@@ -75,6 +78,8 @@ export function emptySurface() {
     frame: null,
     source: null,
     gridRes: 0,
+    // Canlı kafes (hücre boyu · taban · kare çerçeve): `liveGridPlan`.
+    gridPlan: null,
     cells: [],
     stats: null,
     framed: false,
@@ -99,6 +104,36 @@ export function emptySurface() {
 }
 
 /**
+ * SAHNE İPUCU (`#placeholder`): "JPG / PNG yükle → çekim tipi seç → Analizi
+ * Başlat" yazısı. Görüntü yolu bunu kendi gizler (`viewer/mesh.js` →
+ * `buildMesh`); CANLI 3D yolu gizlemiyordu ve canlı veri varken yazı 3B
+ * sahnenin üstünde kalıyordu (gerçek köprüde ölçüldü: 11 698 px² örtüşme).
+ *
+ * Kural: nokta VARSA gizle; nokta yoksa YALNIZ bu yol gizlediyse geri aç
+ * (`data-live-hidden` işareti) — başka bir yolun gizlediği ipucu geri
+ * getirilmez.
+ *
+ * @param {number} count çizilen nokta sayısı
+ * @param {Document|null} [doc] test için enjekte edilebilir belge
+ * @returns {"hidden"|"shown"|"untouched"|null}
+ */
+export function syncStagePlaceholder(count, doc = typeof document !== "undefined" ? document : null) {
+  const el = doc && typeof doc.getElementById === "function" ? doc.getElementById("placeholder") : null;
+  if (!el) return null;
+  if (Number(count) > 0) {
+    el.style.display = "none";
+    if (el.dataset) el.dataset.liveHidden = "1";
+    return "hidden";
+  }
+  if (el.dataset && el.dataset.liveHidden === "1") {
+    el.style.display = "";
+    delete el.dataset.liveHidden;
+    return "shown";
+  }
+  return "untouched";
+}
+
+/**
  * Izgara çözünürlüğü ve kadraj yeniden çözülsün: sahne SIFIRDAN kuruluyor
  * (oynatma başlangıcı, sahnesi dışarıdan kaldırılmış canlı tur).
  */
@@ -106,6 +141,7 @@ export function reflowSurface(surface) {
   if (!surface) return;
   cancelFramingGlide(surface);
   surface.gridRes = 0;
+  surface.gridPlan = null;
   surface.framed = false;
   surface.framedFrame = null;
   // Yeni kadraj kurulacak: eski "sabit yön kullanılamadı / hedef tutmadı"
@@ -260,6 +296,10 @@ export function drawSurface({
   noise = null,
   viewMode = null,
   probeOrientation = null,
+  // RADAR HEDEF KİLİDİ: panel hedefe kilitliyse İÇERİK kadrajı KURULMAZ —
+  // aksi hâlde her pencere büyümesinde kamera sahaya geri çekilip kilidi
+  // bozardı. Kilidi kurmak/taşımak tek kaynakta (`liveRadarFocus` + panel).
+  focusLocked = false,
 } = {}) {
   const empty = {
     frame: null,
@@ -281,26 +321,49 @@ export function drawSurface({
   };
   if (!surface) return empty;
   const list = Array.isArray(points) ? points : [];
+  // Sahne ipucu: canlı nokta varken 3B'nin üstünde kalmasın.
+  syncStagePlaceholder(list.length);
   const resolvedFrame = frame
     ? normaliseFrame(frame)
     : (typeof liveFrame === "function" ? normaliseFrame(liveFrame()) : normaliseFrame(null));
   // Satırın okuyacağı TEK gerçek: bu turda hangi çerçeve çizildi ve nereden geldi.
-  surface.frame = resolvedFrame;
+  // IZGARA KAFESİ (`liveGridPlan`): taban ve HÜCRE BOYU metre cinsinden
+  // turdan tura SABİT. Eskiden çözünürlük her pencere büyümesinde sıfırlanıp
+  // sıklıktan yeniden ölçülüyor, `buildDataGrid` de veriyi çerçeveye
+  // ortalıyordu — aynı yer her turda başka hücreye düşüyordu. Kural YALNIZ
+  // canlı ölçülen yola uygulanır: oynatma kaydın planını, veri yokken
+  // operatör çerçevesi eski (ortalanan) davranışı korur.
+  const measuredPath = String(source || "operator") === "measured";
+  const plan = measuredPath
+    ? planLiveGrid({
+      frame: resolvedFrame,
+      points: list,
+      previous: surface.gridPlan ?? null,
+      gridRes: Number(gridRes) > 0 ? Number(gridRes) : 0,
+    })
+    : null;
+  const drawnFrame = plan?.frame ?? resolvedFrame;
+  surface.gridPlan = plan;
+  surface.frame = drawnFrame;
   surface.source = String(source || "operator");
-  // PENCERE DEĞİŞTİYSE hücre boyu yeniden çözülür (canlı pencere her turda
-  // büyüyebilir; eski çözünürlük kalsaydı hücreler tarama büyüdükçe kabalaşırdı).
-  // Pencere aynıyken ızgara SABİTTİR: hücre boyu turlar arasında kaymaz.
-  const windowChanged = !surface.framed || windowGrew(resolvedFrame, surface.framedFrame);
-  if (windowChanged) surface.gridRes = 0;
-  if (surface.gridRes <= 0) {
-    surface.gridRes = Number(gridRes) > 0 ? Number(gridRes) : suggestDataGridRes({ points: list, frame: resolvedFrame });
-  }
+  // Kafes planı yoksa (oynatma / operatör) ESKİ davranış: çözünürlük yalnız
+  // ilk çizimde çözülür, sonraki kareler onu korur.
+  surface.gridRes = plan?.gridRes
+    ?? (surface.gridRes > 0
+      ? surface.gridRes
+      : (Number(gridRes) > 0 ? Number(gridRes) : suggestDataGridRes({ points: list, frame: drawnFrame })));
+  const windowChanged = !surface.framed || windowGrew(drawnFrame, surface.framedFrame);
   // Noktalar çizildiği gibi kullanılır. SEVİYELEME (geçişleri ortak tabana
   // oturtma) sahiplerinde yapılır: kayıtta bir kez (`liveRecording` →
   // `levelOffsets.levelPoints`), canlıda ARTIMLI (`liveFeed` →
   // `levelOffsets.createLiveLeveler`); burada her karede yeniden çözülseydi
   // sınırlar kayar ve harita oynatma boyunca renk değiştirirdi.
-  const grid = buildDataGrid({ points: list, frame: resolvedFrame, gridRes: surface.gridRes });
+  const grid = buildDataGrid({
+    points: list,
+    frame: drawnFrame,
+    gridRes: surface.gridRes,
+    origin: plan?.origin ?? null,
+  });
   surface.cells = grid.cells;
   surface.stats = grid.stats;
   // ÖLÇÜLEN DÜŞÜK ALAN: eşik tek kaynaktan (`lowField`, düşük tohumlamasının
@@ -320,7 +383,7 @@ export function drawSurface({
   // formülü YOK; 3B iğne ve 2B ok aynı `facing.ok` bayrağını okur.
   const lastPoint = lastMeasurementPoint(list);
   const facing = headingIndicator(list, {
-    referenceM: Math.max(resolvedFrame.widthM, resolvedFrame.lengthM),
+    referenceM: Math.max(drawnFrame.widthM, drawnFrame.lengthM),
   });
   // ÇİZİLEN liste kutuda KALIR: iğnenin açısı bu listenin son noktasından
   // doğduğu için 2B harita künyesini de aynı listenin sonundan yazar. Aksi
@@ -335,7 +398,7 @@ export function drawSurface({
     // Sahne yokken de kutu tazelenir: 2B harita iğneyi buradan okur.
     surface.facing = facing;
     return {
-      frame: resolvedFrame,
+      frame: drawnFrame,
       source: surface.source,
       cells: grid.cells,
       stats: grid.stats,
@@ -351,9 +414,9 @@ export function drawSurface({
   }
   updateLiveScene(scene, {
     cells: grid.cells,
-    frame: resolvedFrame,
+    frame: drawnFrame,
     gridRes: grid.gridRes || surface.gridRes,
-    lastCell: markCell(lastPoint, grid.stats, resolvedFrame),
+    lastCell: markCell(lastPoint, grid.stats, drawnFrame),
     lowThreshold: surface.lowField?.threshold ?? null,
     lowColor: LOW_FIELD_RGB,
     facing,
@@ -365,7 +428,7 @@ export function drawSurface({
   // döndürdüğü sahne her yeni alanda baştan kurulmasın.
   let reframed = false;
   let planAzimuth = null;
-  const shouldFrame = grid.cells.length > 0 && windowChanged;
+  const shouldFrame = grid.cells.length > 0 && windowChanged && !focusLocked;
   if (shouldFrame) {
     // İLK kadrajın YÖNÜ içerikten türetilir (yükseliş + azimut → `liveFraming`
     // plan kuralı); sonraki tazelemeler operatörün (artık var olan) yönünü korur.
@@ -389,12 +452,12 @@ export function drawSurface({
     reframed = startFramingGlide(surface, framing, { stage, invalidate })
       || applyLiveFraming(scene, stage.camera, stage.controls, framing);
     surface.framed = true;
-    surface.framedFrame = { widthM: resolvedFrame.widthM, lengthM: resolvedFrame.lengthM };
+    surface.framedFrame = { widthM: drawnFrame.widthM, lengthM: drawnFrame.lengthM };
   }
   invalidate?.();
   surface.facing = facing;
   return {
-    frame: resolvedFrame,
+    frame: drawnFrame,
     source: surface.source,
     cells: grid.cells,
     stats: grid.stats,
@@ -443,7 +506,10 @@ export function refitSurface({ surface, stage = null, invalidate = null, viewAng
   // tutulamadı / hedef tutmadı" sebepleri artık bu pozun açıklaması DEĞİL.
   surface.pinSkipped = null;
   surface.fillShort = null;
-  surface.fill = null;
+  // ÖLÇÜLEN DOLULUK KORUNUR (`surface.fill`): otomatik kadraj her turda
+  // çalıştığı için burayı `null`a çekmek satırdaki " · dikey %N" teşhisini
+  // siliyordu (operatör isteği: "doluluk teşhisi silinmesin"). Değer SON
+  // ÖLÇÜLEN kadraj doluluğudur; yeni pozu ölçen bir sayı İDDİA EDİLMEZ.
   invalidate?.();
   return fitted;
 }

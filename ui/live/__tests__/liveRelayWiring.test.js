@@ -23,7 +23,15 @@ describe("canlı yayın köprüsü bağlantısı", () => {
   it("panel iki tarafı da bağlar: masaüstü yayıncı, tarayıcı okuyucu", () => {
     expect(panel).toContain('from "./relayClient.js"');
     expect(panel).toContain('from "./relayPublish.js"');
-    expect(panel).toContain("else if (!isTauriRuntime()) panel.readPoints = () => relayReaderNow().readPoints();");
+    // Okuyucu PANEL AÇILIRKEN kurulur (ilk tick beklenmez) ve noktalar aynı
+    // okuyucudan okunur — ikinci bir okuma yolu yok.
+    expect(panel).toContain("else if (!isTauriRuntime()) {");
+    expect(panel).toContain("const reader = relayReaderNow();");
+    expect(panel).toContain("panel.readPoints = () => reader.readPoints();");
+    // İlk cevap gelir gelmez bir tur koşar (sabit aralık beklenmez) + ilk tur
+    // aralığı beklemez.
+    expect(panel).toContain(".then(() => tickLivePanel())");
+    expect(panel).toContain("tickLivePanel();\n  }");
     expect(panel).toContain("relayPublisherNow();");
     // Masaüstü ayrıca tabletin kayıt komutlarını tüketir (tek yoklayıcı).
     expect(panel).toContain("startRelayCommands();");

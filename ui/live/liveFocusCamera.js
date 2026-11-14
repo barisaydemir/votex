@@ -11,12 +11,15 @@
  * Derinlik METREDİR ve çizim düzlemine göre pozitiftir; sahne y'si
  * `sceneScale.focusLevelY` ile aynı yönde aşağı iner.
  */
+import * as THREE from "three";
 import {
+  FLY_CAMERA_DEFAULT_HEIGHT_SCALE,
   FLY_CAMERA_DIST_SCALE,
   FLY_CAMERA_POSE,
   flyCameraDistance,
 } from "../viewer/labels.js";
 import { FOCUS_LEVEL_HEIGHT_SCALE } from "../hybrid/sceneScale.js";
+import { fitDistanceForBoxes } from "../hybrid/viewFit.js";
 
 /**
  * En dik bakış açısı: bu açıdan sonra kamera "üstten" bakar ve derinlik yandan
@@ -33,6 +36,60 @@ export const FOCUS_MAX_HEIGHT_SCALE = Math.tan((FOCUS_MAX_TILT_DEG * Math.PI) / 
 
 /** Varsayılan dikey görüş açısı (kamera fov'u okunamazsa). */
 export const FOCUS_DEFAULT_FOV_DEG = 50;
+
+/**
+ * ODAK KAMERASININ KADRAJ ALT SINIRI (m) — "ana ekran hep kadraja sığsın".
+ *
+ * Operatör bir tespitin üstüne uçunca kamera hedefin yarıçapına göre
+ * yerleşiyordu (`flyCameraDistance`); küçük hedefte bu, ÖLÇÜM ÇERÇEVESİNİN
+ * kenarlarını kadrajın dışında bırakıyor (harita "iki parça" gibi kırpılıyor).
+ * Bu fonksiyon, AYNI bakış yönünde (kamera pozu `FLY_CAMERA_POSE` +
+ * `heightScale`) çerçevenin TAMAMINI içine alan en küçük uzaklığı verir;
+ * panel bunu `flyCameraTo({ minDistanceM })` olarak geçirir — ikinci bir kamera
+ * formülü yazılmaz, mesafe `viewFit.fitDistanceForBoxes`tan gelir.
+ *
+ * Çerçeve ölçülmemişse (`widthM`/`lengthM` ≤ 0) `null`: uydurma kutu yok,
+ * odak bugünkü davranışında kalır.
+ *
+ * @param {{frame?:{widthM?:number,lengthM?:number}|null,
+ *   point?:{x:number,y:number,z:number}|THREE.Vector3|null,
+ *   heightScale?:number, fovDeg?:number, aspect?:number}} [input]
+ * @returns {number|null} metre; ölçülemezse `null`
+ */
+export function frameFitDistanceM({
+  frame = null,
+  point = null,
+  heightScale = FLY_CAMERA_DEFAULT_HEIGHT_SCALE,
+  fovDeg = FOCUS_DEFAULT_FOV_DEG,
+  aspect = 1.5,
+} = {}) {
+  const w = Number(frame?.widthM);
+  const l = Number(frame?.lengthM);
+  if (!Number.isFinite(w) || !Number.isFinite(l) || w <= 0 || l <= 0) return null;
+  const px = Number(point?.x);
+  const py = Number(point?.y);
+  const pz = Number(point?.z);
+  if (![px, py, pz].every(Number.isFinite)) return null;
+  // Çerçeve sahne uzayında MERKEZLİDİR (`structureTiers`: (hücre − 0,5) × en/boy)
+  // ve harita düzlemi y = 0'dadır — bu yüzden kutu merkezde, kalınlıksız.
+  const box = new THREE.Box3(
+    new THREE.Vector3(-w / 2, 0, -l / 2),
+    new THREE.Vector3(w / 2, 0, l / 2),
+  );
+  const hs = Number.isFinite(Number(heightScale)) ? Number(heightScale) : FLY_CAMERA_DEFAULT_HEIGHT_SCALE;
+  // Yön, `flyCameraPose`un KENDİ bileşenleridir (yatay 0,75/0,80 · dikey çarpan).
+  const direction = {
+    x: FLY_CAMERA_POSE.x,
+    y: hs,
+    z: FLY_CAMERA_POSE.z,
+  };
+  return fitDistanceForBoxes([box], {
+    center: { x: px, y: py, z: pz },
+    direction,
+    fovDeg,
+    aspect,
+  });
+}
 
 /**
  * Seçimin derinlik kararı.

@@ -28,6 +28,23 @@ export function relayBaseUrl(locationLike = globalThis.location) {
   return `http://${host}:${RELAY_PORT}`;
 }
 
+/**
+ * Sayfa bir AD ile mi açılmış? İnternetsiz sahada ad çözümü (DNS/mDNS) YOKTUR;
+ * `http://pc-votex:1421` internet varken açılır, sahada açılmaz. Tanı satırı bu
+ * yüzden doğrudan "IP ile aç" der — sessiz boş harita bırakmaz.
+ *
+ * @param {string} host `location.hostname`
+ * @returns {string} ipucu ya da boş dize (IP ile açılmışsa)
+ */
+export function relayAddressHint(host) {
+  const text = String(host || "").trim();
+  if (!text) return "";
+  const ipv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(text);
+  const ipv6 = text.includes(":") && /^[0-9a-f:.]+$/i.test(text.replace(/^\[|\]$/g, ""));
+  if (ipv4 || ipv6) return "";
+  return `sayfa adresle açıldı (${text}) — internetsiz ağda ad çözülmez, IP ile aç: http://<PC-IP>:1421`;
+}
+
 function finite(value) {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
@@ -82,9 +99,15 @@ export function relayNoteText(state, { now = Date.now(), staleMs = RELAY_STALE_M
   const snapshot = state?.snapshot || null;
   if (!snapshot?.ok) {
     const error = String(state?.error || "").trim();
-    return error
-      ? `tablet yayını yok — ${error}`
-      : "tablet yayını yok — köprü kapalı ya da masaüstü uygulaması kapalı (port 1422; uygulama köprüyü açılışta kendisi açar)";
+    const base = String(state?.baseUrl || "").trim();
+    const where = base ? `köprü ${base}` : "köprü";
+    const main = state?.answered === true && error
+      ? `tablet yayını yok — ${where} yanıt veriyor ama ${error}`
+      : error
+        ? `tablet yayını yok — ${where} yanıt vermedi (${error})`
+        : `tablet yayını yok — ${where} kapalı ya da masaüstü uygulaması kapalı (port ${RELAY_PORT}; uygulama köprüyü açılışta kendisi açar)`;
+    const hint = relayAddressHint(state?.host || "");
+    return hint ? `${main} · ${hint}` : main;
   }
   const age = Number(now) - Number(state?.at ?? now);
   if (!(age <= staleMs)) {
@@ -105,8 +128,12 @@ export function createRelayReader({
   pollMs = RELAY_POLL_MS,
   now = () => Date.now(),
   staleMs = RELAY_STALE_MS,
+  host = String(globalThis.location?.hostname || ""),
 } = {}) {
-  const state = { snapshot: null, error: "", at: null, polls: 0 };
+  // `baseUrl`/`host` DURUMDA taşınır: tanı satırı "hangi adresi denedim" diyebilsin.
+  // `answered`: köprü HTTP olarak YANIT VERDİ mi? Boş yayın (200 + nokta yok) ile
+  // ağ hatası AYNI cümleye düşmemeli — "yanıt vermedi" demek yanlış olurdu.
+  const state = { snapshot: null, error: "", answered: false, at: null, polls: 0, baseUrl, host };
   let timer = null;
 
   async function poll() {
@@ -124,6 +151,7 @@ export function createRelayReader({
       const json = await res.json();
       const snapshot = relaySnapshotFromJson(json);
       state.polls += 1;
+      state.answered = true;
       if (!snapshot.ok) {
         state.error = snapshot.reason;
         return false;
@@ -133,16 +161,25 @@ export function createRelayReader({
       state.error = "";
       return true;
     } catch (error) {
+      state.answered = false;
       state.error = error instanceof Error ? error.message : String(error);
       return false;
     }
   }
 
+  /**
+   * Yoklamayı başlatır ve **ilk okumanın** sözünü döndürür.
+   *
+   * İlk okuma ARALIĞI BEKLEMEZ; çağıran (`livePanel`) bu söze bağlanıp cevap
+   * gelir gelmez bir tur koşar — sabit aralık yüzünden boş 3B alan kalmaz.
+   * Zaten çalışıyorsa `null` (ikinci bir sayaç açılmaz).
+   */
   function start() {
-    if (timer || typeof setInterval !== "function") return;
-    poll();
+    if (timer || typeof setInterval !== "function") return null;
+    const first = poll();
     timer = setInterval(poll, Math.max(100, Number(pollMs) || RELAY_POLL_MS));
     timer?.unref?.();
+    return first;
   }
 
   function stop() {

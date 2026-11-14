@@ -417,6 +417,23 @@ export function createRadarDiskGroup({ radiusM = DEFAULT_RADAR_RADIUS_M } = {}) 
 }
 
 /**
+ * Radar tuvalinde derece → tuval açısı (TEK kural, 0.4.534).
+ *
+ * 0° = haritanın SAĞI, 90° = haritanın AŞAĞISI — Kartezyen harita, cetvel ve
+ * kutup görünümüyle AYNI dil. Tuval y'si aşağı büyüdüğü için dönüşüm düz
+ * radyandır; eski `− π/2` kaydırması diski harita dilinin 90° dönmüşü yapıyordu
+ * (aynı ölçüm ekranda başka tarafa düşüyordu — `reports/canli-sinyal/yon-tersligi.md`).
+ * Boyanan dilim ve tarama çizgisi İKİSİ de buradan geçer; ikinci kural yazma.
+ *
+ * @param {number} deg
+ * @returns {number} tuval açısı (radyan, 0 = +x sağ, +π/2 = +y AŞAĞI)
+ */
+export function radarCanvasAngle(deg) {
+  const value = Number(deg);
+  return ((Number.isFinite(value) ? value : 0) * Math.PI) / 180;
+}
+
+/**
  * Radar 2D canvas dokusunu baştan çizer.
  *
  * @param {object} data
@@ -451,7 +468,8 @@ function drawRadarCanvas(data) {
     const val = sectors[i];
     if (val === 0) continue;
 
-    const startAngle = i * dTheta - Math.PI / 2;
+    // Dilim merkezi = derecenin kendisi: 0° sağ · 90° aşağı (harita dili).
+    const startAngle = radarCanvasAngle((i * 360) / sectorCount);
     const endAngle = startAngle + dTheta;
 
     ctx.beginPath();
@@ -491,8 +509,8 @@ function drawRadarCanvas(data) {
   ctx.lineTo(cx + maxR, cy);
   ctx.stroke();
 
-  // Anlık Tarama Işını (Sweep line)
-  const sweepAngle = ((Number(lastHeadingDeg) || 0) * Math.PI) / 180 - Math.PI / 2;
+  // Anlık Tarama Işını (Sweep line) — dilimlerle AYNI açı kuralı: 0° sağ · 90° aşağı.
+  const sweepAngle = radarCanvasAngle(lastHeadingDeg);
   const sx = cx + Math.cos(sweepAngle) * maxR;
   const sy = cy + Math.sin(sweepAngle) * maxR;
 

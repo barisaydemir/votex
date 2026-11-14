@@ -57,6 +57,77 @@ export const STEP_GRID_MAX_CELLS = DATA_GRID_MAX_RES * DATA_GRID_MAX_RES;
 /** Not: sayaç sütunu yokken adım numarası SIRADAN gelir (uydurma sayaç yok). */
 export const STEP_GRID_SEQUENCE_NOTE = "adım numarası ölçüm SIRASINDAN (kayıtta sayaç sütunu yok)";
 
+/**
+ * KAREKÖK MODUNDA İLK TURDAN DONDURULAN ŞEY.
+ *
+ * Ölçülen kusur (`reports/canli-sinyal/kayma-mekanizma.md`): metraj yokken
+ * biçim `round(sqrt(n))`den her turda yeniden türüyor, serpentin numaralandırma
+ * yüzünden TÜM hücreler kayıyordu. Dondurma TEK yerde (`resolveStepGridShape`).
+ * `"colCount"` = sütun sayısı sabit; `"rowCount"` = sütun başına adım (= bir
+ * tarama geçişinin uzunluğu) sabit, sütun sayısı yeni geçişlerle büyür.
+ *
+ * VARSAYILAN ÖLÇÜMLE SEÇİLDİ (`scripts/liveStepGridShapeProbe`, 3 kayıt ×
+ * 30 tur, rapor `reports/canli-sinyal/sira-izgarasi.md`): sütun dondurma tespit
+ * listesi churn'ünü 166→41 ve 84→24 düşürdü, hücreden büyük kaymayı 56→0 ve
+ * 9→0 yaptı; üçüncü kayıtta eklenen 89→113 (kötüleşti) ama hücreden büyük
+ * kayma 82/297→53/307 azaldı. Toplam eklenen 339→178. `rowCount` dondurma iki
+ * kayıtta daha iyi (39/8) ama üçüncüde 231'e çıktığı için SEÇİLMEDİ.
+ */
+export const STEP_GRID_FREEZE = "colCount";
+
+/**
+ * Sıra ızgarasının biçimi (satır×sütun) — TEK kural.
+ *
+ * Sıra: operatör sütun sayısı > operatör metrajı > karekök (+ dondurma).
+ *
+ * @param {{measuredCount?:number, cols?:number|null, frameWidthM?:number,
+ *   frameLengthM?:number, frozen?:{colCount?:number,rowCount?:number}|null,
+ *   freeze?:string}} [input]
+ *   `frozen`: ilk turun biçimi; yalnız karekök yolunda okunur (metrajlı yolda
+ *   biçim metraj oranından gelir — ikinci bir dondurma kuralı yok).
+ * @returns {{colCount:number, rowCount:number, frozen:boolean}}
+ */
+export function resolveStepGridShape({
+  measuredCount = 0,
+  cols = null,
+  frameWidthM = 0,
+  frameLengthM = 0,
+  frozen = null,
+  freeze = STEP_GRID_FREEZE,
+} = {}) {
+  const n = Math.max(1, Math.floor(Number(measuredCount) || 0));
+  const wanted = Number.isFinite(Number(cols)) && Number(cols) > 0 ? Math.floor(Number(cols)) : 0;
+  if (wanted) {
+    return { colCount: wanted, rowCount: Math.max(1, Math.ceil(n / wanted)), frozen: false };
+  }
+  const w = Number(frameWidthM) > 0 ? Number(frameWidthM) : 0;
+  const l = Number(frameLengthM) > 0 ? Number(frameLengthM) : 0;
+  if (w > 0 && l > 0) {
+    // Hücre tavanı `dataGrid` ile AYNI: örnek başına bir hücre ızgara değildir.
+    // Hedef = min(örnek, tavan); sığmayan adımlar SAYILARAK atlanır.
+    const target = Math.min(n, STEP_GRID_MAX_CELLS);
+    const aspect = w / l;
+    const colCount = Math.max(1, Math.min(target, Math.round(Math.sqrt(target * aspect))));
+    const rowCount = Math.max(
+      1,
+      Math.min(Math.ceil(target / colCount), Math.floor(STEP_GRID_MAX_CELLS / colCount)),
+    );
+    return { colCount, rowCount, frozen: false };
+  }
+  const keptCols = Number(frozen?.colCount) > 0 ? Math.floor(Number(frozen.colCount)) : 0;
+  const keptRows = Number(frozen?.rowCount) > 0 ? Math.floor(Number(frozen.rowCount)) : 0;
+  // `null`/tanınmayan değer = DONDURMA YOK (ölçüm adayı: üretim öncesi davranış).
+  // Aksi hâlde `null` sessizce "rowCount" sayılır ve adaylar aynı ölçümü verirdi.
+  const mode = freeze === "colCount" || freeze === "rowCount" ? freeze : null;
+  if (mode === "colCount" ? keptCols > 0 : mode === "rowCount" && keptRows > 0) {
+    const colCount = mode === "colCount" ? keptCols : Math.max(1, Math.ceil(n / keptRows));
+    const rowCount = mode === "colCount" ? Math.max(1, Math.ceil(n / keptCols)) : keptRows;
+    return { colCount, rowCount, frozen: true };
+  }
+  const colCount = Math.max(1, Math.round(Math.sqrt(n)));
+  return { colCount, rowCount: Math.max(1, Math.ceil(n / colCount)), frozen: false };
+}
+
 const round2Text = (v) => String(Math.round(Number(v) * 100) / 100).replace(".", ",");
 
 /**
@@ -160,7 +231,10 @@ export function pickSignalIndex(rows, stepIndex = null) {
  * Ölçümleri tarama sırası ızgarasına yerleştirir.
  *
  * @param {{rows?:Array<Array<unknown>>, stepIndex?:number|null, valueIndex?:number,
- *   cols?:number|null, cellM?:number}} input
+ *   signalOf?:(row:Array<unknown>)=>number|null, cols?:number|null, cellM?:number}} input
+ *   `signalOf` verilirse hücre değeri ONDAN okunur (|B| = üç eksen → hypot tek
+ *   kaynaktan, `device/btStream.legacyRowMagnitude`); `valueIndex` yedeği tek
+ *   sütundur ve yalnız çağıran açıkça isterse kullanılır.
  * @returns {{ok:boolean, points:Array<{x:number,y:number,z:null,magnetic:number|null,step:number}>,
  *   rowCount:number, colCount:number, steps:number, skipped:number,
  *   note:string, shortNote:string}}
@@ -169,9 +243,12 @@ export function stepGridPoints({
   rows = [],
   stepIndex = null,
   valueIndex = -1,
+  signalOf = null,
   cols = null,
   cellM = STEP_GRID_CELL_M,
   frame = null,
+  frozen = null,
+  freeze = STEP_GRID_FREEZE,
 } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   const detected = Number.isInteger(stepIndex) && stepIndex >= 0 ? stepIndex : findStepColumn(list);
@@ -209,7 +286,10 @@ export function stepGridPoints({
       step = cellNumber(Array.isArray(row) ? row[index] : null);
       if (step === null) continue;
     }
-    const value = signal >= 0 && Array.isArray(row) ? cellNumber(row[signal]) : null;
+    // SİNYAL: `signalOf` (üretimde |B| = hypot) varsa o; yoksa tek sütun.
+    const value = typeof signalOf === "function"
+      ? cellNumber(signalOf(row))
+      : signal >= 0 && Array.isArray(row) ? cellNumber(row[signal]) : null;
     measured.push({ step, value });
   }
   if (measured.length < STEP_GRID_MIN_STEPS) return empty;
@@ -221,26 +301,17 @@ export function stepGridPoints({
   const frameW = frame && Number(frame.widthM) > 0 ? Number(frame.widthM) : 0;
   const frameL = frame && Number(frame.lengthM) > 0 ? Number(frame.lengthM) : 0;
   const useFrame = frameW > 0 && frameL > 0;
-  const wanted = Number.isFinite(Number(cols)) && Number(cols) > 0 ? Math.floor(Number(cols)) : 0;
-  let colCount;
-  let rowCount;
-  if (wanted) {
-    colCount = wanted;
-    rowCount = Math.max(1, Math.ceil(measured.length / colCount));
-  } else if (useFrame) {
-    // Hücre tavanı `dataGrid` ile AYNI: örnek başına bir hücre ızgara değildir.
-    // Hedef = min(örnek, tavan); sığmayan adımlar SAYILARAK atlanır.
-    const target = Math.min(measured.length, STEP_GRID_MAX_CELLS);
-    const aspect = frameW / frameL;
-    colCount = Math.max(1, Math.min(target, Math.round(Math.sqrt(target * aspect))));
-    rowCount = Math.max(
-      1,
-      Math.min(Math.ceil(target / colCount), Math.floor(STEP_GRID_MAX_CELLS / colCount)),
-    );
-  } else {
-    colCount = Math.max(1, Math.round(Math.sqrt(measured.length)));
-    rowCount = Math.max(1, Math.ceil(measured.length / colCount));
-  }
+  // BİÇİM TEK KURALDAN (`resolveStepGridShape`): operatör sütunu → metraj oranı
+  // → karekök; karekök yolunda `frozen` varsa biçim İLK TURDAN korunur.
+  const shape = resolveStepGridShape({
+    measuredCount: measured.length,
+    cols,
+    frameWidthM: frameW,
+    frameLengthM: frameL,
+    frozen,
+    freeze,
+  });
+  const { colCount, rowCount } = shape;
   const template = buildLegacyGridTemplate({
     rows: rowCount,
     cols: colCount,
@@ -283,6 +354,12 @@ export function stepGridPoints({
   if (points.length < STEP_GRID_MIN_STEPS) return { ...empty, skipped };
 
   const size = `${colCount}×${rowCount} hücre`;
+  // Dondurma görünür: operatör hangi biçimin korunduğunu satırda okur.
+  const freezeNote = shape.frozen
+    ? (freeze === "colCount"
+      ? ` · ${colCount} sütun ilk turdan sabit`
+      : ` · ${rowCount} adım/geçiş ilk turdan sabit`)
+    : "";
   const head = useFrame
     ? stepGridFrameNote({ widthM: frameW, lengthM: frameL })
     : STEP_GRID_NOTE;
@@ -298,9 +375,10 @@ export function stepGridPoints({
     frameUsed: useFrame,
     cellWidthM: template.cells[0]?.widthM ?? null,
     cellLengthM: template.cells[0]?.heightM ?? null,
-    note: `${head}${sequence} · ${points.length} nokta · ${size}${
+    note: `${head}${sequence} · ${points.length} nokta · ${size}${freezeNote}${
       windowed ? ` · son ${ordered.length} adım gösteriliyor (${droppedSteps} eski adım pencerede değil)` : ""
     }${skipped ? ` · ${skipped} adım ızgara dışında` : ""}`,
+    frozen: shape.frozen,
     windowed,
     droppedSteps,
     shortNote: `${STEP_GRID_SHORT_NOTE} · ${size}`,

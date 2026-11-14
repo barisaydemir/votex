@@ -188,6 +188,20 @@ export function sendDtaPanelMessage(text, deviceProfile = null, deviceContext = 
   });
 }
 
+/**
+ * DTA'dan çekim raporu ister — DOĞRUDAN eylem (LLM araç seçimi yok).
+ * DTA outbox'ındaki `report` sistem mesajını görüp `finish_survey_report`
+ * yolunu kendi çalıştırır; ELIC/ekran görüntüsü aramaz.
+ */
+export function requestDtaReport() {
+  return invokeDesktop("request_dta_report");
+}
+
+/** CANLI 3D panel durumunu köprüye yayınlar (DTA `get_live_state` okur). */
+export function publishLiveState(state) {
+  return invokeDesktop("publish_live_state", { payload: state });
+}
+
 /** DTA sohbet halkasındaki yeni turları çeker (cursor: son görülen tur id). */
 export function getDtaChatSince(cursor = 0) {
   return invokeDesktop("get_dta_chat_since", { cursor });
@@ -457,8 +471,19 @@ export function setDeviceProfile(deviceKey, profile) {
  * Oturum kaydını başlatır — gelen ham baytlar eksiksiz `.bin` dosyasına yazılır.
  * Açık kayıt varsa önce kapatılır (tek kayıt kuralı).
  */
-export function linkRecordStart(transport, port, baud) {
-  return invokeDesktop("link_record_start", { transport, port, baud });
+export function linkRecordStart(transport, port, baud, meta = {}) {
+  return invokeDesktop("link_record_start", {
+    transport,
+    port,
+    baud,
+    // KAYIT KÜNYESİ (0.4.531): eşleme/birim/çerçeve kayıt ANINDA saklanır;
+    // oynatma bunları İLK tercih olarak okur (ortam değişse de kayıt kendi
+    // çözümüyle açılır). Verilmezse `null` → eski davranış.
+    fieldRoles: meta.fieldRoles ?? null,
+    unit: meta.unit ?? null,
+    frame: meta.frame ?? null,
+    mappingKey: meta.mappingKey ?? null,
+  });
 }
 
 /** Açık oturum kaydını kapatır (meta `complete: true` yazılır). */
@@ -520,8 +545,13 @@ export function pickSessionRecording() {
  * bayttır ve sütun adı taşımadığı için oynatma sözlüğünü (alan eşlemesi) bu
  * kimlik belirler; künye yoksa ikisi de `null`dır (uydurulmaz).
  *
+ * `fieldRoles`/`unit`/`frame`/`mappingKey` de yan künyeden gelir (0.4.531):
+ * kayıt anındaki çözüm izleri — oynatmanın ilk tercihi. Eski kayıtta `null`.
+ *
  * @returns {Promise<{path:string, fileName:string, bytes:number, totalBytes:number,
- *   base64:string, truncated:boolean, transport:string|null, port:string|null}>}
+ *   base64:string, truncated:boolean, transport:string|null, port:string|null,
+ *   fieldRoles:Object|null, unit:string|null, frame:Object|null,
+ *   mappingKey:string|null}>}
  */
 export function loadSessionRecording(path, maxBytes = null) {
   return invokeDesktop("load_session_recording", { path, maxBytes });

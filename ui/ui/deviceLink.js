@@ -35,6 +35,7 @@ import {
   heatPointsToTrail,
   LIVE_MAP_MODE,
   legacyPositionEvidence,
+  legacyRowMagnitude,
   legacyRowsToMeterPoints,
   resolveLegacyFieldColumns,
 } from "../device/btStream.js";
@@ -109,14 +110,9 @@ import {
   recordStatusText,
 } from "../device/sessionRecord.js";
 import { computeBounds } from "../viewer/csvFilter.js";
-import { analyzeLegacyContent } from "./legacyDikPanel.js";
-import { renderCsvHeatmap } from "../viewer/csvOverlay.js";
+
 import { $, state } from "../app/state.js";
-import { buildLegacyFieldReportHtml } from "../viewer/legacyFieldReport.js";
-import { verificationStatusOf } from "../viewer/legacyUnifiedObjectMap.js";
-import { showLegacyFieldReport } from "./fieldReportView.js";
-import { captureSceneImage } from "./reportExport.js";
-import { frameTargetsForCapture } from "../viewer/viewEnhancements.js";
+
 import { logLine } from "./telemetry.js";
 import { analysisNote, clearAnalysisSurface } from "../app/analysisContract.js";
 
@@ -787,9 +783,15 @@ async function refreshRecordStatus() {
  * fonksiyonu çağırır: kayıt durumu tek oturumda tutulur, ikinci bir kayıt
  * yolu yoktur.
  *
+ * `meta`: KAYIT KÜNYESİ (0.4.531) — kayıt anındaki alan eşlemesi/birim/çerçeve.
+ * Rust künyeye yazar, oynatma ilk tercih olarak okur; verilmezse künye eskisi
+ * gibi yalnız taşıma/port taşır.
+ *
+ * @param {{fieldRoles?:object|null, unit?:string|null, frame?:object|null,
+ *   mappingKey?:string|null}} [meta]
  * @returns {Promise<{ok:boolean, text:string, status?:object, reason?:string}>}
  */
-export async function startSessionRecording() {
+export async function startSessionRecording(meta = {}) {
   if (!_linkState.connected) {
     const text = "Oturum kaydı için önce cihaza bağlanın";
     setStatus(text);
@@ -799,7 +801,8 @@ export async function startSessionRecording() {
     const st = await linkRecordStart(
       _linkState.transport || transport(),
       _linkState.port || "",
-      _linkState.baud || baudValue() || null
+      _linkState.baud || baudValue() || null,
+      meta
     );
     applyRecordStatus(st);
     SESSION.clearRunCase(); // yeni kayıt = yeni tur; önceki vakanın kaydı karışmaz
@@ -1052,6 +1055,9 @@ export function deviceMeterPoints({ frame = null } = {}) {
   if (count === _meterPoints.count && frameKey === (_meterPoints.frameKey || "")) {
     return _meterPoints.points;
   }
+  // Sıra ızgarası biçimi İLK TURDAN korunur (kural: `live/stepGrid.resolveStepGridShape`;
+  // akış sıfırlanınca `_meterPoints` yeniden kurulur → dondurma da sıfırlanır).
+  let stepShape = _meterPoints.shape || null;
   const { columns, rows } = collectLegacyRows(values);
   const roles = currentFieldRoles();
   const mapped = Object.keys(roles).length > 0 ? applyFieldRoles(columns, roles) : null;
@@ -1074,11 +1080,18 @@ export function deviceMeterPoints({ frame = null } = {}) {
     const grid = stepGridPoints({
       rows,
       stepIndex,
-      valueIndex: cols ? Number(cols.bx) : -1,
+      // SİNYAL = |B| (üç eksen → hypot), TEK kaynak `btStream.legacyRowMagnitude`.
+      // Tek eksen (`bx`) sinyal verildiğinde aynı kayıtta tespit çıkmıyordu
+      // (ölçüldü: bx 0 tespit · |B| 2 boşluk). Birim dönüşümü |B|'yi DEĞİŞTİRMEZ:
+      // `deviceUnits.convertRowsForAnalysis` yalnız konum sütunlarını ölçekler.
+      signalOf: cols ? (row) => legacyRowMagnitude(row, cols) : null,
+      valueIndex: -1,
       // Operatör metrajı verilmişse ızgara o EN/BOY içine kurulur.
       frame,
+      frozen: stepShape,
     });
     if (grid.ok) {
+      if (!stepShape) stepShape = { colCount: grid.colCount, rowCount: grid.rowCount };
       points = grid.points;
       positionNote = [positionNote, grid.note].filter(Boolean).join(" · ");
       positionShortNote = [positionShortNote, grid.shortNote].filter(Boolean).join(" · ");
@@ -1094,6 +1107,8 @@ export function deviceMeterPoints({ frame = null } = {}) {
     count,
     frameKey,
     points,
+    // İlk turun sıra ızgarası biçimi (yukarıdaki dondurma kuralının durumu).
+    shape: stepShape,
     // Tam cümle durum satırı/log için, kısa künye kart içindeki dar satırlar için.
     positionNote,
     positionShortNote,
@@ -1117,7 +1132,7 @@ export function devicePositionShortNote() {
   return _meterPoints.positionShortNote || "";
 }
 
-function renderLiveHeat() {
+async function renderLiveHeat() {
   _heatLastRender = Date.now();
   const points = heatAccumulator().update(assembler().values());
   if (!points.length) return;
@@ -1129,6 +1144,8 @@ function renderLiveHeat() {
     // bounds: matris alanı — atlanan kenar kareler ancak tam alan çizilirse görünür.
     // palette/thresholdContour: cihazın kendi programının görünümü (gökkuşağı +
     // eşik üstü kontur); "votex" seçilirse simetrik yeşil zeminli görünüm.
+    // Ağır masaüstü modülü istek anında çözülür (saha kipinde hiç inmez).
+    const { renderCsvHeatmap } = await import("../viewer/csvOverlay.js");
     renderCsvHeatmap(
       { points, pointCount: points.length },
       {
@@ -1918,6 +1935,22 @@ async function handleFinish() {
  * listeyi geçirir. Okunamazsa rapor "etiket yok" DEMEZ — sebebi yazar.
  */
 async function showFieldReport() {
+  // Rapor zinciri (saha raporu · birleşik nesne haritası · rapor görünümü ·
+  // sahne görüntüsü · kadraj) İSTEK ANINDA çözülür: saha (tablet) kipinde bu
+  // modüller hiç indirilmez, masaüstünde de yalnız rapor üretilirken iner.
+  const [
+    { buildLegacyFieldReportHtml },
+    { verificationStatusOf },
+    { showLegacyFieldReport },
+    { captureSceneImage },
+    { frameTargetsForCapture },
+  ] = await Promise.all([
+    import("../viewer/legacyFieldReport.js"),
+    import("../viewer/legacyUnifiedObjectMap.js"),
+    import("./fieldReportView.js"),
+    import("./reportExport.js"),
+    import("../viewer/viewEnhancements.js"),
+  ]);
   const fieldModel = state.legacyFieldModel;
   if (!fieldModel) return;
   let labels = [];
@@ -2055,6 +2088,8 @@ async function handleAnalyze() {
     `${built.pointCount} nokta analiz hattına gönderiliyor${conversionText ? ` · ${conversionText}` : ""}…`,
   );
   const previousCaseId = state.legacyArchiveEntryId;
+  // LEGACY paneli istek anında: saha kipinde bu modül hiç indirilmez.
+  const { analyzeLegacyContent } = await import("./legacyDikPanel.js");
   await analyzeLegacyContent(built.content, scanFileName());
   _lastSavedMessageCount = assembler().stats().messageCount;
   // Tarama bittiğinde oturum kaydı O TURUN vaka kaydına iliştirilir. Yalnız bu

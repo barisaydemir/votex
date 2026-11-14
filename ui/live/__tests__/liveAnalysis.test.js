@@ -11,6 +11,7 @@
  *  - Tespitler ölçülen çerçevenin içinde ve derinliği ölçülmüş olarak döner.
  *  - Boş hücrede tespit uydurulmaz; satır sebebi söyler.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildDataGrid, suggestDataGridRes } from "../../hybrid/dataGrid.js";
 import { analyzeDepth } from "../../hybrid/depthAnalysis.js";
@@ -19,9 +20,12 @@ import { calculateSensitivityParameters, tieredStructureSets } from "../../hybri
 import { buildStructureDetections } from "../../hybrid/structureTiers.js";
 import { formatObjectCounts, objectRows } from "../../hybrid/objectSummary.js";
 import {
+  AUTO_ANALYZE_INTERVAL_CHOICES,
   AUTO_ANALYZE_MIN_INTERVAL_MS,
   LIVE_ANALYSIS_SENSITIVITY,
   analyzeLiveCells,
+  autoAnalyzeIntervalText,
+  normaliseAutoAnalyzeInterval,
   liveAnalysisNoteText,
   liveAnalysisText,
   shouldAutoAnalyze,
@@ -302,5 +306,56 @@ describe("eş zamanlı analiz satırı", () => {
   it("henüz koşmadıysa anahtarın durumunu yazar", () => {
     expect(liveAnalysisNoteText({ analysis: null })).toContain("henüz koşmadı");
     expect(liveAnalysisNoteText({ analysis: null, auto: true })).toContain("eş zamanlı");
+  });
+});
+
+describe("eş zamanlı analiz aralığı (operatör seçimi)", () => {
+  it("seçenekler 1 s · 2,5 s · 5 s, varsayılan 2,5 s", () => {
+    expect(AUTO_ANALYZE_INTERVAL_CHOICES).toEqual([1000, 2500, 5000]);
+    expect(AUTO_ANALYZE_INTERVAL_CHOICES).toContain(AUTO_ANALYZE_MIN_INTERVAL_MS);
+  });
+
+  it("normalizasyon YALNIZ listedeki değerleri kabul eder (uydurma aralık yok)", () => {
+    expect(normaliseAutoAnalyzeInterval(1000)).toBe(1000);
+    expect(normaliseAutoAnalyzeInterval("5000")).toBe(5000);
+    expect(normaliseAutoAnalyzeInterval(2500)).toBe(2500);
+    // Liste dışı/bozuk değer varsayılana düşer: eski 700 ms davranışı geri gelmez.
+    expect(normaliseAutoAnalyzeInterval(700)).toBe(AUTO_ANALYZE_MIN_INTERVAL_MS);
+    expect(normaliseAutoAnalyzeInterval("abc")).toBe(AUTO_ANALYZE_MIN_INTERVAL_MS);
+    expect(normaliseAutoAnalyzeInterval(null)).toBe(AUTO_ANALYZE_MIN_INTERVAL_MS);
+    expect(normaliseAutoAnalyzeInterval(undefined)).toBe(AUTO_ANALYZE_MIN_INTERVAL_MS);
+    expect(normaliseAutoAnalyzeInterval(0)).toBe(AUTO_ANALYZE_MIN_INTERVAL_MS);
+    // Yedek de listeden gelir: liste dışı yedek varsayılana düşer.
+    expect(normaliseAutoAnalyzeInterval(700, 5000)).toBe(5000);
+    expect(normaliseAutoAnalyzeInterval(700, 1234)).toBe(AUTO_ANALYZE_MIN_INTERVAL_MS);
+  });
+
+  it("metin tek biçimden gelir: 1 s · 2,5 s · 5 s", () => {
+    expect(autoAnalyzeIntervalText(1000)).toBe("1 s");
+    expect(autoAnalyzeIntervalText(2500)).toBe("2,5 s");
+    expect(autoAnalyzeIntervalText(5000)).toBe("5 s");
+    expect(autoAnalyzeIntervalText(700)).toBe("2,5 s");
+  });
+
+  it("kapı SEÇİLEN aralığı kullanır: aynı veri 1 s'de tazelenir, 5 s'de bekler", () => {
+    const base = { cells: 100, analyzedCells: 90, selectionActive: false };
+    const short = shouldAutoAnalyze({ ...base, lastMs: 1000, nowMs: 2200, minIntervalMs: 1000 });
+    const long = shouldAutoAnalyze({ ...base, lastMs: 1000, nowMs: 2200, minIntervalMs: 5000 });
+    expect(short.run).toBe(true);
+    expect(long.run).toBe(false);
+    // 5 s dolunca aynı seçimle koşar (aralık kilit değil, alt sınır).
+    expect(
+      shouldAutoAnalyze({ ...base, lastMs: 1000, nowMs: 6200, minIntervalMs: 5000 }).run
+    ).toBe(true);
+  });
+
+  it("index.html seçenekleri sabit listeyle birebir (ikinci liste yok)", () => {
+    const html = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
+    const select = html.match(/<select[^>]*id="live-auto-interval"[^>]*>([\s\S]*?)<\/select>/);
+    expect(select).not.toBeNull();
+    const values = [...select[1].matchAll(/value="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(values).toEqual([...AUTO_ANALYZE_INTERVAL_CHOICES]);
+    // İşaretli varsayılan JS varsayılanıyla aynı (açılışta ikinci bir aralık yok).
+    expect(select[1]).toContain(`value="${AUTO_ANALYZE_MIN_INTERVAL_MS}" selected`);
   });
 });

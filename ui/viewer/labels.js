@@ -215,6 +215,14 @@ export const FLY_CAMERA_POSE = Object.freeze({ x: 0.75, z: 0.8 });
 export const FLY_CAMERA_DIST_SCALE = 2.4;
 
 /**
+ * Varsayılan kamera yükseklik çarpanı (birim uzaklık başına).
+ *
+ * Dışa açıktır: odak pozu ÖNCEDEN hesaplayan modüller (`liveFocusCamera`
+ * kadraj alt sınırı) aynı yüksekliği okur — 0,55 ikinci bir yerde yazılmaz.
+ */
+export const FLY_CAMERA_DEFAULT_HEIGHT_SCALE = 0.55;
+
+/**
  * Kameranın hedefe uzaklığı — `flyCameraTo`nun kendi formülü (tek kaynak).
  * @param {number} radius — hedef yarıçapı (m); 4 m altı 4 m sayılır
  * @param {number} [distScale=2.4]
@@ -226,6 +234,52 @@ export function flyCameraDistance(radius, distScale = FLY_CAMERA_DIST_SCALE) {
 }
 
 /**
+ * Hedefe göre kamera POZU (saf) — `flyCameraTo` ile AYNI kural.
+ *
+ * Saftır çünkü kadrajı ÖLÇEN koşumlar (sonda, test) aynı pozu uygulama
+ * durumuna dokunmadan kurabilsin: poz burada bir kez hesaplanır, `flyCameraTo`
+ * de bunu kullanır — ikinci bir mesafe/yükseklik formülü yazma.
+ *
+ * @param {THREE.Vector3|{x:number,y:number,z:number}} position
+ * @param {number} radius — hedef yarıçapı (m)
+ * @param {{distScale?:number, heightScale?:number, minDistanceM?:number}} [opts]
+ *   `minDistanceM`: kamera uzaklığı için alt sınır (m) — odak kadrajı kırpmasın
+ * @returns {{position:THREE.Vector3, target:THREE.Vector3, distanceM:number}|null}
+ */
+export function flyCameraPose(position, radius, opts = {}) {
+  // `Number(null) === 0` TUZAĞI: yokluk "0 konumu" diye poza dönüşmesin.
+  const coord = (value) => {
+    if (value === null || value === undefined || value === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+  const x = coord(position?.x);
+  const y = coord(position?.y);
+  const z = coord(position?.z);
+  if (x === null || z === null) return null;
+  const distScale = opts?.distScale ?? FLY_CAMERA_DIST_SCALE;
+  const heightScale = Number(opts?.heightScale) >= 0 && Number(opts?.heightScale) !== null
+    ? Number(opts.heightScale)
+    : FLY_CAMERA_DEFAULT_HEIGHT_SCALE;
+  // KADRAJ ALT SINIRI: odak kamerayı ölçüm çerçevesini kırpacak kadar
+  // yaklaştırmasın. Sınır ÇAĞIRANDAN gelir (kadraj kuralı burada yazılmaz);
+  // yoksa/sıfırsa bugünkü davranış AYNEN korunur.
+  const minDist = Number(opts?.minDistanceM);
+  const dist = Math.max(
+    flyCameraDistance(radius, distScale),
+    Number.isFinite(minDist) && minDist > 0 ? minDist : 0,
+  );
+  const target = new THREE.Vector3(x, y ?? 0, z);
+  return {
+    position: target.clone().add(
+      new THREE.Vector3(dist * FLY_CAMERA_POSE.x, dist * heightScale, dist * FLY_CAMERA_POSE.z),
+    ),
+    target,
+    distanceM: dist,
+  };
+}
+
+/**
  * Kamerayı animasyonla bir noktaya taşı (seçim halkası + künye ile).
  * @param {THREE.Vector3} position - hedef nokta
  * @param {number} radius - yapı yarıçapı / boyutu
@@ -234,18 +288,16 @@ export function flyCameraDistance(radius, distScale = FLY_CAMERA_DIST_SCALE) {
  * @param {number} [opts.duration] - animasyon süresi (ms, varsayılan 650)
  * @param {number} [opts.distScale] - kamera uzaklık çarpanı (varsayılan 2.4)
  * @param {number} [opts.heightScale] - kamera yükseklik çarpanı (varsayılan 0.55)
+ * @param {number} [opts.minDistanceM] - kamera uzaklığı için ALT SINIR (m):
+ *   odak, kadrajı kırpmasın (`liveFocusCamera.frameFitDistanceM`)
  */
 export function flyCameraTo(position, radius, title, opts) {
   if (!state.camera || !state.controls || !position) return;
+  const pose = flyCameraPose(position, radius, opts);
+  if (!pose) return;
   placeSelectionRing(position);
   updateStageHud(true);
-  const distScale = opts?.distScale ?? FLY_CAMERA_DIST_SCALE;
-  const heightScale = opts?.heightScale ?? 0.55;
-  const dist = flyCameraDistance(radius, distScale);
-  const endCam = position.clone().add(
-    new THREE.Vector3(dist * FLY_CAMERA_POSE.x, dist * heightScale, dist * FLY_CAMERA_POSE.z),
-  );
-  flyCameraToPose(endCam, position, title, opts);
+  flyCameraToPose(pose.position, pose.target, title, opts);
 }
 
 export function focusStructure(id) {

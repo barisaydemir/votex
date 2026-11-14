@@ -106,3 +106,30 @@ describe("birleşik gövde — analiz çıktısı", () => {
     expect(result.text).toContain("hücre");
   });
 });
+
+describe("tespit defteri — sahne", () => {
+  const firstMaterial = (object) => {
+    let found = null;
+    object?.traverse?.((node) => {
+      if (found || !node.material) return;
+      found = Array.isArray(node.material) ? node.material[0] : node.material;
+    });
+    return found;
+  };
+
+  it("önceki turdan korunan gövde SOLUK çizilir ve `userData.stale` taşır", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+
+    showLiveStructures(scene, DETECTIONS, { bodies: [] });
+    const fresh = liveStructuresGroup(scene).children[0];
+    const freshOpacity = firstMaterial(fresh).opacity;
+    expect(fresh.userData.stale).toBe(false);
+
+    const staleDet = { ...DETECTIONS[0], ledger: { id: "1.1", stale: true, misses: 1 } };
+    showLiveStructures(scene, [staleDet], { bodies: [] });
+    const stale = liveStructuresGroup(scene).children[0];
+    expect(stale.userData.stale).toBe(true);
+    expect(firstMaterial(stale).opacity).toBeLessThan(freshOpacity);
+  });
+});

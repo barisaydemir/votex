@@ -39,7 +39,8 @@ describe('tarama bitince otomatik iliştirme bağlantısı', () => {
   });
 
   it('yeni kayıt / akış sıfırlama tur kimliğini temizler (önceki vakaya yazılmaz)', () => {
-    const start = fnBody(deviceSrc, 'export async function startSessionRecording()', 1200);
+    // Kayıt künyesi (0.4.531): imza meta alır, gövde kuralı aynı kalır.
+    const start = fnBody(deviceSrc, 'export async function startSessionRecording(meta = {})', 1200);
     expect(start).toContain('SESSION.clearRunCase()');
     const reset = fnBody(deviceSrc, '$("btn-bt-reset")?.addEventListener', 900);
     expect(reset).toContain('SESSION.clearRunCase()');

@@ -15,11 +15,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   STEP_COLUMN_MIN_SAMPLES,
+  STEP_GRID_FREEZE,
   STEP_GRID_MAX_CELLS,
   STEP_GRID_NOTE,
   STEP_GRID_SEQUENCE_NOTE,
   findStepColumn,
   pickSignalIndex,
+  resolveStepGridShape,
   stepGridPoints,
 } from "../stepGrid.js";
 import { displayStepIndexForCell } from "../../viewer/legacyGridTemplate.js";
@@ -82,6 +84,32 @@ describe("stepGridPoints", () => {
     expect(grid.points.map((p) => p.magnetic)).toEqual([250, 251, 252, 253, 254, 255, 256, 257, 258]);
     const cells = new Set(grid.points.map((p) => `${p.x}|${p.y}`));
     expect(cells.size).toBe(9);
+  });
+
+  it("signalOf verilirse hücre değeri |B|'den okunur (bx sütunu 0 olsa da)", () => {
+    // Ölçülen kusur: sinyal tek eksenden (bx) alınınca gerçek kayıtta hücrelerin
+    // çoğu 0 → tespit 0. |B| = hypot(üç eksen) sinyali taşır.
+    const rows = Array.from({ length: 9 }, (_, i) => [i + 1, 0, 0, 0, 900 + i]);
+    const grid = stepGridPoints({
+      rows,
+      stepIndex: 0,
+      valueIndex: 1, // eski yol: sıfır sütunu
+      signalOf: (row) => Math.hypot(row[2], row[3], row[4]),
+    });
+    expect(grid.ok).toBe(true);
+    expect(grid.points.every((p) => p.magnetic >= 900)).toBe(true);
+  });
+
+  it("signalOf okunamayan satırda değer UYDURMAZ (null)", () => {
+    const rows = Array.from({ length: 6 }, (_, i) => [i + 1, 5, 5, 5]);
+    const grid = stepGridPoints({
+      rows,
+      stepIndex: 0,
+      signalOf: (row) => (row[0] === 3 ? null : Math.hypot(row[1], row[2], row[3])),
+    });
+    const missing = grid.points.find((p) => p.step === 3);
+    expect(missing.magnetic).toBeNull();
+    expect(grid.points.filter((p) => p.magnetic === null)).toHaveLength(1);
   });
 
   it("ızgara kapasitesini aşan adımı ATAR ve sayar", () => {
@@ -161,6 +189,97 @@ describe("stepGridPoints", () => {
   });
 });
 
+/**
+ * BİÇİM DONDURMA — ölçülen kusur: metraj yokken biçim `round(sqrt(n))`den her
+ * turda türüyor ve serpentin numaralandırma yüzünden tüm hücreler kayıyordu.
+ * Burada yalnız KURAL sınanır; kayma ölçümü `scripts/liveStepGridShapeProbe`te.
+ */
+describe("sıra ızgarası biçimi — ilk turdan dondurma", () => {
+  it("dondurulmamışken karekök kuralı (eski davranış) korunur", () => {
+    expect(resolveStepGridShape({ measuredCount: 16 })).toEqual({ colCount: 4, rowCount: 4, frozen: false });
+    expect(resolveStepGridShape({ measuredCount: 30 })).toEqual({ colCount: 5, rowCount: 6, frozen: false });
+    // `null` DONDURMA YOK demektir: `frozen` verilse bile yok sayılır.
+    expect(resolveStepGridShape({ measuredCount: 30, frozen: { colCount: 4, rowCount: 4 }, freeze: null }).frozen).toBe(false);
+  });
+
+  it("üretim varsayılanı SÜTUN dondurma (ölçümle seçildi)", () => {
+    expect(STEP_GRID_FREEZE).toBe("colCount");
+    const frozen = { colCount: 5, rowCount: 5 };
+    expect(resolveStepGridShape({ measuredCount: 25, frozen })).toEqual({ colCount: 5, rowCount: 5, frozen: true });
+    expect(resolveStepGridShape({ measuredCount: 60, frozen })).toEqual({ colCount: 5, rowCount: 12, frozen: true });
+  });
+
+  it("geçiş uzunluğu dondurulursa satır sabit, sütun yeni geçişlerle büyür", () => {
+    const frozen = { colCount: 5, rowCount: 5 };
+    expect(resolveStepGridShape({ measuredCount: 26, frozen, freeze: "rowCount" })).toEqual({
+      colCount: 6,
+      rowCount: 5,
+      frozen: true,
+    });
+    expect(resolveStepGridShape({ measuredCount: 60, frozen, freeze: "rowCount" })).toEqual({
+      colCount: 12,
+      rowCount: 5,
+      frozen: true,
+    });
+  });
+
+  it("operatör sütunu ve metrajı dondurmayı EZER (biçim onlardan gelir)", () => {
+    const frozen = { colCount: 5, rowCount: 5 };
+    expect(resolveStepGridShape({ measuredCount: 20, cols: 4, frozen })).toEqual({
+      colCount: 4,
+      rowCount: 5,
+      frozen: false,
+    });
+    // Metrajlı yolda biçim orandan gelir; ikinci dondurma kuralı yok.
+    expect(resolveStepGridShape({
+      measuredCount: 60,
+      frameWidthM: 11,
+      frameLengthM: 6.3,
+      frozen,
+    }).frozen).toBe(false);
+  });
+
+  it("sütun dondurma: sütun sayısı sabit kalır, yeni adımlar satır olarak eklenir", () => {
+    const rows = rowsOf(30);
+    const first = stepGridPoints({ rows: rows.slice(0, 25), stepIndex: 0, valueIndex: 1 });
+    const frozen = { colCount: first.colCount, rowCount: first.rowCount };
+    const later = stepGridPoints({ rows, stepIndex: 0, valueIndex: 1, frozen });
+    expect(later.frozen).toBe(true);
+    expect(later.colCount).toBe(first.colCount);
+    expect(later.rowCount).toBeGreaterThan(first.rowCount);
+    expect(later.note).toContain(`${first.colCount} sütun ilk turdan sabit`);
+  });
+
+  it("geçiş uzunluğu dondurma: MEVCUT adımların yeri kaymaz, yeni adımlar sona eklenir", () => {
+    const rows = rowsOf(30);
+    const first = stepGridPoints({ rows: rows.slice(0, 25), stepIndex: 0, valueIndex: 1 });
+    const frozen = { colCount: first.colCount, rowCount: first.rowCount };
+    const later = stepGridPoints({ rows, stepIndex: 0, valueIndex: 1, frozen, freeze: "rowCount" });
+    expect(later.colCount).toBeGreaterThan(first.colCount);
+    expect(later.rowCount).toBe(first.rowCount);
+    const place = (grid) => new Map(grid.points.map((p) => [p.step, `${p.x}|${p.y}`]));
+    const before = place(first);
+    const after = place(later);
+    let moved = 0;
+    for (const [step, xy] of before) if (after.get(step) !== xy) moved += 1;
+    expect(moved).toBe(0);
+    expect(later.note).toContain("adım/geçiş ilk turdan sabit");
+  });
+
+  it("dondurulmamış ızgarada aynı adımlar KAYAR (kusurun kendisi)", () => {
+    const rows = rowsOf(30);
+    const first = stepGridPoints({ rows: rows.slice(0, 25), stepIndex: 0, valueIndex: 1, freeze: null });
+    const later = stepGridPoints({ rows, stepIndex: 0, valueIndex: 1, freeze: null });
+    const place = (grid) => new Map(grid.points.map((p) => [p.step, `${p.x}|${p.y}`]));
+    const before = place(first);
+    const after = place(later);
+    let moved = 0;
+    for (const [step, xy] of before) if (after.get(step) !== xy) moved += 1;
+    expect(moved).toBeGreaterThan(0);
+  });
+});
+
+
 describe("stepGridPoints — operatör metrajı", () => {
   const rows = rowsOf(600, (i) => 240 + Math.sin(i / 5));
 
@@ -229,6 +348,18 @@ describe("CANLI hat bağlantısı", () => {
     path.join(process.cwd(), "ui", "ui", "deviceLink.js"),
     "utf8",
   );
+
+  it("sinyal |B|'dir: üretim kuralı `legacyRowMagnitude` (tek eksen bx geri gelmez)", () => {
+    const body = src.slice(src.indexOf("export function deviceMeterPoints("));
+    const gridAt = body.indexOf("stepGridPoints({");
+    expect(gridAt).toBeGreaterThan(-1);
+    const call = body.slice(gridAt, body.indexOf("});", gridAt));
+    expect(call).toContain("legacyRowMagnitude(row, cols)");
+    expect(call).toContain("signalOf:");
+    // Ölçülen kusur: tek eksen (`bx`) sinyal verildiğinde kayıtta tespit çıkmıyordu.
+    expect(call).not.toContain("cols.bx");
+    expect(src).toContain("legacyRowMagnitude,");
+  });
 
   it("konum kapısı reddedince sıra ızgarasını kullanır", () => {
     expect(src).toContain('from "../live/stepGrid.js"');

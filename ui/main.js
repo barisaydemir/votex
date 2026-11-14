@@ -36,11 +36,9 @@ import { bindStructureKotApply, bindStructureVerdictApply, renderStructureList }
 import { createLabelTour, formatTourSummary, TOUR_HINT } from "./ui/labelTour.js";
 // HİBRİT sekmesi de doğrulama kararı verebilir: yazım yolu TEK (yukarıdaki
 // `applyStructureVerdict`), olaylar da buradan yayılır.
-import {
-  STRUCTURE_LABEL_EVENT,
-  STRUCTURE_TOUR_EVENT,
-  setStructureVerdictWriter,
-} from "./hybrid/unifiedPanel.js";
+// Olay ADLARI hafif modülden alınır: panelin kendisi (→ csvPanel → LEGACY
+// zinciri) statik import edilirse tabletin saha kipinde ≈200 kB boşuna iner.
+import { STRUCTURE_LABEL_EVENT, STRUCTURE_TOUR_EVENT } from "./hybrid/structureEvents.js";
 // Operatör doğrulama kararı: tek sözlük + tek kayıt (arşiv paketine yazılır).
 import {
   clearStructureLabel,
@@ -51,7 +49,6 @@ import {
   structureLabelRecord,
 } from "./viewer/structureLabels.js";
 import { bindFreeDrawPanel, renderFreeDrawPanel } from "./ui/freeDrawPanel.js";
-import { bindCsvPanel } from "./ui/csvPanel.js";
 import { refreshVoidSlice, setVoidStrokes } from "./viewer/voidSliceView.js";
 import { exportReport, exportSceneImage } from "./ui/reportExport.js";
 import { exportToKml } from "./ui/kmlExport.js";
@@ -66,9 +63,8 @@ import { startScanSweep, stopScanSweep } from "./ui/scanFx.js";
 import { bindModuleRail, setModule } from "./modules/rail.js";
 import { initHeartbeat, heartbeatSet } from "./ui/heartbeat.js";
 import { applyRightPanelFoldMemory, initTreeAnimations } from "./ui/treeAnimate.js";
-import { bindUiMemoryDiagnostics, bindUiMemoryReset } from "./ui/uiMemoryControl.js";
 import { bindTabletCheck } from "./app/tabletCheck.js";
-import { applyFieldMode } from "./app/fieldMode.js";
+import { FIELD_MODULE, applyFieldMode } from "./app/fieldMode.js";
 // ÜRÜN ANALİTİĞİ (PostHog): rıza kapısı, anonim kimlik ve olay sözlüğü TEK
 // kaynakta (`ui/app/analytics.js`). Burada yalnız olay yazılır; anahtar koda
 // gömülmez (derleme ortamı: `VITE_POSTHOG_KEY`).
@@ -79,12 +75,12 @@ import {
   trackEvent,
 } from "./app/analytics.js";
 import { applyDtaLinkStatus, refreshDtaLink, startDtaLinkMonitor } from "./ui/dtaLink.js";
-import { bindDtaChatPanel } from "./ui/dtaChatPanel.js";
+
 import { logProbFromSurface, startProbEngineMonitor, refreshProbEngine } from "./ui/probEngine.js";
 import { syncStageHudFromSurface } from "./ui/stageHud.js";
 import { wireLicenseUi, refreshLicenseBadge } from "./ui/licenseBadge.js";
 import { dismissBootSplash, setBootSplashMessage } from "./ui/bootSplash.js";
-import { bindArchiveApply, bindArchiveUi, refreshArchiveList } from "./ui/archive.js";
+
 import { bindMapHintsPanel, refreshMapHintsPanel } from "./ui/mapHints.js";
 import { startUpdateMonitor, refreshUpdateStatus } from "./ui/updater.js";
 import { initI18n, onLocaleChange, t, tPhrase, getLocale } from "./i18n/index.js";
@@ -97,12 +93,32 @@ import { bindFilterPanel, filterStructures } from "./ui/filterPanel.js";
 import { clusterStructures, formatClusterHTML, getClusterStats } from "./viewer/clustering.js";
 import { initBatchDta, batchState } from "./ui/batchDta.js";
 import { metalAlarm } from "./viewer/metalAlarm.js";
-import { bindAutoTune, hideCard as hideAutoTuneCard } from "./ui/autoTunePanel.js";
-import { init3DViewEnhancements, refreshSelectedGuides } from "./viewer/viewEnhancements.js";
-import { addLegacyDikShapesToScene } from "./viewer/legacyDikOverlay.js";
+
 import { initDepthSliceAnimation } from "./viewer/depthSliceAnimator.js";
 import { bindStagePaneControls } from "./ui/stageLayout.js";
 import { APP_MODE, appLabelFor, defaultModuleFor, isArtemisMode, moduleInfo } from "./app/appMode.js";
+
+// ── SAHA (tablet) KİPİ: MASAÜSTÜ MODÜLLERİ HİÇ İNDİRİLMEZ ────────────────────
+// Tablet yalnız CANLI 3D'yi görür; CSV · LEGACY · ARŞİV · GÖRÜNTÜ panelleri
+// o kipte ne gerekir ne yüklenir. Bu yüzden ağır masaüstü modülleri statik
+// `import` DEĞİL, `desktopModule()` ile (yalnız masaüstünde) çözülür. Ölçüm:
+// `reports/` altındaki saha notu — aynı sayfa, 23 parça → saha kipinde yalnız
+// CANLI 3D zinciri iner.
+const sahaMode = applyFieldMode();
+/**
+ * Masaüstü modülünü istek üzerine yükler; saha kipinde **hiç** yüklemez.
+ *
+ * @template T
+ * @param {() => Promise<T>} loader dinamik `import()`
+ * @returns {Promise<T|null>} saha kipinde `null`
+ */
+function desktopModule(loader) {
+  if (sahaMode) return Promise.resolve(null);
+  return loader().catch((e) => {
+    console.warn("[votex] masaüstü modülü yüklenemedi:", e);
+    return null;
+  });
+}
 
 await initI18n();
 document.documentElement.dataset.appMode = APP_MODE;
@@ -590,7 +606,7 @@ async function build3D() {
       "ok"
     );
     logLine(t("msg.archived"), "ok");
-    refreshArchiveList();
+    desktopModule(() => import("./ui/archive.js")).then((m) => m?.refreshArchiveList());
     if (stats.tunnels.length === 0 && targetKind === "well") {
       logLine(t("msg.wellHint"), "warn");
     }
@@ -606,7 +622,7 @@ async function build3D() {
       );
     }
     setStatus(t("msg.ready3d", { view: stats.viewLabel }));
-    refreshSelectedGuides();
+    desktopModule(() => import("./viewer/viewEnhancements.js")).then((m) => m?.refreshSelectedGuides());
     refreshDtaLink();
     if (focusBestStrongMetalAnomaly(surface)) logLine(t("msg.metalFocus"), "ok");
   } catch (e) {
@@ -1077,7 +1093,7 @@ $("btn-shape-pool")?.addEventListener("click", togglePoolFill);
   });
   // Klavye kısayolları (K kesit · X X-Ray · ↑/↓ yükseklik)
   bindViewerKeys();
-  init3DViewEnhancements();
+  desktopModule(() => import("./viewer/viewEnhancements.js")).then((m) => m?.init3DViewEnhancements());
   initDepthSliceAnimation();
 
   // Ölçümlü ↔ dekoratif anahtarı: yüzey mesh'i + DIK katmanı birlikte yeniden kurulur.
@@ -1088,7 +1104,12 @@ $("btn-shape-pool")?.addEventListener("click", togglePoolFill);
       const depScale = (Number($("depression-scale")?.value) || 10) / 10;
       metalAlarm.clearAll();
       if (state.surfaceState) buildMesh(state.surfaceState, vertExag, wire, depScale);
-      if (state.legacyDikResult) addLegacyDikShapesToScene(state.legacyDikResult);
+      if (state.legacyDikResult) {
+        const legacyDik = state.legacyDikResult;
+        desktopModule(() => import("./viewer/legacyDikOverlay.js")).then((m) =>
+          m?.addLegacyDikShapesToScene(legacyDik)
+        );
+      }
     } catch (e) {
       console.warn("[measured-scale] katman yeniden kurulamadı:", e);
     }
@@ -1404,11 +1425,11 @@ bindAnnotations();
 window.addEventListener("votex:preview-layers-change", () => {
   if (state.surfaceState) updateCompactMarks(state.surfaceState);
 });
-bindArchiveApply((surface) => {
+desktopModule(() => import("./ui/archive.js")).then((m) => m?.bindArchiveApply((surface) => {
   // Arşivden yeni kayıt = yeni inceleme birimi: açık tur eski kayda aitti.
   stopLabelTour("newRecord");
   return applySurface(surface);
-});
+}));
 bindFreeDrawPanel();
 // 📱 Cihaz bağlantısı (BLE / COM): kutu TEK ve `device-fold` içinde; hangi
 // modülde görünürse görünsün bağlı olmalı. Modül yükleyicisine bırakılırsa
@@ -1421,7 +1442,7 @@ if (isArtemisMode()) {
   // (legacyDikPanel) kalır, paralel bir bağlayıcı açılmaz.
   void import("./ui/legacyDikPanel.js").then((m) => m.bindLegacyDikPanel());
 } else {
-  bindCsvPanel();
+  desktopModule(() => import("./ui/csvPanel.js")).then((m) => m?.bindCsvPanel());
 }
 
 // 🗺 Harita okuma scalası (GÖRÜNTÜ sekmesi) — en/boy metre, ayar olarak kalıcı
@@ -1801,7 +1822,7 @@ function applyStructureVerdict(focusId, status, measureOverride = null) {
 }
 bindStructureVerdictApply(applyStructureVerdict);
 // HİBRİT sekmesi de karar verebilir — YAZIM yine bu fonksiyondan geçer.
-setStructureVerdictWriter(applyStructureVerdict);
+desktopModule(() => import("./hybrid/unifiedPanel.js")).then((m) => m?.setStructureVerdictWriter(applyStructureVerdict));
 
 /** Kararı arşiv kaydına yazar; paket yoksa/başarısızsa DÜRÜSTÇE söyler. */
 async function persistStructureLabels(labels) {
@@ -1914,12 +1935,12 @@ bindMapHintsPanel({
     setStatus(msg);
   },
 });
-bindArchiveUi();
+desktopModule(() => import("./ui/archive.js")).then((m) => m?.bindArchiveUi());
 refreshMapHintsPanel();
 startUpdateMonitor();
 bindDtaGuide();
 startDtaLinkMonitor();
-bindDtaChatPanel();
+desktopModule(() => import("./ui/dtaChatPanel.js")).then((m) => m?.bindDtaChatPanel());
 // Cihaz profili varsayılanı moda bağlıdır (dtaChatPanel → defaultDeviceProfileFor):
 // VotexArtemis derlemesi LEGACY3DMAG profiliyle açılır ve DTA'ya bildirir.
 startSoilMonitor();
@@ -2106,28 +2127,34 @@ bindStagePaneControls({ onLayoutChange: () => import("./viewer/scene.js").then((
 // rayda CANLI 3D kalır (`ui/app/fieldMode.js`). Masaüstünde medya eşleşmez →
 // `data-saha` YAZILMAZ, CSS bloğu hiç uygulanmaz. Ray ilk modülü uyguladıktan
 // SONRA CANLI 3D'ye çekilir: sıra belirsizliği bırakma (iki yarışan setModule).
-const sahaMode = applyFieldMode();
-bindModuleRail().then(() => {
-  if (sahaMode) setModule("live");
+// Saha kipinde ray YALNIZ CANLI 3D'yi tanır: açılışta başka bir modül (kayıtlı
+// sekme) yüklenirse CSV/LEGACY zinciri de inerdi — hafiflik ölçümü bunu buldu.
+bindModuleRail(sahaMode ? { start: FIELD_MODULE, only: [FIELD_MODULE] } : {}).then(() => {
+  if (sahaMode) setModule(FIELD_MODULE);
 });
 // SİSTEM → Arayüz: kayıtlı belleği sil + varsayılan durumu HEMEN uygula
 // (bölümler kapalı, varsayılan sekme). Bellek/durum kuralları tek kaynakta.
-bindUiMemoryReset({
-  defaultLabel: moduleInfo(defaultModuleFor())?.label || "",
-  onAfterReset: () => {
-    applyRightPanelFoldMemory();
-    setModule(defaultModuleFor());
-  },
-});
+// Masaüstü SİSTEM paneli: saha kipinde bu modül hiç inmez.
+desktopModule(() => import("./ui/uiMemoryControl.js")).then((m) =>
+  m?.bindUiMemoryReset({
+    defaultLabel: moduleInfo(defaultModuleFor())?.label || "",
+    onAfterReset: () => {
+      applyRightPanelFoldMemory();
+      setModule(defaultModuleFor());
+    },
+  })
+);
 // SİSTEM → Arayüz: belleğin NE TUTTUĞUNU göster (canlı döküm + kopyalanabilir
 // tanı metni). Kayıt tek kaynaktan (`readUiMemory`) okunur, etiketler çekirdekten
 // (appMode / worldLayers) gelir — burada ikinci bir bellek okuması yazılmaz.
-bindUiMemoryDiagnostics({
-  appLabel: appLabelFor(),
-  getVersion: getAppVersion,
-  defaultModule: defaultModuleFor(),
-  defaultLabel: moduleInfo(defaultModuleFor())?.label || "",
-});
+desktopModule(() => import("./ui/uiMemoryControl.js")).then((m) =>
+  m?.bindUiMemoryDiagnostics({
+    appLabel: appLabelFor(),
+    getVersion: getAppVersion,
+    defaultModule: defaultModuleFor(),
+    defaultLabel: moduleInfo(defaultModuleFor())?.label || "",
+  })
+);
 // SİSTEM → Tablet bağlantısı: sahada üç kontrol (sayfa 1421 · köprü 1422 ·
 // güvenlik duvarı kuralı) tek düğmeyle. Ölçüm Rust'tan gelir, hüküm metni tek
 // kaynaktan (`tabletCheckText`) — burada ikinci bir hazırlık kuralı yok.
@@ -2156,7 +2183,7 @@ onLocaleChange(() => {
   refreshDtaLink();
   refreshProbEngine?.();
   syncPoolButtons();
-  refreshArchiveList();
+  desktopModule(() => import("./ui/archive.js")).then((m) => m?.refreshArchiveList());
   refreshMapHintsPanel();
   refreshUpdateStatus?.();
   const fn = $("file-name");
@@ -2442,9 +2469,19 @@ function initTouchScroll() {
 
 // ── ⚡ AUTO — Akıllı Ayarlar ──
 // Veri kaynaklarını panele ver; buton bağlanır. Görsel veya CSV yüklendiğinde çalışır.
-bindAutoTune(() => ({
-  imageBase64: state.pendingFile?.base64 || null,
-  csvData: state.csvData || null,
-}));
+// GÖRÜNTÜ/CSV panellerine ait araçlar: saha kipinde indirilmez.
+desktopModule(() => import("./ui/autoTunePanel.js")).then((m) =>
+  m?.bindAutoTune(() => ({
+    imageBase64: state.pendingFile?.base64 || null,
+    csvData: state.csvData || null,
+  }))
+);
 // Dil değişince kartı sıfırla (i18n anahtarları yeniden yazılır)
-onLocaleChange(() => hideAutoTuneCard());
+onLocaleChange(() => {
+  desktopModule(() => import("./ui/autoTunePanel.js")).then((m) => m?.hideCard());
+});
+
+// ── Boşta 3B ısıtma ──
+// İlk CANLI 3B açılışının gölgelendirici derlemesini TIKLAMA KARESİNDEN çıkarır
+// (ölçüm ve gerekçe `ui/viewer/warmViewer.js`); saha kipinde kendini atlar.
+import("./viewer/warmViewer.js").then((m) => m.scheduleIdleViewerWarm());

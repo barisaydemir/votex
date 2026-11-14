@@ -298,7 +298,9 @@ describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
   });
 
   it("alan ölçüsü boşken saha raporu sonuçtaki ölçüyü kullanır (0 m yazmaz)", () => {
-    const body = fnBody(deviceSrc, "function showFieldReport()", 2600);
+    // Pencere: rapor zinciri artık fonksiyon başında dinamik import ediliyor
+    // (saha kipinde hiç inmesin) — ölçü satırları birkaç yüz karakter aşağıda.
+    const body = fnBody(deviceSrc, "function showFieldReport()", 3600);
     expect(body).toContain("xMeters > 0 ? xMeters : Number(state.legacyDikResult?.meta?.xMeters) || 0");
     expect(body).toContain("yMeters > 0 ? yMeters : Number(state.legacyDikResult?.meta?.yMeters) || 0");
   });
@@ -336,7 +338,10 @@ describe('alan imzaları (ölçülen) bağlantısı', () => {
  */
 describe('harita modu bağlantısı (canlı)', () => {
   it('canlı nokta dönüşümü ve ısı biriktiricisi aynı bayrağı okur', () => {
-    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null } = {})', 2800);
+    // Pencere yedek yola kadar UZANIR: sıra ızgarası sinyali (|B|) ve biçim
+    // dondurması (`frozen: stepShape`) eklendikçe fonksiyon başı uzadı
+    // (2800 → 3400 → 4000; her seferinde ölçüldü — pencereyi daraltma).
+    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null } = {})', 4000);
     expect(meterBody).toContain('legacyRowsToMeterPoints(shown, rows');
     expect(meterBody).toContain('...LIVE_MAP_MODE');
     const heatBody = fnBody(deviceSrc, 'function heatAccumulator()', 500);

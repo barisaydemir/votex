@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import * as THREE from "three";
 import {
+  FRAME_OUTLINE_NAME,
   LIVE_LAST_MARK_NAME,
   LIVE_POOL_NAME,
   LIVE_SCENE_NAME,
@@ -143,6 +144,42 @@ describe("updateLiveScene", () => {
     const geo = planes[0].geometry;
     geo.computeBoundingBox();
     expect(geo.boundingBox.max.x - geo.boundingBox.min.x).toBeCloseTo(8);
+  });
+
+  it("RADAR kipinde de güncel konum işareti görünür (bana göre nerede)", () => {
+    const { scene } = makeHybridStage();
+    const out = updateLiveScene(scene, {
+      cells: [cell(0, 0, 4)],
+      frame,
+      gridRes: 4,
+      lastCell: { x: 0.25, y: 0.75 },
+      viewMode: PROBE_VIEW_MODES.PROBE_RADAR,
+    });
+    const mark = out.group.getObjectByName(LIVE_LAST_MARK_NAME);
+    const expected = cellToScenePoint({ x: 0.25, y: 0.75 }, frame);
+    expect(mark.visible).toBe(true);
+    expect(mark.position.x).toBeCloseTo(expected.x);
+    expect(mark.position.z).toBeCloseTo(expected.z);
+    // Ölçüm yoksa radar kipinde de işaret gizlenir (uydurma nokta çizilmez).
+    updateLiveScene(scene, { cells: [], frame, viewMode: PROBE_VIEW_MODES.PROBE_RADAR });
+    expect(mark.visible).toBe(false);
+  });
+
+  it("ölçülen alanın sınırı çizilir ve çerçeve değişince tek çizgi kalır", () => {
+    const { scene } = makeHybridStage();
+    const out = updateLiveScene(scene, { cells: [], frame: { widthM: 20, lengthM: 10 } });
+    const outlines = out.group.children.filter((c) => c.name === FRAME_OUTLINE_NAME);
+    expect(outlines).toHaveLength(1);
+    outlines[0].geometry.computeBoundingBox();
+    const box = outlines[0].geometry.boundingBox;
+    expect(box.max.x - box.min.x).toBeCloseTo(20);
+    expect(box.max.z - box.min.z).toBeCloseTo(10);
+    // Çerçeve büyüyünce eski çizgi sahada kalmaz (ikinci sınır yok).
+    const grown = updateLiveScene(scene, { cells: [], frame: { widthM: 30, lengthM: 12 } });
+    const grownOutlines = grown.group.children.filter((c) => c.name === FRAME_OUTLINE_NAME);
+    expect(grownOutlines).toHaveLength(1);
+    grownOutlines[0].geometry.computeBoundingBox();
+    expect(grownOutlines[0].geometry.boundingBox.max.x - grownOutlines[0].geometry.boundingBox.min.x).toBeCloseTo(30);
   });
 
   it("güncel konum işareti ölçüm noktasına konur, ölçüm yoksa gizlenir", () => {
@@ -353,6 +390,34 @@ describe("clearLiveScene", () => {
     expect(clearLiveScene(null)).toBe(false);
   });
 
+  it("temizlik GEO'yu bırakır, MATERYALİ BIRAKMAZ (gölgelendirici programı yaşasın)", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    showLiveStructures(scene, [
+      { type: "chamber", shape: "tombRoom", x: 0, y: -2, z: 0, widthM: 2.4, lengthM: 2.0 },
+    ]);
+    let geometries = 0;
+    let materials = 0;
+    liveSceneGroup(scene).traverse((part) => {
+      if (part.geometry?.dispose) {
+        const inner = part.geometry.dispose.bind(part.geometry);
+        part.geometry.dispose = () => { geometries += 1; inner(); };
+      }
+      const list = Array.isArray(part.material) ? part.material : part.material ? [part.material] : [];
+      for (const mat of list) {
+        const inner = mat.dispose?.bind(mat);
+        if (inner) mat.dispose = () => { materials += 1; inner(); };
+      }
+    });
+    clearLiveScene(scene);
+    // GEO bırakılır (GPU belleği), MATERYAL BIRAKILMAZ: `mat.dispose()` three'de
+    // programı da siler ve canlı sahne her girişte yeniden kurulduğu için 11
+    // gölgelendirici HER GİRİŞTE yeniden derleniyordu (ölçüldü: sıcak girişte tek
+    // kare 937–968 ms) — bu test o kapıyı kilitler.
+    expect(geometries).toBeGreaterThan(0);
+    expect(materials).toBe(0);
+  });
+
   it("analiz gövdeleri de canlı sahneyle birlikte gider (yarım kalmaz)", () => {
     const { scene } = makeHybridStage();
     updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
@@ -503,6 +568,39 @@ describe("showLiveStructures", () => {
     clearLiveStructureFocus(scene);
     expect(labelOf(group.children[1])).toBeNull();
     expect(group.userData.labelsShown).toBe(0);
+  });
+
+  it("etiket sökülürken DOKU gider, MATERYAL bırakılmaz (tek kural: program yaşasın)", () => {
+    installDomStubs();
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const det = {
+      type: "chamber", shape: "tombRoom", x: 0, y: -2.6, z: 0, depth: 2.6, depthKnown: true, widthM: 2.4, lengthM: 2.0,
+    };
+    showLiveStructures(scene, [det]);
+    const group = liveStructuresGroup(scene);
+    focusLiveStructure(scene, det);
+    const label = group.children[0].children.find((child) => child.userData?.structureLabel === true);
+    expect(label).toBeTruthy();
+    const material = label.material;
+    let maps = 0;
+    let materials = 0;
+    if (material.map?.dispose) {
+      const inner = material.map.dispose.bind(material.map);
+      material.map.dispose = () => { maps += 1; inner(); };
+    }
+    if (material.dispose) {
+      const inner = material.dispose.bind(material);
+      material.dispose = () => { materials += 1; inner(); };
+    }
+    // Seçim bırakılınca yazı sökülür: doku bırakılır (tuval oturumda birikmesin),
+    // materyal BIRAKILMAZ — `disposeObject` ile AYNI kural (`releaseMaterialTexture`):
+    // `material.dispose()` three'de programı da siler ve sonraki etiket ilk çizimde
+    // yeniden derlenir. İki yol ayrışırsa bu test düşer.
+    clearLiveStructureFocus(scene);
+    expect(group.children[0].children.some((child) => child.userData?.structureLabel === true)).toBe(false);
+    expect(maps).toBeGreaterThan(0);
+    expect(materials).toBe(0);
   });
 
   it("KÜÇÜK gövde SEÇİLSE DE etiketsizdir (0,1 × 0,2 m metale 2,20 m plaka basılmaz)", () => {

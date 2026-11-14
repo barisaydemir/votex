@@ -137,7 +137,10 @@ describe("bağlantı — çip ve açılış modülü", () => {
   it("main.js kararı uygular ve ray indikten SONRA CANLI 3D'ye çeker", () => {
     expect(main).toContain('from "./app/fieldMode.js"');
     expect(main).toContain("const sahaMode = applyFieldMode();");
-    expect(main).toContain("bindModuleRail().then(() => {");
-    expect(main).toContain('if (sahaMode) setModule("live");');
+    // Ray, saha kipinde YALNIZ CANLI 3D ile açılır: kayıtlı sekme (ör. CSV)
+    // açılırsa o modülün zinciri de inerdi — hafiflik ölçümü bunu yakaladı.
+    expect(main).toContain("bindModuleRail(sahaMode ? { start: FIELD_MODULE, only: [FIELD_MODULE] } : {}).then(() => {");
+    expect(main).toContain("if (sahaMode) setModule(FIELD_MODULE);");
+    expect(main).toContain("const sahaMode = applyFieldMode();");
   });
 });

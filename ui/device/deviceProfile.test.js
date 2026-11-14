@@ -131,6 +131,36 @@ describe('kayıt için eşleme + birim (oynatma cihaz kapalıyken)', () => {
     expect(out.reason).toContain('12 kanallı hazır profil');
   });
 
+  it('KAYIT KÜNYESİNDEKİ eşleme ilk tercihtir (ortam değişse de kayıt kendi çözümüyle açılır)', () => {
+    const out = recordingDeviceMapping({
+      transport: 'ble',
+      columns: HEADERLESS_12,
+      // Kayıt anındaki eşleme: hazır profilden FARKLI (ör. #8/#9 manyetik).
+      recordedRoles: { x_pos: '#2', y_pos: '#3', bx: '#8', by: '#9', bz: '#10' },
+      recordedUnit: 'mm',
+      recordedKey: 'ble:PROTON',
+      savedProfiles: { 'ble:PROTON': { label: 'Sonradan değişen', roles: FULL, unit: 'cm' } },
+    });
+    expect(out.source).toBe('recording');
+    expect(out.unit).toBe('mm');
+    expect(out.key).toBe('ble:PROTON');
+    expect(out.roles.bx).toBe('#8');
+    expect(out.reason).toContain('kayıt künyesi');
+  });
+
+  it('künye eşlemesi kaydın SÜTUNLARINA uymuyorsa aday değildir (sıradaki adaya geçer)', () => {
+    const out = recordingDeviceMapping({
+      transport: 'ble',
+      columns: HEADERLESS_12.slice(0, 6),
+      // 12 kanallı kayda ait bir eşleme 6 sütuna uygulanamaz.
+      recordedRoles: { x_pos: '#10', y_pos: '#11', bx: '#12', by: '#13', bz: '#14' },
+      recordedUnit: 'mm',
+      savedRoles: { 'ble:PROTON': FULL },
+    });
+    expect(out.source).toBe('roles');
+    expect(out.roles).toEqual(FULL);
+  });
+
   it('künye cihazı tanımlıyorsa (seri port) kayıtlı PROFİL önceliklidir', () => {
     const out = recordingDeviceMapping({
       transport: 'serial',

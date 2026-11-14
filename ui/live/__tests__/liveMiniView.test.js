@@ -36,7 +36,7 @@ import {
   sliderFromTurnSeconds,
   turnSecondsFromSlider,
 } from "../liveMiniView.js";
-import { LIVE_SCENE_NAME } from "../liveScene.js";
+import { LIVE_SCENE_NAME, LIVE_STRUCTURES_NAME } from "../liveScene.js";
 import { makeCanvasStub } from "../../hybrid/__tests__/helpers/headlessScene.js";
 
 /** Ölçülebilir tuval: gerçek `clientWidth/Height` + dinleyici kaydı. */
@@ -415,6 +415,7 @@ describe("createLiveMiniView", () => {
   });
 
   it("işaretçi sürüklemesi görünümü döndürür (gerçek dinleyici yolu)", () => {
+    // (hedef kamerası testleri aşağıdaki ayrı blokta)
     const canvas = miniCanvas();
     const { scene } = sceneWithMap();
     const view = createLiveMiniView({
@@ -429,5 +430,77 @@ describe("createLiveMiniView", () => {
     expect(view.azimuthDeg()).toBeGreaterThan(start);
     canvas.dispatch("pointerup", { pointerId: 1 });
     expect(view.dragging).toBe(false);
+  });
+});
+
+describe("hedef kamerası (mini görünüm)", () => {
+  /** Sahne: CANLI haritası + ÖLÇÜLEN hedef gövdesi (`userData.structure` bağı). */
+  function sceneWithTarget() {
+    const { scene, group } = sceneWithMap();
+    const detection = { type: "metal", x: 1, y: 0.5, z: -1, widthM: 0.6, lengthM: 0.8, magnetic: 90 };
+    const structures = new THREE.Group();
+    structures.name = LIVE_STRUCTURES_NAME;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, 0.8), new THREE.MeshBasicMaterial());
+    mesh.position.set(detection.x, detection.y, detection.z);
+    mesh.userData = { structure: detection };
+    structures.add(mesh);
+    group.add(structures);
+    return { scene, detection, mesh };
+  }
+
+  it("kip tanınır; not hedef dilini yazar, hedef yoksa SEBEBİ yazar", () => {
+    expect(miniMode("target")).toBe(MINI_MODES.TARGET);
+    expect(miniViewNoteText({
+      mode: MINI_MODES.TARGET, hasContent: true, azimuthDeg: 12, targetAvailable: true,
+    })).toContain("hedef kamerası");
+    expect(miniViewNoteText({
+      mode: MINI_MODES.TARGET, hasContent: true, targetAvailable: false,
+    })).toContain("hedef yok — içeriğe bakıyor");
+  });
+
+  it("kamera ÖLÇÜLEN hedefe bakar ve içerik kadrajından daha yakındır", () => {
+    const canvas = miniCanvas();
+    const { scene, detection, mesh } = sceneWithTarget();
+    const view = createLiveMiniView({
+      canvas,
+      getScene: () => scene,
+      getTarget: () => detection,
+      createRenderer: () => fakeRenderer(),
+    });
+    view.setMode(MINI_MODES.TARGET);
+    const out = view.render(0);
+    expect(out.rendered).toBe(true);
+    expect(out.framing).toBe("target");
+    expect(view.framing).toBe("target");
+    const center = new THREE.Vector3();
+    mesh.getWorldPosition(center);
+    const toTarget = center.clone().sub(view.camera.position).normalize();
+    const dir = new THREE.Vector3();
+    view.camera.getWorldDirection(dir);
+    expect(dir.dot(toTarget)).toBeCloseTo(1, 5);
+
+    // Aynı sahne, hedef kipi YOK: kadraj içeriğe kurulur → mesafe daha büyük.
+    const content = createLiveMiniView({
+      canvas: miniCanvas(),
+      getScene: () => scene,
+      createRenderer: () => fakeRenderer(),
+    });
+    const contentOut = content.render(0);
+    expect(contentOut.framing).toBe("content");
+    expect(out.distance).toBeLessThan(contentOut.distance);
+  });
+
+  it("hedef yoksa içeriğe döner (uydurma hedef konumu yok)", () => {
+    const { scene } = sceneWithTarget();
+    const view = createLiveMiniView({
+      canvas: miniCanvas(),
+      getScene: () => scene,
+      getTarget: () => null,
+      createRenderer: () => fakeRenderer(),
+    });
+    view.setMode(MINI_MODES.TARGET);
+    const out = view.render(0);
+    expect(out.rendered).toBe(true);
+    expect(out.framing).toBe("content");
   });
 });

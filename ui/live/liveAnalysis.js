@@ -30,9 +30,16 @@ import { analyzeDepth } from "../hybrid/depthAnalysis.js";
 import { buildStructureDetections, claimsAreaCells } from "../hybrid/structureTiers.js";
 import { LOW_FIELD_K } from "../hybrid/lowField.js";
 import { calculateSensitivityParameters, tieredStructureSets } from "../hybrid/sensitivity.js";
-import { depthSpanM, formatObjectCounts, objectRows, objectSceneLabel } from "../hybrid/objectSummary.js";
+import {
+  STALE_DETECTION_NOTE,
+  depthSpanM,
+  formatObjectCounts,
+  objectRows,
+  objectSceneLabel,
+} from "../hybrid/objectSummary.js";
 import { nearestTarget, targetRange } from "../hybrid/targetRange.js";
 import { mergeNoteText, mergeVoids, mergedBodyText, symmetricProtrusions } from "./structureMerge.js";
+import { updateDetectionLedger } from "./liveDetectionLedger.js";
 
 /**
  * Varsayılan hassasiyet (%) — HİBRİT panelinin varsayılanıyla AYNI.
@@ -57,10 +64,50 @@ export const LIVE_RANGE_NO_REFERENCE =
  * Eş zamanlı (otomatik) analizin en kısa tazeleme aralığı (ms).
  *
  * Ölçüm turu 250 ms'de bir, oynatma karesi 120 ms'de bir koşar; motoru her
- * karede çağırmak sahneyi kilitler. 700 ms ~ 1,4 tazeleme/sn: operatör "canlı"
- * hisseder, motor bütçesi (derinlik + kümeleme) korunur.
+ * karede çağırmak sahneyi kilitler. 2 500 ms ~ 0,4 tazeleme/sn: eski 700 ms
+ * aralığı cihaz ritminde (250 ms) neredeyse her turda analizi yeniden
+ * koşturuyordu ve liste sürekli değişiyordu — ölçüldü
+ * (`scripts/liveAutoAnalyzeCadenceProbe`, `reports/canli-sinyal/analiz-ritmi.md`).
+ * Operatör 🔎 ile anında tazeleyebilir; aralık yalnız EŞ ZAMANLI tazelemeyi sınırlar.
  */
-export const AUTO_ANALYZE_MIN_INTERVAL_MS = 700;
+export const AUTO_ANALYZE_MIN_INTERVAL_MS = 2500;
+
+/**
+ * Operatörün seçebildiği eş zamanlı analiz aralıkları (ms) — TEK liste.
+ *
+ * Panel seçicisi (`#live-auto-interval`) ve `index.html` bu listeyle birebir
+ * olmak zorunda (test kilitler; ikinci bir seçenek listesi yazma). 1 s = sahada
+ * canlı his, 2,5 s = varsayılan, 5 s = en sakin liste (ölçüm:
+ * `reports/canli-sinyal/analiz-ritmi.md`). Elle 🔎 analizi bu aralık SINIRLAMAZ.
+ */
+export const AUTO_ANALYZE_INTERVAL_CHOICES = Object.freeze([1000, 2500, 5000]);
+
+/**
+ * Aralık değerini normalize et (ms). Tanınmayan/boş değer varsayılana düşer.
+ *
+ * Liste DIŞI bir değer kabul EDİLMEZ: kayıttan gelen eski/yanlış bir sayı
+ * sessizce başka bir tazeleme hızı uygulamasın (seçenekler tek listede).
+ *
+ * @param {unknown} value
+ * @param {number} [fallback]
+ * @returns {number} ms
+ */
+export function normaliseAutoAnalyzeInterval(value, fallback = AUTO_ANALYZE_MIN_INTERVAL_MS) {
+  const chosen = Number(value);
+  if (AUTO_ANALYZE_INTERVAL_CHOICES.includes(chosen)) return chosen;
+  const base = Number(fallback);
+  return AUTO_ANALYZE_INTERVAL_CHOICES.includes(base) ? base : AUTO_ANALYZE_MIN_INTERVAL_MS;
+}
+
+/**
+ * Aralığın okunur yazımı: "1 s" · "2,5 s" · "5 s" (tek biçim; panel kendi
+ * metnini kurmaz).
+ * @param {unknown} value
+ */
+export function autoAnalyzeIntervalText(value) {
+  const ms = normaliseAutoAnalyzeInterval(value);
+  return `${String(ms / 1000).replace(".", ",")} s`;
+}
 
 /**
  * Eş zamanlı analiz koşmalı mı? Karar TEK yerde (panel ikinci kural yazmaz).
@@ -86,7 +133,7 @@ export function shouldAutoAnalyze({
   if (count === 0) return { run: false, reason: "no-cells" };
   if (selectionActive) return { run: false, reason: "selection" };
   // `Number(null) === 0` tuzağı: "hiç koşmadı" (null) sıfır zaman damgası
-  // sayılırsa ilk tazeleme 700 ms boyunca gereksiz bekletilirdi.
+  // sayılırsa ilk tazeleme bir aralık boyunca gereksiz bekletilirdi.
   const metric = (value) => (value === null || value === undefined ? null : Number(value));
   const before = metric(analyzedCells);
   if (Number.isFinite(before) && before === count) return { run: false, reason: "same-cells" };
@@ -129,6 +176,7 @@ export function liveAnalysisText({
   sensitivity = LIVE_ANALYSIS_SENSITIVITY,
   claimedArea = 0,
   mergeNote = "",
+  ledgerNote = "",
 } = {}) {
   const total = Math.max(0, Math.floor(Number(cells) || 0));
   if (total === 0) {
@@ -152,7 +200,25 @@ export function liveAnalysisText({
     : "";
   // Birleşik gövde varsa künye onu da söyler (`structureMerge.mergeNoteText`).
   const merged = typeof mergeNote === "string" && mergeNote.includes("birleşik:") ? ` · ${mergeNote}` : "";
-  return `${head} · ${counts}${massText}${range}${merged}`;
+  // Defter satırı: kaç tespit önceki turdan korundu / geri çekildi (sebep yazılır).
+  const deck = typeof ledgerNote === "string" && ledgerNote.trim() ? ` · ${ledgerNote.trim()}` : "";
+  return `${head} · ${counts}${massText}${range}${merged}${deck}`;
+}
+
+/**
+ * Korunan (önceki turdan) tespit SAYISININ kısa özeti — CANLI 3D durum satırı.
+ *
+ * Sayı TEK kaynaktan gelir: defter turu (`liveDetectionLedger` → `kept`,
+ * `analyzeLiveCells.keptCount`). Panel kendi sayımını YAPMAZ — aksi hâlde aynı
+ * tespit iki yerde sayılır ve liste ile satır çelişebilir. Sözcük de tek
+ * kaynak (`objectSummary.STALE_DETECTION_NOTE`).
+ *
+ * @param {{kept?:number}} [input]
+ * @returns {string} korunan yoksa boş dize (satıra sıfır yazılmaz)
+ */
+export function liveLedgerSummaryText({ kept = 0 } = {}) {
+  const count = Math.max(0, Math.floor(Number(kept) || 0));
+  return count > 0 ? `${count} tespit ${STALE_DETECTION_NOTE}` : "";
 }
 
 /**
@@ -329,6 +395,10 @@ export function analyzeLiveCells({
   gridRes = 0,
   sensitivity = LIVE_ANALYSIS_SENSITIVITY,
   origin = null,
+  // TESPİT DEFTERİ (isteğe bağlı): verilirse yakalanan tespit sonraki
+  // tazelemede yeniden bulunamasa da listede/sahnede KALIR (kural
+  // `liveDetectionLedger`te; burada ikinci bir eşleştirme yazılmaz).
+  ledger = null,
   from = null,
   unit = null,
   scale = null,
@@ -351,6 +421,8 @@ export function analyzeLiveCells({
     detections: [],
     rows: [],
     total: 0,
+    // Defter turunda KORUNAN tespit sayısı (durum satırı özeti bunu okur).
+    keptCount: 0,
     // Kanıt kütlesi (kaplanan hücre): tespit SAYISI kaba ızgarada yanlı
     // (`claimsAreaCells` gerekçesi) — künye karşılaştırmayı buradan okur.
     claimedArea: 0,
@@ -371,7 +443,16 @@ export function analyzeLiveCells({
     gridRes: res,
     // Düşük tohumu çubuktan bağımsız: boşluk kararı ölçülen düşük alanın
     // biçimine dayanır (`lowField.LOW_FIELD_K` — tek kaynak).
-    sensitivityParams: { seedZ: parameters.seedZ, lowSeedZ: LOW_FIELD_K },
+    // Kademe eşiklerini UYGULAMA verir: DTA sabit z bandı yazmasın, bu sayılarla
+    // kurulan `tier` kararını okusun (tek kaynak `calculateSensitivityParameters`).
+    sensitivityParams: {
+      seedZ: parameters.seedZ,
+      confirmedZ: parameters.confirmedZ,
+      confirmedConf: parameters.confirmedConf,
+      minConfidence: parameters.minConfidence,
+      minArea: parameters.minArea,
+      lowSeedZ: LOW_FIELD_K,
+    },
   });
   // TEK kesim noktası: hassasiyet yüzdesi adayları süzer (ONAYLI muaf).
   const { kept } = tieredStructureSets(detections, percent);
@@ -380,10 +461,17 @@ export function analyzeLiveCells({
   // MENZİL/YÖN: referans probun son ölçüm noktası, hedef tespitin TARAMA konumu
   // (`scanX/scanY`). Kural `hybrid/targetRange`te; burada ikinci hesap yok.
   const ranged = withTargetRange(placed, { from, unit, scale });
+  // TESPİT DEFTERİ: bu turun ölçümü deftere işlenir (aynı cisim yenilenir,
+  // kaybolan korunur, taranıp bulunamayan geri çekilir). Defter yoksa davranış
+  // eskisi gibi ANLIK GÖRÜNTÜdür.
+  const ledgerUpdate = ledger
+    ? updateDetectionLedger(ledger, ranged, { frame: resolvedFrame, gridRes: res, cells: list })
+    : null;
+  const tracked = ledgerUpdate ? ledgerUpdate.detections : ranged;
   // BİRLEŞİK GÖVDE: tekrar eden EN/BOY + derinlikten (kural `structureMerge`te,
-  // burada ikinci bir birleştirme kuralı YOK). Ölçü tekrar etmiyorsa `bodies`
-  // boş kalır ve çizim/liste bugünkü gibi kalır.
-  const merge = mergeVoids(ranged, { frame: resolvedFrame, gridRes: res });
+  // burada ikinci bir birleştirme kuralı YOK). Defterli yolda birleştirme
+  // DEFTER üzerinden koşar: iki parça farklı turlarda yakalandıysa da birleşir.
+  const merge = mergeVoids(tracked, { frame: resolvedFrame, gridRes: res });
   const bodies = merge.bodies.map((body) => {
     // Çıkıntı/giriş: aynı hücreler, aynı tohum eşiği (yeni sayı yazılmadı).
     const protrusion = symmetricProtrusions(body, {
@@ -410,7 +498,9 @@ export function analyzeLiveCells({
   const mergeNote = mergeNoteText({ bodies, note: merge.note });
   // Liste iç içe kurulur: birleşik gövde satırı üstte, üyeleri altında (numara
   // `objectRows`ta üretilir — panel ikinci bir numaralama yazmaz).
-  const { rows, total } = objectRows(ranged, { bodies });
+  const { rows, total } = objectRows(tracked, { bodies });
+  // KANIT KÜTLESİ yalnız BU TURUN ölçümünden: defterde korunan/kaybolmuş tespit
+  // güncel kanıt diye sayılmaz.
   const claimedArea = claimsAreaCells(ranged);
   return {
     cells: list.length,
@@ -420,7 +510,11 @@ export function analyzeLiveCells({
     parameters,
     sensitivity: percent,
     // Liste ve 3B gövdeler AYNI diziden okur (ikinci kez tespit üretilmez).
-    detections: ranged,
+    // Defterli yolda bu liste defterin BİRLEŞİK hâlidir (`ledger.stale` işareti).
+    detections: tracked,
+    ledgerNote: ledgerUpdate?.note ?? "",
+    // Durum satırı özeti: defterin koruduğu tespit SAYISI (ikinci sayım yok).
+    keptCount: ledgerUpdate?.kept ?? 0,
     // Birleşik gövdeler: sahne ve liste AYNI diziden okur (ikinci hesap yok).
     bodies,
     mergeNote,
@@ -435,6 +529,7 @@ export function analyzeLiveCells({
       sensitivity: percent,
       claimedArea,
       mergeNote,
+      ledgerNote: ledgerUpdate?.note ?? "",
     }),
     // Hedef menzili satırı (referans + en yakın hedef) — panel kendi cümlesini kurmaz.
     rangeNote: liveRangeNoteText({ from, detections: ranged, unit, scale }),

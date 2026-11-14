@@ -130,7 +130,7 @@ export function suggestDataGridRes({ points = [], frame = null } = {}) {
  *   fillRatio:number, gridRes:number, cellWidthM:number, cellLengthM:number,
  *   spacingM:number|null, maxSupport:number, bounds:Object|null}}}
  */
-export function buildDataGrid({ points = [], frame = null, gridRes = 0 } = {}) {
+export function buildDataGrid({ points = [], frame = null, gridRes = 0, origin = null } = {}) {
   const list = normaliseDataPoints(points);
   const resolvedFrame = normaliseFrame(frame, { fallbackM: 30 });
   const bounds = dataPointBounds(list);
@@ -165,10 +165,19 @@ export function buildDataGrid({ points = [], frame = null, gridRes = 0 } = {}) {
 
   // Veri çerçeveye ORTALANIR: sınırların merkezi çerçevenin merkezine oturur,
   // veri gerilmez. (Görüntü grid'inde harita çerçeveyi zaten doldurur.)
+  //
+  // CANLI KAFES: çağıran `origin` verirse veri ORTALANMAZ — hücre tabanı sabit
+  // kalır (`liveGridPlan`). Ortalama her turda veri merkezini izlediği için
+  // canlı akışta taban kayıyor, aynı yer başka hücreye düşüyordu (ölçüldü:
+  // tespitler turdan tura 1,85–2,11 m kayıyordu). `origin` verilmezse eski
+  // davranış AYNEN: HİBRİT/CSV/görüntü yolları değişmez.
+  const anchorX = Number(origin?.x);
+  const anchorY = Number(origin?.y);
+  const anchored = Number.isFinite(anchorX) && Number.isFinite(anchorY);
   const centerX = (bounds.xMin + bounds.xMax) / 2;
   const centerY = (bounds.yMin + bounds.yMax) / 2;
-  const originX = centerX - resolvedFrame.widthM / 2;
-  const originY = centerY - resolvedFrame.lengthM / 2;
+  const originX = anchored ? anchorX : centerX - resolvedFrame.widthM / 2;
+  const originY = anchored ? anchorY : centerY - resolvedFrame.lengthM / 2;
   stats.origin = { x: originX, y: originY };
 
   const sums = new Float64Array(res * res);

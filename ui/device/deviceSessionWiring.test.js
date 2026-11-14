@@ -45,9 +45,10 @@ describe('cihaz oturumu tek kaynağı', () => {
   });
 
   it('CANLI 3D kaydı CİHAZ paneliyle aynı fonksiyonlarla yönetir', () => {
-    expect(liveSrc).toContain('startSessionRecording()');
+    // Kayıt künyesi (0.4.531): panel çözüm izlerini geçirir, imza meta alır.
+    expect(liveSrc).toContain('startSessionRecording(recordCues())');
     expect(liveSrc).toContain('stopSessionRecording()');
-    expect(deviceSrc).toContain('export async function startSessionRecording()');
+    expect(deviceSrc).toContain('export async function startSessionRecording(meta = {})');
     expect(deviceSrc).toContain('export async function stopSessionRecording()');
     // Kayıt durumu iki yerde birleştirilmez: birleştirme yalnız CİHAZ panelinde.
     expect(liveSrc).not.toContain('mergeRecordStatus');

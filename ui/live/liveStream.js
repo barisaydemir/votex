@@ -416,8 +416,13 @@ export function replayFileText({
  *   `liveStream.test.js`teki bütçe testine bak.
  */
 
-/** Yüzde (ölçülemeyen değer `null` — 0 yazılmaz). */
-function fillPercent(fill) {
+/**
+ * Yüzde (ölçülemeyen değer `null` — 0 yazılmaz).
+ *
+ * TEK kural: kadraj doluluğunu yüzdeye çeviren başka bir yer yazma;
+ * otomatik kadraj satırı (`live/autoRefit.autoRefitText`) da bunu kullanır.
+ */
+export function fillPercent(fill) {
   const height = Number(fill?.height);
   return Number.isFinite(height) ? Math.round(height * 100) : null;
 }

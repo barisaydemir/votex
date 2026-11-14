@@ -33,6 +33,7 @@ import {
   rememberHybridWorld,
   normaliseLiveMiniTurnSec,
   rememberIntelFold,
+  rememberLiveMiniMode,
   rememberLiveMiniTurnSeconds,
   rememberLivePlanAzimuth,
   rememberTierFilter,
@@ -48,7 +49,11 @@ import {
   readUiMemory,
   rememberedLiveCard,
   rememberedLiveFoldOpen,
+  rememberLiveAutoInterval,
+  rememberExportFolder,
+  rememberLiveMiniMerged,
   rememberLiveCard,
+  rememberLivePlacementNote,
   rememberLiveFold,
 } from "../uiMemory.js";
 
@@ -62,9 +67,48 @@ const EMPTY_MEMORY = Object.freeze({
   hybridHeatOpacity: null,
   livePlanAzimuth: null,
   liveMiniTurnSeconds: null,
+  // CANLI 3D 3B önizleme kipi (`side` · `orbit` · `target`); kayıt yoksa `null`.
+  liveMiniMode: null,
+  // CANLI 3D "tek 3B ekran" (sağdaki 3B kartı gizli); kayıt yoksa AÇIK.
+  liveMiniMerged: true,
+  // CANLI 3D eş zamanlı analiz aralığı tercihi (ms); kayıt yoksa `null`.
+  liveAutoInterval: null,
+  // Dönüş bant sınırları (dönüş cümlesi bandı) — `live/targetGuidance` doğrular.
+  guidanceBands: [12, 35, 110, 140],
+  // Sahada biriken ölçüm halkası (varsayılan: boş).
+  guidanceSamples: [],
+  // CANLI 3D yerleşim teşhis satırı; kayıt yoksa AÇIK.
+  livePlacementNote: true,
+  // CANLI 3D 🎯 otomatik kadraj; kayıt yoksa AÇIK.
+  liveAutoRefit: true,
+  // LİTE tablet aktarım klasörü (USB); kayıt yoksa `null`.
+  exportFolder: null,
 });
 
 const memoryOf = (patch = {}) => ({ ...EMPTY_MEMORY, ...patch });
+
+/**
+ * LİTE aktarım klasörü belleği: seçilen USB klasörü oturumlar arası durur;
+ * boş kayıt yol UYDURMAZ (klasör seçilmemiş sayılır) ve bozuk depo çökertmez.
+ */
+const exportFolderStorage = () => {
+  const store = new Map();
+  return {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, value),
+    removeItem: (key) => store.delete(key),
+  };
+};
+
+it("aktarım klasörünü hatırlar, boş kayıttan yol uydurmaz", () => {
+  const storage = exportFolderStorage();
+  rememberExportFolder("  D:\\USB  ", storage);
+  expect(readUiMemory(storage).exportFolder).toBe("D:\\USB");
+  rememberExportFolder("", storage);
+  expect(readUiMemory(storage).exportFolder).toBe(null);
+  const broken = { getItem: () => "{bozuk", setItem: () => {}, removeItem: () => {} };
+  expect(readUiMemory(broken).exportFolder).toBe(null);
+});
 
 /**
  * uiMemory.test.js — arayüz belleğini ölçer: son seçilen sekme ve sağ panel
@@ -188,6 +232,61 @@ describe("uiMemory — okuma/yazma", () => {
     expect(readUiMemory(storage)).toEqual(EMPTY_MEMORY);
     const throwing = { removeItem: () => { throw new Error("kapalı"); } };
     expect(() => clearUiMemory(throwing)).not.toThrow();
+  });
+
+  it("mini görünüm kipi gidiş-dönüş yapar (bozuk kayıt null)", () => {
+    const storage = fakeStorage();
+    rememberLiveMiniMode("target", storage);
+    expect(readUiMemory(storage).liveMiniMode).toBe("target");
+    // Kip sözlüğü `liveMiniView`te: burada yalnız saklama biçimi (dizge) korunur.
+    rememberLiveMiniMode("  SIDE  ", storage);
+    expect(readUiMemory(storage).liveMiniMode).toBe("side");
+    // Bozuk/eksik değer kaydı TEMİZLER: uydurma kip saklanmaz.
+    rememberLiveMiniMode(5, storage);
+    expect(readUiMemory(storage).liveMiniMode).toBe(null);
+    rememberLiveMiniMode("", storage);
+    expect(readUiMemory(storage).liveMiniMode).toBe(null);
+  });
+
+  it("tek 3B ekran varsayılan AÇIK; yalnız gerçek false kartı geri getirir", () => {
+    const storage = fakeStorage();
+    // İlk açılış: kart GİZLİ (tek 3B ekran) — operatör istedi, 0.4.548.
+    expect(readUiMemory(storage).liveMiniMerged).toBe(true);
+    rememberLiveMiniMerged(false, storage);
+    expect(readUiMemory(storage).liveMiniMerged).toBe(false);
+    rememberLiveMiniMerged(true, storage);
+    expect(readUiMemory(storage).liveMiniMerged).toBe(true);
+    // Dizge/sayı "kartı geri getir" sayılmaz: birleşik kalır (varsayılan korunur).
+    rememberLiveMiniMerged("false", storage);
+    expect(readUiMemory(storage).liveMiniMerged).toBe(true);
+  });
+
+  it("eş zamanlı analiz aralığı tercihi gidiş-dönüş yapar (bozuk kayıt null)", () => {
+    const storage = fakeStorage();
+    rememberLiveAutoInterval(5000, storage);
+    expect(readUiMemory(storage).liveAutoInterval).toBe(5000);
+    rememberLiveAutoInterval("2500", storage);
+    expect(readUiMemory(storage).liveAutoInterval).toBe(2500);
+    // Bozuk/eksik değer kaydı TEMİZLER: uydurma aralık saklanmaz.
+    rememberLiveAutoInterval("abc", storage);
+    expect(readUiMemory(storage).liveAutoInterval).toBe(null);
+    rememberLiveAutoInterval(0, storage);
+    expect(readUiMemory(storage).liveAutoInterval).toBe(null);
+  });
+
+  it("yerleşim teşhis satırı varsayılan AÇIK, yalnız gerçek false kapatır", () => {
+    const storage = fakeStorage();
+    // İlk açılış: satır görünür.
+    expect(readUiMemory(storage).livePlacementNote).toBe(true);
+    rememberLivePlacementNote(false, storage);
+    expect(readUiMemory(storage).livePlacementNote).toBe(false);
+    rememberLivePlacementNote(true, storage);
+    expect(readUiMemory(storage).livePlacementNote).toBe(true);
+    // Dizge/sayı "kapalı" sayılmaz: varsayılan (açık) korunur.
+    rememberLivePlacementNote("false", storage);
+    expect(readUiMemory(storage).livePlacementNote).toBe(true);
+    rememberLivePlacementNote(0, storage);
+    expect(readUiMemory(storage).livePlacementNote).toBe(true);
   });
 
   it("yazma başarısız olsa da akış bozulmaz (depo kapalı)", () => {

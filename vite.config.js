@@ -41,6 +41,34 @@ function appModePlugin(outDir, appMode) {
   };
 }
 
+/**
+ * SAHA (tablet) KİPİNDE HİÇ İNMEMESİ GEREKEN PARÇALAR.
+ *
+ * Vite, girişin dinamik import haritasındaki parçaları da `modulepreload` ile
+ * HTML'e yazıyor; tarayıcı onları ÇALIŞTIRMASA da İNDİRİYOR. Ölçüldü
+ * (2026-11-12): saha kipinde CSV/LEGACY/rapor zinciri 224 kB fazladan iniyordu.
+ * Bu parçalar listeden düşünce dinamik `import()` anında gelirler — masaüstünde
+ * davranış değişmez, yalnız ilk açılışta paralel ön yükleme olmaz.
+ */
+const SAHA_SKIP_CHUNKS = [
+  "csvPanel",
+  "csvOverlay",
+  "csvFilter",
+  "dataGrid",
+  "legacyDikPanel",
+  "legacyDikOverlay",
+  "legacyFieldReport",
+  "legacyGridTemplate",
+  "legacyUnifiedObjectMap",
+  "legacyTargetSession",
+  "archive",
+  "fieldReportView",
+  "viewEnhancements",
+  "detectionNotes",
+  "labels",
+  "sessionRecord",
+];
+
 export default defineConfig(({ mode }) => {
   const appMode = mode === ARTEMIS_MODE ? ARTEMIS_MODE : "elic";
   const outDir = OUT_DIRS[appMode];
@@ -61,9 +89,24 @@ export default defineConfig(({ mode }) => {
       target: "esnext",
       outDir,
       minify: !process.env.TAURI_DEBUG ? "esbuild" : false,
+      // Saha kipinin indirmediği parçalar ön yüklenmez (gerekçe: yukarıdaki
+      // SAHA_SKIP_CHUNKS). `polyfill: false`: polyfill ayrı istek eklemesin.
+      modulePreload: {
+        polyfill: false,
+        resolveDependencies(_filename, deps) {
+          return deps.filter((dep) =>
+            !SAHA_SKIP_CHUNKS.some((name) => dep.includes(`/${name}-`))
+          );
+        },
+      },
       sourcemap: !!process.env.TAURI_DEBUG,
       copyPublicDir: true,
       rollupOptions: {
+        // TEK SAYFA: masaüstü arayüzü (index.html). Tablet de bu arayüzü
+        // açar (köprü/1421 aynı kökten verir); ayrı hafif sayfa KALDIRILDI.
+        input: {
+          main: resolve("index.html"),
+        },
         output: {
           manualChunks: {
             three: ["three"],

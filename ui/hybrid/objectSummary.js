@@ -690,8 +690,18 @@ export function formatObjectSources(rows = []) {
  * @param {number} [index=0]
  * @returns {{type:string, label:string, index:number, widthM:number|null, lengthM:number|null,
  *   depthM:number|null, confidencePct:number|null, strengthWord:string|null, tier:string|null,
- *   tierWhy:Object|null, zScore:number|null}}
+ *   tierWhy:Object|null, zScore:number|null, magnetic:number|null, score:number|null,
+ *   measuredRegion:boolean}}
  */
+/**
+ * Defterde korunan tespitin satır işareti (tek sözcük kaynağı).
+ *
+ * "Önceki turdan" = ölçü yakalandığı turunkidir, bu tazelemede YENİDEN
+ * bulunmadı (`liveDetectionLedger`). Satır panelde bu cümleyi basar; panel
+ * kendi işaret sözcüğünü yazmaz.
+ */
+export const STALE_DETECTION_NOTE = "önceki turdan";
+
 export function objectRow(det = {}, index = 0) {
   const type = typeof det.type === "string" && det.type ? det.type : "unknown";
   const depth = num(det.depth);
@@ -719,6 +729,12 @@ export function objectRow(det = {}, index = 0) {
   return {
     type,
     region,
+    // TESPİT DEFTERİ (`liveDetectionLedger`): bu tazelemede yeniden bulunmadı.
+    // Ölçü yakalandığı turunkidir; satır/kart bunu açıkça söyler.
+    stale: det.ledger?.stale === true,
+    // Liste rozeti: CANLI 3D satırı sözcüğü BURADAN basar (`STALE_DETECTION_NOTE`
+    // tek kaynak) — panel kendi etiket metnini yazmaz. Taze tespitte boş dize.
+    staleLabel: det.ledger?.stale === true ? STALE_DETECTION_NOTE : "",
     // Şekil (mezar/sandık/küp/oda-mezar/tünel/metal) + GEREKÇE: kart ve satır
     // bunu basar; ölçü bandı dışıysa "belirsiz" kalır (uydurma tür yok).
     shape: shapeInfo.shape,
@@ -787,6 +803,16 @@ export function objectRow(det = {}, index = 0) {
     // Sıralama anahtarı: güçlü → orta → zayıf (bkz. STRENGTH_RANK).
     strengthRank: STRENGTH_RANK[det.tier] ?? MEASURED_STRENGTH_RANK,
     zScore: num(det.zScore),
+    // KADEME SKORU (`sensitivity.detectionScore`, 0..1): DTA "neden onaylı/aday"
+    // sorusunu uygulamanın kendi ölçüsünden yanıtlar (sabit z bandı yok).
+    score: num(det.score),
+    // Ölçülen düşük BÖLGE: kademe kapısının kendi ayak izi kanıtı.
+    measuredRegion: det.measuredRegion === true,
+    // Kümenin TEPE manyetik büyüklüğü (nT, `|B|`): DTA sayısal okuma için ham
+    // ölçümü satırdan alır. 0 = ölçüm yok (structureTiers eksik değeri 0 yazar).
+    magnetic: Number.isFinite(Number(det.magnetic)) && Number(det.magnetic) !== 0
+      ? Number(det.magnetic)
+      : null,
     // KANIT KÜTLESİ (ölçülen ayak izi, hücre): `structureTiers` her tespite
     // `area` yazar; ELIC/CSV satırlarında alan yok → `null` (uydurulmaz).
     // Satır bunu basar: kaba ızgarada tespit SAYISI yanlı, kaplanan hücre doğru
@@ -984,8 +1010,11 @@ export function formatObjectScanPosition(row = {}) {
  * Tek satır obje metni: "1 · ODA · 4.2 × 3.1 m · 2.6 m derinlik · %78 güven".
  * @param {Object} row — objectRow çıktısı
  * @param {number} [n=1] — operatöre gösterilen sıra numarası (1 tabanlı)
+ * @param {{staleNote?:boolean}} [options] — `staleNote:false`: "önceki turdan"
+ *   cümlesi metne YAZILMAZ (CANLI 3D satırı sözcüğü ayrı ROZET olarak basar;
+ *   ikisi birden yazılırsa aynı cümle satırda iki kez görünür).
  */
-export function formatObjectRow(row = {}, n = 1) {
+export function formatObjectRow(row = {}, n = 1, { staleNote = true } = {}) {
   const parts = [String(n), row.label || "OBJE", formatObjectSize(row), formatObjectDepth(row)];
   // Kanıt kütlesi YALNIZ ölçüldüyse yazılır: ELIC/CSV satırında `area` yoktur,
   // "0 hücre" yazmak ölçüm olmayan yere ölçüm iddiası olurdu.
@@ -1001,6 +1030,8 @@ export function formatObjectRow(row = {}, n = 1) {
   if (!row.region && num(row.symmetryPct) !== null) parts.push(`simetri %${row.symmetryPct}`);
   if (row.metalLabel && row.metalClass && row.metalClass !== "uncertain") parts.push(row.metalLabel);
   if (row.independent) parts.push(INDEPENDENT_METAL_NOTE);
+  // Defterde korunan tespit: "önceki turdan" — güncel ölçüm gibi okunmasın.
+  if (row.stale && staleNote) parts.push(STALE_DETECTION_NOTE);
   // Birleşik gövde: kaç tespitin birleştiği ve GİRİŞ ADAYI (ölçülmüşse).
   // İkisi de ölçü yoksa yazılmaz (uydurma işaret yok).
   if (row.merged && num(row.memberCount) > 0) parts.push(`${Math.round(num(row.memberCount))} tespit`);

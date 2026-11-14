@@ -77,6 +77,25 @@ describe("tespitler sağ panelde EN ÜSTTE", () => {
   });
 });
 
+describe("TEK 3B EKRAN: ikinci tuval gizlenebilir (operatör: \"ekran 2 parça\")", () => {
+  it("kart + gizleme kutusu + geri getirme düğmesi AYNI kartta", () => {
+    const card = at('id="live-mini-card"');
+    const block = html.slice(card, html.indexOf("</div>", html.indexOf('id="live-mini-restore"')));
+    for (const id of ["live-mini-merge", "live-mini-restore", "btn-live-mini-restore"]) {
+      expect(block).toContain(`id="${id}"`);
+    }
+    // Geri getirme satırı VARSAYILAN GİZLİ: kart görünürken ikinci bir satır yok.
+    expect(html).toMatch(/id="live-mini-restore"[^>]*hidden/);
+  });
+
+  it("panel kararı tek yoldan uygular (kutu + düğme aynı fonksiyona bağlı)", () => {
+    expect(panelSrc).toContain('$("live-mini-merge")?.addEventListener("change", (event) => applyMiniMerged(');
+    expect(panelSrc).toContain('$("btn-live-mini-restore")?.addEventListener("click", () => applyMiniMerged(false));');
+    // Tercih uiMemory'den okunur/yazılır — ikinci depo yok.
+    expect(panelSrc).toContain("rememberLiveMiniMerged(panel.miniMerged)");
+  });
+});
+
 describe("kare kaydı: sabit klasör + geri yükleme", () => {
   it("markup kare listesini ve yükleme düğmesini taşır", () => {
     for (const id of ["live-frame-recent", "btn-live-frame-load", "live-frame-library-note"]) {

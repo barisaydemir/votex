@@ -38,6 +38,19 @@ npm run test:rust      # cargo test --lib
 npm run release        # sürüm artışı + testler + NSIS + birleşik setup (iki program)
 ```
 
+### Sayısal okuma ölçümü (`npm run dta:read`)
+
+Gerçek kayıttan (`%APPDATA%\Votexecordings` — en yeni ölçülebilir kayıt) virgüllü CANLI 3D özetini ÜRETİM zinciriyle üretir, DTA'nın üretim sistem talimatıyla önce metin modeline üç tur, sonra gerçek canlı ses modeline (`gemini-2.5-flash-native-audio-preview-12-2025`) üç oturum sorar; taban/sapma/z/kademe yanıtlarını beklenen değerlerle karşılaştırıp `reports/canli-sinyal/dta-sayisal-okuma.md` dosyasına yazar.
+
+```bash
+npm run dta:read                      # özet → metin modeli → canlı model → rapor
+DTA_PYTHON=python3 npm run dta:read   # venv dışından Python seçmek için
+```
+
+- Ön koşul: `Derin_Tarama_Asistan/.venv` ve `Derin_Tarama_Asistan/config/api_keys.json` içinde `gemini_api_key` (repoda izlenmez).
+- Model emekli (404), yoğun (503), kota (429) ya da anahtar/izin hatası olursa komut nedeni **konsola ve rapora** yazar; ölçüm yoksa "yanıt yok" kalır, sayı uydurulmaz.
+- Canlı modelin üretim konfigi `[AUDIO]` modalitesi taşır: metin yalnız çıktı transkriptinden okunur.
+
 ### Depo düzeni
 
 | Yol | İçerik |

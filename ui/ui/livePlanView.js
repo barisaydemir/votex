@@ -377,6 +377,13 @@ export function renderLivePlan({
 // Aynı noktalar, farklı okuma: `#2/#3` metre değil YÖN. Açı = atan2(#3,#2),
 // yarıçap = o yönde ÖLÇÜLEN |B|. Model `live/livePolar.js`te; burada yalnız
 // çizim var (renk kuralı Kartezyen haritayla AYNI: `magneticCellColor`).
+//
+// AÇI KURALI TEK (0.4.533): 0° = haritanın SAĞI, 90° = haritanın AŞAĞISI —
+// Kartezyen harita (`projectToMap`) ve cetvelle (`planCompassRing`) AYNI dil.
+// Tuval y'si aşağı büyüdüğü için bu `cy + sin` demektir; `cy − sin` düşey
+// ekseni aynalar ve aynı ölçüm ekranda ters tarafta görünür (ölçüldü: 3/4
+// derecede haritadan farklı taraf — `reports/canli-sinyal/yon-tersligi.md`).
+// İkinci bir açı kuralı yazma; test bunu cetvelle karşılaştırarak kilitler.
 
 const POLAR_BG = "#0a0e14";
 const POLAR_RING_STROKE = "rgba(255, 255, 255, 0.11)";
@@ -459,7 +466,7 @@ export function renderLivePolar({
     const rad = (deg / 180) * Math.PI;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(rad) * outer, cy - Math.sin(rad) * outer);
+    ctx.lineTo(cx + Math.cos(rad) * outer, cy + Math.sin(rad) * outer);
     ctx.strokeStyle = POLAR_SPOKE_STROKE;
     ctx.lineWidth = 1;
     ctx.stroke();
@@ -468,7 +475,7 @@ export function renderLivePolar({
   ctx.textAlign = "center";
   for (const deg of [0, 90, 180, 270]) {
     const rad = (deg / 180) * Math.PI;
-    ctx.fillText(`${deg}°`, cx + Math.cos(rad) * (outer + 9), cy - Math.sin(rad) * (outer + 9));
+    ctx.fillText(`${deg}°`, cx + Math.cos(rad) * (outer + 9), cy + Math.sin(rad) * (outer + 9));
   }
 
   // Noktalar: renk Kartezyen haritayla AYNI ölçekten (`scale`).
@@ -477,7 +484,8 @@ export function renderLivePolar({
     const rad = (spot.deg / 180) * Math.PI;
     const radiusPx = spot.radius * scale;
     const px = cx + Math.cos(rad) * radiusPx;
-    const py = cy - Math.sin(rad) * radiusPx;
+    // 90° = AŞAĞI (harita/cetvel dili): tuval y'si aşağı büyür → artı işareti.
+    const py = cy + Math.sin(rad) * radiusPx;
     ctx.beginPath();
     ctx.arc(px, py, POLAR_DOT_R_PX, 0, Math.PI * 2);
     ctx.fillStyle = rgbCss(valueScale.colorFor(spot.value));
@@ -490,7 +498,7 @@ export function renderLivePolar({
     const rad = (last.deg / 180) * Math.PI;
     const radiusPx = last.radius * scale;
     ctx.beginPath();
-    ctx.arc(cx + Math.cos(rad) * radiusPx, cy - Math.sin(rad) * radiusPx, 5, 0, Math.PI * 2);
+    ctx.arc(cx + Math.cos(rad) * radiusPx, cy + Math.sin(rad) * radiusPx, 5, 0, Math.PI * 2);
     ctx.strokeStyle = POLAR_CURSOR;
     ctx.lineWidth = 1.4;
     ctx.stroke();

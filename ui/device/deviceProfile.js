@@ -162,8 +162,13 @@ export function builtinProfileFor({ arity = 0, columns = [] } = {}) {
  * sıradaki adaya geçilir.
  *
  * @param {{transport?:string, port?:string, columns?:string[],
- *   savedRoles?:Object, savedProfiles?:Object}} [input]
- * @returns {{roles:Object, unit:string, source:'profile'|'roles'|'none',
+ *   savedRoles?:Object, savedProfiles?:Object,
+ *   recordedRoles?:Object|null, recordedUnit?:string, recordedKey?:string}} [input]
+ *   `recorded*`: KAYIT KÜNYESİNDEKİ çözüm izleri (0.4.531). Kayıt anındaki
+ *   eşleme — ortam sonradan değişse de kayıt kendi çözümüyle açılır; sütunlara
+ *   uymuyorsa ADAY DEĞİLDİR (yanlış eşlemeyle nokta üretmek yerine sıradaki
+ *   adaya geçilir).
+ * @returns {{roles:Object, unit:string, source:'recording'|'profile'|'roles'|'none',
  *   key:string, label:string, reason:string}}
  */
 export function recordingDeviceMapping({
@@ -172,6 +177,9 @@ export function recordingDeviceMapping({
   columns = [],
   savedRoles = {},
   savedProfiles = {},
+  recordedRoles = null,
+  recordedUnit = '',
+  recordedKey = '',
 } = {}) {
   const none = (reason) => ({ roles: {}, unit: '', source: 'none', key: '', label: '', reason });
   const roleMaps = savedRoles && typeof savedRoles === 'object' ? savedRoles : {};
@@ -183,6 +191,19 @@ export function recordingDeviceMapping({
     if (!names.length) return true;
     return !!applyFieldRoles(names, roles)?.ok;
   };
+
+  // 0. KAYIT KÜNYESİ (0.4.531): kayıt anında kullanılan eşleme. En güçlü kanıt —
+  // kaydı çözen eşlemenin ta kendisi; yalnız sütunlara UYUYORSA kullanılır.
+  if (fits(recordedRoles)) {
+    return {
+      roles: normaliseFieldRoles(recordedRoles).roles,
+      unit: String(recordedUnit ?? '').trim(),
+      source: 'recording',
+      key: String(recordedKey ?? '').trim(),
+      label: '',
+      reason: 'kayıt künyesindeki çözüm izleri (kayıt anındaki eşleme)',
+    };
+  }
 
   // 1. Künye cihazı TANIMLIYOR (seri port): birebir profil ya da eşleme.
   const exactKey = fieldRoleKey(transport, port);

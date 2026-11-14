@@ -8,6 +8,9 @@
  */
 
 import * as THREE from 'three';
+// Olay adlarının TEK tanımı hafif modülde (`structureEvents.js`): main statik
+// grafiğine bu panelin tamamı girmesin. Aşağıda yeniden dışa açılır.
+import { STRUCTURE_LABEL_EVENT, STRUCTURE_TOUR_EVENT } from './structureEvents.js';
 import { $, state } from '../app/state.js';
 import { analysisNote, clearAnalysisSurface, registerAnalysisSurface } from '../app/analysisContract.js';
 import { loadImageFromFile, loadImageFromDataUrl } from './imageProcessor.js';
@@ -247,9 +250,9 @@ let structureTour = null;
 let tourSnapshot = { active: false, text: "" };
 
 /** Karar yazıldığında `main.js` bu olayı yayar (iki sekme aynı kaydı gösterir). */
-export const STRUCTURE_LABEL_EVENT = "votex:structure-labels-changed";
+export { STRUCTURE_LABEL_EVENT } from "./structureEvents.js";
 /** Bir yüzey turu başladığında yayılır — iki tur aynı tuşları okumaz. */
-export const STRUCTURE_TOUR_EVENT = "votex:structure-tour-start";
+export { STRUCTURE_TOUR_EVENT } from "./structureEvents.js";
 
 // ── Hizalama Durumu ──
 let clickAlignActive = false;

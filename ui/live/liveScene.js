@@ -33,6 +33,7 @@ import { normaliseFrame } from "../hybrid/frameScale.js";
 import { WORLD_HYBRID } from "../app/worldLayers.js";
 import { applyFramingRange, contentFraming, PLAN_MIN_ELEVATION_DEG, PLAN_TARGET_FILL, VIEW_DIRECTION } from "../hybrid/viewFit.js";
 import { SIDE_VIEW_ELEVATION_DEG } from "./liveViewAngle.js";
+import { radarDiskRadiusM } from "./liveRadarFocus.js";
 import { buildDirectionArrow } from "../viewer/directionArrow.js";
 import { LABEL_POLICY_NOTE, structureLabelPolicy } from "./structureLabelPolicy.js";
 import {
@@ -59,6 +60,12 @@ export const LIVE_SURFACE_NAME = "liveMagneticSurface";
 export const LIVE_LAST_MARK_NAME = "liveLastPoint";
 /** Analiz gövdelerinin grubu (🔎 Analiz'in çıktısı). */
 export const LIVE_STRUCTURES_NAME = "liveStructures";
+/** "Üzerine inşa" hayalet önerilerinin grubu — tespit gövdesi DEĞİLDİR. */
+export const LIVE_BUILDUP_NAME = "liveBuildUp";
+/** Ölçülen alanın sınır çizgisi (radar kipinde mekân referansı). */
+export const FRAME_OUTLINE_NAME = "liveFrameOutline";
+const FRAME_OUTLINE_COLOR = 0x38e8a0;
+const FRAME_OUTLINE_LIFT_M = 0.01;
 /**
  * İstikamet iğnesinin adı: KONUM YÖNÜ (prob yönü değil) — SON ÖLÇÜM NOKTASINA takılır.
  *
@@ -107,16 +114,33 @@ const MARK_RADIUS_M = 0.22;
 /** İşaret direğinin yüksekliği (m): haritanın üstünde okunur kalır. */
 const MARK_POLE_M = 1.1;
 
+/**
+ * Materyalin GPU KAYNAĞINI bırak — GÖLGELENDİRİCİ PROGRAMI YAŞATARAK.
+ *
+ * `material.dispose()` ÇAĞRILMAZ: three programı `usedTimes` 0'a inince siler
+ * ve canlı sahne her girişte/analiz turunda yeniden kurulduğu için programlar
+ * her seferinde yeniden derleniyordu — ÖLÇÜLDÜ: sıcak girişte tek kare
+ * 781–1 047 ms (LoAF blocking 762–1 031 ms), 11 yeni program; materyal elde
+ * tutulunca aynı giriş 67 ms ve 0 yeni program. Doku (`map`) bırakılır:
+ * etiket tuvalleri oturum boyunca GPU belleğinde birikmesin.
+ *
+ * TEK KURAL: `disposeObject` de `disposeStructureLabel` de buradan geçer —
+ * ikinci bir bırakma yolu (ya da doğrudan `material.dispose()`) YAZMA.
+ */
+function releaseMaterialTexture(material) {
+  if (!material) return;
+  material.map?.dispose?.();
+}
+
 function disposeObject(object) {
   if (!object) return;
   object.traverse?.((obj) => {
     if (obj.geometry) obj.geometry.dispose();
     const materials = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
     for (const mat of materials) {
-      // Etiket sprite'ları tuval dokusu taşır: doku da bırakılır (yoksa her
-      // analiz turu GPU belleğinde bir doku bırakırdı).
-      mat.map?.dispose?.();
-      mat.dispose?.();
+      // Doku bırakılır, materyal (dolayısıyla gölgelendirici programı) YAŞAR.
+      // Gerekçe ve ölçüm `releaseMaterialTexture` başlığında.
+      releaseMaterialTexture(mat);
     }
   });
 }
@@ -158,6 +182,41 @@ function makeLastMark() {
   group.add(pole);
   group.visible = false;
   return group;
+}
+
+/**
+ * ÖLÇÜLEN ALANIN SINIRI (radar kipinde tek mekân referansı).
+ *
+ * Radar kipinde zemin plakası gizlenir; sınır çizgisi kalınca operatör
+ * gövde kümelerinin hangi alana ait olduğunu ve kendi konumunu okuyabilir.
+ * Çizgi zeminin 1 cm üstünde ve `depthWrite:false` — z-fighting yok.
+ */
+function makeFrameOutline(frameLike) {
+  const { widthM, lengthM } = normaliseFrame(frameLike, { fallbackM: 30 });
+  const hx = widthM / 2;
+  const hz = lengthM / 2;
+  const y = FRAME_OUTLINE_LIFT_M;
+  const points = [
+    new THREE.Vector3(-hx, y, -hz),
+    new THREE.Vector3(hx, y, -hz),
+    new THREE.Vector3(hx, y, hz),
+    new THREE.Vector3(-hx, y, hz),
+  ];
+  const line = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(points),
+    new THREE.LineBasicMaterial({
+      color: FRAME_OUTLINE_COLOR,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    }),
+  );
+  line.name = FRAME_OUTLINE_NAME;
+  // `fitExclude`: kadraj ölçümünün GİRDİSİ değildir (süs çizgisi). Alanı
+  // zaten zemin plakası tarif ediyor; çizgi ölçüye girerse doluluk sayısı
+  // veriden değil süs çizgisinden türer (0.4.548 ölçümü: 2 test düştü).
+  line.userData = { votexLayer: "hybrid", live: true, fitExclude: true };
+  return line;
 }
 
 /** Hücre merkezini sahne konumuna çevir (yapı/yüzey çerçevesiyle AYNI kural). */
@@ -218,6 +277,7 @@ export function updateLiveScene(scene, {
     group.userData.votexLayer = "hybrid";
     group.userData.liveFrame = { widthM: resolved.widthM, lengthM: resolved.lengthM };
     group.add(makeGroundPlane(resolved));
+    group.add(makeFrameOutline(resolved));
     group.add(makeLastMark());
     scene.add(group);
   }
@@ -234,7 +294,9 @@ export function updateLiveScene(scene, {
     probe.visible = true;
 
     if (!radar) {
-      const radiusM = Math.max(3, Math.min(resolved.widthM / 2, resolved.lengthM / 2));
+      // Yarıçap TEK kuraldan (`liveRadarFocus.radarDiskRadiusM`): hedef-kilit
+      // kadraj ölçümü de aynı sayıyı okur, ikinci bir tavan yazılmaz.
+      const radiusM = radarDiskRadiusM(resolved);
       radar = createRadarDiskGroup({ radiusM });
       group.add(radar);
     }
@@ -261,6 +323,12 @@ export function updateLiveScene(scene, {
       group.remove(old);
       disposeObject(old);
     }
+    const oldOutline = group.getObjectByName(FRAME_OUTLINE_NAME);
+    if (oldOutline) {
+      group.remove(oldOutline);
+      disposeObject(oldOutline);
+    }
+    group.add(makeFrameOutline(resolved));
     group.add(makeGroundPlane(resolved));
     group.userData.liveFrame = { widthM: resolved.widthM, lengthM: resolved.lengthM };
   }
@@ -299,7 +367,9 @@ export function updateLiveScene(scene, {
     ? cellToScenePoint({ x: Number(lastCell.x), y: Number(lastCell.y) }, resolved)
     : null;
   if (mark) {
-    if (markPoint && !isRadarMode) {
+    // Radar kipinde de görünür: son ölçüm noktası operatörün KONUMUDUR;
+    // gizlenince "bana göre nerede" sorusunun ekranda cevabı kalmıyordu.
+    if (markPoint) {
       mark.position.set(markPoint.x, markY3D, markPoint.z);
       mark.visible = true;
     } else {
@@ -410,14 +480,13 @@ function structureLabelOf(body) {
   return body?.children?.find?.((child) => child.userData?.structureLabel === true) || null;
 }
 
-/** Etiket sprite'ının dokusunu bırak (yoksa her seçimde GPU belleğinde doku kalır). */
+/** Etiket sprite'ının DOKUSUNU bırak — materyali bırakma (tek kural: `releaseMaterialTexture`). */
 function disposeStructureLabel(sprite) {
   if (!sprite) return;
   const materials = Array.isArray(sprite.material) ? sprite.material : [sprite.material];
   for (const mat of materials) {
     if (!mat) continue;
-    mat.map?.dispose?.();
-    mat.dispose?.();
+    releaseMaterialTexture(mat);
   }
 }
 
@@ -549,12 +618,221 @@ export function liveStructuresGroup(scene) {
 /** Giriş adayı işaret rengi (amber) — yalnız ÖLÇÜLMÜŞ girişte çizilir. */
 const ENTRANCE_MARKER_COLOR = 0xffd166;
 
-export function showLiveStructures(scene, detections = [], { bodies = [] } = {}) {
+/**
+ * Defterde KORUNAN tespitin sahne dili (bu turda yeniden bulunmadı).
+ *
+ * Ölçü değişmez — yalnız gövde soluklaşır ve `userData.stale` işaretlenir:
+ * "bu gövde önceki turdan" sahada bir bakışta okunur. Yeni bir renk/sınıf
+ * kuralı yazma; sınıf hâlâ `detectionBodyColor`dan gelir.
+ */
+export const STALE_BODY_STYLE = { opacity: 0.45, emissive: 0.4 };
+
+/**
+ * HARİTA MERKEZİNİN SAHA KOORDİNATI (`origin + çerçeve/2`).
+ *
+ * **GÖVDE KONUMUNA UYGULANMAZ** — 0.4.544'te bu değer tespitlerden çıkarıldı
+ * ve gövdeler haritanın dışına düştü (operatör: "tespitler gitti"). Sebep
+ * ölçüldü: `buildStructureDetections` tespiti ZATEN sahne uzayında yazar
+ * (`x = (cx − 0,5) × çerçeve`, `ui/hybrid/structureTiers.js`), hücreler de
+ * `dataGrid`te normalize (0..1) taşınır; yani tespit ile hücre aynı merkezli
+ * uzaydadır. Buradaki değer yalnız SAHA koordinatıdır: `withScanPosition`
+ * mutlak konumu `origin + çerçeve/2 + det.x` diye yazar — aynı sayı.
+ *
+ * @returns {{x:number, z:number}|null} çerçeve/taban yoksa `null`
+ */
+export function frameFieldCenter({ frame = null, origin = null } = {}) {
+  const widthM = Number(frame?.widthM);
+  const lengthM = Number(frame?.lengthM);
+  const x = Number(origin?.x);
+  const y = Number(origin?.y);
+  if (!(widthM > 0) || !(lengthM > 0) || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x: x + widthM / 2, z: y + lengthM / 2 };
+}
+
+/** Metre metni: Türkçe ondalık virgül, gereksiz `,0` atılır (tek biçim). */
+function metreText(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "";
+  return String(Number(n.toFixed(1))).replace(".", ",");
+}
+
+/**
+ * YERLEŞİM TEŞHİS EKİ — gövdenin hangi KAYMAYLA konduğunu sayıyla yazar.
+ *
+ * KISA biçim: bu ek `#live-frame-note`in YANINDA, aynı satırda durur (kart
+ * yüksekliği artmasın) — çerçeve/taban tekrar yazılmaz, çerçeveyi çerçeve notu
+ * zaten söyler. Sayılar panelin çizdiği sahneden (`scene.frame`,
+ * `scene.stats.origin`) gelir, sayı `frameFieldCenter`dan — gövde konumunu
+ * **mutlak metre − kayma**. Taban yoksa (harita henüz ölçülmedi) ek BOŞ kalır:
+ * "kayma 0" yazmak hizalanmış gibi okunurdu.
+ *
+ * ÖLÇÜLDÜ (gerçek `index.html` satırı, `verify-row` sondası, 320/262/240/218 px):
+ * `kayma 8,2 / 8,3 m · 3 gövde` 320 px'te bile ALT SATIRA düşüyordu; gövde
+ * eki atılıp eğik çizgi sıkıştırılınca (`kayma 8,2/8,3 m`) 320 px'te aynı
+ * satırda kalıyor (fazla 5,6 px ≈ 0). 262 px'te uzunluk ne olursa olsun ek
+ * kendi satırını açıyor (≈ 25 px) — bu metnin değil panel genişliğinin sınırı,
+ * o yüzden metin daha da kısaltılmadı.
+ *
+ * @param {{frame?:{widthM?:number,lengthM?:number}|null,
+ *   origin?:{x?:number,y?:number}|null}} [input]
+ * @returns {string} boş haritada boş dize
+ */
+export function placementNoteText({ frame = null, origin = null } = {}) {
+  const center = frameFieldCenter({ frame, origin });
+  if (!center) return "";
+  return `merkez ${metreText(center.x)}/${metreText(center.z)} m`;
+}
+
+/** Sahne içi KAYMA oku grubunun adı (teşhis; analiz gövdesi DEĞİLDİR). */
+export const LIVE_PLACEMENT_ARROW_NAME = "livePlacementArrow";
+
+/** Ok rengi: gövde (kırmızı/mavi) ve yüzey (yeşil) renkleriyle karışmayan kehribar. */
+const PLACEMENT_ARROW_COLOR = 0xf5c542;
+
+/**
+ * KAYMA OKU — sahne merkezinden kayma vektörüne uzanan küçük teşhis oku.
+ *
+ * Neden: satırdaki "kayma 7 / 6 m" sayısı soyuttur; operatör "hangi yöne, ne
+ * kadar" sorusunu haritada görmek istiyor. Ok `frameFieldCenter`in KENDİ
+ * vektörüdür: gövde konumu = mutlak metre − kayma olduğu için ok, mutlak
+ * uzayın sahneye göre nerede kaldığını gösterir.
+ *
+ * Kurallar:
+ *  - Uzunluk ÖLÇÜLEN kaymadır ve KIRPILMAZ: kısaltılmış ok yanlış büyüklük
+ *    iddiası olurdu (kadraj dışına taşarsa o kadar taşar).
+ *  - Kayma 0 ise ok ÇİZİLMEZ ("0 m oku" hizalanmış izlenimi verirdi), taban
+ *    yoksa da çizilmez — ölçülmemiş haritada teşhis iddiası yok.
+ *  - Etiket metni TEK kaynaktan (`placementNoteText`); ok gövde sayısı yazmaz
+ *    (bu bir kayma teşhisi, liste özeti değil).
+ *  - `visible:false` (operatör anahtarı) oku KALDIRIR — gizli teşhis sahnede
+ *    kalmaz.
+ *
+ * @param {THREE.Scene} scene
+ * @param {{frame?:object|null, origin?:{x?:number,y?:number}|null,
+ *   visible?:boolean}} [options]
+ * @returns {THREE.Group|null} ok grubu (çizilmediyse/kaldırıldıysa `null`)
+ */
+export function updatePlacementArrow(scene, { frame = null, origin = null, visible = true } = {}) {
+  const host = liveSceneGroup(scene);
+  if (!host) return null;
+  const remove = () => {
+    const existing = host.getObjectByName?.(LIVE_PLACEMENT_ARROW_NAME) || null;
+    if (!existing) return null;
+    host.remove(existing);
+    disposeObject(existing);
+    return null;
+  };
+  if (visible !== true) return remove();
+  const offset = frameFieldCenter({ frame, origin });
+  if (!offset) return remove();
+  const lengthM = Math.hypot(offset.x, offset.z);
+  // Kayma yoksa ok ÇİZİLMEZ: "0 m" oku hizalanmış izlenimi verirdi.
+  if (!(lengthM > 0.01)) return remove();
+  remove();
+  const note = placementNoteText({ frame, origin });
+  // BİLEŞEN ETİKETLERİ: uçtaki sayı tek satırda "x 7 m" ve "y 6 m" olarak
+  // ayrışır — operatör "hangi eksende ne kadar" sorusunu okun ucunda okur.
+  // Metin aynı biçimden (`metreText`): virgül, gereksiz `,0` atılır; ikinci
+  // sayı biçimi yazılmaz.
+  const axis = {
+    x: `x ${metreText(offset.x)} m`,
+    y: `y ${metreText(offset.z)} m`,
+  };
+  const dirX = offset.x / lengthM;
+  const dirZ = offset.z / lengthM;
+  // HARİTA KENARI: tam ok haritanın dışına çıkıyorsa YÖN KAYBOLMASIN — kenara
+  // küçük, sabit boylu bir yön göstergesi konur. Kenar, ÇİZİLEN çerçevenin
+  // dikdörtgeni (merkez 0,0; yarı-en yarı-boy) ile ışının kesişmesidir; uzunluk
+  // burada ölçü TAŞIMAZ (ölçü tam okta ve etikette): gösterge yalnız yön söyler.
+  const halfW = Number(frame?.widthM) / 2;
+  const halfL = Number(frame?.lengthM) / 2;
+  const toX = dirX !== 0 ? halfW / Math.abs(dirX) : Infinity;
+  const toZ = dirZ !== 0 ? halfL / Math.abs(dirZ) : Infinity;
+  const edgeDistanceM = Math.min(toX, toZ);
+  const clipped = Number.isFinite(edgeDistanceM) && lengthM > edgeDistanceM + 1e-6;
+  // Kenarın biraz İÇİ: tam çizgi üzerinde işaret yüzeyle çakışıp kaybolmasın.
+  const EDGE_INSET = 0.94;
+  const edge = clipped
+    ? { x: dirX * edgeDistanceM * EDGE_INSET, z: dirZ * edgeDistanceM * EDGE_INSET }
+    : null;
+  const group = new THREE.Group();
+  group.name = LIVE_PLACEMENT_ARROW_NAME;
+  group.userData = { votexLayer: "hybrid", offset: { ...offset }, lengthM, note, axis, clipped, edge };
+  const shaft = new THREE.ArrowHelper(
+    new THREE.Vector3(dirX, 0, dirZ),
+    new THREE.Vector3(0, 0.08, 0),
+    lengthM,
+    PLACEMENT_ARROW_COLOR,
+    Math.min(0.35, lengthM * 0.25),
+    Math.min(0.2, lengthM * 0.14),
+  );
+  shaft.name = `${LIVE_PLACEMENT_ARROW_NAME}-shaft`;
+  group.add(shaft);
+  if (edge) {
+    const markerLength = Math.min(0.6, Math.max(0.35, Math.min(halfW, halfL) * 0.18));
+    const marker = new THREE.ArrowHelper(
+      new THREE.Vector3(dirX, 0, dirZ),
+      new THREE.Vector3(edge.x, 0.14, edge.z),
+      markerLength,
+      PLACEMENT_ARROW_COLOR,
+      0.18,
+      0.12,
+    );
+    marker.name = `${LIVE_PLACEMENT_ARROW_NAME}-edge`;
+    marker.userData = { edge };
+    group.add(marker);
+  }
+  try {
+    const label = makeTextSprite(note, { color: "#f5c542", heightM: 0.34 });
+    if (label) {
+      label.name = `${LIVE_PLACEMENT_ARROW_NAME}-label`;
+      // Etiket GÖRÜNÜR yerde: kenar göstergesi varsa haritanın kenarında
+      // (tam ok kadraj dışına çıksa da sayı okunur), yoksa okun ortasında.
+      if (edge) label.position.set(edge.x * 0.86, 0.62, edge.z * 0.86);
+      else label.position.set(offset.x / 2, 0.5, offset.z / 2);
+      group.add(label);
+    }
+    // Eksen etiketleri OKUN UCUNDA: x kendi ekseni boyunca, y (harita y = sahne
+    // z) kendi ekseni boyunca kaydırılır — üst üste binmesinler.
+    const labelX = makeTextSprite(axis.x, { color: "#f5c542", heightM: 0.22 });
+    if (labelX) {
+      labelX.name = `${LIVE_PLACEMENT_ARROW_NAME}-axis-x`;
+      labelX.position.set(offset.x + 0.3, 0.34, offset.z);
+      group.add(labelX);
+    }
+    const labelY = makeTextSprite(axis.y, { color: "#f5c542", heightM: 0.22 });
+    if (labelY) {
+      labelY.name = `${LIVE_PLACEMENT_ARROW_NAME}-axis-y`;
+      labelY.position.set(offset.x, 0.34, offset.z + 0.3);
+      group.add(labelY);
+    }
+  } catch {
+    // Etiket tuvali yoksa (headless) ok yine çizilir; metin `userData.note`ta.
+  }
+  host.add(group);
+  return group;
+}
+
+export function showLiveStructures(scene, detections = [], {
+  bodies = [],
+  // ÇİZİLEN çerçeve + ızgara tabanı: verilirse tespitler sahne uzayına çevrilir.
+  // Verilmezse eski davranış (kayma yok) AYNEN korunur — kayıt/operatör yolu.
+  frame = null,
+  origin = null,
+  // "ÜZERİNE İNŞA" hayalet önerileri: tespit DEĞİL, ayrı grup (`liveBuildUp`).
+  buildUp = [],
+} = {}) {
   const host = liveSceneGroup(scene);
   if (!host) return { group: null, bodies: 0, labels: 0 };
   clearLiveStructures(scene);
+  clearBuildUpProposals(scene);
   // Etiket ölçeği EKRANDAKİ çerçeveden: sabit metre yazılmaz.
-  const labelFrame = host.userData?.liveFrame || null;
+  const labelFrame = frame ?? host.userData?.liveFrame ?? null;
+  // TESPİT KOORDİNATI ZATEN SAHNE UZAYINDA (`buildStructureDetections`:
+  // `x = (cx − 0,5) × çerçeve`). Burada İKİNCİ bir öteleme UYGULANMAZ —
+  // uygulanınca gövdeler haritanın dışına düşüyordu (0.4.544: "tespitler
+  // gitti"). `frame`/`origin` yalnız etiket ölçeği ve teşhis satırı içindir.
+  const toScene = (mx, mz) => ({ x: Number(mx) || 0, z: Number(mz) || 0 });
   const list = (Array.isArray(detections) ? detections : []).filter((d) => d && typeof d === "object");
   const group = new THREE.Group();
   group.name = LIVE_STRUCTURES_NAME;
@@ -563,12 +841,14 @@ export function showLiveStructures(scene, detections = [], { bodies = [] } = {})
     // Renk TEK kuraldan: ölçülen kutupluluk varsa o (negatif MAVİ / pozitif
     // KIRMIZI), yoksa tür rengi (`detectionBodyColor`).
     const color = detectionBodyColor(det);
+    // Defterde korunan tespit SOLUK çizilir (ölçü aynı, kanıt yaşı farklı).
+    const stale = det.ledger?.stale === true;
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
-      emissiveIntensity: BODY_EMISSIVE,
+      emissiveIntensity: BODY_EMISSIVE * (stale ? STALE_BODY_STYLE.emissive : 1),
       transparent: true,
-      opacity: BODY_OPACITY,
+      opacity: BODY_OPACITY * (stale ? STALE_BODY_STYLE.opacity : 1),
     });
     const mesh = buildStructureMesh({
       shape: det.shape || "unknown",
@@ -585,9 +865,10 @@ export function showLiveStructures(scene, detections = [], { bodies = [] } = {})
       z1: det.z1,
     });
     mesh.name = `${LIVE_STRUCTURES_NAME}-${index + 1}`;
-    mesh.position.set(Number(det.x) || 0, Number(det.y) || 0, Number(det.z) || 0);
+    const at = toScene(det.x, det.z);
+    mesh.position.set(at.x, Number(det.y) || 0, at.z);
     // Satır ↔ gövde bağı kaynak tespitle kurulur (kopya nesne değil).
-    mesh.userData = { structure: det, live: true, highlighted: false };
+    mesh.userData = { structure: det, live: true, highlighted: false, stale };
     recordBaseStyle(mesh);
     group.add(mesh);
   });
@@ -598,12 +879,17 @@ export function showLiveStructures(scene, detections = [], { bodies = [] } = {})
   const mergedBodies = (Array.isArray(bodies) ? bodies : []).filter((body) => body && body.merged === true);
   mergedBodies.forEach((body, index) => {
     const color = detectionBodyColor({ type: "void", sign: -1 });
+    // Gövdenin TAMAMI defterde korunan üyelerden ibaretse (hiçbiri bu turda
+    // yeniden bulunmadıysa) gövde de soluk çizilir — üye listesi tek kaynak.
+    const staleBody = Array.isArray(body.members)
+      && body.members.length > 0
+      && body.members.every((i) => detections[i]?.ledger?.stale === true);
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
       emissiveIntensity: BODY_EMISSIVE * 0.6,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.22 * (staleBody ? STALE_BODY_STYLE.opacity : 1),
       side: THREE.DoubleSide,
     });
     const mesh = buildStructureMesh({
@@ -618,11 +904,12 @@ export function showLiveStructures(scene, detections = [], { bodies = [] } = {})
       z1: body.z1,
     });
     mesh.name = `${LIVE_STRUCTURES_NAME}-merged-${index + 1}`;
-    mesh.position.set(Number(body.x) || 0, Number(body.y) || 0, Number(body.z) || 0);
+    const bodyAt = toScene(body.x, body.z);
+    mesh.position.set(bodyAt.x, Number(body.y) || 0, bodyAt.z);
     // Seçim kimliği ÜYENİN kendisidir: liste satırı tespit indeksiyle seçer
     // (`livePanel.applySelection`) — gövdeye ikinci bir kimlik şeması yazma.
     const firstMember = Array.isArray(body.members) ? detections[body.members[0]] : null;
-    mesh.userData = { structure: firstMember ?? body, body, merged: true, live: true, highlighted: false };
+    mesh.userData = { structure: firstMember ?? body, body, merged: true, live: true, highlighted: false, stale: staleBody };
     recordBaseStyle(mesh);
     group.add(mesh);
     if (body.entrance && Number.isFinite(Number(body.entrance.x))) {
@@ -633,10 +920,11 @@ export function showLiveStructures(scene, detections = [], { bodies = [] } = {})
       });
       const marker = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 8), markerMat);
       marker.name = `${LIVE_STRUCTURES_NAME}-entrance-${index + 1}`;
+      const entranceAt = toScene(body.entrance.x, body.entrance.z);
       marker.position.set(
-        Number(body.entrance.x) || 0,
+        entranceAt.x,
         Number(body.y) || 0,
-        Number(body.entrance.z) || 0,
+        entranceAt.z,
       );
       marker.userData = { entrance: body.entrance, merged: true, live: true };
       group.add(marker);
@@ -656,8 +944,16 @@ export function showLiveStructures(scene, detections = [], { bodies = [] } = {})
   // YÜZEYDEN YAPIYA BAĞ ÇİZGİSİ + YÜZEY İŞARETİ: yalnız ÖLÇÜLMÜŞ derinlikli
   // tespitler için (uydurma çizgi yok). Ayrı grup: gövde sayısı/testler ve
   // seçim vurgusu değişmez, temizlik `clearLiveStructures`ta birlikte koşar.
-  const leaders = buildStructureLeaders(list, { colorFor: detectionBodyColor });
+  // Bağ çizgileri gövdeyle AYNI sahne uzayında başlar (kopya: kimlik
+  // `userData.structure`ta durur, çizgi yalnız konum taşır).
+  const leaderList = list.map((det) => {
+    const at = toScene(det.x, det.z);
+    return { ...det, x: at.x, z: at.z };
+  });
+  const leaders = buildStructureLeaders(leaderList, { colorFor: detectionBodyColor });
   host.add(leaders);
+  // HAYALET ÖNERİ: gövdelerin sayısına/sayacına GİRMEZ; ayrı grupta kesikli çizilir.
+  showBuildUpProposals(scene, buildUp);
   return { group, bodies: group.children.length, labels: group.userData.labelsShown || 0 };
 }
 
@@ -788,6 +1084,145 @@ export function focusLiveStructures(scene, detections) {
   };
 }
 
+/** "Üzerine inşa" hayalet grubunun rengi (camgöbeği — ölçülen gövde mavisi değil). */
+const BUILD_UP_GHOST_COLOR = 0x7fe7ff;
+const BUILD_UP_MARKER_COLOR = 0xffd166;
+
+/** Hayalet grup (yoksa null). */
+export function liveBuildUpGroup(scene) {
+  return liveSceneGroup(scene)?.getObjectByName?.(LIVE_BUILDUP_NAME) || null;
+}
+
+/**
+ * "ÜZERİNE İNŞA" HAYALET ÖNERİLERİ — TESPİT GÖVDESİ DEĞİLDİR.
+ *
+ * `buildUp.js` yalnız üç köşesi ölçülmüş boşluk için dördüncü köşe önerir.
+ * Burada o öneri kesikli camgöbeği çizgi ve eksik köşede küçük bir işaret olarak
+ * çizilir; `liveStructures` grubuna GİRMEZ, böylece gövde sayısı, seçim ve
+ * rapor yolu değişmez. `fitExclude` — kadraj hesabı hayaleti ölçüye katmaz.
+ *
+ * @param {THREE.Scene} scene
+ * @param {Array} proposals — `buildUp.buildUpProposals().proposals`
+ * @returns {{group:THREE.Group|null, proposals:number}}
+ */
+export function showBuildUpProposals(scene, proposals = []) {
+  const host = liveSceneGroup(scene);
+  if (!host) return { group: null, proposals: 0 };
+  clearBuildUpProposals(scene);
+  const list = (Array.isArray(proposals) ? proposals : []).filter((proposal) => (
+    proposal && Array.isArray(proposal.corners) && proposal.corners.length === 4
+  ));
+  if (!list.length) return { group: null, proposals: 0 };
+
+  const group = new THREE.Group();
+  group.name = LIVE_BUILDUP_NAME;
+  group.userData = {
+    votexLayer: "hybrid",
+    live: true,
+    ghost: true,
+    fitExclude: true,
+    proposalCount: list.length,
+  };
+
+  list.forEach((proposal, index) => {
+    const corners = proposal.corners.map((corner) => ({
+      x: Number(corner.x),
+      z: Number(corner.z),
+    })).filter((corner) => Number.isFinite(corner.x) && Number.isFinite(corner.z));
+    if (corners.length !== 4) return;
+    const y = Number(proposal.y) || 0;
+    const lift = 0.035;
+    const points = corners.map((corner) => new THREE.Vector3(corner.x, y + lift, corner.z));
+    const closed = [...points, points[0]];
+
+    // Tamamlanan dikdörtgenin tamamı soluk kesikli; yalnız eksik köşeye giden
+    // iki kenar parlak. Ölçülen gövdeyle karışmaması için dolgu yok.
+    const ghostMat = new THREE.LineDashedMaterial({
+      color: BUILD_UP_GHOST_COLOR,
+      dashSize: 0.16,
+      gapSize: 0.12,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      // Gövde kutularının içinde kalmasın: hayalet her zaman üstte okunur.
+      depthTest: false,
+    });
+    const loop = new THREE.Line(new THREE.BufferGeometry().setFromPoints(closed), ghostMat);
+    loop.computeLineDistances?.();
+    loop.renderOrder = 5;
+    loop.name = `${LIVE_BUILDUP_NAME}-outline-${index + 1}`;
+    loop.userData = { proposal, ghost: true, inferred: true };
+    group.add(loop);
+
+    const missingX = Number(proposal.missingCorner?.x);
+    const missingZ = Number(proposal.missingCorner?.z);
+    let missingIndex = corners.findIndex((corner) => (
+      Math.abs(corner.x - missingX) < 1e-6 && Math.abs(corner.z - missingZ) < 1e-6
+    ));
+    if (missingIndex < 0) {
+      missingIndex = corners.reduce((best, corner, at) => {
+        const distance = Math.hypot(corner.x - missingX, corner.z - missingZ);
+        return distance < best.distance ? { at, distance } : best;
+      }, { at: 0, distance: Infinity }).at;
+    }
+    const adjacent = [
+      (missingIndex + corners.length - 1) % corners.length,
+      (missingIndex + 1) % corners.length,
+    ];
+    adjacent.forEach((at, edge) => {
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(corners[missingIndex].x, y + lift, corners[missingIndex].z),
+          new THREE.Vector3(corners[at].x, y + lift, corners[at].z),
+        ]),
+        new THREE.LineDashedMaterial({
+          color: BUILD_UP_GHOST_COLOR,
+          dashSize: 0.2,
+          gapSize: 0.09,
+          transparent: true,
+          opacity: 0.95,
+          depthWrite: false,
+          depthTest: false,
+        }),
+      );
+      line.computeLineDistances?.();
+      line.renderOrder = 6;
+      line.name = `${LIVE_BUILDUP_NAME}-missing-${index + 1}-${edge + 1}`;
+      line.userData = { proposal, ghost: true, inferred: true, missingEdge: true };
+      group.add(line);
+    });
+
+    const marker = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.11, 0),
+      new THREE.MeshBasicMaterial({
+        color: BUILD_UP_MARKER_COLOR,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        depthTest: false,
+      }),
+    );
+    marker.renderOrder = 7;
+    marker.name = `${LIVE_BUILDUP_NAME}-corner-${index + 1}`;
+    marker.position.set(missingX, y + lift + 0.06, missingZ);
+    marker.userData = { proposal, ghost: true, inferred: true, missingCorner: true };
+    group.add(marker);
+  });
+
+  host.add(group);
+  return { group, proposals: list.length };
+}
+
+/** Hayalet önerileri kaldır (yeni analiz / sahne temizliği). */
+export function clearBuildUpProposals(scene) {
+  const host = liveSceneGroup(scene);
+  const group = host?.getObjectByName?.(LIVE_BUILDUP_NAME) || null;
+  if (!host || !group) return false;
+  host.remove(group);
+  disposeObject(group);
+  return true;
+}
+
 /** Gövde vurgusunu temizle (grup yoksa `false`). */
 export function clearLiveStructureFocus(scene) {
   if (!liveStructuresGroup(scene)) return false;
@@ -803,7 +1238,7 @@ export function clearLiveStructures(scene) {
   const host = liveSceneGroup(scene);
   if (!host) return false;
   // Gövdeler VE onlara ait yüzey bağ çizgileri/işaretleri birlikte kalkar.
-  let removed = false;
+  let removed = clearBuildUpProposals(scene);
   for (const name of [LIVE_STRUCTURES_NAME, LIVE_LEADERS_NAME]) {
     const group = host.getObjectByName?.(name);
     if (!group) continue;

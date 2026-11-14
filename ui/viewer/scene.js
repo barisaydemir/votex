@@ -189,7 +189,17 @@ function tick() {
 
 export function ensureViewer() {
   const host = $("viewer");
-  if (state.renderer) return;
+  if (state.renderer) {
+    // Isıtma (`warmViewer.js`) renderer'ı BOŞTA kurar ve tuvali sahneden ÇIKARIR:
+    // görüntü modülünde #viewer görüntüyü tutuyor, 3B tuvali onun üstüne binmemeli.
+    // Sahne ilk gerçekten açıldığında tuval buraya takılır ve boyut tazelenir.
+    const canvas = state.renderer.domElement;
+    if (host && canvas && canvas.parentElement !== host) {
+      host.appendChild(canvas);
+      onResize();
+    }
+    return;
+  }
 
   const w = host.clientWidth || 640;
   const h = host.clientHeight || 480;

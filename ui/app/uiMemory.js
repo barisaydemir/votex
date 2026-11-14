@@ -1,3 +1,4 @@
+import { normaliseGuidanceBands, normaliseGuidanceSamples } from "../live/targetGuidance.js";
 /**
  * uiMemory.js — arayüz BELLEĞİ: son seçilen sekme + sağ panel bölümlerinin
  * açık/kapalı durumu oturumlar arasında hatırlanır.
@@ -107,6 +108,20 @@ export function normaliseLiveMiniTurnSec(value) {
 }
 
 /**
+ * CANLI 3D 3B önizlemesinin KİP kaydı (`liveMiniMode`).
+ *
+ * Burada yalnız SAKLAMA BİÇİMİ doğrulanır (boş olmayan dizge, küçük harf);
+ * hangi kiplerin geçerli olduğu ve bilinmeyen değerin düştüğü varsayılan
+ * `ui/live/liveMiniView.js` → `MINI_MODES` + `miniMode`tedir (ikinci kip
+ * sözlüğü yazma). Tanınmayan bir dizge saklanırsa açılışta `miniMode` onu
+ * varsayılana indirir — panel kendi ikinci doğrulamasını yapmaz.
+ */
+export function normaliseLiveMiniMode(value) {
+  const key = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return key || null;
+}
+
+/**
  * CANLI 3D kartlarının katlanma durumu (`liveFolds`) ve SON DURUM satırı
  * (`liveCards`).
  *
@@ -167,6 +182,22 @@ export function normalizeUiMemory(value) {
     livePlanAzimuth: normaliseLivePlanAzimuth(source.livePlanAzimuth),
     // CANLI 3D 3B önizleme tur süresi (sn); kayıt yok/bozuksa `null`.
     liveMiniTurnSeconds: normaliseLiveMiniTurnSec(source.liveMiniTurnSeconds),
+    // CANLI 3D 3B önizleme KİPİ (`side` · `orbit` · `target`); kayıt yoksa `null`.
+    liveMiniMode: normaliseLiveMiniMode(source.liveMiniMode),
+    // CANLI 3D "tek 3B ekran" (sağdaki 3B kartı gizli); kayıt yoksa `false`.
+    liveMiniMerged: normaliseLiveMiniMerged(source.liveMiniMerged),
+    // Dönüş bant sınırları: doğrulama TEK yerde (`live/targetGuidance`).
+    guidanceBands: normaliseGuidanceBands(source.guidanceBands),
+    // Ölçüm halkası (sahada biriken açı örnekleri) — doğrulama aynı modülde.
+    guidanceSamples: normaliseGuidanceSamples(source.guidanceSamples),
+    // CANLI 3D eş zamanlı analiz aralığı (ms); kayıt yok/bozuksa `null`.
+    liveAutoInterval: normaliseLiveAutoInterval(source.liveAutoInterval),
+    // CANLI 3D yerleşim TEŞHİS satırı görünürlüğü; kayıt yoksa `true` (AÇIK).
+    livePlacementNote: normaliseLivePlacementNote(source.livePlacementNote),
+    // CANLI 3D 🎯 OTOMATİK KADRAJ; kayıt yoksa `true` (AÇIK).
+    liveAutoRefit: normaliseLiveAutoRefit(source.liveAutoRefit),
+    // LİTE tablet aktarım klasörü (USB); kayıt yok/bozuksa `null`.
+    exportFolder: normaliseExportFolder(source.exportFolder),
   };
   // CANLI 3D kartları (açık/kapalı + son durum): kayıt YOKSA alan da yazılmaz —
   // eski kayıtların biçimi birebir korunur (boş alan uydurulmaz).
@@ -324,6 +355,159 @@ export function rememberLiveMiniTurnSeconds(seconds, storage = globalThis.localS
     { ...current, liveMiniTurnSeconds: normaliseLiveMiniTurnSec(seconds) },
     storage
   );
+}
+
+/**
+ * CANLI 3D 3B önizleme kipini hatırla (`liveMiniMode`).
+ *
+ * Yazma TEK yoldan gider: kart düğmeleri (`livePanel.setMiniMode`) → burası.
+ * Geçersiz değer kaydı TEMİZLER: bozuk tercih saklanmaz, varsayılan kip açılır.
+ */
+export function rememberLiveMiniMode(mode, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, liveMiniMode: normaliseLiveMiniMode(mode) },
+    storage
+  );
+}
+
+/**
+ * CANLI 3D "TEK 3B EKRAN" tercihi (`liveMiniMerged`).
+ *
+ * Sağ paneldeki 🧊 3B kartı ana sahnenin AYNISINI çizer (aynı sahne, ayrı
+ * kamera) — operatör "ekran 2 parça" dedi ve 0.4.548'de **varsayılan TEK EKRAN**
+ * yapıldı: kart ilk açılışta GİZLİ gelir, ikinci WebGL bağlamı kurulmaz; geri
+ * getirme düğmesi aynı yerde durur. Yalnız GERÇEK `false` kartı geri açar:
+ * kayıt yok/bozuk/dizge ("false" dahil) birleşik kalır — ters yönde sessiz bir
+ * "kart geri geldi" durumu doğmaz.
+ */
+export function normaliseLiveMiniMerged(value) {
+  return value !== false;
+}
+
+/** Tek 3B ekran tercihini hatırla (tek yazma yolu: panel kartı). */
+export function rememberLiveMiniMerged(merged, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, liveMiniMerged: normaliseLiveMiniMerged(merged) },
+    storage
+  );
+}
+
+/**
+ * Dönüş bant sınırlarını hatırla (tek yazma yolu: panel ayar kutusu).
+ *
+ * Bozuk girdi varsayılana düşer (`normaliseGuidanceBands`) — sahada bozuk bir
+ * kayıt yüzünden yanlış yönlendirme açılmaz.
+ */
+export function rememberGuidanceBands(limits, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, guidanceBands: normaliseGuidanceBands(limits) },
+    storage
+  );
+}
+
+/**
+ * Ölçüm halkasını sakla (tek yazma yolu: panel).
+ *
+ * Bozuk örnekler yazılmaz (`normaliseGuidanceSamples` süzer) ve dizi
+ * `GUIDANCE_SAMPLE_LIMIT`te kesilir — localStorage sınırsız büyümez.
+ */
+export function rememberGuidanceSamples(samples, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, guidanceSamples: normaliseGuidanceSamples(samples) },
+    storage
+  );
+}
+
+/**
+ * CANLI 3D eş zamanlı analiz aralığı kaydı (`liveAutoInterval`, ms).
+ *
+ * Burada yalnız SAKLAMA BİÇİMİ doğrulanır (pozitif sonlu sayı); hangi
+ * aralıkların seçilebileceği ve seçenek listesi `ui/live/liveAnalysis.js` →
+ * `AUTO_ANALYZE_INTERVAL_CHOICES`tadır (ikinci liste yazma). Bozuk kayıt
+ * `null` sayılır → varsayılan aralık açılır.
+ */
+export function normaliseLiveAutoInterval(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Eş zamanlı analiz aralığı tercihini hatırla (tek yazma yolu: panel seçicisi). */
+export function rememberLiveAutoInterval(ms, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, liveAutoInterval: normaliseLiveAutoInterval(ms) },
+    storage
+  );
+}
+
+/**
+ * CANLI 3D yerleşim TEŞHİS satırı görünürlüğü (`livePlacementNote`).
+ *
+ * Satır gövdenin hangi kaymayla çizildiğini yazar ve İLK AÇILIŞTA GÖRÜNÜR
+ * (varsayılan AÇIK); operatör `#live-placement-note-toggle` ile kapatabilir.
+ * Burada yalnız SAKLAMA BİÇİMİ doğrulanır: yalnız GERÇEK `false` kapatır —
+ * kayıt yok/bozuk/`"false"`/`0` ise satır açık kalır (varsayılan korunur,
+ * bozuk kayıt operatörün teşhis satırını sessizce gizlemez).
+ */
+export function normaliseLivePlacementNote(value) {
+  return value !== false;
+}
+
+/** Yerleşim teşhisi tercihini hatırla (tek yazma yolu: panel anahtarı). */
+export function rememberLivePlacementNote(on, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, livePlacementNote: normaliseLivePlacementNote(on) },
+    storage
+  );
+}
+
+/**
+ * CANLI 3D 🎯 OTOMATİK KADRAJ (`liveAutoRefit`).
+ *
+ * Kayıt YOKSA AÇIK: yeni ölçüm geldikçe kadraj kendiliğinden kurulur
+ * (karar `live/autoRefit`). Yalnız GERÇEK `false` kapatır — kayıt yok/bozuk/
+ * `"false"`/`0` ise otomatik kadraj açık kalır (bozuk kayıt operatörün
+ * sahnesini sessizce çerçevesiz bırakmaz).
+ */
+export function normaliseLiveAutoRefit(value) {
+  return value !== false;
+}
+
+/** Otomatik kadraj tercihini hatırla (tek yazma yolu: panel anahtarı). */
+export function rememberLiveAutoRefit(on, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, liveAutoRefit: normaliseLiveAutoRefit(on) },
+    storage
+  );
+}
+
+/**
+ * LİTE TABLET AKTARIM KLASÖRÜ (`exportFolder`).
+ *
+ * Neden hatırlanır: tablette kayıt tutuluyor ve her oturumda USB klasörünü
+ * yeniden seçmek sahada angarya; klasör yolu TERCİHTİR, ölçüm değildir.
+ *
+ * Burada yalnız SAKLAMA BİÇİMİ doğrulanır: boş olmayan dizge (kırpılmış).
+ * Klasörün var olup olmadığı BURADA bilinemez — var olmayan klasör seçilirse
+ * Rust kopyalamayı reddeder ve sebebi panelde yazılır (`transferNoteText`);
+ * yani hatırlanan yol "geçerli" diye sunulmaz, denenir. Boş/bozuk kayıt `null`
+ * sayılır → klasör seçilmemiş gibi davranılır (uydurma yol yazılmaz).
+ */
+export function normaliseExportFolder(value) {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text || null;
+}
+
+/** Aktarım klasörü tercihini hatırla (tek yazma yolu: tablet klasör seçici). */
+export function rememberExportFolder(dir, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory({ ...current, exportFolder: normaliseExportFolder(dir) }, storage);
 }
 
 /**

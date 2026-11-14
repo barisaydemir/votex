@@ -13,6 +13,10 @@
  * - Hiçbir sayı UYDURULMAZ: yön ve yarıçap yalnız gerçekten gelen noktalardan.
  *   Okunamayan nokta çizilmez, sayıya katılmaz ve `skipped` olarak SÖYLENİR.
  * - "Kuzey" iddiası yoktur: açı cihazın kendi çerçevesindedir, metin bunu yazar.
+ * - AÇI DİLİ TEK (0.4.533): 0° = haritanın sağı, 90° = haritanın AŞAĞISI —
+ *   Kartezyen harita ve cetvel (`planCompass`) ile AYNI. Çizim `cy + sin`
+ *   kullanır; düşey ayna kaldırıldı (ölçüldü: aynayla aynı ölçüm ters tarafta
+ *   görünüyordu — `reports/canli-sinyal/yon-tersligi.md`).
  * - Ölçüm yoksa model boştur (`count: 0`) — harita sahte nokta basmaz.
  *
  * Çizim bu dosyada DEĞİL: tuval `ui/ui/livePlanView.js` → `renderLivePolar`.

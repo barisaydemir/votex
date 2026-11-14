@@ -113,6 +113,65 @@ describe("probeRadarView", () => {
     expect(radar.userData.lastHeadingDeg).toBe(0);
   });
 
+  it("AÇI DİLİ TEK: tarama çizgisi ve boyanan dilim AYNI tarafa düşer (0° sağ · 90° aşağı)", () => {
+    // Kural çizimin kendisinden ölçülür: sahte 2B bağlam `arc` ve `lineTo`
+    // uçlarını toplar (probeRadarView testinde formül ikinci kez yazılmaz).
+    const stubCanvas = (size) => {
+      const arcs = [];
+      const lines = [];
+      let lastMove = null;
+      const ctx = {
+        arcs,
+        lines,
+        set fillStyle(_v) {},
+        set strokeStyle(_v) {},
+        set lineWidth(_v) {},
+        clearRect() {},
+        beginPath() {},
+        closePath() {},
+        fill() {},
+        stroke() {},
+        arc(x, y, r, start, end) { arcs.push({ x, y, r, start, end }); },
+        moveTo(x, y) { lastMove = { x, y }; },
+        lineTo(x, y) { lines.push({ x, y, from: lastMove }); lastMove = { x, y }; },
+      };
+      return { width: size, height: size, style: {}, getContext: () => ctx, __ctx: ctx };
+    };
+
+    const size = 512;
+    const centre = size / 2;
+    const toDeg = (x, y) => (Math.atan2(y - centre, x - centre) * 180) / Math.PI;
+
+    for (const deg of [0, 90, 180, 270]) {
+      const canvas = stubCanvas(size);
+      const radar = createRadarDiskGroup({ radiusM: 4 });
+      radar.userData.canvas = canvas; // çizim aynı fonksiyondan geçer
+      updateRadarSweep(radar, { headingDeg: deg, magneticNorm: 300 });
+
+      const ctx = canvas.__ctx;
+      const maxR = Math.max(...ctx.arcs.map((a) => a.r));
+      // Boyanan dilim: tam yarıçaplı ve DAR yay (arka plan/halkalar 2π'dir).
+      const sector = ctx.arcs.find((a) => a.r === maxR && a.end - a.start < 0.2);
+      expect(sector, `${deg}° dilimi boyanmadı`).toBeTruthy();
+      // Dilim merkezi: yayın orta açısı (vektör değil, doğrudan açı).
+      const sectorDeg = (((sector.start + sector.end) / 2) * 180) / Math.PI;
+
+      // Tarama çizgisi: merkezden çıkan son `lineTo` ucu.
+      const sweep = ctx.lines[ctx.lines.length - 1];
+      expect(sweep).toBeTruthy();
+      const sweepDeg = toDeg(sweep.x, sweep.y);
+
+      // (1) Aynı taraf: dilim merkezi ile çizgi yarım dilimden (2,5°) fazla sapmaz.
+      const diff = Math.abs((((sweepDeg - sectorDeg) % 360) + 540) % 360 - 180);
+      expect(diff, `${deg}°: dilim ${sectorDeg} / çizgi ${sweepDeg}`).toBeLessThan(3);
+
+      // (2) Ve harita dili: tuvalde 0° sağ, 90° AŞAĞI (y aşağı büyür).
+      const rad = (deg * Math.PI) / 180;
+      expect(Math.cos((sweepDeg * Math.PI) / 180)).toBeCloseTo(Math.cos(rad), 2);
+      expect(Math.sin((sweepDeg * Math.PI) / 180)).toBeCloseTo(Math.sin(rad), 2);
+    }
+  });
+
   it("PROBE_VIEW_MODES sabitleri tanımlıdır", () => {
     expect(PROBE_VIEW_MODES.GRID).toBe("grid");
     expect(PROBE_VIEW_MODES.PROBE_RADAR).toBe("probe_radar");

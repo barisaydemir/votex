@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { POLAR_NO_MEASUREMENT } from "../../live/livePolar.js";
+import { planCompassRing } from "../../live/planCompass.js";
 import { renderLivePolar } from "../livePlanView.js";
 
 /**
@@ -70,6 +71,34 @@ describe("renderLivePolar", () => {
     expect(canvas.calls.filter((c) => c[0] === "arc").length).toBe(0);
     expect(canvas.calls.filter((c) => c[0] === "fillText").length).toBe(4); // yalnız 4 açı etiketi
     expect(note.textContent).toBe(POLAR_NO_MEASUREMENT);
+  });
+
+  it("AÇI DİLİ TEK: aynı derece kutupta ve cetvelde AYNI tarafta", () => {
+    // Tek kural (0.4.533): 0° = sağ, 90° = AŞAĞI. Kutup görünümü düşey ekseni
+    // aynalarsa aynı ölçüm ekranda ters tarafta görünür (ölçüldü: 3/4 derece).
+    // Karşılaştırma ÜRETİM fonksiyonlarıyla: cetvelin kendi taksimatı.
+    const size = 320;
+    const ring = planCompassRing({ layout: { ox: 0, oy: 0, size } });
+    const cy = size / 2;
+    const cx = size / 2;
+    for (const deg of [0, 90, 180, 270]) {
+      const rad = (deg / 180) * Math.PI;
+      const canvas = makeCanvas();
+      renderLivePolar({
+        canvas,
+        points: [{ x: Math.cos(rad) * 100, y: Math.sin(rad) * 100, magnetic: 100 }],
+        size,
+      });
+      // Nokta: r ≤ 2 olan tek `arc` (halkalar ≥ 10 px, imleç 5 px).
+      const dot = canvas.calls.filter((c) => c[0] === "arc" && c[3] <= 2)[0];
+      expect(dot, `${deg}° noktası çizilmedi`).toBeTruthy();
+      const polarSide = Math.atan2(dot[2] - cy, dot[1] - cx);
+      const tick = ring.ticks.find((t) => t.deg === deg);
+      const ringSide = Math.atan2(tick.y1 - cy, tick.x1 - cx);
+      // Aynı yön: fark 0 (ekran açısı, y aşağı) — tolerans tuval yuvarlaması.
+      expect(Math.abs(Math.atan2(Math.sin(polarSide - ringSide), Math.cos(polarSide - ringSide))))
+        .toBeLessThan(0.02);
+    }
   });
 
   it("tuval yoksa yalnız modeli ve künyeyi üretir", () => {

@@ -322,7 +322,7 @@ export function activeModule() {
   return active;
 }
 
-export async function bindModuleRail() {
+export async function bindModuleRail({ start, only } = {}) {
   const rail = document.getElementById("votex-ray");
   if (!rail || rail.dataset.bound === "1") return;
   rail.dataset.bound = "1";
@@ -342,7 +342,9 @@ export async function bindModuleRail() {
 
   // Bu derlemede olmayan modüllerin butonlarını DOM'dan kaldır (gizlemek
   // yetmez: .vr-btn display'i [hidden] kuralını ezebilir).
-  const allowed = modulesForMode();
+  // `only`: çağıran modül kümesini daraltır (SAHA kipi: yalnız CANLI 3D).
+  // Daraltma DOM'dan düğümü de kaldırır — tıklanınca panel yüklenemez.
+  const allowed = only ?? modulesForMode();
   rail.querySelectorAll(".vr-btn").forEach((btn) => {
     if (!allowed.includes(btn.dataset.mod)) {
       btn.remove();
@@ -357,9 +359,10 @@ export async function bindModuleRail() {
   // açılır, aksi hâlde moda bağlı varsayılan (Votex: image, VotexArtemis:
   // legacy). Kayıt okunamazsa davranış değişmez.
   await setModule(
-    resolveStartModule(readUiMemory().module, {
-      isAllowed: isModuleAllowed,
-      fallback: defaultModuleFor(),
-    })
+    start ??
+      resolveStartModule(readUiMemory().module, {
+        isAllowed: isModuleAllowed,
+        fallback: defaultModuleFor(),
+      })
   );
 }

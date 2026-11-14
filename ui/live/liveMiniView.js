@@ -28,11 +28,16 @@
 
 import * as THREE from "three";
 import { VIEW_DIRECTION } from "../hybrid/viewFit.js";
-import { liveSceneGroup } from "./liveScene.js";
+import { LIVE_STRUCTURES_NAME, liveSceneGroup } from "./liveScene.js";
 import { SIDE_VIEW_ELEVATION_DEG } from "./liveViewAngle.js";
 
-/** Önizleme kipleri — panel düğmeleri bu iki değeri kullanır. */
-export const MINI_MODES = Object.freeze({ SIDE: "side", ORBIT: "orbit" });
+/**
+ * Önizleme kipleri — panel düğmeleri bu değerleri kullanır.
+ *
+ * TARGET (0.4.537): kadraj CANLI sahnenin ölçülen hedef GÖVDESİNE kurulur ve
+ * kamera ona bakar. Ana kameraya dokunulmaz — kilit yalnız bu mini kamerada.
+ */
+export const MINI_MODES = Object.freeze({ SIDE: "side", ORBIT: "orbit", TARGET: "target" });
 
 /**
  * Açılış kipi: kart DÖNEN KAMERAYLA başlar; yan görünüm düğmeyle seçilir
@@ -80,7 +85,9 @@ export function normaliseRadians(value) {
 /** Kip adını doğrula: bilinmeyen değer VARSAYILAN kipe düşer (uydurma kip yok). */
 export function miniMode(value) {
   const key = String(value ?? "").trim();
-  return key === MINI_MODES.SIDE ? MINI_MODES.SIDE : MINI_DEFAULT_MODE;
+  if (key === MINI_MODES.SIDE) return MINI_MODES.SIDE;
+  if (key === MINI_MODES.TARGET) return MINI_MODES.TARGET;
+  return MINI_DEFAULT_MODE;
 }
 
 /**
@@ -210,6 +217,7 @@ export function miniViewNoteText({
   hasContent = false,
   azimuthDeg = null,
   turnSeconds = MINI_DEFAULT_TURN_SEC,
+  targetAvailable = false,
   error = null,
 } = {}) {
   const reason = String(error ?? "").trim();
@@ -221,6 +229,11 @@ export function miniViewNoteText({
   const azimuth = rounded === null ? "" : `yatay ${rounded % 360}° · `;
   if (miniMode(mode) === MINI_MODES.ORBIT) {
     return `dönen kamera · ${miniTurnText(turnSeconds)} · ${azimuth}sürükle: elle bak`;
+  }
+  if (miniMode(mode) === MINI_MODES.TARGET) {
+    // Hedef yoksa "hedefe bakıyor" DENMEZ: kadraj içeriğe döner, not sebebi yazar.
+    if (!targetAvailable) return `hedef kamerası · hedef yok — içeriğe bakıyor · ${azimuth}sürükle: döndür`;
+    return `hedef kamerası · ${azimuth}sürükle: döndür`;
   }
   return `yan görünüm ${MINI_ELEVATION_DEG}° · ${azimuth}sürükle: döndür`;
 }
@@ -240,6 +253,7 @@ export function miniViewNoteText({
 export function createLiveMiniView({
   canvas = null,
   getScene = () => null,
+  getTarget = () => null,
   mode = MINI_DEFAULT_MODE,
   turnSeconds = MINI_DEFAULT_TURN_SEC,
   createRenderer = null,
@@ -273,6 +287,8 @@ export function createLiveMiniView({
   let rafId = null;
   let lastDrawMs = null;
   let size = { width: 0, height: 0 };
+  /** Son karenin kadraj kaynağı: "target" | "content" (panel notu bunu okur). */
+  let lastFraming = "content";
   const requestFrame = typeof raf === "function" ? raf : (cb) => globalThis.requestAnimationFrame(cb);
   const cancelFrame = typeof cancelRaf === "function" ? cancelRaf : (id) => globalThis.cancelAnimationFrame?.(id);
 
@@ -288,6 +304,19 @@ export function createLiveMiniView({
       return { width: Math.round(width), height: Math.round(height) };
     }
     return { width: 0, height: 0 };
+  }
+
+  /**
+   * Hedef gövdesi: sahne gövdesi tespitin KENDİSİNİ taşır (`userData.structure`)
+   * — ikinci bir eşleme/kimlik şeması yazılmaz. Yoksa `null` (içerik kadrajı).
+   */
+  function targetMesh(scene) {
+    const detection = typeof getTarget === "function" ? getTarget() : null;
+    if (!detection) return null;
+    const host = liveSceneGroup(scene);
+    const structures = host?.getObjectByName?.(LIVE_STRUCTURES_NAME) || null;
+    const children = Array.isArray(structures?.children) ? structures.children : [];
+    return children.find((child) => child?.userData?.structure === detection) || null;
   }
 
   function fitTo(group) {
@@ -323,8 +352,20 @@ export function createLiveMiniView({
       camera.aspect = size.width / size.height;
       camera.updateProjectionMatrix();
     }
-    const fit = fitTo(group);
+    // HEDEF KAMERASI: kadraj ÖLÇÜLEN hedef gövdesinin kendi sınır kutusundan.
+    // Gövde bulunamazsa içeriğe döner — uydurma hedef konumu yazılmaz.
+    let framing = "content";
+    let fit = null;
+    if (currentMode === MINI_MODES.TARGET) {
+      const mesh = targetMesh(scene);
+      if (mesh) {
+        fit = fitTo(mesh);
+        if (fit) framing = "target";
+      }
+    }
+    if (!fit) fit = fitTo(group);
     if (!fit) return { rendered: false, reason: "içerik yok" };
+    lastFraming = framing;
     const pose = miniPose({ azimuthRad, elevationDeg });
     camera.position.set(
       fit.center.x + pose.x * fit.distance,
@@ -348,7 +389,7 @@ export function createLiveMiniView({
       hiddenSprites.length = 0;
     }
     lastDrawMs = Number(nowMs);
-    return { rendered: true, distance: fit.distance, size: { ...size } };
+    return { rendered: true, distance: fit.distance, framing, size: { ...size } };
   }
 
   /** Bir kareyi işle: tur ilerlet (kip izin veriyorsa), sonra çiz. */
@@ -463,6 +504,10 @@ export function createLiveMiniView({
     },
     get dragging() {
       return dragging;
+    },
+    /** Son karenin kadraj kaynağı ("target" = hedef gövdesine bakıyor). */
+    get framing() {
+      return lastFraming;
     },
     get elevationDeg() {
       return elevationDeg;

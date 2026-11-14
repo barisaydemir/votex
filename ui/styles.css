@@ -6781,6 +6781,21 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   color: var(--text);
 }
 
+/* TEK 3B EKRAN: kart gizlenince geri getirme satırı AYNI YERDE görünür —
+   kartı kaybetmek "yol yok" demek olmasın. `[hidden]` display:flex'i ezmeli. */
+.live-mini-restore {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.3rem;
+  font-size: 0.58rem;
+  color: var(--muted);
+}
+
+.live-mini-restore[hidden] {
+  display: none;
+}
+
 /* SAHA DOĞRULAMASI: seçili satırın KAYITLI hükmü düğmede görünür. Durum tek
    kaynaktan (`aria-pressed`, `livePanel.renderVerdict`) okunur; pasif düğme
    "seçili boşluk yok" demektir (uydurma ✓ yok). */
@@ -7137,3 +7152,71 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 /* CANLI 3D liste: birleşik gövde satırı ve girintili üyeleri */
 .obj-row-merged { font-weight: 600; }
 .obj-row-member { padding-left: 1.4em; opacity: .85; }
+/* Tespit defteri: bu tazelemede yeniden bulunmayan satır soluk (gövde de soluk).
+   Sözcük `objectSummary.STALE_DETECTION_NOTE`ten gelir, satırda ROZET olarak
+   durur (`row.staleLabel`) — metnin içine ikinci kez yazılmaz. */
+.obj-row-stale { opacity: .72; }
+/* Desen tutarlılığı rozeti (teşhis): satırın iki turdaki yerel deseni.
+   Sözcük `cellPattern.PATTERN_CONSISTENCY_NOTE`tan gelir; nesne kanıtı değildir. */
+.obj-pattern-tag {
+  margin-left: .35em;
+  color: var(--hud-dim, #9aa3ad);
+  font-size: .92em;
+  cursor: pointer;
+  border-bottom: 1px dotted rgba(154, 163, 173, 0.7);
+}
+
+/* DESEN ROZETİ KARTI: iki turun 3×3 deseni (rozet metni `cellPattern`). */
+.pattern-card {
+  margin-top: .3rem;
+  padding: .35rem .45rem;
+  border: 1px solid rgba(154, 163, 173, 0.35);
+  border-radius: 4px;
+  background: rgba(18, 22, 26, 0.92);
+  font-size: .62rem;
+}
+.pattern-card-head {
+  color: var(--hud-dim, #9aa3ad);
+  letter-spacing: .02em;
+  margin-bottom: .25rem;
+}
+.pattern-card-body {
+  display: flex;
+  gap: .6rem;
+}
+.pattern-card-col {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.pattern-card-cap {
+  color: var(--muted);
+  margin-bottom: .15rem;
+}
+.pattern-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+}
+.pattern-card-cell {
+  display: block;
+  padding: .12rem 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text, #e6e9ec);
+  background: rgba(255, 255, 255, 0.04);
+}
+.pattern-card-foot {
+  margin-top: .25rem;
+  color: var(--muted);
+}
+.obj-stale-tag {
+  display: inline-block;
+  margin-right: .45em;
+  padding: 0 .4em;
+  border: 1px solid rgba(232, 160, 32, 0.55);
+  border-radius: 3px;
+  color: var(--hud-warn);
+  background: #e8a0201a;
+  font-size: .85em;
+  letter-spacing: .02em;
+}

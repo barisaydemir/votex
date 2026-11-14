@@ -25,9 +25,16 @@
  * DEĞİŞMEZLER (AGENTS: kanıt kadar iddia):
  *   - Ölçü uydurulmaz: tüm sayılar tespitlerin/ hücrelerin kendi alanlarından
  *     okunur; ölçülemeyen eksen `null` kalır ve metin "ölçülmedi" der.
- *   - Eşikler ÖLÇÜLECEK: aşağıdaki sabitler `scripts/structureMergeProbe.mjs`
- *     ile gerçek kayıtlarda (gerçek ↔ karıştırılmış kontrol) sınanır; sonda
- *     ayrışma göstermezse sabit DEĞİŞTİRİLMEZ, sınır yazılır.
+ *   - Eşikler ÖLÇÜLDÜ (2026-11-09): `scripts/structureMergeThresholdProbe.mjs`
+ *     gerçek kayıtlarda (10 kayıt × hassasiyet %20/%35/%50/%65/%80 = 50 koşum)
+ *     her adayı GERÇEK ↔ KARIŞTIRILMIŞ kontrolle süpürdü. Sahada boşluk tespiti
+ *     neredeyse yok (toplam 10 boşluk · 5 çift · 9/10 kayıtta 0) → süpürme
+ *     dejenere: 140 ayarın hepsi 0 gövde/0 üye, üretim eşiği 0/50 koşumda
+ *     kontrolü geçti → **sabitler DEĞİŞTİRİLMEDİ**. Ölçülen TEK çift göreli
+ *     EN/BOY 0,333 · kutu boşluğu 4,83 hücre → üretim eşiği onu hem ölçüden
+ *     (0,333 > 0,25) hem boşluktan (4,83 > 1) reddeder, birleştirmez.
+ *     Yeni bir eşik değeri ancak ayrışma ölçülünce yazılır; rapor:
+ *     `reports/birlesik-bosluk/esik-olcumu.md`.
  *   - Bant sözlüğü TEK: `objectShape.SHAPE_BANDS` (mezar/sandık/küp/oda-mezar/
  *     tünel). Burada ikinci bir ölçü bandı yazma.
  */
@@ -35,7 +42,7 @@
 import { SHAPE_LABELS, classifyObjectShape } from "../hybrid/objectShape.js";
 import { computeGridStats, zScoreOf } from "../hybrid/structureTiers.js";
 
-/** Birleştirme eşikleri — ÖLÇÜLECEK (gerekçe: modül başlığı). */
+/** Birleştirme eşikleri — SÜPÜRME AYRIŞMA GÖSTERMEDİ, DEĞİŞTİRİLMEDİ (modül başlığı + rapor). */
 export const MERGE = {
   /** Aynı EN/BOY bandı sayılmak için göreli tolerans (uzun kenarın oranı). */
   SIZE_TOLERANCE: 0.25,
@@ -47,7 +54,7 @@ export const MERGE = {
   MAX_GAP_CELLS: 1,
 };
 
-/** Çıkıntı/giriş eşikleri — ÖLÇÜLECEK (gerekçe: modül başlığı). */
+/** Çıkıntı/giriş eşikleri — HENÜZ ÖLÇÜLMEDİ (gerekçe: modül başlığı; birleşme süpürmesi bunları kapsamaz). */
 export const PROTRUSION = {
   /** Gövde sınırına bu kadar yakın (hücre) yüksek hücreler halkaya girer. */
   RING_CELLS: 1,
@@ -148,8 +155,13 @@ export function recurringSizeBands(detections = [], { tolerance = MERGE.SIZE_TOL
   return bands.filter((band) => band.count >= min);
 }
 
-/** Tespitin çerçeve koordinatlarındaki kutusu (ölçü yoksa `null`). */
-function boxOf(detection) {
+/**
+ * Tespitin çerçeve koordinatlarındaki kutusu (ölçü yoksa `null`).
+ *
+ * Dışa açıktır: canlı tespit defteri (`liveDetectionLedger`) aynı cismin
+ * yeniden ölçümünü BUNUNLA eşleştirir — ikinci bir kutu/komşuluk kuralı yok.
+ */
+export function detectionBox(detection) {
   const sides = sizeSides(detection?.widthM, detection?.lengthM);
   const cx = num(detection?.x);
   const cz = num(detection?.z);
@@ -168,18 +180,18 @@ export function boxGapM(a, b) {
 }
 
 /** Bant üyesi iki tespit aynı gövdeye girebilir mi? (ölçü + kutup + derinlik + boşluk) */
-function joinable(a, b, { gapLimitM }) {
+function joinable(a, b, { gapLimitM, depthToleranceM = MERGE.DEPTH_TOLERANCE_M }) {
   if (!a || !b) return false;
   // Kutup: birleşme yalnız DÜŞÜK (boşluk) tespitlerde yapılır. Metal tespiti
   // bir boşluğun parçası değildir (kanıtı genlik, biçimi değil).
   if (String(a.type) !== "void" || String(b.type) !== "void") return false;
-  const gap = boxGapM(boxOf(a), boxOf(b));
+  const gap = boxGapM(detectionBox(a), detectionBox(b));
   if (gap === null || gap > gapLimitM) return false;
   // Derinlik: iki taraf da ÖLÇÜLMÜŞSE uyum aranır; biri okunamıyorsa çelişki
   // uydurulmaz (0.4.361 kuralı: ölçülemeyen eksen çelişki üretmez) ama gövde
   // derinliği de iddia edilmez (`depthKnown=false`).
   if (a.depthKnown === true && b.depthKnown === true) {
-    if (Math.abs(Number(a.depth) - Number(b.depth)) > MERGE.DEPTH_TOLERANCE_M) return false;
+    if (Math.abs(Number(a.depth) - Number(b.depth)) > depthToleranceM) return false;
   }
   return true;
 }
@@ -221,6 +233,10 @@ export function mergeVoids(detections = [], {
   gapCells = MERGE.MAX_GAP_CELLS,
   tolerance = MERGE.SIZE_TOLERANCE,
   minRecurrence = MERGE.MIN_RECURRENCE,
+  // Derinlik toleransı parametre: yalnız ÖLÇÜM sondası süpürme yapar
+  // (`scripts/structureMergeThresholdProbe.mjs`); üretim çağrısı varsayılanı
+  // kullanır → tek kural, ikinci bir eşik yazılmadı.
+  depthToleranceM = MERGE.DEPTH_TOLERANCE_M,
 } = {}) {
   const list = (Array.isArray(detections) ? detections : []).filter((d) => d && typeof d === "object");
   // Ölçü tekrarı YALNIZ boşluklarda aranır: metal tespitinin kanıtı genliktir,
@@ -257,7 +273,7 @@ export function mergeVoids(detections = [], {
     for (let j = i + 1; j < items.length; j++) {
       // Önce band: aynı bantta değillerse komşuluk hiç ölçülmez.
       if (!sameSizeBand(list[items[i].index], list[items[j].index], tolerance)) continue;
-      if (joinable(items[i].detection, items[j].detection, { gapLimitM })) linked.push([i, j]);
+      if (joinable(items[i].detection, items[j].detection, { gapLimitM, depthToleranceM })) linked.push([i, j]);
     }
   }
   const bodies = groupsOf(items, linked)
@@ -277,7 +293,7 @@ export function mergeVoids(detections = [], {
 /** Birleşik gövdeyi üyelerinden ÖLÇEREK kur (uydurma ölçü yok). */
 function buildBody(group, { id, tolerance, gapLimitM }) {
   const detections = group.map((item) => item.detection);
-  const boxes = detections.map(boxOf).filter(Boolean);
+  const boxes = detections.map(detectionBox).filter(Boolean);
   const x0 = Math.min(...boxes.map((box) => box.x0));
   const x1 = Math.max(...boxes.map((box) => box.x1));
   const z0 = Math.min(...boxes.map((box) => box.z0));

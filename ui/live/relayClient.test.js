@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   RELAY_STALE_MS,
   createRelayReader,
+  relayAddressHint,
   relayBaseUrl,
   relayNoteText,
   relaySnapshotFromJson,
@@ -28,6 +29,34 @@ describe("relayBaseUrl", () => {
   it("sayfanın ana makinesini kullanır (tablet PC'nin IP'siyle açılır)", () => {
     expect(relayBaseUrl({ hostname: "192.168.1.23" })).toBe("http://192.168.1.23:1422");
     expect(relayBaseUrl({})).toBe("");
+  });
+});
+
+describe("relayAddressHint", () => {
+  it("IP ile açılmış sayfada ipucu yazmaz", () => {
+    expect(relayAddressHint("192.168.1.23")).toBe("");
+    expect(relayAddressHint("[::1]")).toBe("");
+    expect(relayAddressHint("")).toBe("");
+  });
+
+  it("ad/localhost ile açılmış sayfada IP yolunu söyler (internetsiz ağda ad çözülmez)", () => {
+    expect(relayAddressHint("pc-votex")).toContain("IP ile aç");
+    expect(relayAddressHint("localhost")).toContain("IP ile aç");
+  });
+});
+
+describe("relayNoteText · köprü adresi", () => {
+  it("denenen köprü adresini ve hatayı yazar, IP sayfasında ipucu eklemez", () => {
+    const state = { snapshot: null, error: "Failed to fetch", baseUrl: "http://192.168.1.23:1422", host: "192.168.1.23" };
+    const text = relayNoteText(state, { now: 0 });
+    expect(text).toContain("http://192.168.1.23:1422");
+    expect(text).toContain("Failed to fetch");
+    expect(text).not.toContain("IP ile aç");
+  });
+
+  it("sayfa adla açıldıysa adres ipucunu ekler", () => {
+    const state = { snapshot: null, error: "", baseUrl: "http://pc-votex:1422", host: "pc-votex" };
+    expect(relayNoteText(state, { now: 0 })).toContain("IP ile aç");
   });
 });
 

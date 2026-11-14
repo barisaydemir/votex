@@ -26,12 +26,15 @@ import {
   clearUiMemory,
   readUiMemory,
   rememberHybridFrame,
+  rememberLiveMiniMode,
   rememberLiveMiniTurnSeconds,
   rememberLivePlanAzimuth,
 } from "../../app/uiMemory.js";
 import { sliderFromTurnSeconds } from "../liveMiniView.js";
 import { POLAR_SCENE_OFF_NOTE } from "../livePolar.js";
 import { deviceSession } from "../../device/deviceSession.js";
+import { STALE_DETECTION_NOTE } from "../../hybrid/objectSummary.js";
+import { PATTERN_CARD_TITLE, PATTERN_CONSISTENCY_NOTE } from "../cellPattern.js";
 import { LIVE_SURFACE_NAME, clearLiveScene, liveSceneGroup, liveStructuresGroup } from "../liveScene.js";
 import { noiseFloor, noiseFloorText } from "../noiseFloor.js";
 import { RAW_FRAME_NONE } from "../../device/rawFrame.js";
@@ -115,6 +118,9 @@ const LIVE_IDS = [
   "live-stream-status",
   "live-mode-note",
   "live-frame-note",
+  // YERLEŞİM TEŞHİSİ: harita merkezinin SAHA koordinatı (gövde konumunu değiştirmez).
+  "live-placement-note",
+  "live-placement-note-toggle",
   // HAM BAYT TEŞHİS satırı: bildirimin kendi metni + ayrıştırılan alan sayısı.
   "live-frame-raw",
   "live-noise-note",
@@ -136,24 +142,36 @@ const LIVE_IDS = [
   "btn-live-replay-stop",
   "btn-live-clear",
   "btn-live-refit",
+  // 🎯 OTOMATİK KADRAJ anahtarı (kadraj düğmesinin yanında) + tetiklenme satırı.
+  "live-auto-refit",
+  "live-refit-note",
   "btn-live-analyze",
   "btn-live-mode-radar",
   "btn-live-mode-grid",
   "live-auto-analyze",
+  "live-auto-interval",
   "live-replay-speed",
   "live-replay-speed-value",
   "btn-live-replay-prev",
   "btn-live-replay-next",
   "btn-live-mini-side",
   "btn-live-mini-orbit",
+  "btn-live-mini-target",
   "live-mini-canvas",
   "live-mini-speed",
   "live-mini-speed-value",
   "live-mini-note",
+  // TEK 3B EKRAN: kart + gizleme kutusu + geri getirme düğmesi (operatör:
+  // "ekran 2 parça, solda ve sağda").
+  "live-mini-card",
+  "live-mini-merge",
+  "live-mini-restore",
+  "btn-live-mini-restore",
   "btn-live-angle-top",
   "btn-live-angle-oblique",
   "btn-live-angle-side",
   "live-analysis-note",
+  "live-build-up-note",
   "live-leveling-note",
   "live-structure-list",
   // KATLANIR Tespitler kartı: satırlar ilk geldiğinde açılır.
@@ -176,6 +194,8 @@ const LIVE_IDS = [
   "live-void-evidence",
   // Sağ panel 2B haritası: işaretler de bu tuvale çizilir (künye kanıtı yazar).
   "live-plan-canvas",
+  // Desen rozeti kartı: rozete basınca iki turun 3×3 deseni burada açılır.
+  "live-pattern-card",
   "live-plan-note",
   "live-shot-note",
   // CETVEL künyesi ayrı satır: K üstte · 0° = D · ölçek N m (pusula kuzeyi değil).
@@ -647,11 +667,138 @@ describe("CANLI 3D paneli", () => {
     expect(frameNote).toMatch(/ · dikey %\d+$/);
     expect(frameNote).not.toContain("hedef %75 altı");
     expect(frameNote).not.toContain("harita yönü değişti");
+    // YERLEŞİM TEŞHİSİ VARSAYILAN AÇIK: ilk açılışta satır görünür ve sayıyı yazar.
+    expect(els["live-placement-note"].hidden).toBe(false);
+    expect(els["live-placement-note"].textContent).toContain("merkez ");
     expect(liveSceneGroup(state.scene).userData.liveFrame).toEqual({ widthM: 5.1, lengthM: 5.1 });
     expect(readUiMemory().hybridFrame).toEqual({ widthM: 20, lengthM: 10 });
     expect(els["live-mode-note"].textContent).toContain("cihaz akışı sahneye yazılır");
     // Durgun durak yok (4 nokta, hepsi ayrı konumda) → sayı UYDURULMAZ.
     expect(els["live-noise-note"].textContent).toContain("gürültü tabanı ölçülemedi");
+  });
+
+  it("🎯 otomatik kadraj varsayılan AÇIK, anahtarla kapanır ve hatırlanır", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    useGridMode();
+    const box = els["live-auto-refit"];
+    // Varsayılan: açık (operatör kapatmadıkça yeni ölçümde kadraj kurulur).
+    expect(box.checked).toBe(true);
+    expect(readUiMemory().liveAutoRefit).toBe(true);
+    // Kapatma yazılır: karar `uiMemory.liveAutoRefit`ten okunur (tek depo).
+    box.checked = false;
+    box.dispatch("change", { target: box });
+    expect(readUiMemory().liveAutoRefit).toBe(false);
+    // Açma da yazılır; açılınca mevcut içerik beklenmeden kadrajlanır (hata yok).
+    box.checked = true;
+    box.dispatch("change", { target: box });
+    expect(readUiMemory().liveAutoRefit).toBe(true);
+  });
+
+  it("🎯 otomatik kadraj: kamera durunca (veri değişmese de) bir kez kurar, panelde yazar, doluluğu silmez", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    useGridMode();
+    // Kamera hareketini GERÇEK panel dinleyicisiyle ölç: controls'e `start`/`end`
+    // veren bir dinleyici kaydı kurulur (`watchCameraGestures` bunu okur).
+    const handlers = {};
+    state.controls.addEventListener = (type, fn) => {
+      (handlers[type] ||= []).push(fn);
+    };
+    const fire = (type) => (handlers[type] || []).forEach((fn) => fn());
+
+    points = [point(0, 0), point(5, 0), point(0, 5), point(5, 5)];
+    tickLivePanel();
+    flushFrames(2);
+    // ÖLÇÜLEN doluluk satırı çizimden sonra var (dikey %N).
+    expect(els["live-frame-note"].textContent).toMatch(/dikey %\d+/);
+
+    vi.useFakeTimers();
+    // Operatör kamerayı oynatıp bırakır — YENİ VERİ YOK (puanlar değişmedi).
+    fire("start");
+    fire("end");
+    expect(els["live-refit-note"].hidden).toBe(false);
+    expect(els["live-refit-note"].textContent).toContain("2,5 s sonra kadraj kurulacak");
+    vi.advanceTimersByTime(2700);
+    vi.useRealTimers();
+
+    // Tetiklendi ve panelde GÖRÜNÜR yazıyor (operatör "kuruldu mu?" okuyabilir).
+    expect(els["live-refit-note"].hidden).toBe(false);
+    expect(els["live-refit-note"].textContent).toContain("🎯 otomatik kadraj · kamera durdu");
+    // Doluluk teşhisi SİLİNMEDİ (ölçülen sayı satırda kalır).
+    expect(els["live-frame-note"].textContent).toMatch(/dikey %\d+/);
+
+    // SÜREN hareket kadrajı beklemez: yeni `start` bekleyen zamanlayıcıyı iptal eder.
+    vi.useFakeTimers();
+    fire("end");
+    fire("start");
+    vi.advanceTimersByTime(3000);
+    vi.useRealTimers();
+    expect(els["live-refit-note"].textContent).toContain("kadraj kurulacak");
+  });
+
+  it("🎯 otomatik kadraj kapalıyken kamera duruşu kadraj kurmaz", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    useGridMode();
+    const handlers = {};
+    state.controls.addEventListener = (type, fn) => {
+      (handlers[type] ||= []).push(fn);
+    };
+    const fire = (type) => (handlers[type] || []).forEach((fn) => fn());
+    const box = els["live-auto-refit"];
+    box.checked = false;
+    box.dispatch("change", { target: box });
+
+    points = [point(0, 0), point(5, 0), point(0, 5), point(5, 5)];
+    tickLivePanel();
+    flushFrames(2);
+    vi.useFakeTimers();
+    fire("start");
+    fire("end");
+    expect(els["live-refit-note"].hidden).toBe(true);
+    vi.advanceTimersByTime(3000);
+    vi.useRealTimers();
+    expect(els["live-refit-note"].hidden).toBe(true);
+  });
+
+  it("yerleşim teşhis satırı varsayılan AÇIK, anahtarla kapanır ve hatırlanır", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    useGridMode();
+    points = [point(0, 0), point(5, 0), point(0, 5), point(5, 5)];
+    tickLivePanel();
+    flushFrames(2);
+
+    const note = els["live-placement-note"];
+    const toggle = els["live-placement-note-toggle"];
+    // Varsayılan: açık + görünür + sayı yazılı (ilk açılışta teşhis hazır).
+    expect(toggle.checked).toBe(true);
+    expect(note.hidden).toBe(false);
+    // KISA ek: yalnız kayma (çerçeve notu aynı satırda, tekrar edilmez).
+    expect(note.textContent).toContain("merkez ");
+    expect(note.textContent).not.toContain("çerçeve");
+    expect(readUiMemory().livePlacementNote).toBe(true);
+    // Sahnedeki KAYMA OKU aynı anahtardan doğar (satır gizliyken ok da olmaz).
+    const arrow = () => liveSceneGroup(state.scene).getObjectByName("livePlacementArrow");
+    expect(arrow()).toBeTruthy();
+
+    // Kapanınca metin TEMİZLENİR: kapanan teşhisin bayat sayısı ekranda kalmaz.
+    toggle.checked = false;
+    toggle.dispatch("change", { target: toggle });
+    expect(note.hidden).toBe(true);
+    expect(note.textContent).toBe("");
+    expect(readUiMemory().livePlacementNote).toBe(false);
+    // Ok da KALKAR: gizli teşhis sahnede kalmaz.
+    expect(arrow()).toBeFalsy();
+
+    // Yeniden açılınca satır HEMEN yazılır (yeni tur beklenmez).
+    toggle.checked = true;
+    toggle.dispatch("change", { target: toggle });
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toContain("merkez ");
+    expect(readUiMemory().livePlacementNote).toBe(true);
+    expect(arrow()).toBeTruthy();
   });
 
   it("veri gelince boşluk çizim kartı AÇILIR (düğme pasif kalmaz)", async () => {
@@ -1918,6 +2065,49 @@ describe("CANLI 3D paneli", () => {
     expect(els["live-replay-status"].textContent).toBe("cihaz-ble.bin · 120 B · 3 ölçüm noktası");
   });
 
+  it("KAYIT KÜNYESİNDEKİ eşleme ve çerçeve oynatmada İLK tercihtir", async () => {
+    const { loadLiveRecording } = await loadPanel();
+    // 5 sütunlu başlıksız kayıt: hazır 12 kanallı profile de legacy 6 sütun
+    // düzenine de uymaz → nokta YALNIZ künyedeki eşlemeyle çıkar.
+    const rows = [
+      [10, 20, 30, 100, 200],
+      [11, 21, 31, 101, 201],
+      [12, 22, 32, 102, 202],
+    ];
+    recordingFile = {
+      path: "C:/kayit/cihaz-ble.bin",
+      fileName: "cihaz-ble.bin",
+      bytes: 120,
+      totalBytes: 120,
+      truncated: false,
+      transport: "ble",
+      port: null,
+      // 0.4.531: kayıt anındaki çözüm izleri (Rust künyesinden okunur).
+      fieldRoles: { x_pos: "#1", y_pos: "#2", bx: "#3", by: "#4", bz: "#5" },
+      unit: "cm",
+      mappingKey: "ble:PROTON",
+      frame: { widthM: 9, lengthM: 9, square: true },
+      base64: Buffer.from(`${rows.map((r) => r.join(",")).join("\r\n")}\r\n`, "utf8")
+        .toString("base64"),
+    };
+    // Ortamda BAŞKA bir eşleme kayıtlı: künye onu ezmeli (aksi hâlde noktalar
+    // yanlış sütunlardan okunur ve "eşleme uygulandı" notu yanıltırdı).
+    savedRoles = {
+      "ble:PROTON": { x_pos: "#2", y_pos: "#3", bx: "#4", by: "#5", bz: "#1" },
+    };
+    await loadLiveRecording("C:/kayit/cihaz-ble.bin");
+
+    expect(els["live-replay-status"].textContent).toBe("cihaz-ble.bin · 120 B · 3 ölçüm noktası");
+    // Hangi kaynaktan çözüldüğü ÖLÇÜLEN gerekçeyle yazılır.
+    expect(els["live-replay-note"].textContent).toContain("kayıt künyesindeki çözüm izleri");
+    // Çerçeve de kayıttan: plan künyenin 9 × 9 m çerçevesinden kurulur ve satır
+    // bunu yazar (arayüz belleğindeki 20 × 10 tercihi ezilir).
+    vi.useFakeTimers();
+    els["btn-live-replay-start"].click();
+    expect(els["live-frame-note"].textContent).toContain("Çerçeve 9.0 × 9.0 m · kayıttan");
+    vi.advanceTimersByTime(120 * 3);
+  });
+
   it("aynı taşımada iki eşleme varsa nokta uydurulmaz, sebep yazılır", async () => {
     const { loadLiveRecording } = await loadPanel();
     // 5 sütun: ne hazır 12 kanallı profile ne de legacy 6 sütun düzenine uyar —
@@ -2153,12 +2343,24 @@ describe("CANLI 3D paneli", () => {
   });
 
   it("sağ panel 3B kartı: AÇILIŞTA dönen kamera, yan görünüm düğmeyle (tek görünüm)", async () => {
+    clearUiMemory();
     const { tickLivePanel } = await loadPanel();
     globalThis.document.body.dataset.module = "live";
+    // VARSAYILAN TEK 3B EKRAN (0.4.548): kart gizli, ikinci GL bağlamı YOK.
+    expect(els["live-mini-card"].hidden).toBe(true);
+    expect(els["live-mini-restore"].hidden).toBe(false);
+    expect(miniViews).toHaveLength(0);
+    // Geri getirme düğmesi KARTIN YERİNDE: aynı görünüm buradan kurulur.
+    els["btn-live-mini-restore"].click();
+    expect(els["live-mini-card"].hidden).toBe(false);
+    expect(els["live-mini-restore"].hidden).toBe(true);
     // Bind anında CANLI grubu yok: dürüst not, uydurma iddia yok.
     expect(els["live-mini-note"].textContent).toBe("canlı sahne yok — 3B görünüm boş");
     expect(miniViews).toHaveLength(1);
-    expect(miniViews[0].started).toBe(1);
+    // Geri getirme bir kez başlatır; panelin kendi açılış yolu bir kez daha
+    // çağırır — gerçek `start()` idempotenttir (running ise false döner), yani
+    // ikinci çağrı ikinci bir kare döngüsü AÇMAZ; sayacı yalnız çağrı sayısıdır.
+    expect(miniViews[0].started).toBe(2);
     // Varsayılan kip görünüme de geçer: kart kendiliğinden döner.
     expect(miniViews[0].mode).toBe("orbit");
     expect(els["btn-live-mini-orbit"].attrs["aria-pressed"]).toBe("true");
@@ -2184,9 +2386,91 @@ describe("CANLI 3D paneli", () => {
     expect(els["live-mini-note"].textContent).toContain("dönen kamera · 30 sn/tur");
   });
 
-  it("kutup kipi 3B önizlemeyi KAPATIR, sebebini yazar, metre kipinde geri açar", async () => {
+  it("hedef düğmesi MİNİ kamerayı hedefe çevirir; ana kamera DEĞİŞMEZ", async () => {
+    clearUiMemory();
     const { tickLivePanel } = await loadPanel();
     globalThis.document.body.dataset.module = "live";
+    // Kart varsayılan olarak gizli: mini kamera sınaması kartı geri getirir.
+    els["btn-live-mini-restore"].click();
+    points = dipScan();
+    tickLivePanel();
+    // Bakış yönü düz nesne döner (`{x,y,z}`): alanlar kopyalanır.
+    const before = { ...viewDirection() };
+
+    els["btn-live-mini-target"].click();
+    expect(miniViews[0].mode).toBe("target");
+    expect(els["btn-live-mini-target"].attrs["aria-pressed"]).toBe("true");
+    expect(els["btn-live-mini-orbit"].attrs["aria-pressed"]).toBe("false");
+    expect(els["btn-live-mini-side"].attrs["aria-pressed"]).toBe("false");
+    expect(els["live-mini-note"].textContent).toContain("hedef kamerası");
+    // Hedef kamerası AYRI kameradır: ana sahnenin bakış yönü aynı kalır.
+    const after = viewDirection();
+    expect(Math.abs(after.x - before.x)).toBeLessThan(1e-9);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(1e-9);
+    expect(Math.abs(after.z - before.z)).toBeLessThan(1e-9);
+  });
+
+  it("seçili mini kip OTURUMLAR ARASI hatırlanır; bozuk kayıt varsayılana döner", async () => {
+    clearUiMemory();
+    const { tickLivePanel, stopLivePanel, bindLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    // Kart varsayılan gizli (tek 3B ekran): kip sınaması için geri getir.
+    els["btn-live-mini-restore"].click();
+    points = dipScan();
+    tickLivePanel();
+    expect(miniViews[0].mode).toBe("orbit");
+
+    // Operatör hedef kamerasını seçti: tercih arayüz belleğine yazılır.
+    els["btn-live-mini-target"].click();
+    expect(readUiMemory().liveMiniMode).toBe("target");
+
+    // Sonraki açılış: AYNI kip ve aynı düğme durumu (ikinci kip kuralı yok).
+    stopLivePanel();
+    miniViews = [];
+    bindLivePanel({
+      readPoints,
+      readRecording,
+      readLibrary,
+      openFolder,
+      readSavedRoles,
+      saveLabel,
+      readLabels,
+      readLabelSummary,
+      createMiniView,
+    });
+    els["btn-live-mini-restore"].click();
+    tickLivePanel();
+    expect(miniViews[0].mode).toBe("target");
+    expect(els["btn-live-mini-target"].attrs["aria-pressed"]).toBe("true");
+    expect(els["btn-live-mini-orbit"].attrs["aria-pressed"]).toBe("false");
+
+    // Bilinmeyen kayıt: kip UYDURULMAZ — sözlüğün varsayılanı açılır.
+    stopLivePanel();
+    rememberLiveMiniMode("bilinmeyen-kip");
+    miniViews = [];
+    bindLivePanel({
+      readPoints,
+      readRecording,
+      readLibrary,
+      openFolder,
+      readSavedRoles,
+      saveLabel,
+      readLabels,
+      readLabelSummary,
+      createMiniView,
+    });
+    els["btn-live-mini-restore"].click();
+    tickLivePanel();
+    expect(miniViews[0].mode).toBe("orbit");
+    expect(els["btn-live-mini-orbit"].attrs["aria-pressed"]).toBe("true");
+  });
+
+  it("kutup kipi 3B önizlemeyi KAPATIR, sebebini yazar, metre kipinde geri açar", async () => {
+    clearUiMemory();
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    // Kart varsayılan gizli: kutup kipi sınaması kartı geri getirir.
+    els["btn-live-mini-restore"].click();
     points = [point(0, 0), point(5, 5)];
     tickLivePanel();
     expect(els["live-mini-canvas"].hidden).toBe(false);
@@ -2217,14 +2501,19 @@ describe("CANLI 3D paneli", () => {
     expect(els["live-plan-ruler-note"].textContent).toContain("cetvel: K üstte");
     expect(els["live-mini-note"].textContent).toContain("dönen kamera · 30 sn/tur");
     expect(miniViews).toHaveLength(1);
-    expect(miniViews[0].started).toBe(2);
+    // Kutup→metre dönüşü bir kez başlatır (restore + panel yolu; `start()`
+    // idempotent — ikinci çağrı yeni döngü açmaz).
+    expect(miniViews[0].started).toBe(3);
     expect(els["live-mini-speed"].disabled).toBe(false);
     expect(els["btn-live-mini-orbit"].disabled).toBe(false);
   });
 
   it("tur hızı çubuğu: görünüm + not + kayıt, sonraki açılışta aynı yerde", async () => {
+    clearUiMemory();
     const { tickLivePanel, stopLivePanel, bindLivePanel } = await loadPanel();
     globalThis.document.body.dataset.module = "live";
+    // Kart varsayılan gizli (tek 3B ekran): tur sınaması kartı geri getirir.
+    els["btn-live-mini-restore"].click();
     points = [point(0, 0), point(5, 5)];
     tickLivePanel();
     // Varsayılan tur 30 sn; çubuk konumu AYNI değerden türer (ters çevrim).
@@ -2259,6 +2548,7 @@ describe("CANLI 3D paneli", () => {
       readLabelSummary,
       createMiniView,
     });
+    els["btn-live-mini-restore"].click();
     tickLivePanel();
     expect(miniViews).toHaveLength(1);
     expect(miniViews[0].turnSeconds).toBe(120);
@@ -2281,6 +2571,7 @@ describe("CANLI 3D paneli", () => {
       readLabelSummary,
       createMiniView,
     });
+    els["btn-live-mini-restore"].click();
     tickLivePanel();
     expect(miniViews[0].turnSeconds).toBe(30);
     expect(els["live-mini-speed-value"].textContent).toBe("30 sn/tur");
@@ -2304,12 +2595,41 @@ describe("CANLI 3D paneli", () => {
       readLabelSummary,
       createMiniView,
     });
+    // Kart varsayılan gizli: kurulum denemesi kart geri getirilince koşar.
+    els["btn-live-mini-restore"].click();
     tickLivePanel();
     expect(miniViews).toHaveLength(0);
     expect(els["live-mini-note"].textContent).toBe("3B görünüm kurulamadı: WebGL bağlamı açılamadı");
     // Kip düğmesi yine çalışır; not yine SEBEBİ söyler (kart ölü değil).
     els["btn-live-mini-orbit"].click();
     expect(els["live-mini-note"].textContent).toBe("3B görünüm kurulamadı: WebGL bağlamı açılamadı");
+  });
+
+  it("tek 3B ekran VARSAYILAN: kart gizli, ikinci GL bağlamı yok, geri getirme yerinde", async () => {
+    clearUiMemory();
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    points = [point(0, 0), point(5, 5)];
+    tickLivePanel();
+    // Varsayılan: tek 3B ekran — kart gizli, ikinci tuval HİÇ kurulmadı.
+    expect(els["live-mini-card"].hidden).toBe(true);
+    expect(els["live-mini-restore"].hidden).toBe(false);
+    expect(els["live-mini-merge"].checked).toBe(true);
+    expect(miniViews).toHaveLength(0);
+    // Kutu kaldırılınca kart geri gelir ve tercih YALNIZ gerçek false yazılır.
+    els["live-mini-merge"].checked = false;
+    els["live-mini-merge"].dispatch("change", { target: els["live-mini-merge"] });
+    expect(els["live-mini-card"].hidden).toBe(false);
+    expect(els["live-mini-restore"].hidden).toBe(true);
+    expect(miniViews).toHaveLength(1);
+    expect(readUiMemory().liveMiniMerged).toBe(false);
+    // Yeniden birleştir: kart gizlenir, çizim DURUR.
+    els["live-mini-merge"].checked = true;
+    els["live-mini-merge"].dispatch("change", { target: els["live-mini-merge"] });
+    expect(els["live-mini-card"].hidden).toBe(true);
+    expect(els["live-mini-restore"].hidden).toBe(false);
+    expect(readUiMemory().liveMiniMerged).toBe(true);
+    expect(miniViews[0].stopped).toBeGreaterThan(0);
   });
 
   it("kamera açısı ön ayarı yükselişi değiştirir ve YATAY yönü korur", async () => {
@@ -2346,6 +2666,7 @@ describe("CANLI 3D paneli", () => {
     globalThis.document.body.dataset.module = "live";
     points = dipScan([{ x: 1, y: 1, peak: 900, sigma: 0.5 }]);
     tickLivePanel();
+    await flushAutoAnalyze();
 
     // Düğmeye BASMADAN analiz koştu (anahtar varsayılan açık).
     const note = () => els["live-analysis-note"].textContent;
@@ -2353,16 +2674,51 @@ describe("CANLI 3D paneli", () => {
     expect(els["live-structure-list"].children.length).toBeGreaterThan(0);
 
     vi.useFakeTimers();
-    // Yeni hücre + 700 ms dolmadı: satır tazelemenin BEKLEDİĞİNİ söyler.
+    // Yeni hücre ama ARALIK (2,5 s) dolmadı: satır tazelemenin BEKLEDİĞİNİ söyler.
     points = [...points, point(3.6, 3.6, 130), point(-3.6, -3.4, 128)];
     tickLivePanel();
     expect(note()).toContain("eş zamanlı tazeleniyor");
 
     // Aralık doldu ve veri yine büyüdü → tazelendi (satır \"yeniden analiz
     // edin\" demez: sonuç artık ekrandaki hücrelerle aynı).
-    vi.advanceTimersByTime(800);
+    // Aralık `AUTO_ANALYZE_MIN_INTERVAL_MS` = 2 500 ms (eski 700 ms'lik bekleme
+    // artık tazeleme TETİKLEMEZ — değer değişirse burası da değişir).
+    vi.advanceTimersByTime(2600);
     points = [...points, point(3.7, 3.5, 132), point(-3.7, -3.5, 126)];
     tickLivePanel();
+    await flushAutoAnalyze();
+    expect(note()).not.toContain("veri değişti");
+    expect(note()).toContain("analiz:");
+    vi.useRealTimers();
+  });
+
+  it("eş zamanlı analiz aralığı SEÇİCİDEN gelir (2,5 s varsayılan · 5 s beklemede)", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    points = dipScan([{ x: 1, y: 1, peak: 900, sigma: 0.5 }]);
+    tickLivePanel();
+    await flushAutoAnalyze();
+    const note = () => els["live-analysis-note"].textContent;
+    expect(note()).toContain("analiz:");
+
+    // Seçici 5 s'de: kapı artık varsayılan 2,5 s ile DEĞİL seçilen aralıkla bekler.
+    els["live-auto-interval"].value = "5000";
+    vi.useFakeTimers();
+    points = [...points, point(3.6, 3.6, 130), point(-3.6, -3.4, 128)];
+    tickLivePanel();
+    expect(note()).toContain("eş zamanlı tazeleniyor");
+
+    // 2,6 s geçti: varsayılan aralıkta tazelenirdi — 5 s seçili olduğu için BEKLER.
+    vi.advanceTimersByTime(2600);
+    points = [...points, point(3.7, 3.5, 132), point(-3.7, -3.5, 126)];
+    tickLivePanel();
+    expect(note()).toContain("eş zamanlı tazeleniyor");
+
+    // 5 s doldu ve veri büyüdü → tazelendi (satır "veri değişti" demez).
+    vi.advanceTimersByTime(2600);
+    points = [...points, point(3.8, 3.4, 134), point(-3.8, -3.6, 124)];
+    tickLivePanel();
+    await flushAutoAnalyze();
     expect(note()).not.toContain("veri değişti");
     expect(note()).toContain("analiz:");
     vi.useRealTimers();
@@ -2373,6 +2729,7 @@ describe("CANLI 3D paneli", () => {
     globalThis.document.body.dataset.module = "live";
     points = dipScan([{ x: 1, y: 1, peak: 900, sigma: 0.5 }]);
     tickLivePanel();
+    await flushAutoAnalyze();
     const listEl = els["live-structure-list"];
     expect(listEl.children.length).toBeGreaterThan(0);
     listEl.children[0].click();
@@ -2450,6 +2807,7 @@ describe("CANLI 3D paneli", () => {
       { x: -0.6, y: -1.2, peak: -800, sigma: 0.12 },
     ]);
     tickLivePanel();
+    await flushAutoAnalyze();
     const rows = els["live-structure-list"].children;
     const voidRows = rows.filter((row) => row.classList.contains("obj-row-void"));
     expect(voidRows.length).toBeGreaterThan(0);
@@ -2458,6 +2816,97 @@ describe("CANLI 3D paneli", () => {
     expect(voidRow.textContent.toUpperCase()).toContain("BOŞLUK");
     // Diğer satırlar mavi işaret almaz.
     expect(rows.filter((row) => !voidRows.includes(row)).every((row) => !row.classList.contains("obj-row-void"))).toBe(true);
+  });
+
+  it("önceki turdan korunan satır ayrı ROZET taşır (metinde ikinci kez yazılmaz)", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    points = dipScan([
+      { x: -1.2, y: -1.2, peak: -800, sigma: 0.12 },
+      { x: -0.6, y: -1.2, peak: -800, sigma: 0.12 },
+    ]);
+    tickLivePanel();
+    els["btn-live-analyze"].click();
+    expect(els["live-structure-list"].children.length).toBeGreaterThan(0);
+
+    // Aynı alan YENİDEN TARANIR ama çukur yok: tespit bu turda bulunmaz, defter
+    // onu korur → satır "önceki turdan" rozetiyle kalır. Nokta SAYISI değişir
+    // (yüzey yeniden çizilsin; eşit sayıda tur çizimi atlıyor) ve analiz TURU
+    // düğmeyle koşar (`tickLivePanel` analizi kendiliğinden tekrarlamaz).
+    points = dipScan([]).slice(0, 600);
+    tickLivePanel();
+    els["btn-live-analyze"].click();
+    const rows = [...els["live-structure-list"].children];
+    const stale = rows.filter((row) => row.classList.contains("obj-row-stale"));
+    expect(stale.length).toBeGreaterThan(0);
+    const row = stale[0];
+    const tag = row.children.find((child) => child.classList.contains("obj-stale-tag"));
+    expect(tag).toBeTruthy();
+    expect(tag.textContent).toBe(STALE_DETECTION_NOTE);
+    // Rozet sözcüğü satır metnine İKİNCİ kez yazılmaz (tek görünüm).
+    expect(row.textContent).not.toContain(STALE_DETECTION_NOTE);
+
+    // DURUM SATIRI: korunan tespit sayısı özetle yazılır. Durum satırı yalnız
+    // nokta sayısı değişen turda basıldığı için (`liveFeed` `unchanged` turunda
+    // render atlanır) üçüncü tur farklı sayıyla kurulur; analiz tekrarlanmaz,
+    // yani sayı hâlâ aynı defter turundan gelir.
+    points = dipScan([]).slice(0, 580);
+    tickLivePanel();
+    const streamText = els["live-stream-status"].textContent;
+    expect(streamText).toContain(`${stale.length} tespit ${STALE_DETECTION_NOTE}`);
+  });
+
+  it("desen tutarlılığı rozeti aynı satırın İKİNCİ turunda doğar", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    // Geniş bir çukur alanı (3×3 nokta): tespit kutusu ≥3 kutu dolduracak kadar
+    // hücre kaplar — korelasyon ancak o zaman ölçülebilir. İki turda da AYNI
+    // saha taranır (satır yeniden ölçülür); nokta sayısı farklı ki yüzey çizilsin.
+    const voidArea = () => dipScan(
+      [-0.8, -0.3, 0.2].flatMap((x) => [-0.8, -0.3, 0.2].map((y) => ({ x, y, peak: -900, sigma: 0.18 }))),
+    );
+    // Aynı alan İKİ analiz turunda ölçülür (tur sınırı 🔎; açılışta eş zamanlı
+    // analiz de çalışabildiği için "ilk turda yok" iddiası ÖLÇÜLMEZ).
+    points = voidArea();
+    tickLivePanel();
+    els["btn-live-analyze"].click();
+    expect(els["live-structure-list"].children.length).toBeGreaterThan(0);
+
+    points = voidArea().slice(0, 600);
+    tickLivePanel();
+    els["btn-live-analyze"].click();
+    const tags = [...els["live-structure-list"].children]
+      .flatMap((row) => row.children.filter((child) => child.classList.contains("obj-pattern-tag")));
+    expect(tags.length).toBeGreaterThan(0);
+    expect(tags[0].textContent).toContain(PATTERN_CONSISTENCY_NOTE);
+    expect(tags[0].title).toContain("nesne kanıtı değil");
+
+    // KART: rozete basınca aynı satırın İKİ turdaki 3×3 deseni açılır.
+    const card = els["live-pattern-card"];
+    // Gerçek sayfada kart `hidden` doğar; taklit düğüm varsayılanı `false`
+    // olduğu için başlangıç durumu burada kurulur (panel bunu KAPATMAZ).
+    card.hidden = true;
+    tags[0].click();
+    expect(card.hidden).toBe(false);
+    const head = card.children[0];
+    expect(head.textContent).toBe(PATTERN_CARD_TITLE);
+    const body = card.children[1];
+    // İki sütun (önceki tur · bu tur), her biri 1 başlık + 9 kutuluk ızgara.
+    expect(body.children).toHaveLength(2);
+    for (const column of body.children) {
+      expect(column.children).toHaveLength(2);
+      expect(column.children[1].children).toHaveLength(9);
+      // Ölçülemeyen kutu "0" yazmaz: etiket "—"tir.
+      for (const cell of column.children[1].children) expect(cell.textContent).not.toBe("0");
+    }
+    expect(body.children[0].children[0].textContent).toBe("önceki tur");
+    expect(body.children[1].children[0].textContent).toBe("bu tur");
+    expect(card.children[2].textContent).toContain("ortak kutu");
+    expect(card.children[2].textContent).toContain("nesne kanıtı değil");
+    // Aynı rozete ikinci basış kapatır (ikinci kart yuvası yok).
+    tags[0].click();
+    expect(card.hidden).toBe(true);
+    expect(card.children).toHaveLength(0);
   });
 
   // ── saha etiketi: boşluk satırı doğrulandı/reddedildi (+ etiket dosyası) ──
@@ -2471,6 +2920,19 @@ describe("CANLI 3D paneli", () => {
   };
   const listRowsOf = () => [...els["live-structure-list"].children];
   const tickMs = () => new Promise((resolve) => setTimeout(resolve, 0));
+  /**
+   * Eş zamanlı analiz 3B yüzey çizildikten BİR KARE SONRA koşar
+   * (`scheduleAutoAnalyze`): bekleyen analizi burada boşalt — sahte
+   * zamanlayıcıdaysa sıfır ilerletmek yeter.
+   */
+  const flushAutoAnalyze = async () => {
+    flushFrames(3);
+    if (vi.isFakeTimers()) {
+      vi.advanceTimersByTime(0);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
 
   it("seçili boşluk doğrulandı olarak konumuyla etiket dosyasına yazılır", async () => {
     const { tickLivePanel } = await loadPanel();
@@ -2485,6 +2947,7 @@ describe("CANLI 3D paneli", () => {
       { x: -0.6, y: -1.2, peak: -800, sigma: 0.12 },
     ]);
     tickLivePanel();
+    await flushAutoAnalyze();
     selectVoidRow();
     expect(els["btn-live-verdict-confirmed"].disabled).toBe(false);
 
@@ -2520,6 +2983,7 @@ describe("CANLI 3D paneli", () => {
       { x: -0.6, y: -1.2, peak: -800, sigma: 0.12 },
     ]);
     tickLivePanel();
+    await flushAutoAnalyze();
     selectVoidRow();
 
     els["btn-live-verdict-confirmed"].click();
@@ -2565,6 +3029,7 @@ describe("CANLI 3D paneli", () => {
       { x: -0.6, y: -1.2, peak: -800, sigma: 0.12 },
     ]);
     tickLivePanel();
+    await flushAutoAnalyze();
     selectVoidRow();
     els["btn-live-verdict-confirmed"].click();
     await tickMs();
@@ -2588,6 +3053,7 @@ describe("CANLI 3D paneli", () => {
       { x: -0.6, y: -1.2, peak: -800, sigma: 0.12 },
     ]);
     tickLivePanel();
+    await flushAutoAnalyze();
     selectVoidRow();
     els["btn-live-verdict-confirmed"].click();
     await tickMs();
@@ -2609,6 +3075,7 @@ describe("CANLI 3D paneli", () => {
       { x: -0.6, y: -1.2, peak: -800, sigma: 0.12 },
     ]);
     tickLivePanel();
+    await flushAutoAnalyze();
     selectVoidRow();
     els["btn-live-verdict-confirmed"].click();
     await tickMs();
@@ -2628,7 +3095,7 @@ describe("CANLI 3D paneli", () => {
     // Simetrik çukur (sigma 0,5 m ≈ 4 hücre): simetri yüksek → ODA.
     points = dipScan([{ x: 0, y: 0, peak: -900, sigma: 0.5 }]);
     tickLivePanel();
-    // Eş zamanlı tazeleme 700 ms'de bir koşar: veri değişince analiz ELLE
+    // Eş zamanlı tazeleme 2,5 s'de bir koşar: veri değişince analiz ELLE
     // istenir (yoksa liste önceki sonucu gösterir — ölçüldü).
     els["btn-live-analyze"].click();
     const symmetric = rowText();
