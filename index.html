@@ -2113,23 +2113,37 @@
             </summary>
             <div class="dta-settings" id="radar-panel">
               <div id="radar-status" style="font-size:0.62rem;color:var(--muted);">Ölçüm bekleniyor…</div>
-              <!-- RENK AÇIKLAMASI: haritanın okunuşu. Renklerin kaynağı
-                   `ui/viewer/voxelDepthCloud.js` (derinlik paleti + ANOMALY_COLORS);
-                   buradaki kutular yalnız örnek renkdir, ikinci hesap yok. -->
-              <div id="radar-legend" title="Derinlik: sığ sıcak → derin soğuk · İşaretler: boşluk camgöbeği, metal kırmızı" style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;font-size:0.56rem;color:var(--muted);margin-top:0.3rem;">
+              <!-- RENK AÇIKLAMASI: haritanın okunuşu. Sınıf renkleri TEK paletten
+                   (`hybrid/structureMeshes.STRUCTURE_COLORS`) gelir ve `radar-legend-*
+                   yuvalarına controller tarafından yazılır; burada ikinci renk yok. -->
+              <div id="radar-legend" title="Sınıf rengi türü kodlar; güven durumu biçimle ayrışır: dolu kutu = sınıf güveni ölçüldü, kesikli/soluk = aday (güven düşük), ? = simetri ölçülemedi" style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;font-size:0.56rem;color:var(--muted);margin-top:0.3rem;">
                 <span style="display:inline-flex;align-items:center;gap:0.25rem;">
                   <span style="width:42px;height:8px;border-radius:2px;background:linear-gradient(90deg,#ffb82e,#66d947,#40bfa1,#2672e0);"></span>
                   Derinlik: <span id="radar-legend-depth-bands"></span>
                 </span>
                 <span style="display:inline-flex;align-items:center;gap:0.25rem;">
-                  <span style="width:8px;height:8px;border-radius:50%;background:#33d9ff;"></span>Boşluk
+                  <span id="radar-legend-chamber" style="width:8px;height:8px;border-radius:2px;"></span>
+                  <span id="radar-legend-chamber-label"></span>
                 </span>
                 <span style="display:inline-flex;align-items:center;gap:0.25rem;">
-                  <span style="width:8px;height:8px;border-radius:50%;background:#ff521f;"></span>Metal
+                  <span id="radar-legend-tunnel" style="width:8px;height:8px;border-radius:2px;"></span>
+                  <span id="radar-legend-tunnel-label"></span>
                 </span>
-                <span title="Ölçüm güveni düşükse nokta nötre doğru soluklaşır">soluk = düşük güven</span>
+                <span style="display:inline-flex;align-items:center;gap:0.25rem;">
+                  <span id="radar-legend-metal" style="width:8px;height:8px;border-radius:2px;"></span>
+                  <span id="radar-legend-metal-label"></span>
+                </span>
+                <span style="display:inline-flex;align-items:center;gap:0.25rem;">
+                  <span id="radar-legend-void" style="width:8px;height:8px;border-radius:2px;"></span>
+                  <span id="radar-legend-void-label"></span>
+                </span>
+                <span title="Dolu kutu: sınıf güveni ölçüldü · kesikli/soluk: YAPI ADAYI (güven düşük) · ?: SINIF BELİRSİZ (simetri ölçülemedi)">dolu = güven ölçüldü · kesikli = aday · ? = ölçülemedi</span>
+                <span title="Ölçüm güveni düşükse nokta nötre doğru soluklaşır">soluk nokta = düşük ölçüm güveni</span>
                 <span title="Zemin ızgarası 1 m aralıklıdır; ölçülen metraj durum satırında yazar">ızgara 1 m</span>
               </div>
+              <!-- SEÇİLEN TESPİT: sınıf + simetri + güven + gerekçe. İçerik
+                   `hybrid/detectionClass.detectionCardModel`ten basılır. -->
+              <div id="radar-selection-card" hidden style="margin-top:0.4rem;padding:0.35rem 0.45rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(8,12,16,0.55);font-size:0.6rem;"></div>
               <div class="btn-row" style="margin-top:0.45rem;">
                 <button type="button" id="radar-layer-toggle" class="mil compact">Katmanı kapat</button>
                 <button type="button" id="radar-fit" class="mil compact" title="Kamerayı ÖLÇÜLEN yayılıma sığdır (tek seferlik; otomatik kadraj değil)">⛶ Veriye sığdır</button>

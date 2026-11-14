@@ -11,12 +11,19 @@ import * as THREE from "three";
 import { state } from "../app/state.js";
 import { invalidate, onPreRender, offPreRender } from "./scene.js";
 import { normalizeLegacyResult } from "./legacyNormalize.js";
-import { buildAnomalyOutlines, buildAnomalyPoints, buildDepthCloudData, measuredExtent } from "./voxelDepthCloud.js";
+import {
+  buildAnomalyOutlines,
+  buildAnomalyPoints,
+  buildDepthCloudData,
+  measuredExtent,
+  unknownAnomalyPositions,
+} from "./voxelDepthCloud.js";
 
 export const VOXEL_RADAR_LAYER_NAME = "voxelRadarLayer";
 export const VOXEL_POINTS_NAME = "voxelRadarPoints";
 export const VOXEL_ANOMALY_NAME = "voxelRadarAnomalies";
 export const VOXEL_ANOMALY_OUTLINE_NAME = "voxelRadarAnomalyOutlines";
+export const VOXEL_UNKNOWN_LABEL_NAME = "voxelRadarUnknownLabels";
 export const VOXEL_GRID_NAME = "voxelRadarGrid";
 export const VOXEL_STRATA_NAME = "voxelRadarStrata";
 export const VOXEL_CALIBRATION_NAME = "voxelRadarCalibration";
@@ -575,6 +582,23 @@ export function addVoxelRadar(options = {}) {
       outlineMesh.name = VOXEL_ANOMALY_OUTLINE_NAME;
       _voxelLayer.add(outlineMesh);
     }
+
+    // SINIF BELİRSİZ: kutu yok ("sınıf ölçüldü" demek olurdu); noktanın üstünde
+    // küçük bir "?" etiketi. Etiket yalnız simetri ölçülemediğinde doğar.
+    const unknown = unknownAnomalyPositions(merged.anomalies || []);
+    if (unknown.length > 0) {
+      const labelGroup = new THREE.Group();
+      labelGroup.name = VOXEL_UNKNOWN_LABEL_NAME;
+      const sprite = makeQuestionSprite();
+      if (sprite) {
+        for (const point of unknown) {
+          const clone = sprite.clone();
+          clone.position.set(point.x, point.y + 0.65, point.z);
+          labelGroup.add(clone);
+        }
+      }
+      if (labelGroup.children.length > 0) _voxelLayer.add(labelGroup);
+    }
   }
 
   // METRİK ZEMİN IZGARASI: 1 m aralıklı referans. Yalnız ÖLÇÜM varken çizilir
@@ -615,6 +639,34 @@ export function addVoxelRadar(options = {}) {
 
   invalidate();
   return _voxelLayer;
+}
+
+/** "?" etiketi için canvas dokusu (SINIF BELİRSİZ tespitler). */
+function makeQuestionSprite() {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "rgba(8,12,16,0.72)";
+  ctx.beginPath();
+  ctx.arc(32, 32, 30, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#c9d6e2";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 40px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("?", 32, 34);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(0.85, 0.85, 0.85);
+  return sprite;
 }
 
 /** Voksel Radar Katmanını Güvenle Kaldır */

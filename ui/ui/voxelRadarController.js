@@ -11,8 +11,16 @@
  * Ölçüm yokken canlı kaynak BOŞ kalır; HUD "0" yazar, uydurma dolgu çizilmez.
  */
 
+import * as THREE from "three";
 import { state } from "../app/state.js";
 import { ensureViewer, invalidate } from "../viewer/scene.js";
+import { STRUCTURE_COLORS } from "../hybrid/structureMeshes.js";
+import {
+  DETECTION_CLASS_KEYS,
+  detectionCardModel,
+  detectionClassWord,
+  formatDetectionClassCounts,
+} from "../hybrid/detectionClass.js";
 import {
   addVoxelRadar,
   removeVoxelRadar,
@@ -41,6 +49,8 @@ let _cameraLockTimer = null;
 let _lastFrame = 0;
 let _lastFpsTime = performance.now();
 let _fps = null;
+let _selectedAnomaly = null;
+let _selectionBound = false;
 
 /**
  * GERÇEK FPS: renderer'ın kendi kare sayacından (`info.render.frame`) ölçülür.
@@ -95,13 +105,12 @@ export function voxelRadarSourceStatus() {
   }
   const label = String(state.voxelRadarRecordingLabel || "").trim();
   if (count <= 0) return "Ölçülen derinlik hücresi yok — harita boş";
-  // Renk açıklaması tespit sayısıyla birlikte: boşluk camgöbeği, metal kırmızı.
+  // SINIF SAYAÇLARI TEK KAYNAKTAN (`detectionClass.formatDetectionClassCounts`):
+  // dört sınıf her zaman yazılır, toplam tespit sayısına eşittir; oda/tünel
+  // "metal" sayılmaz.
   const anomalies = Array.isArray(state.voxelRadarAnomalies) ? state.voxelRadarAnomalies : [];
-  const voidCount = anomalies.filter((d) => d?.type === "void").length;
-  const metalCount = anomalies.length - voidCount;
-  const anomalyNote = anomalies.length > 0
-    ? ` · ${voidCount} boşluk (camgöbeği) · ${metalCount} metal (kırmızı)`
-    : "";
+  const counts = formatDetectionClassCounts(anomalies);
+  const anomalyNote = counts ? ` · ${counts}` : "";
   // ÖLÇÜLEN metraj + ızgara aralığı: harita büyüyüp küçüldüğü için sayı şart.
   const extent = measuredExtent(state.voxelRadarDepthCells || [], state.voxelRadarFrame);
   const scaleNote = extent
@@ -166,6 +175,14 @@ export function syncVoxelRadarUi(get = (id) => document.getElementById(id)) {
   // Legend derinlik bantları: metre sınırları TEK kaynaktan (`voxelDepthCloud`).
   const bandsEl = get("radar-legend-depth-bands");
   if (bandsEl) bandsEl.textContent = depthBandLegendText();
+  // Legend sınıf renkleri TEK paletten (`STRUCTURE_COLORS`), sözcükler
+  // `detectionClass`ten — burada ikinci renk/sözlük yazılmaz.
+  for (const key of DETECTION_CLASS_KEYS) {
+    const swatch = get(`radar-legend-${key}`);
+    if (swatch) swatch.style.background = `#${(STRUCTURE_COLORS[key] || 0xffffff).toString(16).padStart(6, "0")}`;
+    const label = get(`radar-legend-${key}-label`);
+    if (label) label.textContent = detectionClassWord({ type: key });
+  }
   // Sekme panelindeki katman düğmesi (HUD'ı kapatınca yeniden açma yolu).
   const layerBtn = get("radar-layer-toggle");
   if (layerBtn) layerBtn.textContent = active ? "Katmanı kapat" : "Katmanı aç";
@@ -298,6 +315,7 @@ export function openVoxelRadarPanel(get = (id) => document.getElementById(id)) {
 /** Sekmeden çıkış: katmanı kaldır (sahne temiz kalır). */
 export function closeVoxelRadarPanel(get = (id) => document.getElementById(id)) {
   removeVoxelRadar();
+  clearRadarSelection(get);
   if (_relayRowsTimer) {
     clearInterval(_relayRowsTimer);
     _relayRowsTimer = null;
@@ -348,8 +366,88 @@ export async function loadRadarRecording(path, { fileName = "", readRecording = 
   return result;
 }
 
+function escapeRadarText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[ch]));
+}
+
+/** Seçilen tespitin kartı — metin/alanlar `detectionClass.detectionCardModel`ten. */
+export function radarSelectionCardHtml(det) {
+  const model = detectionCardModel(det || {});
+  const hex = STRUCTURE_COLORS[model.classKey];
+  const color = Number.isFinite(hex) ? `#${hex.toString(16).padStart(6, "0")}` : "#c9d6e2";
+  const rows = model.fields
+    .map((field) => `<div style="display:flex;gap:0.4rem;padding:0.08rem 0;"><span style="min-width:4.6rem;color:var(--muted);">${escapeRadarText(field.label)}</span><span>${escapeRadarText(field.value)}</span></div>`)
+    .join("");
+  return `<div style="display:flex;align-items:center;gap:0.35rem;margin-bottom:0.25rem;"><span style="width:9px;height:9px;border-radius:2px;background:${color};"></span><strong style="font-size:0.66rem;">${escapeRadarText(model.title)}</strong></div>`
+    + `<div style="font-size:0.58rem;color:var(--muted);margin-bottom:0.25rem;">${escapeRadarText(model.line)}</div>`
+    + `<div style="font-size:0.58rem;">${rows}</div>`;
+}
+
+function clearRadarSelection(get = (id) => document.getElementById(id)) {
+  _selectedAnomaly = null;
+  const card = get("radar-selection-card");
+  if (card) {
+    card.innerHTML = "";
+    card.hidden = true;
+  }
+}
+
+function showRadarSelection(det, get = (id) => document.getElementById(id)) {
+  _selectedAnomaly = det || null;
+  const card = get("radar-selection-card");
+  if (!card) return;
+  if (!det) {
+    clearRadarSelection(get);
+    return;
+  }
+  card.innerHTML = radarSelectionCardHtml(det);
+  card.hidden = false;
+}
+
+/**
+ * Haritada tespit seçimi: ekran koordinatına en yakın ÖLÇÜLMÜŞ tespit.
+ * Noktalar shader ile çizildiği için THREE.Raycaster yerine projeksiyon
+ * kullanılır (aynı kamera, ikinci bir sahne kuralı yok).
+ */
+function pickRadarAnomaly(event, get = (id) => document.getElementById(id)) {
+  if (!isVoxelRadarActive() || !state.camera || !state.renderer?.domElement) return;
+  const anomalies = Array.isArray(state.voxelRadarAnomalies) ? state.voxelRadarAnomalies : [];
+  if (anomalies.length === 0) return;
+  const rect = state.renderer.domElement.getBoundingClientRect?.();
+  if (!rect || rect.width <= 0 || rect.height <= 0) return;
+  const pointer = new THREE.Vector2(
+    ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    -((event.clientY - rect.top) / rect.height) * 2 + 1,
+  );
+  let best = null;
+  let bestPx = 26; // dokunmatik için cömert hedef; hiçbiri yoksa temizle
+  for (const det of anomalies) {
+    const v = new THREE.Vector3(Number(det.x) || 0, Number(det.y) || 0, Number(det.z) || 0).project(state.camera);
+    if (v.z < -1 || v.z > 1) continue;
+    const sx = (v.x + 1) * 0.5 * rect.width;
+    const sy = (1 - v.y) * 0.5 * rect.height;
+    const px = Math.hypot(event.clientX - rect.left - sx, event.clientY - rect.top - sy);
+    if (px <= bestPx) {
+      best = det;
+      bestPx = px;
+    }
+  }
+  showRadarSelection(best, get);
+}
+
+function bindRadarSelection(get = (id) => document.getElementById(id)) {
+  if (_selectionBound) return;
+  const host = get("viewer");
+  if (!host?.addEventListener) return;
+  _selectionBound = true;
+  host.addEventListener("click", (event) => pickRadarAnomaly(event, get));
+}
+
 export function bindVoxelRadarControls({ get = (id) => document.getElementById(id), setStatus = () => {} } = {}) {
-  // 1. Tek Aç/Kapa: sol menüdeki katman düğmesi (sahne üstü düğmeler kaldırıldı).
+  bindRadarSelection(get);
+  // 1. Tek Aç/Kapa: sol menüdeki katman düğmesi (sahne üst düğmeler kaldırıldı).
   const handleToggle = () => {
     ensureViewer();
     const active = toggleVoxelRadar(addOptions());

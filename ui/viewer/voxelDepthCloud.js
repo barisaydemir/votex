@@ -14,8 +14,14 @@
  *
  * Renk DERİNLİK bandından gelir (sığ sıcak → derin soğuk); parlaklık ÖLÇÜLEN
  * manyetik genliğin tur içi maksimuma oranıdır. İkisi de ölçümden türetilir.
+ *
+ * TESPİT RENGİ: sınıf rengi TEK kaynaktan (`STRUCTURE_COLORS`) okunur — bu
+ * modülün kendi renk sabiti YOKTUR. Sınıf/iddia/güven metni
+ * `hybrid/detectionClass.js`ten gelir; harita kendi sınıf kuralını yazmaz.
  */
 
+import { STRUCTURE_COLORS } from "../hybrid/structureMeshes.js";
+import { detectionClaim, detectionClassKey } from "../hybrid/detectionClass.js";
 /** Ölçülmüş sayılmayan derinlik: 0 ve negatif hücreler çizilmez. */
 export const DEPTH_CLOUD_MIN_DEPTH_M = 0.05;
 
@@ -218,12 +224,30 @@ export function buildDepthCloudData({ depthCells = [], frame = null, center = nu
 export const ANOMALY_MIN_FOOTPRINT_M = 0.4;
 
 /**
+ * Tespit sınıfının RGB rengi — TEK palet `STRUCTURE_COLORS`.
+ * Tanınmayan tür sınıf değildir: nötr gri (uydurma sınıf rengi yok).
+ * @param {Object} det
+ * @returns {[number, number, number]} 0..1
+ */
+export function anomalyClassRgb(det = {}) {
+  const key = detectionClassKey(det);
+  const hex = STRUCTURE_COLORS[key];
+  if (!Number.isFinite(hex)) return [0.82, 0.86, 0.9];
+  return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+}
+
+/**
  * Tespitlerin ÖLÇÜLEN ayak izini yere iz düşümü + derinlik çubuğu olarak kur.
  *
  * Nokta işareti tek başına "ne kadar büyük / ne kadar derinde" demiyordu:
  * `widthM`/`lengthM` ölçülen ayak izi, `y` (ya da `depth`) ölçülen derinliktir.
  * Her tespit için 4 kenar (8 köşe) + 1 dikey çubuk (2 köşe) = 10 köşe.
  * Derinliği bilinmeyen tespit çizilmez (`depthKnown === false`).
+ *
+ * GÜVEN BİÇİMLE KODLANIR (renk sınıfa aittir):
+ *   · sınıf güveni ölçülmüş (YAPI / METAL / BOŞLUK) → dolu kutu + çubuk
+ *   · YAPI ADAYI (eşik altı simetri)      → KESİKLİ kenar + soluk renk
+ *   · SINIF BELİRSİZ (simetri ölçülemedi) → kutu YOK (yalnız nokta + "?")
  *
  * @param {Array} detections
  * @returns {{count:number, positions:Float32Array, colors:Float32Array}}
@@ -238,14 +262,24 @@ export function buildAnomalyOutlines(detections = []) {
     if (x === null || z === null || !Number.isFinite(depth) || depth <= 0) continue;
     const widthM = Math.max(ANOMALY_MIN_FOOTPRINT_M, Number(det.widthM) || 0);
     const lengthM = Math.max(ANOMALY_MIN_FOOTPRINT_M, Number(det.lengthM) || 0);
-    const kind = det.type === "void" ? "void" : "metal";
-    placed.push({ x, z, depth, widthM, lengthM, kind });
+    const claim = detectionClaim(det);
+    // Ölçülemeyen sınıfa kutu çizilmez: kutu "sınıf ölçüldü" demek olurdu.
+    if (claim.state === "unknown") continue;
+    placed.push({
+      x, z, depth, widthM, lengthM,
+      kind: detectionClassKey(det),
+      dashed: claim.state === "candidate",
+      dim: claim.state === "candidate" ? 0.55 : 1,
+    });
   }
 
-  const positions = new Float32Array(placed.length * 10 * 3);
-  const colors = new Float32Array(placed.length * 10 * 3);
-  placed.forEach((p, i) => {
-    const color = ANOMALY_COLORS[p.kind];
+  const vertices = [];
+  for (const p of placed) {
+    const [r, g, b] = anomalyClassRgb({ type: p.kind });
+    const color = [r * p.dim, g * p.dim, b * p.dim];
+    const pushSegment = (a, c) => {
+      vertices.push({ point: a, color }, { point: c, color });
+    };
     const hw = p.widthM / 2;
     const hl = p.lengthM / 2;
     const y = -p.depth;
@@ -255,33 +289,62 @@ export function buildAnomalyOutlines(detections = []) {
       [p.x + hw, y, p.z + hl],
       [p.x - hw, y, p.z + hl],
     ];
-    const segments = [
+    const edges = [
       [corners[0], corners[1]],
       [corners[1], corners[2]],
       [corners[2], corners[3]],
       [corners[3], corners[0]],
-      [[p.x, y, p.z], [p.x, 0, p.z]],
     ];
-    segments.forEach((segment, s) => {
-      segment.forEach((point, v) => {
-        const index = (i * 10 + s * 2 + v) * 3;
-        positions[index] = point[0];
-        positions[index + 1] = point[1];
-        positions[index + 2] = point[2];
-        colors[index] = color[0];
-        colors[index + 1] = color[1];
-        colors[index + 2] = color[2];
-      });
-    });
+    if (p.dashed) {
+      // Kesikli kenar: her kenar 4 parçaya bölünür, aralarında boşluk kalır.
+      const DASHES = 4;
+      for (const [a, c] of edges) {
+        for (let d = 0; d < DASHES; d += 1) {
+          const t0 = d / DASHES;
+          const t1 = t0 + 0.55 / DASHES;
+          pushSegment(
+            [a[0] + (c[0] - a[0]) * t0, a[1] + (c[1] - a[1]) * t0, a[2] + (c[2] - a[2]) * t0],
+            [a[0] + (c[0] - a[0]) * t1, a[1] + (c[1] - a[1]) * t1, a[2] + (c[2] - a[2]) * t1],
+          );
+        }
+      }
+    } else {
+      for (const [a, c] of edges) pushSegment(a, c);
+    }
+    pushSegment([p.x, y, p.z], [p.x, 0, p.z]);
+  }
+
+  const positions = new Float32Array(vertices.length * 3);
+  const colors = new Float32Array(vertices.length * 3);
+  vertices.forEach((vertex, i) => {
+    positions[i * 3] = vertex.point[0];
+    positions[i * 3 + 1] = vertex.point[1];
+    positions[i * 3 + 2] = vertex.point[2];
+    colors[i * 3] = vertex.color[0];
+    colors[i * 3 + 1] = vertex.color[1];
+    colors[i * 3 + 2] = vertex.color[2];
   });
   return { count: placed.length, positions, colors };
 }
 
-/** Anomali renkleri: boşluk SOĞUK camgöbeği, metal SICAK kırmızı-turuncu. */
-export const ANOMALY_COLORS = Object.freeze({
-  void: Object.freeze([0.20, 0.85, 1.0]),
-  metal: Object.freeze([1.0, 0.32, 0.12]),
-});
+/**
+ * SINIF BELİRSİZ tespitlerin "?" etiketi konumları (kutu çizilmez).
+ * @param {Array} detections
+ * @returns {Array<{x:number,y:number,z:number}>}
+ */
+export function unknownAnomalyPositions(detections = []) {
+  const out = [];
+  for (const det of Array.isArray(detections) ? detections : []) {
+    if (!det || det.depthKnown === false) continue;
+    if (detectionClaim(det).state !== "unknown") continue;
+    const x = coord(det.x);
+    const y = coord(det.y);
+    const z = coord(det.z);
+    if (x === null || y === null || z === null) continue;
+    out.push({ x, y, z });
+  }
+  return out;
+}
 
 /**
  * Tespitleri haritaya konacak işaretlere çevir (boşluk / metal).
@@ -304,8 +367,8 @@ export function buildAnomalyPoints(detections = []) {
     const z = coord(det.z);
     const y = coord(det.y);
     if (x === null || z === null || y === null) continue;
-    const kind = det.type === "void" ? "void" : "metal";
-    placed.push({ kind, x, y, z });
+    // Dört sınıf ayrı: ODA/TÜNEL/METAL/BOŞLUK (oda+tünel artık "metal" değil).
+    placed.push({ kind: detectionClassKey(det), det, x, y, z });
   }
 
   const count = placed.length;
@@ -317,7 +380,8 @@ export function buildAnomalyPoints(detections = []) {
     positions[i * 3] = p.x;
     positions[i * 3 + 1] = p.y;
     positions[i * 3 + 2] = p.z;
-    const color = ANOMALY_COLORS[p.kind];
+    // Sınıf rengi TEK paletten; tanınmayan tür nötr gri (sınıf iddiası yok).
+    const color = anomalyClassRgb(p.det);
     colors[i * 3] = color[0];
     colors[i * 3 + 1] = color[1];
     colors[i * 3 + 2] = color[2];

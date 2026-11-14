@@ -32,6 +32,7 @@
  */
 
 import { MAX_OBJECT_SPAN_M } from "./structureTiers.js";
+import { DETECTION_CLASS_WORDS } from "./detectionClass.js";
 import { SHAPE_LABELS, classifyObjectShape } from "./objectShape.js";
 import { metalSignatureFromMorphology } from "./metalSignature.js";
 import { mergedTargetEvidence } from "./targetMerge.js";
@@ -44,14 +45,13 @@ import {
 // kart, sahnedeki 5 m'lik yatay düzlemlerle AYNI katman sınırlarını söyler.
 import { formatDepthLayerText } from "./sceneScale.js";
 
-/** Tür → operatör etiketi (kısa, büyük harf). */
-export const OBJECT_LABELS = Object.freeze({
-  chamber: "ODA",
-  tunnel: "TÜNEL",
-  metal: "METAL",
-  void: "BOŞLUK",
-  water: "SU",
-});
+/**
+ * Tür → operatör etiketi (kısa, büyük harf).
+ *
+ * Sözlük TEK kaynaktan (`detectionClass.DETECTION_CLASS_WORDS`) gelir; radar,
+ * durum satırı ve liste aynı sözcükleri okur (ikinci sözlük yazma).
+ */
+export const OBJECT_LABELS = DETECTION_CLASS_WORDS;
 
 /** Tür → çoğul sayım sözcüğü (başlık satırı için). */
 export const OBJECT_COUNT_WORDS = Object.freeze({

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ANOMALY_COLORS,
-  ANOMALY_MIN_FOOTPRINT_M,
+  anomalyClassRgb,
   DEPTH_BAND_MID_M,
   DEPTH_BAND_SHALLOW_M,
   DEPTH_CLOUD_MIN_DEPTH_M,
@@ -12,7 +11,12 @@ import {
   depthCellsFromAnalysis,
   depthColor,
   measuredExtent,
+  unknownAnomalyPositions,
 } from "./voxelDepthCloud.js";
+import { STRUCTURE_COLORS } from "../hybrid/structureMeshes.js";
+
+/** Sınıf rengi (0..1) — tek paletten türetilir. */
+const classRgb = (key) => { const hex = STRUCTURE_COLORS[key]; return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]; };
 
 describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
   it("analizden yalnız ÖLÇÜLMÜŞ derinliği olan hücreleri seçer", () => {
@@ -113,12 +117,13 @@ describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
   it("tespit ayak izi + derinlik çubuğu ÖLÇÜLEN ölçüden kurulur", () => {
     const outlines = buildAnomalyOutlines([
       { type: "metal", x: 2, y: -4, z: 3, widthM: 2, lengthM: 1, depthKnown: true },
+      // Simetrisi ÖLÇÜLMEMİŞ boşluk: kutu çizilmez (yalnız nokta + "?").
       { type: "void", x: -1, y: -2, z: 0, widthM: 0, lengthM: 0, depthKnown: true },
       // Derinliği bilinmeyen tespit çizilmez.
       { type: "metal", x: 0, y: -5, z: 0, depthKnown: false },
     ]);
-    expect(outlines.count).toBe(2);
-    expect(outlines.positions).toHaveLength(2 * 10 * 3);
+    expect(outlines.count).toBe(1);
+    expect(outlines.positions).toHaveLength(10 * 3);
     // İlk köşe: x − widthM/2, y = −derinlik, z − lengthM/2
     expect(outlines.positions[0]).toBeCloseTo(1);
     expect(outlines.positions[1]).toBeCloseTo(-4);
@@ -127,8 +132,34 @@ describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
     expect(outlines.positions[27]).toBeCloseTo(2);
     expect(outlines.positions[28]).toBeCloseTo(0);
     expect(outlines.positions[29]).toBeCloseTo(3);
-    // Ölçüsüz tespit en küçük ayak iziyle çizilir (sıfır genişlik olmaz).
-    expect(outlines.positions[30]).toBeCloseTo(-1 - ANOMALY_MIN_FOOTPRINT_M / 2);
+  });
+
+  it("sınıf rengi tek paletten gelir; ODA/TÜNEL ayrı, aday kesikli çizilir", () => {
+    const chamber = { type: "chamber", x: 0, y: -3, z: 0, widthM: 2, lengthM: 2, depthKnown: true, symmetry: 0.95, symmetryReliable: true, symmetryColumns: 8 };
+    const tunnel = { type: "tunnel", x: 4, y: -3, z: 0, widthM: 4, lengthM: 2, depthKnown: true, symmetry: 0.93, symmetryReliable: true, symmetryColumns: 8 };
+    const candidate = { type: "tunnel", x: 8, y: -3, z: 0, widthM: 4, lengthM: 2, depthKnown: true, symmetry: 0.7, symmetryReliable: true, symmetryColumns: 8 };
+    for (const [key, fixture] of [["chamber", chamber], ["tunnel", tunnel]]) {
+      const points = buildAnomalyPoints([fixture]);
+      const expected = classRgb(key);
+      expect(points.kinds[0]).toBe(key);
+      expected.forEach((value, i) => expect(points.colors[i]).toBeCloseTo(value, 5));
+      expect(anomalyClassRgb(fixture)).toEqual(expected);
+    }
+    // Aday kesikli: dört kenar × 4 parça × 2 köşe + çubuk 2 = 34 köşe.
+    const solid = buildAnomalyOutlines([chamber]);
+    const dashed = buildAnomalyOutlines([candidate]);
+    expect(solid.positions).toHaveLength(10 * 3);
+    expect(dashed.positions).toHaveLength(34 * 3);
+    // Aday soluk (sınıf rengi × 0,55) — güven renkle değil biçim/parlaklıkla ayrışır.
+    const tunnelRgb = classRgb("tunnel");
+    expect(dashed.colors[0]).toBeCloseTo(tunnelRgb[0] * 0.55, 5);
+  });
+
+  it("ölçülmemiş simetri \"?\" etiketi alır; ölçülen tespit almaz", () => {
+    const unknown = { type: "void", x: 1, y: -2, z: 1, depthKnown: true, symmetry: 0.6, symmetryReliable: false, symmetryColumns: 3 };
+    const known = { type: "chamber", x: 2, y: -2, z: 2, depthKnown: true, symmetry: 0.95, symmetryReliable: true, symmetryColumns: 8 };
+    const labels = unknownAnomalyPositions([unknown, known]);
+    expect(labels).toEqual([{ x: 1, y: -2, z: 1 }]);
   });
 
   it("legend derinlik bantları sabitlerden gelir (ikinci eşik listesi yok)", () => {
@@ -171,18 +202,23 @@ describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
     expect(cloud.positions[5]).toBeCloseTo(2); // 8 − 6
   });
 
-  it("tespitler renkli işaret olur: boşluk camgöbeği, metal kırmızı", () => {
-    const points = buildAnomalyPoints([
-      { type: "void", x: 5, y: -3, z: 2, depthKnown: true },
+  it("tespitler dört sınıf renkli işaret olur (tek palet)", () => {
+    const list = [
+      { type: "void", x: 5, y: -3, z: 2, depthKnown: true, symmetry: 0.6, symmetryReliable: true, symmetryColumns: 8 },
       { type: "metal", x: 0, y: -7, z: 0, depthKnown: true },
+      { type: "chamber", x: 2, y: -4, z: 2, depthKnown: true, symmetry: 0.95, symmetryReliable: true, symmetryColumns: 8 },
+      { type: "tunnel", x: 3, y: -4, z: 3, depthKnown: true, symmetry: 0.92, symmetryReliable: true, symmetryColumns: 8 },
       // Derinliği ölçülemeyen tespit çizilmez (nötr 5 m ölçüm gibi gösterilmez).
       { type: "metal", x: 1, y: -5, z: 1, depthKnown: false },
-    ]);
-    expect(points.count).toBe(2);
-    expect(Array.from(points.kinds)).toEqual(["void", "metal"]);
-    expect(points.colors[0]).toBeCloseTo(ANOMALY_COLORS.void[0]);
-    expect(points.colors[2]).toBeCloseTo(ANOMALY_COLORS.void[2]);
-    expect(points.colors[3]).toBeCloseTo(ANOMALY_COLORS.metal[0]);
+    ];
+    const points = buildAnomalyPoints(list);
+    expect(points.count).toBe(4);
+    expect(Array.from(points.kinds)).toEqual(["void", "metal", "chamber", "tunnel"]);
+    for (let i = 0; i < 4; i += 1) {
+      const expected = classRgb(points.kinds[i]);
+      expect(points.colors[i * 3]).toBeCloseTo(expected[0], 5);
+      expect(points.colors[i * 3 + 2]).toBeCloseTo(expected[2], 5);
+    }
     // Tespit koordinatı zaten sahne uzayında — aynen yerleşir.
     expect(points.positions[0]).toBeCloseTo(5);
     expect(points.positions[1]).toBeCloseTo(-3);

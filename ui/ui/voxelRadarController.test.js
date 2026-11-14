@@ -9,6 +9,7 @@ import {
   radarFitPose,
   syncVoxelRadarUi,
   updateVoxelRadarHudTelemetry,
+  voxelRadarSourceStatus,
 } from "./voxelRadarController.js";
 import {
   isVoxelRadarActive,
@@ -134,6 +135,21 @@ describe("voxelRadarController", () => {
   afterEach(() => {
     removeVoxelRadar();
     state.scene = null;
+  });
+
+  it("durum satırı dört sınıfı sayar; oda/tünel metal sayılmaz", () => {
+    state.voxelRadarDepthCells = [{ x: 1, y: 1, depth: 2 }];
+    state.voxelRadarAnomalies = [
+      { type: "chamber", x: 0, y: -3, z: 0, depthKnown: true },
+      { type: "tunnel", x: 1, y: -3, z: 0, depthKnown: true },
+      { type: "metal", x: 2, y: -3, z: 0, depthKnown: true },
+      { type: "void", x: 3, y: -3, z: 0, depthKnown: true },
+    ];
+    const status = voxelRadarSourceStatus();
+    expect(status).toContain("1 oda · 1 tünel · 1 metal · 1 boşluk");
+    expect(status).not.toContain("3 metal");
+    state.voxelRadarAnomalies = [];
+    state.voxelRadarDepthCells = [];
   });
 
   it("sol menüdeki katman düğmesi voksel katmanını ve HUD'ı açar/kapatır", () => {
