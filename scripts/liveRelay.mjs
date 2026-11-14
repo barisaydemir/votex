@@ -27,6 +27,15 @@
  * kayıt düğmesi `http://<PC-LAN-IP>:1422/command` adresine istek bırakır.
  */
 import http from "node:http";
+// VARSAYILAN import: bu dosya TARAYICIDA da içe aktarılıyor (`relayClient`);
+// node modüllerinin ADLANDIRILMIŞ ihraçları Vite'ın tarayıcı dışlamasında
+// çözülemiyor ve derlemeyi kırıyor (0.4.554'te ölçüldü). Dosya okuma yalnız
+// `relayDistReader` içinde, tarayıcıda hiç çağrılmadığı için erişim güvenli.
+import fs from "node:fs";
+import path from "node:path";
+// Sıkıştırma yalnız SUNUCUDA çağrılır (`gzipSync`) — tarayıcıda bu modül
+// yalnız yol/tip yardımcıları için içe aktarılır, sıkıştırma kodu çalışmaz.
+import zlib from "node:zlib";
 
 export const RELAY_PORT = 1422;
 /** Gövde sınırı: tek yayın 4 MB'ı geçemez (bellek kapısı, ölçüm değil). */
@@ -155,16 +164,119 @@ export function sanitiseSnapshot(payload, { now = () => Date.now() } = {}) {
  *   store:{snapshot:object|null, commands?:Array}, now?:() => number}} input
  * @returns {{status:number, headers:object, body:string}}
  */
+/**
+ * SAYFA YOLU — tarayıcının açabileceği TEK yol listesi (`/` = tam VOTEX arayüzü).
+ *
+ * Neden: lite paketi bırakıldı; tablette yalnız AETHON düğümü + tarayıcı kalıyor,
+ * yani tarayıcının sayfayı bir yerden alması gerekiyor. Sayfa `dist`ten sunulur:
+ * `/` ve `/tablet.html` sayfa, `/assets/<ad>` varlık. Liste SABİT: yol geçişi
+ * (`..`, kodlanmış `%2e%2e`) bu kalıba hiç uymaz.
+ */
+export const RELAY_ASSET_PATH = /^\/assets\/[A-Za-z0-9._-]+$/;
+
+/** Sayfa yolları: `/` ve `/index.html` → TAM VOTEX arayüzü (ayrı tablet sayfası YOK). */
+export const RELAY_PAGE_PATHS = Object.freeze(["/", "/index.html"]);
+
+/**
+ * `dist` kökündeki tek tek dosyalar (index.html bunlara mutlak yol ile bağlanır).
+ * Liste SABİT: dizin geçişi kalıba uymaz.
+ */
+export const RELAY_ROOT_FILES = Object.freeze(["/votex-logo.webp", "/votex-logo.png"]);
+
+/**
+ * SIKIŞTIRMA EŞİĞİ — bu boyutun altında gzip başlık yükü kazancı yer.
+ * (Köprü metin/JSON'u sıkıştırır: tablet Wi-Fi'sinde inen bayt sayısı düşer.)
+ */
+export const RELAY_GZIP_MIN_BYTES = 1024;
+
+/** Metin/JSON/SVG sıkıştırılabilir; PNG/JPEG gibi sıkıştırılmış ikililer DEĞİL. */
+export function isCompressibleType(type) {
+  const t = String(type || "").toLowerCase();
+  return t.startsWith("text/") || t.startsWith("application/json") || t.startsWith("image/svg");
+}
+
+/** Bu yanıt gzip'lenmeli mi? (istemci kabul ediyor + eşik üstü + metin) */
+export function shouldGzip({ type, bytes, acceptEncoding } = {}) {
+  if (!isCompressibleType(type)) return false;
+  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < RELAY_GZIP_MIN_BYTES) return false;
+  return /\bgzip\b/.test(String(acceptEncoding || "").toLowerCase());
+}
+
+/**
+ * Önbellek politikası: içerik karması taşıyan varlıklar SINIRSIZ, sayfa `no-store`
+ * (yeni derleme hemen görünsün), kök dosyalar (logo) kısa süre.
+ */
+export function relayCacheControl(pathname) {
+  const p = String(pathname || "");
+  if (p === "/" || p === "/index.html") return "no-store";
+  if (p.startsWith("/assets/")) return "public, max-age=31536000, immutable";
+  return "public, max-age=86400";
+}
+
+/**
+ * Yanıt gövdesini (gerekirse) sıkıştırır — sunucu bunu TEK yerde çağırır.
+ * @returns {{body:Buffer, headers:object}}
+ */
+export function encodeRelayBody({ acceptEncoding = "", type = "", body } = {}) {
+  const raw = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ""), "utf8");
+  if (!shouldGzip({ type, bytes: raw.length, acceptEncoding })) return { body: raw, headers: {} };
+  return {
+    body: zlib.gzipSync(raw),
+    headers: { "Content-Encoding": "gzip", Vary: "Accept-Encoding" },
+  };
+}
+
+/** Dosya uzantısı → içerik tipi (sayfa/varlık; bilinmeyen ikili olarak gider). */
+export function relayAssetType(filePath) {
+  // Uzantı ELDE hesaplanır: `node:path` tarayıcı paketinde dışlanıyor.
+  const text = String(filePath || "");
+  const dot = text.lastIndexOf(".");
+  const ext = dot > text.lastIndexOf("/") ? text.slice(dot).toLowerCase() : "";
+  if (ext === ".html" || ext === ".htm") return "text/html; charset=utf-8";
+  if (ext === ".js" || ext === ".mjs") return "text/javascript; charset=utf-8";
+  if (ext === ".css") return "text/css; charset=utf-8";
+  if (ext === ".json" || ext === ".map") return "application/json; charset=utf-8";
+  if (ext === ".svg") return "image/svg+xml";
+  if (ext === ".png") return "image/png";
+  if (ext === ".webp") return "image/webp";
+  return "application/octet-stream";
+}
+
 export function handleRelayRequest({
   method = "GET",
   url = "/",
   remoteAddress = "",
   body = "",
   store,
+  readPage = null,
   now = () => Date.now(),
 } = {}) {
   const path = String(url || "/").split("?")[0];
   if (method === "OPTIONS") return { status: 204, headers: JSON_HEADERS, body: "" };
+  // SAYFA: `/` tam arayüzü verir; sayfa yoksa aşağıdaki JSON kök bilgisi.
+  if (
+    typeof readPage === "function" &&
+    method === "GET" &&
+    (RELAY_PAGE_PATHS.includes(path) || RELAY_ROOT_FILES.includes(path) || RELAY_ASSET_PATH.test(path))
+  ) {
+    let page = null;
+    try {
+      page = readPage(path);
+    } catch {
+      page = null;
+    }
+    if (page && page.body !== undefined && page.body !== null && page.body !== "") {
+      return {
+        status: 200,
+        headers: {
+          ...JSON_HEADERS,
+          "Content-Type": page.type || relayAssetType(path),
+          "Cache-Control": relayCacheControl(path),
+        },
+        body: page.body,
+      };
+    }
+  }
   if (path === "/snapshot" && method === "GET") {
     const snapshot = store?.snapshot || null;
     return {
@@ -238,13 +350,14 @@ export function handleRelayRequest({
     if (store) store.commands = [];
     return { status: 200, headers: JSON_HEADERS, body: JSON.stringify({ ok: true, commands: list }) };
   }
-  if (path === "/" && method === "GET") {
+  if ((path === "/" || path === "/info") && method === "GET") {
     return {
       status: 200,
       headers: JSON_HEADERS,
       body: JSON.stringify({
         ok: true,
         role: "Votex canlı yayın köprüsü",
+        page: "GET / (TAM VOTEX arayüzü, dist/index.html)",
         write: "POST /publish (yalnız geri döngü)",
         read: "GET /snapshot (ağ, salt-okuma)",
         command: "POST /command (ağ: yalnız kayıt başlat/durdur) · GET /commands (yalnız geri döngü)",
@@ -260,8 +373,39 @@ export function handleRelayRequest({
  * Sunucuyu kur (dinlemeye BAŞLAMAZ — çağıran `listen` eder).
  * @param {{port?:number, host?:string, now?:() => number}} [options]
  */
-export function createRelayServer({ port = RELAY_PORT, host = "0.0.0.0", now = () => Date.now() } = {}) {
+/**
+ * `dist`ten okuma: yalnız izinli yollar (`/` + `/index.html` tam arayüz,
+ * `/assets/<ad>`, kök dosyalar).
+ * Dönen gövde Buffer'dır; yol `dist` DIŞINA çıkamaz.
+ */
+export function relayDistReader(distDir) {
+  if (!distDir) return null;
+  const base = path.resolve(distDir);
+  return (pathname) => {
+    // DİKKAT: yerel ad `requestPath` — `path` yazarsan `node:path` modülünü
+    // gölgeler ve `path.resolve` çağrısı patlar (0.4.554'te ölçüldü: sayfa
+    // yerine JSON dönüyordu, hata sessizce yutuluyordu).
+    const requestPath = String(pathname || "");
+    let rel = "";
+    // `/` → TAM VOTEX arayüzü (canlı 3D + analiz). Ayrı hafif tablet sayfası
+    // KALDIRILDI: `/tablet.html` artık 404.
+    if (requestPath === "/" || requestPath === "/index.html") rel = "index.html";
+    else if (RELAY_ASSET_PATH.test(requestPath)) rel = requestPath.slice(1);
+    else if (RELAY_ROOT_FILES.includes(requestPath)) rel = requestPath.slice(1);
+    else return null;
+    const full = path.resolve(base, rel);
+    if (full !== base && !full.startsWith(base + path.sep)) return null;
+    try {
+      return { body: fs.readFileSync(full), type: relayAssetType(rel) };
+    } catch {
+      return null;
+    }
+  };
+}
+
+export function createRelayServer({ port = RELAY_PORT, host = "0.0.0.0", distDir = null, now = () => Date.now() } = {}) {
   const store = { snapshot: null, commands: [] };
+  const readPage = relayDistReader(distDir);
   const server = http.createServer((req, res) => {
     let body = "";
     let size = 0;
@@ -283,10 +427,18 @@ export function createRelayServer({ port = RELAY_PORT, host = "0.0.0.0", now = (
         remoteAddress: req.socket?.remoteAddress || "",
         body,
         store,
+        readPage,
         now,
       });
-      res.writeHead(out.status, out.headers);
-      res.end(out.body);
+      // SIKIŞTIRMA (ölçüldü: açılışta inen metin ~2,6 MB → gzip ile ~0,7 MB).
+      // Önbellek YOK: `/snapshot` her saniye değişir, bayat gzip dönmemeli.
+      const encoded = encodeRelayBody({
+        acceptEncoding: req.headers?.["accept-encoding"] || "",
+        type: out.headers?.["Content-Type"] || "",
+        body: out.body,
+      });
+      res.writeHead(out.status, { ...out.headers, ...encoded.headers });
+      res.end(encoded.body);
     });
   });
   return { server, store, port, host, now };
@@ -301,13 +453,18 @@ const invokedDirectly = (() => {
 })();
 
 if (invokedDirectly) {
-  const { server, store, port } = createRelayServer({ port: Number(process.env.VOTEX_RELAY_PORT) || RELAY_PORT });
+  const distDir = path.resolve(process.cwd(), "dist");
+  const { server, store, port } = createRelayServer({
+    port: Number(process.env.VOTEX_RELAY_PORT) || RELAY_PORT,
+    distDir,
+  });
   server.listen(port, "0.0.0.0", () => {
     console.log(`Votex canlı yayın köprüsü — port ${port}`);
     console.log("  yazma: POST /publish (yalnız bu bilgisayar)");
     console.log("  okuma: GET /snapshot (aynı ağdaki tablet/tarayıcı)");
     console.log("  komut: POST /command (tablet: kayıt başlat/durdur) → masaüstü /commands ile alır");
-    console.log(`  tablet adresi: http://<PC-LAN-IP>:${port}/snapshot`);
+    console.log(`  arayüz: tarayıcıda http://<PC-LAN-IP>:${port}/ açılır (TAM VOTEX arayüzü · canlı 3D + analiz)`);
+    console.log(`  köprü okuma: http://<PC-LAN-IP>:${port}/snapshot`);
   });
   setInterval(() => {
     const count = store.snapshot?.points?.length || 0;

@@ -1,0 +1,13 @@
+{
+  "record": "cihaz-ble-20261111-105506-837.bin",
+  "positionSource": "step-grid",
+  "text": "CANLI 3D VAKA ÖZETİ (VOTEX → DTA bağlamı)\nHücre = TARAMA SIRASI (metre iddiası yok). Tespitler ölçüm adayıdır; nesne kimliği/kesin teşhis değildir. Konum yalnız konum kapısı kabul ettiyse vardır; |B| manyetik büyüklüktür, malzeme adı değil. Kanıt SAYIDIR (bx/by/bz → |B|, sapma, z); renk/görünüm yalnız gösterimdir, renkten teşhis çıkarılmaz.\n\nÇerçeve: 82,1 × 82,1 m (recording) · operatör çerçevesi\nYüzey: 6854 hücre · ızgara 83 · nT aralığı 232,1 · hassasiyet %50 · sinyal |B|\nManyetik alan: taban 231,1 nT · σ 1,18 nT · ölçülen 227,1–345,1 nT · tepe sapma +114 nT · düşük alan eşiği 229 nT (46/6854 hücre) · gürültü tabanı ölçülemedi: durgun durak yok (cihazı 2–3 sn sabit tutun, en az 5 okuma)\nKonum: ölçülmedi · operatör pozu ölçülmedi (yön verilemez)\nAnaliz: 2 satır · 2 tespit · kaplanan 4 hücre · analiz: 6854 hücre · %50 · 1,75σ · 1 metal · 1 boşluk · kanıt 4 hücre · derinlik 2,4–3,6 m (birim modeli)\n\nTESPİTLER (listede göründüğü sıra):\n  1 · METAL · 1,0 × 1,0 m · 2,4 m derinlik · kanıt 1 hücre · konum x 6,9 · y 39,6 m · metal · %82 güven · güçlü [|B| 345,1 nT · sapma +114 nT · z 36,35] {kademe: confirmed}\n  2 · BOŞLUK · 2,0 × 2,0 m · 3,6 m derinlik · kanıt 3 hücre · konum x 37,9 · y 70,6 m · simetri %86 [|B| 228,4 nT · sapma -2,7 nT · z 2,23] {kademe: confirmed}\n\nBU ÖZET NASIL OKUNUR: kanıt SAYIDIR. Hücre değeri ölçülen manyetik büyüklüktür (|B| = hipot(bx,by,bz), nT); renk yalnız gösterimdir, renkten teşhis çıkarılmaz. Anomali = |B| − taban; pozitif tepe metal yönelimli, taban − k·σ altındaki hücreler boşluk (düşük alan) adayıdır. KADEME sabit z bandından DEĞİL, uygulamanın kendi eşiğinden gelir (`analysis.sensitivity` + tespitin `tier` kodu, `tierWord` sözcüğü, `score`, `confidencePct`, `measuredRegion`): onaylı/aday ayrımını `tier`den aktar, `zScore`u tek başına eşik sayma. Gürültü tabanından küçük sapma bulgu değildir. Haritada hücre boyu metre değil TARAMA ADIMIDIR. Tespitler eşik üstü hücre kümeleridir — 'oda var', 'metal var' deme; 'aday', 'şu derinlikte şu büyüklükte küme' de. Cümlede sayıyı söyle (taban 41,3 nT · tepe 58,2 nT · sapma +16,9 nT · z 4,2); sayı yoksa uydurma. Derinlik yalnız ölçüldüyse yazılır; konum yoksa 'neredeyim/kaç metre' sorusuna saha konumu uydurma.",
+  "values": {
+    "median": 231.1,
+    "anomaly": 114,
+    "zScore": 36.35,
+    "tier": "confirmed",
+    "tierWord": "güçlü",
+    "noiseFloor": null
+  }
+}

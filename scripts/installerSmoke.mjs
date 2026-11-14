@@ -137,8 +137,10 @@ export function smokeTargets({ root = ROOT, version, only = "" } = {}) {
       expected: expectedFiles("artemis"),
     },
   ];
-  const want = String(only ?? "").trim().toLowerCase();
-  return want ? all.filter((target) => target.key === want) : all;
+  // Varsayılan YALNIZ Votex: Artemis setup'ı artık üretilmiyor (0.4.512).
+  // Artemis hedefi tarihsel paketleri ölçmek için açık `--only artemis` ile gelir.
+  const want = String(only ?? "").trim().toLowerCase() || "votex";
+  return all.filter((target) => target.key === want);
 }
 
 /** Günlükteki ölümcül satırlar (boş dizi = kurulum hata basmadı). */

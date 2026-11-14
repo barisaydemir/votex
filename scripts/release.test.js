@@ -4,7 +4,6 @@ import {
   syncCargoToml,
   syncTauriConf,
   syncIss,
-  syncArtemisIss,
   syncArtemisTauriConf,
   syncPackagerPy,
   changelogSection,
@@ -95,14 +94,6 @@ describe("release.mjs — sürüm senkronizasyonu", () => {
     });
     expect(section).toContain("- Gerçek not");
     expect(section).not.toContain("setup üretildi");
-  });
-
-  it("Artemis ISS sürüm + çıktı adını günceller", () => {
-    const iss =
-      "#define MyAppName \"VotexArtemis\"\n#define MyAppVersion \"0.4.118\"\n\n[Setup]\nOutputBaseFilename=VotexArtemis_Setup_0.4.118\n";
-    const out = syncArtemisIss(iss, "0.4.119");
-    expect(out).toContain('#define MyAppVersion "0.4.119"');
-    expect(out).toContain("OutputBaseFilename=VotexArtemis_Setup_0.4.119");
   });
 
   it("tauri.artemis.conf.json sürüm + pencere başlığını günceller (VotexArtemis profili)", () => {
@@ -334,8 +325,7 @@ describe("release.mjs — derleme öncesi kanal ön uyarısı", () => {
     expect(out.status).toBe("stale");
     expect(out.lines[0]).toContain('"0.4.304"');
     expect(out.lines[0]).toContain('"0.4.305"');
-    expect(out.lines.join(" ")).toContain("node scripts/publish_update.mjs");
-    expect(out.lines.join(" ")).toContain("yayın adımı gerekir");
+    expect(out.lines.join(" ")).toContain("6b adımı bu sürümü kanala yazacak");
   });
 
   it("kanalda manifest yoksa \"yayınlanmadı\" der (sessiz geçmez)", () => {
@@ -343,14 +333,14 @@ describe("release.mjs — derleme öncesi kanal ön uyarısı", () => {
     expect(out.status).toBe("missing");
     expect(out.lines[0]).toMatch(/manifest yok/);
     expect(out.lines[0]).toContain("0.4.305");
-    expect(out.lines.join(" ")).toContain("publish_update");
+    expect(out.lines.join(" ")).toContain("6b adımı");
   });
 
   it("sürüm aynı ama notlar bayatsa yakalar (yenileme ister)", () => {
     const out = at({ version: "0.4.305", notes: ["Kare birleştirmesi"] });
     expect(out.status).toBe("stale-notes");
     expect(out.lines[0]).toContain("1 ↔ 2 satır");
-    expect(out.lines.join(" ")).toContain("yayın yenilenmeli");
+    expect(out.lines.join(" ")).toContain("6b adımı kanalı bu turun notlarıyla tazeleyecek");
   });
 
   it("not sırası da bağlayıcıdır (aynı satırlar farklı sırada geçmez)", () => {
@@ -361,7 +351,7 @@ describe("release.mjs — derleme öncesi kanal ön uyarısı", () => {
     const out = at({ version: "0.4.305", notes });
     expect(out.status).toBe("current");
     expect(out.lines).toHaveLength(1);
-    expect(out.lines[0]).toContain("yayın adımı gerekmeyecek");
+    expect(out.lines[0]).toContain("6b yine de ikiliyi tazeler");
     expect(out.lines.join(" ")).not.toContain("publish_update");
   });
 
@@ -456,21 +446,18 @@ describe("release.mjs — yayın kararı (publishChannelPlan)", () => {
     expect(out.reason).toBe(CHANNEL_SOURCE_LABELS.dir);
   });
 
-  it("--skip-channel-check yayını atlar (kapı kapalıyken kanala yazılmaz)", () => {
-    const out = plan({ configured: app, skipChannelCheck: true });
-    expect(out.action).toBe("skip");
-    expect(out.targets).toEqual([]);
-    expect(out.reason).toContain("--skip-channel-check");
-  });
-
-  it("--skip-build yayını atlar (ikili bu turun derlemesi değil)", () => {
+  it("--skip-build yayın hedefi üretmez (main yayınsız bitirmez)", () => {
     const out = plan({ configured: app, skipBuild: true });
     expect(out.action).toBe("skip");
+    expect(out.targets).toEqual([]);
     expect(out.reason).toContain("--skip-build");
-    // skip-channel-check daha güçlü sebep: aynı koşumda o söylenir
-    expect(plan({ configured: app, skipBuild: true, skipChannelCheck: true }).reason).toContain(
-      "--skip-channel-check"
-    );
+  });
+
+  it("yayını atlayan bayrak YOK: kaldırılan bayrak planı etkilemez", () => {
+    // 0.4.565'te "yayınsız biten release" tam bu bayrakla yaşandı; artık yok.
+    const out = plan({ configured: app, skipChannelCheck: true });
+    expect(out.action).toBe("publish");
+    expect(out.targets).toHaveLength(2);
   });
 
   it("kanal hiç yoksa yayın yok — sebep söylenir (karar 7. adımda düşer)", () => {

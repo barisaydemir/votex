@@ -117,3 +117,11 @@ AETHON-PAKET/
 .tmp-sim-daemon.log
 # Düğüm anahtarları (private key) — asla commit edilmez
 .aethon_keys/
+
+# Ölçüm artefaktları: ağır ikili/önizleme çıktıları izlenmez (rapor METİNLERİ izlenir)
+reports/**/*.pdb
+reports/**/*.png
+reports/**/*.webp
+reports/**/comparison.html
+reports/cistern-diagnostic/*.json
+reports/cistern-diagnostic/Cargo.lock

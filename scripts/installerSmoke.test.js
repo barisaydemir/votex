@@ -66,17 +66,15 @@ describe("installerSmoke — kurulum argümanları", () => {
 });
 
 describe("installerSmoke — paket listesi", () => {
-  it("iki paketi sürüm adıyla üretir", () => {
+  it("varsayılan yalnız Votex paketini hedefler (Artemis setup'ı üretilmiyor)", () => {
     const targets = smokeTargets({ root: "C:\\repo", version: "0.4.335" });
-    expect(targets.map((t) => t.key)).toEqual(["votex", "artemis"]);
+    expect(targets.map((t) => t.key)).toEqual(["votex"]);
     expect(targets[0].exe).toBe(join("C:\\repo", "KURULUM_PAKETLERI", "Votex_0.4.335_Kurulum.exe"));
-    expect(targets[1].exe).toBe(
-      join("C:\\repo", "KURULUM_PAKETLERI", "VotexArtemis_0.4.335_Kurulum.exe"),
-    );
   });
 
   it("kurulumdan sonra beklenen dosyalar /DIR altında aranır", () => {
-    const [votex, artemis] = smokeTargets({ root: "C:\\repo", version: "0.4.335" });
+    const [votex] = smokeTargets({ root: "C:\\repo", version: "0.4.335" });
+    const [artemis] = smokeTargets({ root: "C:\\repo", version: "0.4.335", only: "artemis" });
     expect(votex.expected).toContain(join("VOTEX", "Votex.exe"));
     expect(votex.expected).toContain(join("DerinTaramaAsistan", "launcher.py"));
     expect(artemis.expected).toContain("VotexArtemis.exe");
@@ -88,7 +86,7 @@ describe("installerSmoke — paket listesi", () => {
     expect(smokeTargets({ root: "C:\\repo", version: "1.0.0", only: "artemis" })[0].key).toBe(
       "artemis",
     );
-    expect(smokeTargets({ root: "C:\\repo", version: "1.0.0", only: "" })).toHaveLength(2);
+    expect(smokeTargets({ root: "C:\\repo", version: "1.0.0", only: "" })).toHaveLength(1);
   });
 });
 

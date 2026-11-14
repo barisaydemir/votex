@@ -15,6 +15,7 @@ import {
   RELAY_PORT,
   detectExe,
   firewallAddCommand,
+  firewallProgramMatch,
   firewallVerdict,
   fixMessage,
   pickLanIp,
@@ -99,9 +100,36 @@ describe("firewallVerdict — ölçülemedi ≠ kural yok", () => {
   });
 });
 
+describe("firewallProgramMatch — kural BAŞKA exe için mi", () => {
+  it("aynı yolu büyük/küçük harf ve eğik çizgi farkıyla eşler", () => {
+    const probe = { ran: true, output: "Kural Adı: Votex tablet\r\nProgram: D:\\votex_Artemis\\target\\release\\votex.exe\r\n" };
+    const out = firewallProgramMatch(probe, "d:/votex_artemis/target/release/Votex.exe");
+    expect(out.state).toBe("match");
+  });
+
+  it("başka kurulumun yolunu 'mismatch' dizer (kural adı 'var' görünür ama trafik engellenir)", () => {
+    const probe = { ran: true, output: "Program: C:\\Program Files\\Votex\\Votex.exe\r\n" };
+    const out = firewallProgramMatch(probe, "D:\\votex_Artemis\\target\\release\\votex.exe");
+    expect(out.state).toBe("mismatch");
+    expect(out.program).toContain("Program Files");
+  });
+
+  it("yol okunamazsa 'unknown' — uydurma hüküm yok", () => {
+    expect(firewallProgramMatch({ ran: false }, "x.exe").state).toBe("unknown");
+    expect(firewallProgramMatch({ ran: true, output: "Kural Adı: Votex tablet" }, "x.exe").state).toBe("unknown");
+    expect(firewallProgramMatch({ ran: true, output: "Program: D:\\a\\votex.exe" }, "").state).toBe("unknown");
+  });
+});
+
 describe("readiness — eksik her unsur kendi satırını yazar", () => {
+  it("kural başka exe için ise HAZIR demez", () => {
+    const out = readiness({ ip: "192.168.1.4", page: true, relay: true, firewall: "present", firewallProgram: "mismatch" });
+    expect(out.code).not.toBe(0);
+    expect(out.lines.join(" ")).toContain("BAŞKA bir exe");
+  });
+
   it("iki servis + IP + kural varsa HAZIR (kod 0)", () => {
-    const out = readiness({ ip: "192.168.1.4", page: true, relay: true, firewall: "present" });
+    const out = readiness({ ip: "192.168.1.4", page: true, relay: true, firewall: "present", firewallProgram: "match" });
     expect(out.code).toBe(0);
     expect(out.ready).toBe(true);
     expect(out.lines.join(" ")).toContain("http://192.168.1.4:1421/");

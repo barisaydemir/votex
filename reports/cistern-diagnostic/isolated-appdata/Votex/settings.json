@@ -1,0 +1,32 @@
+{
+  "dtaLaunchPath": "C:\\Users\\cpbar\\AppData\\Local\\Programs\\DerinTaramaAsistan\\launcher.py",
+  "autoLaunchDta": true,
+  "probEnginePath": "",
+  "autoLaunchProb": true,
+  "probProfile": "standard",
+  "probFallback": true,
+  "updatePackagePath": "",
+  "soilCorrectionEnabled": true,
+  "soilProfile": "loam",
+  "structuresThroughRed": false,
+  "hints3dVisible": true,
+  "csvPoolSize": 30,
+  "csvSigma": 2.0,
+  "csvFit": 85,
+  "csvAutoBox": false,
+  "csvPointSize": 0.2,
+  "csvSliceCount": 8,
+  "csvThreshold": 0.9,
+  "csvMinStrength": 0.45,
+  "csvGridRes": 32,
+  "csvUndergroundOnly": true,
+  "legacyDepthParams": {
+    "sensorHeightM": 0.1,
+    "bipolarSepFactor": 1.85,
+    "dipoleBlend": 0.3
+  },
+  "legacyDepthCalibNotes": [],
+  "legacyFieldSessions": {},
+  "legacyLearnedThresholds": null,
+  "dtaPanelAutoCollapseSecs": 0
+}

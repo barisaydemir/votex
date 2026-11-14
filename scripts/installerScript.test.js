@@ -24,7 +24,7 @@ import {
 } from "./innoScript.js";
 
 const PACKAGER_DIR = join(process.cwd(), "modules", "dft_packager");
-const SCRIPTS = ["DFT_Suite.iss", "VotexArtemis.iss"];
+const SCRIPTS = ["DFT_Suite.iss"];
 
 describe("kurulum betikleri — Inno Setup sabitleri", () => {
   it("kullanıcı profili {userprofile} sabiti DEĞİLDİR — {%USERPROFILE} kullanılır", () => {
@@ -45,11 +45,6 @@ describe("kurulum betikleri — Inno Setup sabitleri", () => {
   it.each(SCRIPTS)("%s yalnız tanımlı sabitleri kullanır", (file) => {
     const text = readFileSync(join(PACKAGER_DIR, file), "utf-8");
     expect(unknownInnoConstants(text)).toEqual([]);
-  });
-
-  it("Artemis Rust kontrolü ortam değişkenini okur", () => {
-    const text = readFileSync(join(PACKAGER_DIR, "VotexArtemis.iss"), "utf-8");
-    expect(text).toContain("{%USERPROFILE}\\.cargo");
   });
 
   it("tanımsız {code:...} sabiti yakalanır", () => {
@@ -84,9 +79,7 @@ describe("kurulum betikleri — duman testi (SMOKETEST) kapıları", () => {
     expect(text).toContain("-SMOKE'");
     // Gerçek kimlik korunur: gerçek kurulumun kaldırma kaydı bozulmaz.
     // Kapanış parantezi İKİ tane: kurulu paketlerin kaldırma kaydı adı bu.
-    const realId = file === "DFT_Suite.iss"
-      ? "{A7E3C2B1-DFT1-4E8A-9F01-VOTEXDTA0001}}"
-      : "{B8F4D3C2-ART2-5F9B-A012-VOTEXART0002}}";
+    const realId = "{A7E3C2B1-DFT1-4E8A-9F01-VOTEXDTA0001}}";
     expect(text).toContain(`Result := '${realId}';`);
   });
 
@@ -128,14 +121,4 @@ describe("kurulum betikleri — duman testi (SMOKETEST) kapıları", () => {
     expect(guard).toBeLessThan(text.indexOf("  RunLegacyUninstallers();"));
   });
 
-  it("VotexArtemis duman testinde runtime kurmaz ve süreç kapatmaz", () => {
-    const text = read("VotexArtemis.iss");
-    expect(text.indexOf("  if IsSmokeTest() then\n    exit;\n\n  // [Run] girdileri")).toBeGreaterThan(-1);
-    expect(text.indexOf("  if IsSmokeTest() then\n    exit;\n\n  // [Run] girdileri")).toBeLessThan(
-      text.indexOf("if not HasVCRedist() then"),
-    );
-    expect(text.indexOf("  { DUMAN TESTİ: çalışan uygulama kapatılmaz. }")).toBeLessThan(
-      text.indexOf("taskkill /F /IM VotexArtemis.exe"),
-    );
-  });
 });

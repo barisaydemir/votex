@@ -6,7 +6,7 @@
  *   npm run release -- patch --title "Hassasiyet çubuğu" -m "Ne değişti" -m "Ölçüm: …"
  *   npm run release -- minor --title "Başlık" -m "Not 1" -m "Not 2"
  *   npm run release -- 0.5.0 --title "Özel başlık" -m "Not" --skip-tests --dry-run  ← prova
- *   ... [--skip-channel-check] ile yayın + son doğrulama atlanır (acil durum)
+ *   Yayın ZORUNLUDUR: her release kanalı yazar ve doğrular (atlanamaz)
  *   npm run release -- --channel-check-only  ← yalnız "kanal bu sürümü taşıyor mu?"
  *   npm run release -- --publish-only [--dir <kanal>]  ← bump/derleme yok: mevcut
  *                          derlemeyi kanala yaz ve o kanalı doğrula
@@ -18,25 +18,24 @@
  *   0b. ÖN UYARI: kanal bu sürümü taşımıyorsa DERLEMEDEN ÖNCE söylenir
  *      (engel değil — kapı 7. adımdadır; sürpriz bir saat sonra öğrenilmesin)
  *   1. Sürümü belirle (patch|minor|major|x.y.z)
- *   2. 8 dosyada senkronize et: package.json, package-lock.json (yenilenir),
+ *   2. Sürüm dosyalarını senkronize et: package.json, package-lock.json (yenilenir),
  *      src-tauri/Cargo.toml (+ kök Cargo.lock yenilenir), src-tauri/tauri.conf.json
  *      (sürüm + pencere başlığı), src-tauri/tauri.artemis.conf.json (aynı),
  *      modules/dft_packager/DFT_Suite.iss (sürüm + çıktı adı),
- *      modules/dft_packager/VotexArtemis.iss, build_single_setup.py, CHANGELOG.md
+ *      build_single_setup.py, CHANGELOG.md
  *   3. Doğrula: npm run test:js + git diff --check
  *   4. Üret (Votex): npm run build:installer → build_single_setup.py --skip-tauri
- *   5. Üret (VotexArtemis): npm run build:installer:artemis → build_single_setup.py --artemis --skip-tauri
  *   6. Hash tazeliğini doğrula ve özeti bas
  *   6a. KURULUM DUMAN TESTİ: iki setup GEÇİCİ klasöre sessizce kurulur,
  *      beklenen dosyalar + günlük doğrulanır ve kaldırılır
  *      (scripts/installerSmoke.mjs). 0.4.333'te derleme, testler ve hash
  *      kapısı temizken paket açılmıyordu (kurulum anında "Unknown constant") —
  *      bu adım o sınıfı yayından ÖNCE yakalar. --skip-installer-smoke atlar.
- *   6b. YAYIN: bump'lanan sürüm + derlenen ikili VAR OLAN HER güncelleme
- *      kanalına yazılır (scripts/publish_update.mjs): depo kanalı +
+ *   6b. YAYIN (ZORUNLU): bump'lanan sürüm + derlenen ikili VAR OLAN HER
+ *      güncelleme kanalına yazılır (scripts/publish_update.mjs): depo kanalı +
  *      uygulamanın kayıtlı kanalı. --dir verilirse yalnız o kanal yazılır.
- *      --skip-build ve --skip-channel-check yayını ATLAR (kanala yazılmaz:
- *      --skip-build'te derleme bu turun ikilisi değildir).
+ *      Yayın atlanamaz: hedef yoksa release DERLEMEDEN ÖNCE durur (exit 1).
+ *      Derlemesiz yayın: --publish-only · yazmayan prova: --dry-run.
  *   6e. SÜRÜM NOTU TUTARLILIĞI: yayınlanan her kanalın manifesti CHANGELOG'dan
  *      türetilen notları, içindeki OKU.txt ise aynı metni taşımalı. Üç kaynak
  *      ayrışırsa ekran/kayıt/klasör farklı not gösterir (0.4.507'de manifest
@@ -120,15 +119,14 @@ export function resolveHashGateAction({ exeHash, stagedHash, skipBuild, nsisSetu
  */
 export function resolveArtifactLane({ noSetup = false, skipBuild = false, only = "" } = {}) {
   const buildSetup = !noSetup;
-  // ÜRÜN SEÇİMİ (--only): Artemis hattı emekli (operatör kararı). "Yalnız Votex"
-  // denince Artemis DERLEMESİ, PAKETİ ve DUMAN TESTİ hiç başlamaz — ikinci Rust
-  // derlemesi dakikalar ve yüzlerce MB setup boşuna üretilmez.
-  const onlyProduct = only === "votex" || only === "artemis" ? only : "";
+  // Artemis setup hattı KAPANDI (0.4.512): üretilen tek paket Votex'tir.
+  // `--only` yalnız eski çağrıları/prova hattını kırmamak için kabul edilir
+  // (artemis değeri argüman ayrıştırmasında reddedilir); ayrı bir ürün
+  // bayrağı yazma — ikinci bir hat kararı doğurur.
+  const onlyProduct = only === "votex" ? "votex" : "";
   return {
     buildSetup,
     onlyProduct,
-    votexBuild: !skipBuild && onlyProduct !== "artemis",
-    artemisBuild: !skipBuild && onlyProduct !== "votex",
     binaryBuild: !skipBuild,
     setupHashGate: buildSetup && !skipBuild,
     installerSmoke: buildSetup && !skipBuild,
@@ -170,13 +168,6 @@ export function syncIss(content, version) {
   return content
     .replace(/(#define MyAppVersion ")[^"]+(")/, `$1${version}$2`)
     .replace(/(OutputBaseFilename=DFT_Suite_Setup_)[\d.]+/, `$1${version}`);
-}
-
-/** VotexArtemis.iss — MyAppVersion + OutputBaseFilename (ayrı program paketi). */
-export function syncArtemisIss(content, version) {
-  return content
-    .replace(/(#define MyAppVersion ")[^"]+(")/, `$1${version}$2`)
-    .replace(/(OutputBaseFilename=VotexArtemis_Setup_)[\d.]+/, `$1${version}`);
 }
 
 /** tauri.artemis.conf.json — sürüm + pencere başlığı (VotexArtemis profili). */
@@ -407,8 +398,9 @@ export function publishReason(targets = []) {
  * ile uygulamanın okuduğu kanal aynı turda tazelenir, yoksa biri sessizce
  * geride kalır ve operatör "güncelleme yok" görür.
  *
- * Atlama sebepleri yarışmaz: `--skip-channel-check` (acil durum; kapı kapalıyken
- * kanallara yazılmaz) > `--skip-build` (derleme bu turun ikilisi değil).
+ * Atlama YALNIZ iki sebeple olur: `--skip-build` (ikili bu turun derlemesi
+ * değil) ya da hiç kanal bulunmaması. İkisi de release'i DURDURUR (`main`),
+ * yani `skip` bir başarı değildir — yayınsız release yok.
  * @returns {{action:"publish"|"skip", targets:{path:string,source:string}[], reason:string}}
  */
 export function publishChannelPlan({
@@ -416,12 +408,10 @@ export function publishChannelPlan({
   repoDir = "",
   explicitDir = "",
   exists,
-  skipChannelCheck = false,
   skipBuild = false,
 } = {}) {
   const skip = (reason) => ({ action: "skip", targets: [], reason });
-  if (skipChannelCheck) return skip("--skip-channel-check: doğrulama kapalı, kanala yazılmadı");
-  if (skipBuild) return skip("--skip-build: ikili bu turun derlemesi değil, kanala yazılmaz");
+  if (skipBuild) return skip("--skip-build: ikili bu turun derlemesi değil, kanala yazılamaz");
   const targets = channelTargets({ configured, repoDir, explicitDir, exists });
   if (!targets.length) {
     return skip("kanal yok — kayıtlı kanal ayarlı değil, depo kanalı da bulunamadı");
@@ -450,7 +440,7 @@ export function channelReadinessPreview({ manifest = null, version = "", notes =
   const expected = (Array.isArray(notes) ? notes : [])
     .map((n) => String(n ?? "").trim())
     .filter(Boolean);
-  const publish = `derlemeden sonra yayın adımı gerekir: node scripts/publish_update.mjs`;
+  const publish = "6b adımı bu sürümü kanala yazacak";
 
   if (!manifest || typeof manifest !== "object") {
     return {
@@ -471,13 +461,13 @@ export function channelReadinessPreview({ manifest = null, version = "", notes =
       status: "stale-notes",
       lines: [
         `kanal "${want}" sürümünde ama notları bu turun notlarıyla aynı değil (${channelNotes.length} ↔ ${expected.length} satır)`,
-        `yayın yenilenmeli: node scripts/publish_update.mjs`,
+        "6b adımı kanalı bu turun notlarıyla tazeleyecek",
       ],
     };
   }
   return {
     status: "current",
-    lines: [`kanal bu sürümü ve notları taşıyor (${want}) — yayın adımı gerekmeyecek`],
+    lines: [`kanal bu sürümü ve notları taşıyor (${want}) — 6b yine de ikiliyi tazeler`],
   };
 }
 
@@ -569,14 +559,14 @@ function mb(bytes) {
 
 function printHelp() {
   console.log(
-    "Kullanım: node scripts/release.mjs [patch|minor|major|x.y.z] --title \"başlık\" [-m \"not\"]... [--skip-tests] [--skip-build] [--skip-sync-check] [--skip-channel-check] [--skip-installer-smoke] [--skip-archive-cleanup] [--skip-setup-prune] [--skip-notes-check] [--keep-setups N] [--no-setup] [--dry-run]\n" +
+    "Kullanım: node scripts/release.mjs [patch|minor|major|x.y.z] --title \"başlık\" [-m \"not\"]... [--skip-tests] [--skip-build] [--skip-sync-check] [--skip-installer-smoke] [--skip-archive-cleanup] [--skip-setup-prune] [--skip-notes-check] [--keep-setups N] [--no-setup] [--dry-run]\n" +
       "  · --no-setup (npm run ship): yalnız ikili derlenir + kanala yazılır; NSIS/Inno setup,\n" +
       "    hash kapısı ve duman testi atlanır. Rutin güncelleme içindir (disk şişirmez);\n" +
       "    yeni makine kurulumu/paylaşım için setup hattını (--no-setup YOK) kullan.\n" +
       "  · Kurulum duman testi (adım 6a): iki setup geçici klasöre sessizce kurulup kaldırılır;\n" +
       "    başarısızsa release durur (kurulamayan paket kanala gitmez). --skip-installer-smoke atlar.\n" +
-      "  · Arşiv temizliği (adım 6c): kurulamayan Artemis paketleri _kirik-artemis/ altına taşınır\n" +
-      "    (silinmez; --restore geri alır) ve ARTEMIS-OKU.txt çalışan sürümü işaret eder.\n" +
+      "  · Arşiv temizliği (adım 6c) OTOMATİK DEĞİL: Artemis setup hattı kapandığı için\n" +
+      "    yayın akışı karantina klasörü/ARTEMIS-OKU.txt üretmez — elle: node scripts/installerCleanup.mjs\n" +
       "    --skip-archive-cleanup atlar.\n" +
       "  · Sürüm notu tutarlılığı (adım 6e): yayınlanan her kanalın manifesti CHANGELOG'dan\n" +
       "    türetilen notları, OKU.txt de aynı metni taşımalı; ayrışma yayını düşürür.\n" +
@@ -585,13 +575,14 @@ function printHelp() {
       "  · --channel-check-only: sürüm artırmadan yalnız kanal doğrulaması (mevcut sürüm kanalda mı?)\n" +
       "  · --publish-only [--dir <kanal>]: bump/derleme yok — mevcut derlemeyi kanallara yaz ve yazdıklarını doğrula\n" +
       "  · --dir <kanal>: yayını o klasöre daraltır (7. adım aynı klasörü doğrular)\n" +
-      "  · --only votex|artemis|both: yalnız o ürünün derlemesi/setup'ı/duman testi (varsayılan both)\n" +
+      "  · --only votex|both: yalnız Votex setup hattı (Artemis setup hattı kapandı)\n" +
       "Yayın VAR OLAN her kanala yazılır (depo kanalı + uygulamanın kayıtlı kanalı).\n" +
       "Her kanal uygulamanın kendi güncelleme okuma yoluyla sınanır: ekran \"Güncel\" ve\n" +
       "önceki sürümden \"Güncelleme hazır · a → b\" demeli (update_probe).\n" +
-      "Kanallardan biri bu sürümü/notları taşımıyorsa release başarılı sayılmaz\n" +
-      "(--skip-channel-check yayını ve doğrulamayı birlikte atlar).\n" +
-      "Derlemeden önce her kanalın durumu bir ön uyarı olarak söylenir (engel değil — kapı sonda)."
+      "Kanallardan biri bu sürümü/notları taşımıyorsa release başarılı sayılmaz.\n" +
+      "YAYIN ATLANAMAZ: hedef yoksa release derlemeden önce durur (exit 1).\n" +
+      "Derlemesiz yayın: --publish-only · yazmayan prova: --dry-run.\n" +
+      "Derlemeden önce her kanalın durumu bir ön uyarı olarak söylenir."
   );
 }
 
@@ -661,10 +652,10 @@ function configuredChannelPath() {
 /**
  * 0b. ÖN UYARI — derlemeden ÖNCE kanal durumu, HER kanal için.
  * Hedef listesi 6b/7. adımla AYNI (`channelTargets`); karar
- * `channelReadinessPreview`ten gelir. Hiçbir şeyi engellemez: `--skip-build`
- * ya da `--dry-run` koşumunda da yalnız söyler, exit kodu değişmez.
+ * `channelReadinessPreview`ten gelir. Kendisi engellemez: yayın hedefi yoksa
+ * `main` bu adımdan hemen sonra durur (yayınsız release yok).
  */
-function preflightChannelStep({ version, notes, plan, dirArg = "", skipCheck, dryRun }) {
+function preflightChannelStep({ version, notes, plan, dirArg = "", dryRun }) {
   const targets = channelTargets({
     configured: configuredChannelPath(),
     repoDir: resolveChannelDir(),
@@ -694,13 +685,13 @@ function preflightChannelStep({ version, notes, plan, dirArg = "", skipCheck, dr
     );
     for (const t of plan.targets) console.log(`      · ${t.path}`);
   } else {
-    console.log(`   ⏭️  Otomatik yayın yok — ${plan.reason}`);
+    console.log(`   ❌ Yayın hedefi yok — ${plan.reason}`);
+    if (!dryRun) {
+      console.log("      Release bu adımdan sonra durur; kanal verin ya da --publish-only kullanın.");
+    }
   }
   if (targets.length && !stale) {
     console.log("   ℹ️  Kanalların hepsi bu sürümü taşıyor; 6b yine de tazeler (ikili hash'i).");
-  }
-  if (skipCheck) {
-    console.log("   ℹ️  --skip-channel-check: sondaki kapı kapalı, kanala yazılmadı.");
   }
   if (dryRun) console.log("   ℹ️  dry-run — derleme ve yayın koşmayacak.");
 }
@@ -900,11 +891,7 @@ function screenProblems({ exe, target, version, previousVersion }) {
  *
  * Doğrulanmayan ama var olan kanal BİLGİ olarak söylenir (başarısızlık değil).
  */
-function verifyChannelStep({ version, skipCheck, targets = null }) {
-  if (skipCheck) {
-    console.log("\n⚠️  Kanal doğrulaması atlandı (--skip-channel-check) — yayın doğrulanmadı.");
-    return true;
-  }
+function verifyChannelStep({ version, targets = null }) {
   const configured = configuredChannelPath();
   // Varsayılan kanal depo dışında (`D:\votex_Artemis`); yol
   // çözümü TEK yerden (`resolveChannelDir`) — burada `join(ROOT, …)` yazma.
@@ -1059,7 +1046,6 @@ function main() {
   let skipTests = false;
   let skipBuild = false;
   let skipSyncCheck = false;
-  let skipChannelCheck = false;
   let skipInstallerSmoke = false;
   let skipArchiveCleanup = false;
   let skipSetupPrune = false;
@@ -1079,7 +1065,6 @@ function main() {
     else if (a === "--skip-tests") skipTests = true;
     else if (a === "--skip-build") skipBuild = true;
     else if (a === "--skip-sync-check") skipSyncCheck = true;
-    else if (a === "--skip-channel-check") skipChannelCheck = true;
     else if (a === "--skip-installer-smoke") skipInstallerSmoke = true;
     else if (a === "--skip-archive-cleanup") skipArchiveCleanup = true;
     else if (a === "--skip-setup-prune") skipSetupPrune = true;
@@ -1096,11 +1081,15 @@ function main() {
     else if (a === "--publish-only") publishOnly = true;
     else if (a === "--only") {
       const v = String(argv[++i] ?? "").trim().toLowerCase();
-      if (!["votex", "artemis", "both"].includes(v)) {
-        console.error(`❌ --only votex|artemis|both olmalı (verilen: ${v || "boş"}).`);
+      if (v === "artemis") {
+        console.error("❌ --only artemis: Artemis setup hattı kaldırıldı (yalnız Votex üretilir).");
         process.exit(1);
       }
-      onlyArg = v === "both" ? "" : v;
+      if (v !== "votex" && v !== "both") {
+        console.error("❌ --only votex|both olmalı (verilen: " + (v || "boş") + ").");
+        process.exit(1);
+      }
+      onlyArg = v === "votex" ? "votex" : "";
     }
     else if (a === "--dir") dirArg = argv[++i] ?? "";
     else if (a === "--dry-run") dryRun = true;
@@ -1116,7 +1105,7 @@ function main() {
   // Yalnız kanal kontrolü: sürüm artmaz, dosya yazılmaz, yalnız 7. adım.
   if (channelCheckOnly) {
     const pkgNow = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"));
-    process.exit(verifyChannelStep({ version: pkgNow.version, skipCheck: false }) ? 0 : 1);
+    process.exit(verifyChannelStep({ version: pkgNow.version }) ? 0 : 1);
   }
 
   // Yalnız yayın: bump/derleme yok — mevcut derleme VAR OLAN HER kanala yazılır
@@ -1200,7 +1189,6 @@ function main() {
     repoDir: resolveChannelDir(),
     explicitDir: dirArg,
     exists: existsSync,
-    skipChannelCheck,
     skipBuild,
   });
   preflightChannelStep({
@@ -1208,9 +1196,16 @@ function main() {
     notes: [title, ...bullets],
     plan: publishPlan,
     dirArg,
-    skipCheck: skipChannelCheck,
     dryRun,
   });
+  // YAYINSIZ RELEASE YOK (operatör kuralı): yayın hedefi yoksa sürüm/dosya/derleme
+  // başlamadan durulur. Derlemesiz yayın `--publish-only`, yazmayan prova `--dry-run`.
+  if (publishPlan.action !== "publish" && !dryRun) {
+    console.error(`\n❌ YAYIN YAPILAMAZ — ${publishPlan.reason}`);
+    console.error("   Release yayınsız bitmez. Kanal: --dir <klasör> verin ya da ayarlarda kanal tanımlayın.");
+    console.error("   Derlemesiz yayın: node scripts/release.mjs --publish-only");
+    process.exit(1);
+  }
 
   // 0. DTA kopya senkron guard (sürüm bump'ından ÖNCE — bayat kopyaya
   //    sürüm bulaştırmamak için; dry-run'da da çalışır)
@@ -1231,7 +1226,6 @@ function main() {
   edit("src-tauri/tauri.conf.json", (c) => syncTauriConf(c, version), dryRun);
   edit("src-tauri/tauri.artemis.conf.json", (c) => syncArtemisTauriConf(c, version), dryRun);
   edit("modules/dft_packager/DFT_Suite.iss", (c) => syncIss(c, version), dryRun);
-  edit("modules/dft_packager/VotexArtemis.iss", (c) => syncArtemisIss(c, version), dryRun);
   edit("modules/dft_packager/build_single_setup.py", (c) => syncPackagerPy(c, version), dryRun);
   edit(
     "CHANGELOG.md",
@@ -1263,16 +1257,14 @@ function main() {
     );
   }
 
-  // 4. Üretim — iki program: Votex (elic) + VotexArtemis (LEGACY3DMAG)
-  if (!lane.votexBuild) {
-    console.log("--only artemis: Votex derlemesi ve setup'ı ÜRETİLMEDİ (yalnız VotexArtemis).");
-  } else if (lane.binaryBuild) {
+  // 4. Üretim — tek program: Votex (elic). Artemis setup hattı kapandı (0.4.512).
+  if (lane.binaryBuild) {
     run(
       lane.buildSetup ? "NSIS Installer (tauri build)" : "Votex ikilisi (tauri build --no-bundle)",
       lane.buildSetup ? "npm run build:installer" : "npm run build:binary"
     );
   }
-  if (lane.innoSteps && lane.votexBuild) {
+  if (lane.innoSteps) {
     run(
       "Birleşik Setup (build_single_setup.py --skip-tauri)",
       "python modules/dft_packager/build_single_setup.py --skip-tauri"
@@ -1284,7 +1276,7 @@ function main() {
   //    hedefi olduğu için ona güvenilmez.
   const exe = "target/release/votex-elic.exe";
   const staged = "modules/dft_packager/staging/VOTEX/Votex.exe";
-  if (lane.setupHashGate && lane.votexBuild && existsSync(join(ROOT, exe)) && existsSync(join(ROOT, staged))) {
+  if (lane.setupHashGate && existsSync(join(ROOT, exe)) && existsSync(join(ROOT, staged))) {
     const a = sha256(exe);
     const b = sha256(staged);
     console.log(`\n🔑 votex.exe hash:      ${a.slice(0, 16)}…`);
@@ -1340,48 +1332,6 @@ function main() {
     );
   }
 
-  const artemisExe = "target/release/votex-artemis.exe";
-  const artemisStaged = "modules/dft_packager/staging_artemis/VotexArtemis/VotexArtemis.exe";
-  if (!skipBuild && lane.artemisBuild) {
-    // 6. İkinci program: VotexArtemis — aynı kaynak, LEGACY3DMAG arayüzü.
-    //    İkili votex-artemis.exe olarak saklanır; birleşik Artemis setup'ı
-    //    Inno ile doğrudan staging'den paketlenir (iç içe Tauri setup yok).
-    run(
-      "VotexArtemis derlemesi (tauri build --config tauri.artemis.conf.json)",
-      "npm run build:installer:artemis"
-    );
-    if (lane.innoSteps) {
-      run(
-        "VotexArtemis Setup (build_single_setup.py --artemis --skip-tauri)",
-        "python modules/dft_packager/build_single_setup.py --artemis --skip-tauri"
-      );
-    }
-  }
-  if (lane.setupHashGate && lane.artemisBuild && existsSync(join(ROOT, artemisExe)) && existsSync(join(ROOT, artemisStaged))) {
-    const a = sha256(artemisExe);
-    const b = sha256(artemisStaged);
-    console.log(`\n🔑 votex-artemis.exe hash:     ${a.slice(0, 16)}…`);
-    console.log(`🔑 staging VotexArtemis.exe:   ${b.slice(0, 16)}…`);
-    if (a !== b) {
-      console.error("❌ Artemis paketi bu turun derlemesini içermiyor — hash uyuşmuyor!");
-      process.exit(1);
-    }
-    console.log("✅ Artemis hash'leri birebir aynı — paket taze Artemis derlemesi içeriyor.");
-  } else if (!lane.artemisBuild) {
-    console.log("--only votex: Artemis paketi üretilmedi — doğrulanacak Artemis ikilisi yok.");
-  } else if (!lane.setupHashGate) {
-    console.log(
-      "\n⏭️  Artemis paket hash'i doğrulanmadı — " +
-        (lane.buildSetup ? "--skip-build" : "--no-setup: setup üretilmedi") +
-        "."
-    );
-  } else if (skipBuild) {
-    console.log("\n⚠️  Artemis ikilisi/staging yok (--skip-build) — Artemis paketi doğrulanamadı.");
-  } else {
-    console.error("❌ Artemis ikilisi veya Artemis staging üretilemedi — paket doğrulanamadı!");
-    process.exit(1);
-  }
-
   // 6a. KURULUM DUMAN TESTİ — iki setup GERÇEKTEN kurulur ve kaldırılır
   //     (sessiz, geçici klasör, `/CURRENTUSER`: yönetici/UAC gerekmez;
   //     SMOKETEST kapıları süreç kapatma, runtime, kısayol ve gerçek kurulum
@@ -1406,24 +1356,13 @@ function main() {
     console.log("\n⏭️  Kurulum duman testi atlandı (--skip-installer-smoke).");
   }
 
-  const votexArtifacts = [
-    `KURULUM_PAKETLERI/Votex_${version}_Kurulum.exe`,
-    `modules/dft_packager/dist/DFT_Suite_Setup_${version}.exe`,
-    `target/release/bundle/nsis/Votex_${version}_x64-setup.exe`,
-  ];
-  const artemisArtifacts = [
-    `KURULUM_PAKETLERI/VotexArtemis_${version}_Kurulum.exe`,
-    `modules/dft_packager/dist/VotexArtemis_Setup_${version}.exe`,
-  ];
   const artifacts = lane.buildSetup
     ? [
-        ...(lane.votexBuild ? votexArtifacts : []),
-        ...(lane.artemisBuild ? artemisArtifacts : []),
+        `KURULUM_PAKETLERI/Votex_${version}_Kurulum.exe`,
+        `modules/dft_packager/dist/DFT_Suite_Setup_${version}.exe`,
+        `target/release/bundle/nsis/Votex_${version}_x64-setup.exe`,
       ]
-    : [
-        ...(lane.votexBuild ? ["target/release/votex-elic.exe"] : []),
-        ...(lane.artemisBuild ? ["target/release/votex-artemis.exe"] : []),
-      ];
+    : ["target/release/votex-elic.exe"];
   console.log(lane.buildSetup ? "\n📦 Üretilen paketler:" : "\n📦 Üretilen ikililer (setup yok):");
   for (const rel of artifacts) {
     const abs = join(ROOT, rel);
@@ -1443,27 +1382,11 @@ function main() {
     process.exit(1);
   }
 
-  // 6c. ARŞİV YÜZEYİ TEMİZLİĞİ — indirme klasörüne bakan operatör "hangi
-  //     paket çalışıyor?" sorusunu yanıtsız bırakmasın: kurulamayan Artemis
-  //     paketleri `_kirik-artemis/` altına TAŞINIR (silinmez, --restore ile
-  //     geri) ve köke `ARTEMIS-OKU.txt` işaretçisi yazılır (çalışan = en
-  //     yüksek sürümlü çalışan paket). Hüküm burada ÜRETİLMEZ: satırlar
-  //     `scripts/installerCleanup.mjs` → `installerScan` taramasından gelir.
-  //     Yayın doğrulaması (7) bu dosyalara bakmaz; bu yüzden başarısızlık
-  //     release'i düşürmez (paket zaten yayınlandı) — yüksek sesle uyarır.
-  if (!skipArchiveCleanup) {
-    try {
-      run(
-        "Arşiv temizliği (kırık Artemis paketlerini çek + çalışanı işaretle)",
-        "node scripts/installerCleanup.mjs --apply"
-      );
-    } catch {
-      console.warn(
-        "\n⚠️  Arşiv temizliği tamamlanamadı — yayın doğrulanmış olsa da indirme klasöründe" +
-          "\n   eski kırık Artemis paketleri durabilir. Elle: node scripts/installerCleanup.mjs --apply"
-      );
-    }
-  } else {
+  // 6c. ARŞİV YÜZEYİ — Artemis setup hattı kapandı (0.4.512): kırık Artemis
+  //     paketleri artık üretilmediği için yayın akışı otomatik temizlik
+  //     YAPMAZ (karantina klasörünü yeniden doğururdu). Araç duruyor:
+  //     `node scripts/installerCleanup.mjs --apply` elle koşulur.
+  if (skipArchiveCleanup) {
     console.log("\n⏭️  Arşiv temizliği atlandı (--skip-archive-cleanup).");
   }
 
@@ -1495,17 +1418,13 @@ function main() {
   //    taşımıyorsa release BAŞARILI SAYILMAZ (🎉 basılmaz, exit 1).
   const okChannel = verifyChannelStep({
     version,
-    skipCheck: skipChannelCheck,
     targets: publishOutcome.published,
   });
   if (!okChannel || publishOutcome.failed.length) process.exit(1);
 
   console.log(
     lane.buildSetup
-      ? `\n🎉 VOTEX ${version} TAMAM — Votex: KURULUM_PAKETLERI/Votex_${version}_Kurulum.exe` +
-          (lane.artemisBuild
-            ? ` · VotexArtemis: KURULUM_PAKETLERI/VotexArtemis_${version}_Kurulum.exe`
-            : ` · VotexArtemis: ÜRETİLMEDİ (--only votex)`)
+      ? `\n🎉 VOTEX ${version} TAMAM — Votex: KURULUM_PAKETLERI/Votex_${version}_Kurulum.exe`
       : `\n🎉 VOTEX ${version} TAMAM — kanal yayınlandı, setup ÜRETİLMEDİ (--no-setup).` +
           `\n   Güncelleme: uygulama → SİSTEM > Güncelleme (installer çalıştırılmaz).`
   );

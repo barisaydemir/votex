@@ -7,12 +7,10 @@ import { resolveArtifactLane } from "./release.mjs";
 const RELEASE_SRC = readFileSync(fileURLToPath(new URL("./release.mjs", import.meta.url)), "utf-8");
 
 describe("resolveArtifactLane — setup hattı ↔ kanal hattı", () => {
-  it("varsayılan (npm run release): iki ürünün setup'ı üretilir, kapılar açık", () => {
+  it("varsayılan (npm run release): setup üretilir, kapılar açık", () => {
     expect(resolveArtifactLane()).toEqual({
       buildSetup: true,
       onlyProduct: "",
-      votexBuild: true,
-      artemisBuild: true,
       binaryBuild: true,
       setupHashGate: true,
       installerSmoke: true,
@@ -44,8 +42,6 @@ describe("resolveArtifactLane — setup hattı ↔ kanal hattı", () => {
     expect(lane).toEqual({
       buildSetup: false,
       onlyProduct: "",
-      votexBuild: false,
-      artemisBuild: false,
       binaryBuild: false,
       setupHashGate: false,
       installerSmoke: false,
@@ -53,25 +49,11 @@ describe("resolveArtifactLane — setup hattı ↔ kanal hattı", () => {
     });
   });
 
-  it("--only votex: Artemis derlemesi/paketi/duman testi HİÇ başlamaz", () => {
+  it("--only votex ürün seçimini taşır (setup hattını değiştirmez)", () => {
     const lane = resolveArtifactLane({ only: "votex" });
     expect(lane.onlyProduct).toBe("votex");
-    expect(lane.votexBuild).toBe(true);
-    expect(lane.artemisBuild).toBe(false);
-    // Kapılar setup hattında açık kalır; duman testi yalnız Votex paketini kurar.
+    expect(lane.buildSetup).toBe(true);
     expect(lane.installerSmoke).toBe(true);
-  });
-
-  it("--only artemis: Votex tarafı üretilmez", () => {
-    const lane = resolveArtifactLane({ only: "artemis" });
-    expect(lane.onlyProduct).toBe("artemis");
-    expect(lane.votexBuild).toBe(false);
-    expect(lane.artemisBuild).toBe(true);
-  });
-
-  it("--only both: iki ürün (varsayılan davranış), bilinmeyen değer ürün seçmez", () => {
-    expect(resolveArtifactLane({ only: "both" }).onlyProduct).toBe("");
-    expect(resolveArtifactLane({ only: "votex" }).onlyProduct).toBe("votex");
   });
 
   it("CHANGELOG'ın setup notu HAT KARARINDAN yazılır (--no-setup'ta satır yok)", () => {
@@ -93,12 +75,19 @@ describe("resolveArtifactLane — setup hattı ↔ kanal hattı", () => {
     }
   });
 
-  it("ürün kapıları adımlara BAĞLI: Artemis derlemesi/paketi kendi bayrağını okur", () => {
-    // İkinci koşul yazmak yerine tek karar noktası: adımlar `lane` alanlarını okur.
-    expect(RELEASE_SRC).toContain("if (!skipBuild && lane.artemisBuild) {");
-    expect(RELEASE_SRC).toContain("lane.innoSteps && lane.votexBuild");
-    expect(RELEASE_SRC).toContain("lane.setupHashGate && lane.artemisBuild");
-    // Duman testi seçilen ürünü kurar: iki paketi birlikte kurmaya çalışmaz.
-    expect(RELEASE_SRC).toContain("--only ${lane.onlyProduct}");
+  it("Artemis setup hattı KODDAN ÇIKARILDI: derleme/paket/hash/arşiv adımı yok", () => {
+    // 0.4.512: Artemis setup'ı artık üretilmiyor; ölü yol bırakmak "üretiliyor
+    // gibi" görünen bir hat doğurur. Geçmiş paketleri ölçen araçlar (scan/
+    // verify/verdicts) ayrıdır ve kalır.
+    expect(RELEASE_SRC).not.toContain("build:installer:artemis");
+    expect(RELEASE_SRC).not.toContain("build_single_setup.py --artemis");
+    expect(RELEASE_SRC).not.toContain("VotexArtemis.iss");
+    expect(RELEASE_SRC).not.toContain("lane.artemisBuild");
+    // --only artemis artık açıkça reddedilir (sessizce boş hat üretmez).
+    expect(RELEASE_SRC).toContain("--only artemis: Artemis setup hattı kaldırıldı");
+  });
+
+  it("yayın akışı arşiv temizliğini OTOMATİK koşmaz (karantinayı yeniden doğurmaz)", () => {
+    expect(RELEASE_SRC).not.toContain("Arşiv temizliği (kırık Artemis paketlerini çek");
   });
 });

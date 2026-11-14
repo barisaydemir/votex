@@ -157,7 +157,7 @@ export function firewallAddCommand(exePath, { rule = FIREWALL_RULE } = {}) {
  * unsur kendi satırını ve komutunu üretir (tek "hazır değil" cümlesi operatörü
  * kör bırakırdı).
  */
-export function readiness({ ip, page, relay, firewall }) {
+export function readiness({ ip, page, relay, firewall, firewallProgram = "unknown" }) {
   const lines = [];
   let code = 0;
   if (!ip) {
@@ -183,7 +183,12 @@ export function readiness({ ip, page, relay, firewall }) {
   } else {
     lines.push(`✅ Köprü ${RELAY_PORT} dinliyor`);
   }
-  if (firewall === "missing") {
+  if (firewall === "present" && firewallProgram === "mismatch") {
+    code = code || 1;
+    lines.push("⚠️ Kural BAŞKA bir exe için tanımlı — bu kurulumun gelen trafiği Public profilde ENGELLENİR");
+    lines.push("   saha Wi-Fi'si internetsizken Windows ağı PUBLIC sayar; kuralı bu exe için ekleyin:");
+    lines.push("   yönetici kabuğunda bir kez: npm run lan -- --fix-firewall");
+  } else if (firewall === "missing") {
     code = code || 1;
     lines.push("⚠️ Gelen (inbound) kuralı YOK — saha ağı çoğu zaman Public olur ve tablet bağlanamaz");
     lines.push("   yönetici kabuğunda bir kez: npm run lan -- --fix-firewall");
@@ -224,10 +229,33 @@ function netsh(args) {
   }
 }
 
-function checkFirewall() {
-  if (process.platform !== "win32") return { verdict: "unknown", probe: null };
+/**
+ * Kuralın HANGİ exe için tanımlı olduğunu okur.
+ *
+ * Ölçülen tuzak: kural yalnız ADIYLA soruluyordu; eski kurulumun yolunu
+ * (`C:\\Program Files\\Votex\\Votex.exe`) taşıyan bir kural "var" görünür ama
+ * sahada farklı bir kopya çalıştırıldığında o kopyanın gelen trafiği Public
+ * profilde ENGELLENİR — evde ağ ÖZEL, sahada (internetsiz) PUBLIC olur.
+ *
+ * @param {{ran:boolean, output?:string}} probe
+ * @param {string} exePath ölçülen/çalışan exe yolu
+ * @returns {{state:"match"|"mismatch"|"unknown", program:string|null}}
+ */
+export function firewallProgramMatch(probe, exePath) {
+  if (!probe || probe.ran !== true) return { state: "unknown", program: null };
+  const m = /(?:program|uygulama)[^\r\n:]*:\s*([^\r\n]+\.exe)/i.exec(String(probe.output || ""));
+  const program = m ? m[1].trim() : null;
+  const exe = String(exePath || "").trim();
+  if (!program || !exe) return { state: "unknown", program };
+  const normal = (value) => String(value).replace(/"/g, "").replace(/\//g, "\\").trim().toLowerCase();
+  return { state: normal(program) === normal(exe) ? "match" : "mismatch", program };
+}
+
+function checkFirewall(exe = "") {
+  if (process.platform !== "win32") return { verdict: "unknown", probe: null, program: "unknown", programPath: null };
   const probe = netsh(["advfirewall", "firewall", "show", "rule", `name=${FIREWALL_RULE}`, "dir=in"]);
-  return { verdict: firewallVerdict(probe), probe };
+  const match = firewallProgramMatch(probe, exe);
+  return { verdict: firewallVerdict(probe), probe, program: match.state, programPath: match.program };
 }
 
 async function main() {
@@ -238,9 +266,12 @@ async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const ip = pickLanIp();
   const [page, relay] = await Promise.all([probePort(PAGE_PORT), probePort(RELAY_PORT)]);
-  const { verdict: initialVerdict } = checkFirewall();
   const exe = (exeArgIndex >= 0 ? args[exeArgIndex + 1] : null) || detectExe(root) || "";
   const ruleCommand = firewallAddCommand(exe);
+  const initial = checkFirewall(exe);
+  const initialVerdict = initial.verdict;
+  let program = initial.program;
+  let programPath = initial.programPath;
 
   // Kural ekleme YALNIZ --fix-firewall ile denenir; başarı iddiası yeniden sorguya bağlı.
   let fixResult = null;
@@ -248,10 +279,13 @@ async function main() {
   if (fix && process.platform === "win32") {
     const add = netsh(["advfirewall", "firewall", "add", "rule", `name=${FIREWALL_RULE}`, "dir=in",
       "action=allow", `program=${exe}`, "protocol=TCP", `localport=${PAGE_PORT},${RELAY_PORT}`, "profile=any"]);
-    verdict = checkFirewall().verdict;
+    const after = checkFirewall(exe);
+    verdict = after.verdict;
+    program = after.program;
+    programPath = after.programPath;
     fixResult = fixMessage({ after: verdict, addOk: add.ok, addOutput: add.output });
   }
-  const report = readiness({ ip: ip?.address || null, page, relay, firewall: verdict });
+  const report = readiness({ ip: ip?.address || null, page, relay, firewall: verdict, firewallProgram: program });
 
   if (json) {
     console.log(JSON.stringify({
@@ -259,6 +293,7 @@ async function main() {
       urls: tabletUrls(ip?.address || ""),
       ports: { page, relay },
       firewall: verdict,
+      firewallProgram: { state: program, path: programPath },
       firewallRule: FIREWALL_RULE,
       firewallCommand: ruleCommand,
       exe: exe || null,
@@ -274,6 +309,7 @@ async function main() {
   console.log(`   arayüz: ${ip ? `${ip.iface} · ${ip.address}` : "ağ yok"} · internet GEREKMEZ`);
   for (const line of report.lines) console.log(`   ${line}`);
   if (verdict === "missing") console.log(`   komut: ${ruleCommand}`);
+  if (program === "mismatch") console.log(`   kuralın exe yolu: ${programPath || "(okunamadı)"}`);
   if (fixResult) console.log(`   ${fixResult}`);
   console.log(report.ready ? "\n✅ HAZIR — tablet aynı ağda adresi açabilir."
     : "\n✗ HAZIR DEĞİL — yukarıdaki eksikleri kapatın.");

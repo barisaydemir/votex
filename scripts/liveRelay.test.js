@@ -7,12 +7,24 @@
  *  - Nokta sayısı sınırı EN YENİ lerden tutar (`RELAY_MAX_POINTS`).
  *  - Okuma (`GET /snapshot`) salt-okunurdur ve boş durumda da geçerli JSON döner.
  */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import zlib from "node:zlib";
 import {
+  RELAY_ASSET_PATH,
+  RELAY_GZIP_MIN_BYTES,
   RELAY_MAX_POINTS,
+  encodeRelayBody,
   handleRelayRequest,
+  isCompressibleType,
   isLoopback,
+  relayAssetType,
+  relayCacheControl,
+  relayDistReader,
   sanitiseSnapshot,
+  shouldGzip,
 } from "./liveRelay.mjs";
 
 const payload = (points, extra = {}) => ({
@@ -68,6 +80,150 @@ describe("sanitiseSnapshot", () => {
     expect(out.snapshot.points).toHaveLength(RELAY_MAX_POINTS);
     expect(out.snapshot.points[0].x).toBe(5);
     expect(out.snapshot.dropped).toBe(5);
+  });
+});
+
+/**
+ * TABLET SAYFASI — lite bırakıldı; tablet yalnız AETHON + tarayıcı ile çalışır.
+ * Tarayıcının sayfayı alması için köprü `dist`ten sayfa/varlık sunar; izinli yol
+ * listesi SABİTTİR (yol geçişi hiç eşleşmez) ve yazma yüzeyi değişmez.
+ */
+describe("tablet sayfası", () => {
+  const page = () => ({ body: "<html>tablet</html>", type: "text/html; charset=utf-8" });
+
+  it("sayfa kökten ve /index.html'den gelir, tipi html", () => {
+    for (const url of ["/", "/index.html"]) {
+      const out = handleRelayRequest({ method: "GET", url, store: { snapshot: null, commands: [] }, readPage: page });
+      expect(out.status).toBe(200);
+      expect(out.headers["Content-Type"]).toContain("text/html");
+      expect(out.body).toContain("tablet");
+    }
+  });
+
+  it("varlık yolu yalnız /assets/<ad> kalıbında okunur", () => {
+    expect(RELAY_ASSET_PATH.test("/assets/tablet-abc.js")).toBe(true);
+    expect(RELAY_ASSET_PATH.test("/assets/../secret.js")).toBe(false);
+    expect(RELAY_ASSET_PATH.test("/assets/a/b.js")).toBe(false);
+    const seen = [];
+    const read = (p) => {
+      seen.push(p);
+      return p === "/assets/x.js" ? { body: "x", type: "text/javascript" } : null;
+    };
+    const out = handleRelayRequest({ method: "GET", url: "/assets/x.js", store: {}, readPage: read });
+    expect(out.status).toBe(200);
+    expect(out.body).toBe("x");
+    // Geçiş denemesi readPage'e HİÇ gitmez (kalıp reddediyor).
+    const bad = handleRelayRequest({ method: "GET", url: "/assets/../../gizli.txt", store: {}, readPage: read });
+    expect(bad.status).toBe(404);
+    expect(seen).not.toContain("/assets/../../gizli.txt");
+  });
+
+  it("sayfa yoksa kök JSON bilgi verir; /info her zaman JSON", () => {
+    const plain = handleRelayRequest({ method: "GET", url: "/", store: { snapshot: null, commands: [] } });
+    expect(JSON.parse(plain.body).role).toContain("köprüsü");
+    const info = handleRelayRequest({ method: "GET", url: "/info", store: { snapshot: null, commands: [] }, readPage: page });
+    expect(JSON.parse(info.body).ok).toBe(true);
+    expect(info.body).not.toContain("<html>");
+  });
+
+  it("okuma dosyası yolu çözer, olmayan dosyada null", () => {
+    const read = relayDistReader("D:\\votex_Artemis\\dist");
+    expect(typeof read).toBe("function");
+    expect(read("/favicon.ico")).toBe(null);
+    expect(read("/../package.json")).toBe(null);
+    expect(relayAssetType("index.html")).toContain("text/html");
+    expect(relayAssetType("a.js")).toContain("javascript");
+    expect(relayDistReader("")).toBe(null);
+  });
+
+  it("GERÇEK klasörden sayfayı okur (yol gölgeleme tuzağı kilitli)", () => {
+    // 0.4.554'te ölçülen hata: `relayDistReader` içinde `const path` yazılınca
+    // `node:path` gölgilendi, `path.resolve` patladı ve `/` JSON döndü.
+    const dir = mkdtempSync(join(tmpdir(), "votex-relay-"));
+    try {
+      writeFileSync(join(dir, "index.html"), "<html>tam-arayuz</html>", "utf8");
+      const read = relayDistReader(dir);
+      // `/` artık TAM VOTEX arayüzünü verir (tablet sayfası değil).
+      expect(read("/").body.toString()).toContain("tam-arayuz");
+      const page = read("/");
+      expect(page).not.toBe(null);
+      expect(String(page.body)).toContain("tam-arayuz");
+      expect(page.type).toContain("text/html");
+      // Kaldırılan hafif sayfa artık sunulmaz.
+      expect(read("/tablet.html")).toBe(null);
+      expect(read("/assets/../index.html")).toBe(null);
+      expect(read("/yok.html")).toBe(null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+/**
+ * TABLET İNDİRME AĞIRLIĞI — köprü metin/JSON'u sıkıştırır.
+ *
+ * Ölçülen gerekçe: arayüz açılışında inen metin ~2,6 MB'tı ve tablet Wi-Fi'sinde
+ * ham gidiyordu; gzip ile aynı içerik ~0,7 MB. PNG/WebP gibi sıkıştırılmış
+ * ikililer yeniden sıkıştırılmaz (kazanç yok, CPU harcanır).
+ */
+describe("sıkıştırma ve önbellek", () => {
+  it("metin gövdeyi gzip'ler, açılabilir kalır", () => {
+    const text = "<html>" + "a".repeat(5000) + "</html>";
+    const out = encodeRelayBody({
+      acceptEncoding: "gzip, deflate, br",
+      type: "text/html; charset=utf-8",
+      body: Buffer.from(text, "utf8"),
+    });
+    expect(out.headers["Content-Encoding"]).toBe("gzip");
+    expect(out.headers.Vary).toContain("Accept-Encoding");
+    expect(out.body.length).toBeLessThan(text.length / 2);
+    expect(zlib.gunzipSync(out.body).toString("utf8")).toBe(text);
+  });
+
+  it("sıkıştırılmış ikili (PNG) yeniden sıkıştırılmaz", () => {
+    const out = encodeRelayBody({ acceptEncoding: "gzip", type: "image/png", body: Buffer.alloc(20000) });
+    expect(out.headers["Content-Encoding"]).toBeUndefined();
+    expect(out.body.length).toBe(20000);
+  });
+
+  it("istemci gzip istemiyorsa ya da gövde eşiğin altındaysa dokunmaz", () => {
+    const big = Buffer.from("b".repeat(RELAY_GZIP_MIN_BYTES + 10), "utf8");
+    const plain = encodeRelayBody({ acceptEncoding: "", type: "text/html", body: big });
+    expect(plain.headers["Content-Encoding"]).toBeUndefined();
+    const small = encodeRelayBody({ acceptEncoding: "gzip", type: "text/html", body: Buffer.from("kısa") });
+    expect(small.headers["Content-Encoding"]).toBeUndefined();
+    expect(shouldGzip({ type: "text/html", bytes: RELAY_GZIP_MIN_BYTES - 1, acceptEncoding: "gzip" })).toBe(false);
+    expect(shouldGzip({ type: "text/html", bytes: RELAY_GZIP_MIN_BYTES, acceptEncoding: "gzip" })).toBe(true);
+    expect(isCompressibleType("application/json; charset=utf-8")).toBe(true);
+    expect(isCompressibleType("image/webp")).toBe(false);
+  });
+
+  it("JSON anlık görüntü de sıkışır (en sık inen yük)", () => {
+    const body = JSON.stringify({ points: Array.from({ length: 2000 }, (_, i) => ({ x: i, y: -i, magnetic: 12.5 })) });
+    const out = encodeRelayBody({ acceptEncoding: "gzip", type: "application/json; charset=utf-8", body });
+    expect(out.headers["Content-Encoding"]).toBe("gzip");
+    expect(out.body.length).toBeLessThan(body.length / 4);
+  });
+
+  it("önbellek: sayfa no-store, içerik karmalı varlık immutable, kök dosya kısa süre", () => {
+    expect(relayCacheControl("/")).toBe("no-store");
+    expect(relayCacheControl("/index.html")).toBe("no-store");
+    expect(relayCacheControl("/assets/main-DWjEoTzB.js")).toContain("immutable");
+    expect(relayCacheControl("/votex-logo.webp")).toContain("max-age");
+    const asset = handleRelayRequest({
+      method: "GET",
+      url: "/assets/x.js",
+      store: {},
+      readPage: () => ({ body: "x", type: "text/javascript" }),
+    });
+    expect(asset.headers["Cache-Control"]).toContain("immutable");
+    const pageOut = handleRelayRequest({
+      method: "GET",
+      url: "/",
+      store: {},
+      readPage: () => ({ body: "<html></html>", type: "text/html" }),
+    });
+    expect(pageOut.headers["Cache-Control"]).toBe("no-store");
   });
 });
 
