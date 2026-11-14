@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   CHANNEL_METADATA,
+  RADAR_CHANNEL_MONITOR_IDS,
   createChannelMonitorState,
   updateChannelMonitor,
   tareChannelMonitor,
@@ -151,5 +152,51 @@ describe("channelMonitor", () => {
     expect(elements.get("val-vec-mag").textContent).toContain("9 LSB");
     expect(elements.get("val-vec-orient").textContent).toContain("247 LSB");
     expect(gridEl.children.length).toBe(12);
+  });
+
+  it("İKİ YÜZEY aynı durumu basar: radar kimlikleri canlı kimliklerle çakışmaz", () => {
+    const elements = new Map();
+    const doc = {
+      getElementById: (id) => elements.get(id) || null,
+      createElement: (tag) => ({
+        tagName: tag,
+        className: "",
+        id: "",
+        textContent: "",
+        style: {},
+        children: [],
+        classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+        appendChild(child) { this.children.push(child); },
+        replaceChildren() { this.children = []; },
+      }),
+    };
+    const slot = (id) => elements.set(id, doc.createElement("div"));
+    ["live-channel-monitor-count", "btn-channel-pause", "val-vec-tilt", "val-vec-mag", "val-vec-orient", "live-channel-grid",
+      "radar-channel-monitor-count", "radar-btn-channel-pause", "radar-val-vec-tilt", "radar-val-vec-mag", "radar-val-vec-orient", "radar-channel-grid"].forEach(slot);
+
+    updateChannelMonitor(state, [-14, 857, 596, -1, 7, 5, 46, -236, -56, 192, 0, 9], 1000);
+    renderChannelMonitorDOM(doc, state);
+    renderChannelMonitorDOM(doc, state, RADAR_CHANNEL_MONITOR_IDS);
+
+    for (const id of ["live-channel-monitor-count", "radar-channel-monitor-count"]) {
+      expect(elements.get(id).textContent).toContain("1 paket");
+    }
+    for (const id of ["val-vec-tilt", "radar-val-vec-tilt"]) {
+      expect(elements.get(id).textContent).toContain("1044 LSB");
+    }
+    expect(elements.get("live-channel-grid").children.length).toBe(12);
+    expect(elements.get("radar-channel-grid").children.length).toBe(12);
+    const radarRowIds = elements.get("radar-channel-grid").children[0].children
+      .map((c) => c.id)
+      .filter(Boolean);
+    expect(radarRowIds.length).toBeGreaterThan(0);
+    expect(radarRowIds.every((id) => id.startsWith("radar-"))).toBe(true);
+    expect(radarRowIds).toContain("radar-ch-val-1");
+    // CANLI kartının satırları radar ön eki TAŞIMAZ (ID çakışması yok).
+    const liveRowIds = elements.get("live-channel-grid").children[0].children
+      .map((c) => c.id)
+      .filter(Boolean);
+    expect(liveRowIds).toContain("ch-val-1");
+    expect(liveRowIds.some((id) => id.startsWith("radar-"))).toBe(false);
   });
 });

@@ -278,6 +278,7 @@ import {
   startIdentityRun,
 } from "./identityRun.js";
 import {
+  RADAR_CHANNEL_MONITOR_IDS,
   createChannelMonitorState,
   renderChannelMonitorDOM,
   resetChannelMonitorStats,
@@ -444,6 +445,16 @@ const PLAN_MODE_SUB = Object.freeze({
 
 /** Akış yoklaması: cihaz verisi ~300 ms'de bir gelir; daha sık bakmak boşa iş. */
 const LIVE_TICK_MS = 250;
+
+/**
+ * Monitörü İKİ YÜZEYE de basar: CANLI 3D kartı + RADAR sekmesindeki kart.
+ * Tek durum (`panel.channelMonitor`), tek çizim fonksiyonu; fark yalnız kimlik
+ * kümesidir. İkinci bir monitör durumu/hesabı YOK.
+ */
+function renderChannelMonitors(doc = globalThis.document) {
+  renderChannelMonitorDOM(doc, panel.channelMonitor);
+  renderChannelMonitorDOM(doc, panel.channelMonitor, RADAR_CHANNEL_MONITOR_IDS);
+}
 
 let _bound = false;
 let _timer = null;
@@ -3195,7 +3206,7 @@ function renderAll() {
   renderIdentity();
   renderFrameRecord();
   renderRawFrame();
-  renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
+  renderChannelMonitors();
 }
 
 /**
@@ -4450,8 +4461,19 @@ function applyRelayRow(values, atMs) {
   updateChannelMonitor(panel.channelMonitor, values, atMs);
   feedChannelFollow(values);
   renderRawFrame();
-  renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
+  renderChannelMonitors();
   paintProbe(probeOrientationNow());
+}
+
+/**
+ * RADAR sekmesi için satır tazeleme: canlı tur (`tickLivePanel`) yalnız CANLI 3D
+ * sekmesinde koşar (kamera/kadraj oraya aittir); radar kartındaki 12 kanal
+ * monitörü yine de köprüden beslenir. Yalnız SATIR uygulanır — çizim/kadraj yok.
+ * Masaüstünde satırlar zaten akış aboneliğinden gelir; bu yol tarayıcı içindir.
+ */
+export function refreshRelayRowsNow() {
+  if (isTauriRuntime()) return;
+  applyRelayRows();
 }
 
 /** Tablet turu: köprü satırını YENİ olduğunda uygular, kayıt künyesini basar. */
@@ -5163,7 +5185,7 @@ export function bindLivePanel({
     updateChannelMonitor(panel.channelMonitor, values, Date.now());
     feedChannelFollow(values);
     renderRawFrame();
-    renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
+    renderChannelMonitors();
     // PROB & RADAR MODU: Her yeni satırda sanal probu/radar diskini tazeler.
     // Türetme TEK yerde (`probeOrientationNow`); tablet de AYNI yolu koşar.
     paintProbe(probeOrientationNow());
@@ -5178,19 +5200,24 @@ export function bindLivePanel({
   $("btn-live-identity-finish")?.addEventListener("click", () => finishIdentityTest());
   $("btn-live-identity-cancel")?.addEventListener("click", () => cancelIdentityTest());
   $("btn-live-identity-export")?.addEventListener("click", () => exportIdentityWindows());
-  // 12 Kanal Monitör Kontrolleri: Sıfırla (Tare) · Dondur · Min/Max
-  $("btn-channel-tare")?.addEventListener("click", () => {
-    tareChannelMonitor(panel.channelMonitor);
-    renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
-  });
-  $("btn-channel-pause")?.addEventListener("click", () => {
-    togglePauseChannelMonitor(panel.channelMonitor);
-    renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
-  });
-  $("btn-channel-reset")?.addEventListener("click", () => {
-    resetChannelMonitorStats(panel.channelMonitor);
-    renderChannelMonitorDOM(globalThis.document, panel.channelMonitor);
-  });
+  // 12 Kanal Monitör Kontrolleri: Sıfırla (Tare) · Dondur · Min/Max.
+  // İKİ kart da AYNI durumu yazar; düğme kimlikleri farklı, işleyici tek.
+  const bindMonitorControls = (idPrefix) => {
+    $(`${idPrefix}btn-channel-tare`)?.addEventListener("click", () => {
+      tareChannelMonitor(panel.channelMonitor);
+      renderChannelMonitors();
+    });
+    $(`${idPrefix}btn-channel-pause`)?.addEventListener("click", () => {
+      togglePauseChannelMonitor(panel.channelMonitor);
+      renderChannelMonitors();
+    });
+    $(`${idPrefix}btn-channel-reset`)?.addEventListener("click", () => {
+      resetChannelMonitorStats(panel.channelMonitor);
+      renderChannelMonitors();
+    });
+  };
+  bindMonitorControls("");
+  bindMonitorControls("radar-");
   // SAHNE MODU DÜĞMELERİ: Prob & Radar ↔ Klasik Şerit geçişi.
   // aria-pressed güncellemesi operatöre hangi modun aktif olduğunu söyler.
   function setSceneMode(mode) {

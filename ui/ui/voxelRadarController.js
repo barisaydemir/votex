@@ -36,6 +36,7 @@ function bytesToBase64(bytes) {
 }
 
 let _hudInterval = null;
+let _relayRowsTimer = null;
 let _lastFrame = 0;
 let _lastFpsTime = performance.now();
 let _fps = null;
@@ -199,12 +200,26 @@ export function openVoxelRadarPanel(get = (id) => document.getElementById(id)) {
   ensureViewer();
   addVoxelRadar(addOptions());
   syncVoxelRadarUi(get);
+  // 12 KANAL MONİTÖRÜ (bu sekmede): satır kaynağı CANLI 3D'nin köprü okuyucusu;
+  // canlı tur radar sekmesinde koşmadığı için satırlar burada tazelenir.
+  // Çizim/kadraj YOK — yalnız satır (masaüstünde abonelik zaten besliyor).
+  if (!_relayRowsTimer) {
+    _relayRowsTimer = setInterval(() => {
+      import("../live/livePanel.js")
+        .then((m) => m.refreshRelayRowsNow?.())
+        .catch(() => {});
+    }, 800);
+  }
   return true;
 }
 
 /** Sekmeden çıkış: katmanı kaldır (sahne temiz kalır). */
 export function closeVoxelRadarPanel(get = (id) => document.getElementById(id)) {
   removeVoxelRadar();
+  if (_relayRowsTimer) {
+    clearInterval(_relayRowsTimer);
+    _relayRowsTimer = null;
+  }
   syncVoxelRadarUi(get);
   return false;
 }

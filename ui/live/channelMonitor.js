@@ -212,11 +212,38 @@ export function togglePauseChannelMonitor(state) {
  * @param {Document} doc
  * @param {object} state
  */
-export function renderChannelMonitorDOM(doc, state) {
+/**
+ * Monitör DOM kimlikleri. İKİ YÜZEY aynı durumu basar: CANLI 3D kartı ve
+ * RADAR sekmesindeki kart. Kimlikler parametredir çünkü aynı ID iki kez
+ * olamaz; satır içi hücre kimlikleri `prefix` alır (`radar-ch-val-0` gibi).
+ */
+export const CHANNEL_MONITOR_IDS = Object.freeze({
+  count: "live-channel-monitor-count",
+  pause: "btn-channel-pause",
+  tilt: "val-vec-tilt",
+  mag: "val-vec-mag",
+  orient: "val-vec-orient",
+  grid: "live-channel-grid",
+  prefix: "",
+});
+
+export const RADAR_CHANNEL_MONITOR_IDS = Object.freeze({
+  count: "radar-channel-monitor-count",
+  pause: "radar-btn-channel-pause",
+  tilt: "radar-val-vec-tilt",
+  mag: "radar-val-vec-mag",
+  orient: "radar-val-vec-orient",
+  grid: "radar-channel-grid",
+  prefix: "radar-",
+});
+
+export function renderChannelMonitorDOM(doc, state, ids = CHANNEL_MONITOR_IDS) {
   if (!doc || !state) return;
+  const id = (key) => ids?.[key] || CHANNEL_MONITOR_IDS[key];
+  const rowId = (name) => `${ids?.prefix || ""}${name}`;
 
   // Paket sayacı
-  const countEl = doc.getElementById("live-channel-monitor-count");
+  const countEl = doc.getElementById(id("count"));
   if (countEl) {
     countEl.textContent = state.isPaused
       ? `⏸ DONDURULDU (${state.frameCount} paket)`
@@ -224,14 +251,14 @@ export function renderChannelMonitorDOM(doc, state) {
   }
 
   // Dondurma düğmesi metni
-  const pauseBtn = doc.getElementById("btn-channel-pause");
+  const pauseBtn = doc.getElementById(id("pause"));
   if (pauseBtn) {
     pauseBtn.textContent = state.isPaused ? "▶ Devam" : "⏸ Dondur";
     pauseBtn.classList.toggle("accent", state.isPaused);
   }
 
   // Vektör rozetleri
-  const tiltVal = doc.getElementById("val-vec-tilt");
+  const tiltVal = doc.getElementById(id("tilt"));
   if (tiltVal) {
     const t = state.vectors.tilt;
     tiltVal.textContent = t.norm !== null ? `${t.norm} LSB (${t.angleDeg ?? 0}°)` : "—";
@@ -242,7 +269,7 @@ export function renderChannelMonitorDOM(doc, state) {
     }
   }
 
-  const magVal = doc.getElementById("val-vec-mag");
+  const magVal = doc.getElementById(id("mag"));
   if (magVal) {
     const m = state.vectors.magnetic;
     magVal.textContent = m.norm !== null ? `${m.norm} LSB` : "—";
@@ -253,14 +280,14 @@ export function renderChannelMonitorDOM(doc, state) {
     }
   }
 
-  const orientVal = doc.getElementById("val-vec-orient");
+  const orientVal = doc.getElementById(id("orient"));
   if (orientVal) {
     const o = state.vectors.orientation;
     orientVal.textContent = o.norm !== null ? `${o.norm} LSB` : "—";
   }
 
   // 12 Kanal Izgarası
-  const gridEl = doc.getElementById("live-channel-grid");
+  const gridEl = doc.getElementById(id("grid"));
   if (!gridEl) return;
 
   // Çocuklar ilk seferde yoksa kur
@@ -271,7 +298,7 @@ export function renderChannelMonitorDOM(doc, state) {
     for (const ch of state.channels) {
       const cell = doc.createElement("div");
       cell.className = "channel-cell";
-      cell.id = `channel-cell-${ch.index}`;
+      cell.id = rowId(`channel-cell-${ch.index}`);
 
       const header = doc.createElement("div");
       header.className = "ch-header";
@@ -287,18 +314,18 @@ export function renderChannelMonitorDOM(doc, state) {
 
       const val = doc.createElement("div");
       val.className = "ch-val";
-      val.id = `ch-val-${ch.index}`;
+      val.id = rowId(`ch-val-${ch.index}`);
       val.textContent = "—";
 
       const meta = doc.createElement("div");
       meta.className = "ch-meta";
       const delta = doc.createElement("span");
       delta.className = "ch-delta";
-      delta.id = `ch-delta-${ch.index}`;
+      delta.id = rowId(`ch-delta-${ch.index}`);
       delta.textContent = "Δ 0";
       const range = doc.createElement("span");
       range.className = "ch-range";
-      range.id = `ch-range-${ch.index}`;
+      range.id = rowId(`ch-range-${ch.index}`);
       range.textContent = "—";
       meta.appendChild(delta);
       meta.appendChild(range);
@@ -307,7 +334,7 @@ export function renderChannelMonitorDOM(doc, state) {
       barWrap.className = "ch-bar-wrap";
       const barFill = doc.createElement("div");
       barFill.className = "ch-bar-fill";
-      barFill.id = `ch-bar-${ch.index}`;
+      barFill.id = rowId(`ch-bar-${ch.index}`);
       barWrap.appendChild(barFill);
 
       cell.appendChild(header);
@@ -320,12 +347,12 @@ export function renderChannelMonitorDOM(doc, state) {
 
   // Hücre değerlerini tazele
   for (const ch of state.channels) {
-    const valEl = doc.getElementById(`ch-val-${ch.index}`);
+    const valEl = doc.getElementById(rowId(`ch-val-${ch.index}`));
     if (valEl) {
       valEl.textContent = ch.value !== null ? String(ch.value) : "—";
     }
 
-    const deltaEl = doc.getElementById(`ch-delta-${ch.index}`);
+    const deltaEl = doc.getElementById(rowId(`ch-delta-${ch.index}`));
     if (deltaEl) {
       if (ch.delta !== null && ch.delta !== 0) {
         const sign = ch.delta > 0 ? "+" : "";
@@ -337,7 +364,7 @@ export function renderChannelMonitorDOM(doc, state) {
       }
     }
 
-    const rangeEl = doc.getElementById(`ch-range-${ch.index}`);
+    const rangeEl = doc.getElementById(rowId(`ch-range-${ch.index}`));
     if (rangeEl) {
       if (ch.min !== null && ch.max !== null) {
         rangeEl.textContent = `${ch.min}..${ch.max}`;
@@ -347,7 +374,7 @@ export function renderChannelMonitorDOM(doc, state) {
     }
 
     // Mini bar doluluk oranı
-    const barEl = doc.getElementById(`ch-bar-${ch.index}`);
+    const barEl = doc.getElementById(rowId(`ch-bar-${ch.index}`));
     if (barEl && ch.min !== null && ch.max !== null && ch.value !== null) {
       const span = ch.max - ch.min;
       const pct = span > 0 ? Math.max(5, Math.min(100, Math.round(((ch.value - ch.min) / span) * 100))) : 50;
@@ -355,7 +382,7 @@ export function renderChannelMonitorDOM(doc, state) {
     }
 
     // Sıçrama parıldaması
-    const cellEl = doc.getElementById(`channel-cell-${ch.index}`);
+    const cellEl = doc.getElementById(rowId(`channel-cell-${ch.index}`));
     if (cellEl) {
       if (ch.spike) {
         cellEl.classList.add("channel-spike");
