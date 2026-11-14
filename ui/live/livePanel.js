@@ -334,6 +334,8 @@ import {
 // DTA KILAVUZU: panelin ÖLÇÜLEN durumundan tek satırlık sonraki adım.
 // Cümle tek kaynaktan (`dtaGuide`), panel kendi kılavuz metnini yazmaz.
 import { DTA_GUIDE_ID, dtaGuideText } from "./dtaGuide.js";
+// TABLET: 3B sahne tam ekran düğmesi (masaüstünde gizli kalır).
+import { bindStageFullscreen } from "./stageFullscreen.js";
 // DESEN TUTARLILIĞI (teşhis): aynı satırın iki turdaki yerel hücre deseni.
 // Kural `patternFollow`/`cellPattern`te (TEK kaynak); panel yalnız göstergeyi basar.
 import { followPatternConsistency } from "./patternFollow.js";
@@ -4792,6 +4794,8 @@ export function bindLivePanel({
   _bound = true;
   // Kart durumları (açık/kapalı + son durum) oturumlar arası kalır.
   bindLiveFoldMemory();
+  // Tam ekran düğmesi yalnız saha/tablet kipinde görünür (masaüstünde hidden).
+  bindStageFullscreen();
   if (typeof readPoints === "function") panel.readPoints = readPoints;
   // TARAYICI (tablet): cihaz yok, köprü var — noktalar `relayClient`ten okunur.
   // Açık bir okuyucu verilmişse (başsız test) o kazanır.
