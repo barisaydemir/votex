@@ -106,6 +106,17 @@ describe("runLiveTurn", () => {
     expect(h.feed.points).toEqual([point(2, 2), point(3, 3)]);
   });
 
+  it("aynı sayıda ama DEĞİŞEN ölçüm yüzeyi tazeler (düğme gerekmez)", () => {
+    const h = harness();
+    h.turn(() => [point(0, 0, 100), point(1, 1, 100)]);
+    h.draw.mockClear();
+    // Aynı konumlar, yeni |B|: tarama aynı hücrelere yeni değer bastı.
+    const result = h.turn(() => [point(0, 0, 160), point(1, 1, 160)]);
+    expect(result.drawn).toBe(true);
+    expect(result.reason).toBe("live");
+    expect(h.draw).toHaveBeenCalledTimes(1);
+  });
+
   it("sahne dışarıdan kaldırılmışsa aynı sayıyla da çizilir", () => {
     const h = harness({ sceneMissing: true });
     h.turn(() => [point(0, 0)]);

@@ -2,7 +2,7 @@
  * fieldMode.test.js — SAHA KATMANI (K1+K2) sözleşmesi.
  *
  * Kilitlenen kararlar:
- *  - Karar `(pointer: coarse) and (max-width: 1366px)`; medya yoksa/okunamazsa
+ *  - Karar `(pointer: coarse)`; medya yoksa/okunamazsa
  *    KAPALI (bilinmeyen ortamda masaüstü düzeni bozulmaz).
  *  - `?saha=1` / `?saha=0` yalnız ölçüm/test için zorlar.
  *  - CSS'in TAMAMI `body[data-saha="1"]` ile kapsanır (tek istisna: çipin
@@ -61,8 +61,8 @@ describe("fieldModeActive — karar", () => {
     expect(fieldModeActive({ search: "?x=1&saha=1" })).toBe(true);
   });
 
-  it("ölçüt tek kaynak: 1366 sınırı ve coarse işaretçi", () => {
-    expect(FIELD_MEDIA).toBe("(pointer: coarse) and (max-width: 1366px)");
+  it("ölçüt tek kaynak: yalnız coarse işaretçi (tablet genişliği sınırlamaz)", () => {
+    expect(FIELD_MEDIA).toBe("(pointer: coarse)");
     expect(source).toContain(`export const FIELD_MEDIA = "${FIELD_MEDIA}";`);
     expect(FIELD_MODULE).toBe("live");
   });

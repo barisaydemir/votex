@@ -80,6 +80,9 @@ const STRUCTURE_LABEL_COLOR = "#e8f4ff";
 /** Gövde görünümü: normal ve SEÇİLİ (odak) hâli — tek kaynak. */
 const BODY_EMISSIVE = 0.35;
 const BODY_OPACITY = 0.55;
+/** Birleşik gövde çerçevesi: tek tespitlerin arasında kaybolmasın. */
+const MERGED_EDGE_COLOR = 0x35f0ff;
+const MERGED_BODY_OPACITY = 0.32;
 /** Seçili gövdenin payı: parlama + saydamlık ARTAR (taban değeri gövde kurucusu yazar). */
 const BODY_HIGHLIGHT_EMISSIVE = 0.85;
 const BODY_HIGHLIGHT_OPACITY = 0.35;
@@ -889,8 +892,9 @@ export function showLiveStructures(scene, detections = [], {
       emissive: color,
       emissiveIntensity: BODY_EMISSIVE * 0.6,
       transparent: true,
-      opacity: 0.22 * (staleBody ? STALE_BODY_STYLE.opacity : 1),
+      opacity: MERGED_BODY_OPACITY * (staleBody ? STALE_BODY_STYLE.opacity : 1),
       side: THREE.DoubleSide,
+      depthWrite: false,
     });
     const mesh = buildStructureMesh({
       shape: body.shape || "unknown",
@@ -906,6 +910,24 @@ export function showLiveStructures(scene, detections = [], {
     mesh.name = `${LIVE_STRUCTURES_NAME}-merged-${index + 1}`;
     const bodyAt = toScene(body.x, body.z);
     mesh.position.set(bodyAt.x, Number(body.y) || 0, bodyAt.z);
+    // 3B GÖRSEL ÇERÇEVESİ: birleşik gövde camgöbeği kenar çizgisiyle çizilir.
+    // Üyelerin arasında görünmez kalmasın diye kenar ayrı çizgi nesnesidir
+    // (gövde grubu sayısı değişmez: çocuk olarak eklenir).
+    try {
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(mesh.geometry, 20),
+        new THREE.LineBasicMaterial({
+          color: MERGED_EDGE_COLOR,
+          transparent: true,
+          opacity: staleBody ? 0.45 : 0.95,
+        }),
+      );
+      edges.name = `${mesh.name}-edge`;
+      edges.userData = { mergedEdge: true, live: true };
+      mesh.add(edges);
+    } catch (error) {
+      console.warn("[live] birleşik gövde çerçevesi çizilemedi:", error);
+    }
     // Seçim kimliği ÜYENİN kendisidir: liste satırı tespit indeksiyle seçer
     // (`livePanel.applySelection`) — gövdeye ikinci bir kimlik şeması yazma.
     const firstMember = Array.isArray(body.members) ? detections[body.members[0]] : null;

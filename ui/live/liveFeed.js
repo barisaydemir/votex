@@ -47,7 +47,7 @@ import { LIVE_MODE_LIVE } from "./liveStream.js";
  *   `count:-1` = henüz tur atılmadı
  */
 export function emptyFeed() {
-  return { points: [], count: -1, leveler: createLiveLeveler() };
+  return { points: [], count: -1, signature: "", leveler: createLiveLeveler() };
 }
 
 /** Kutuyu ve seviyeleyiciyi boşalt (temizle düğmesi / oynatma başlangıcı). */
@@ -55,6 +55,7 @@ export function resetFeed(feed) {
   if (!feed) return;
   feed.points = [];
   feed.count = -1;
+  feed.signature = "";
   // Önbellek eski geçmişi anlatıyor: ofsetler yeni veriye TAŞINMAZ.
   feed.leveler?.reset?.();
 }
@@ -74,6 +75,29 @@ export function resetFeed(feed) {
  *   (ölçüm yokken null = operatörün çerçevesi). Çizilen dilim SEVİYELENMİŞ,
  *   gürültü tabanı HAM listeden ölçülür (`levelOffsets` · `noiseFloor`).
  */
+/**
+ * Nokta içeriği imzası — SAYI aynı kalsa da DEĞER değişince yüzey tazelenir.
+ *
+ * Ölçülen sorun: tarama aynı hücrelere yeni değer bastığında nokta sayısı
+ * değişmediği için tur "unchanged" sayılıyor, operatör sahneyi ancak düğmeyle
+ * tazeleyebiliyordu. İmza ham (seviyelenmemiş) listeden okunur.
+ * @param {Array} points
+ * @returns {string}
+ */
+export function pointsSignature(points = []) {
+  const list = Array.isArray(points) ? points : [];
+  let sum = 0;
+  let count = 0;
+  for (const point of list) {
+    const value = Number(point?.magnetic ?? point?.value ?? point?.nT);
+    if (Number.isFinite(value)) {
+      sum += value;
+      count += 1;
+    }
+  }
+  return `${list.length}:${count}:${sum.toFixed(3)}`;
+}
+
 export function runLiveTurn({
   feed,
   readPoints = null,
@@ -98,6 +122,7 @@ export function runLiveTurn({
 
   if (points.length === 0 && heldPoints.length > 0) {
     feed.count = 0;
+    feed.signature = "";
     if (sceneMissing) {
       surface?.reflow?.();
       // Yeniden kurulan yüzey KAYDIN çerçevesiyle kurulur; operatörün küçük
@@ -108,8 +133,12 @@ export function runLiveTurn({
     return { drawn: !!sceneMissing, reason: "hold", points: 0 };
   }
 
-  if (points.length === feed.count && !sceneMissing) return { drawn: false, reason: "unchanged" };
+  const signature = pointsSignature(points);
+  if (points.length === feed.count && signature === feed.signature && !sceneMissing) {
+    return { drawn: false, reason: "unchanged" };
+  }
   feed.count = points.length;
+  feed.signature = signature;
   const window = liveFrameFromBounds(dataPointBounds(points));
   // Seviyeleme ARTIMLI: yalnız yeni noktalar işlenir, kapanmış bloklar donar.
   // Seviyeleyici yoksa (dışarıdan kurulmuş kutu) noktalar olduğu gibi çizilir —

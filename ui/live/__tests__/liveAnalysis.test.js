@@ -214,6 +214,28 @@ describe("eş zamanlı analiz kapısı", () => {
     expect(throttled).toEqual({ run: false, reason: "throttled" });
   });
 
+  it("hücre sayısı aynı ama içerik değişti → aralık dolunca koşar", () => {
+    const base = {
+      cells: 120,
+      analyzedCells: 120,
+      lastMs: 1000,
+      nowMs: 1000 + AUTO_ANALYZE_MIN_INTERVAL_MS,
+    };
+    // Aynı sayı + aynı imza → boşuna koşmaz.
+    expect(shouldAutoAnalyze({ ...base, signature: "120:5.00", analyzedSignature: "120:5.00" }))
+      .toEqual({ run: false, reason: "same-cells" });
+    // Aynı sayı + farklı |B| → tazelenir.
+    expect(shouldAutoAnalyze({ ...base, signature: "120:9.40", analyzedSignature: "120:5.00" }))
+      .toEqual({ run: true, reason: "run" });
+    // Aralık dolmadıysa yine bekler (sık tazeleme yok).
+    expect(shouldAutoAnalyze({
+      ...base,
+      nowMs: 1001,
+      signature: "120:9.40",
+      analyzedSignature: "120:5.00",
+    })).toEqual({ run: false, reason: "throttled" });
+  });
+
   it("veri büyüdü ve aralık doldu → koşar", () => {
     expect(
       shouldAutoAnalyze({

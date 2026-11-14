@@ -114,11 +114,15 @@ export function autoAnalyzeIntervalText(value) {
  *
  * Koşullar sırayla: çizilmiş hücre yoksa koşmaz · operatör bir satır seçtiyse
  * ERTELENİR (otomatik tazeleme seçimi ve kamerayı altüst etmez) · hücre sayısı
- * değişmediyse boşuna koşmaz · son koşumdan beri `minIntervalMs` geçmediyse
- * bekler.
+ * VE hücre içeriği değişmediyse boşuna koşmaz · son koşumdan beri
+ * `minIntervalMs` geçmediyse bekler.
+ *
+ * `signature`: hücre içeriğinin ucuz imzası (sayı aynı kalıp |B| değişince
+ * tazeleme gerekir). Verilmezse eski davranış (yalnız sayı) geçerlidir.
  *
  * @param {{cells?:number, analyzedCells?:number|null, lastMs?:number|null,
- *   nowMs?:number, minIntervalMs?:number, selectionActive?:boolean}} [input]
+ *   nowMs?:number, minIntervalMs?:number, selectionActive?:boolean,
+ *   signature?:string|null, analyzedSignature?:string|null}} [input]
  * @returns {{run:boolean, reason:"run"|"no-cells"|"selection"|"same-cells"|"throttled"}}
  */
 export function shouldAutoAnalyze({
@@ -128,6 +132,8 @@ export function shouldAutoAnalyze({
   nowMs = 0,
   minIntervalMs = AUTO_ANALYZE_MIN_INTERVAL_MS,
   selectionActive = false,
+  signature = null,
+  analyzedSignature = null,
 } = {}) {
   const count = Math.max(0, Math.floor(Number(cells) || 0));
   if (count === 0) return { run: false, reason: "no-cells" };
@@ -136,7 +142,12 @@ export function shouldAutoAnalyze({
   // sayılırsa ilk tazeleme bir aralık boyunca gereksiz bekletilirdi.
   const metric = (value) => (value === null || value === undefined ? null : Number(value));
   const before = metric(analyzedCells);
-  if (Number.isFinite(before) && before === count) return { run: false, reason: "same-cells" };
+  const contentSame = signature === null || analyzedSignature === null
+    ? true
+    : String(signature) === String(analyzedSignature);
+  if (Number.isFinite(before) && before === count && contentSame) {
+    return { run: false, reason: "same-cells" };
+  }
   const intervalRaw = Number(minIntervalMs);
   const interval = Number.isFinite(intervalRaw) && intervalRaw >= 0
     ? intervalRaw

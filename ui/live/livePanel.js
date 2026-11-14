@@ -331,6 +331,9 @@ import {
   normaliseAutoAnalyzeInterval,
   shouldAutoAnalyze,
 } from "./liveAnalysis.js";
+// DTA KILAVUZU: panelin ÖLÇÜLEN durumundan tek satırlık sonraki adım.
+// Cümle tek kaynaktan (`dtaGuide`), panel kendi kılavuz metnini yazmaz.
+import { DTA_GUIDE_ID, dtaGuideText } from "./dtaGuide.js";
 // DESEN TUTARLILIĞI (teşhis): aynı satırın iki turdaki yerel hücre deseni.
 // Kural `patternFollow`/`cellPattern`te (TEK kaynak); panel yalnız göstergeyi basar.
 import { followPatternConsistency } from "./patternFollow.js";
@@ -835,7 +838,51 @@ function renderChannelFollow() {
   });
 }
 
+/** Çizilen hücre içeriğinin ucuz imzası (|B| toplamı) — eş zamanlı kapı okur. */
+function sceneSignature(cells = []) {
+  const list = Array.isArray(cells) ? cells : [];
+  let sum = 0;
+  for (const cell of list) {
+    const value = Number(cell?.magnetic);
+    if (Number.isFinite(value)) sum += value;
+  }
+  return `${list.length}:${sum.toFixed(2)}`;
+}
+
+/** CANLI 3D başlar başlamaz oturum kaydını aç (tek deneme; masaüstünde). */
+let _autoRecordTried = false;
+function maybeAutoRecord() {
+  if (_autoRecordTried || !isTauriRuntime()) return;
+  const record = deviceSession.record();
+  if (record?.active === true) {
+    _autoRecordTried = true;
+    return;
+  }
+  // Cihaz henüz bağlı değilse sonraki canlı turda yeniden denenir.
+  if (!deviceSession.link().connected) return;
+  _autoRecordTried = true;
+  void startRecording();
+}
+
+/** DTA kılavuz satırı: ölçülen panel durumundan sonraki adım (tek kaynak). */
+function renderDtaGuide() {
+  const el = $(DTA_GUIDE_ID);
+  if (!el) return;
+  const text = dtaGuideText({
+    connected: deviceSession.link().connected === true,
+    points: panel.scene?.points?.length || 0,
+    cells: panel.scene?.cells?.length || 0,
+    analyzed: !!panel.analysis,
+    detections: panel.analysis?.detections?.length || 0,
+    merged: (panel.analysis?.bodies || []).filter((body) => body?.merged === true).length,
+    recording: deviceSession.record()?.active === true,
+  });
+  el.textContent = text;
+  el.hidden = !text;
+}
+
 function renderStatus() {
+  renderDtaGuide();
   const {
     frame,
     source,
@@ -2668,6 +2715,9 @@ function runLiveAnalysis({ refit = true } = {}) {
       refitSurface({ surface: panel.scene, stage: stage(), invalidate });
     }
   }
+  // Analiz imzası: bu sonucun hangi |B| içeriğinden doğduğunu taşır (eş
+  // zamanlı kapı aynı sayı + aynı içerikte boşuna koşmasın).
+  if (panel.analysis) panel.analysis.signature = sceneSignature(panel.scene.cells);
   renderAnalysis();
   // RADAR KİLİDİ: yeni tespit geldiyse çekim hedefe kilitlenir (hedef yoksa
   // anahtar temizlenir ve içerik kadrajı yeniden serbest kalır).
@@ -2773,6 +2823,10 @@ function maybeAutoAnalyze() {
     nowMs: Date.now(),
     selectionActive: panel.selectedIndices.length > 0,
     minIntervalMs: autoAnalyzeIntervalMs(),
+    // Hücre SAYISI aynı kalsa da içerik (|B|) değiştiyse tazelenir — sahne ve
+    // liste düğme beklemez.
+    signature: sceneSignature(panel.scene.cells),
+    analyzedSignature: panel.analysis?.signature ?? null,
   });
   if (decision.run) {
     panel.autoAnalyzedMs = Date.now();
@@ -4670,6 +4724,8 @@ export function tickLivePanel() {
   if (!isTauriRuntime()) applyRelayRows();
   // KARE KARE KAYIT: kare zamanı gelmişse EKRANDAKİ ölçüm yazılır.
   tickFrameRecord();
+  // CANLI 3D başladı: oturum kaydı kendiliğinden açılır (bir kez).
+  if (turn.drawn) maybeAutoRecord();
   // Sahne dışarıdan kaldırılmışsa (sekmeden çıkış) yüzey yeniden kuruldu:
   // analiz elde duruyorsa gövdeleri de geri konur — liste ile sahne ayrışmaz.
   if (turn.drawn && panel.analysis && state.scene && !liveStructuresGroup(state.scene)) {

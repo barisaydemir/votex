@@ -3,11 +3,11 @@
  *
  * Neden ayrı modül: masaüstü arayüzü HİÇ değişmesin. Karar burada verilir ve
  * gövdeye tek bir işaret yazılır (`body[data-saha="1"]`); stillerin tamamı o
- * işarete bağlıdır. Masaüstünde `(pointer: coarse) and (max-width: 1366px)`
- * eşleşmediği için işaret YAZILMAZ → CSS bloğu tek kural bile uygulamaz.
+ * işarete bağlıdır. Masaüstünde `(pointer: coarse)` eşleşmediği için işaret
+ * YAZILMAZ → CSS bloğu tek kural bile uygulamaz.
  *
- * Neden `pointer: coarse`: dokunmatik masaüstü ekranı da tablet sayılmasın
- * diye genişlik tek başına yetmez; ikisi birlikte gerekir. Test/görsel ölçüm
+ * Neden yalnız `pointer: coarse`: tablet genişliği 1366'yı aşabiliyor; birincil
+ * işaretçi dokunmatikse cihaz tablet sayılır. Test/görsel ölçüm
  * için `?saha=1` (zorla aç) ve `?saha=0` (zorla kapat) vardır — üretimde
  * operatörün bunları kullanması gerekmez.
  *
@@ -16,8 +16,15 @@
  * panel/liste/sayaç üretilmez; var olan yüzeyler yalnız yeniden yerleştirilir.
  */
 
-/** Tablet/saha ölçütü — tek kaynak (CSS yorumunda da aynı sorgu yazılı). */
-export const FIELD_MEDIA = "(pointer: coarse) and (max-width: 1366px)";
+/**
+ * Tablet/saha ölçütü — tek kaynak (CSS yorumunda da aynı sorgu yazılı).
+ *
+ * `pointer: coarse` TEK BAŞINA yeter: dokunmatik tablette genişlik 1366'yı
+ * aşabiliyor (yatay iPad Pro 1366+), o yüzden genişlik koşulu kaldırıldı.
+ * Birincil işaretçisi fare/iz kapadı olan masaüstü dokunmatik ekranlar saha
+ * kipine girmez; `?saha=0` her durumda kapatır.
+ */
+export const FIELD_MEDIA = "(pointer: coarse)";
 
 /** Saha katmanında açık kalan tek modül (masaüstü sekmeleri gizlenir). */
 export const FIELD_MODULE = "live";
