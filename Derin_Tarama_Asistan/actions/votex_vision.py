@@ -1,4 +1,8 @@
-"""VOTEX ekranının görsel analizi (DTA yorumu)."""
+"""VOTEX ekranının görsel analizi (DTA yorumu).
+
+Sayı denetimi iki kaynaktan beslenir: köprü `/live/state` sayımları ve kanonik
+vaka JSON'undaki (`device_context`) derinlik/güven/nT değerleri.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +15,7 @@ from google import genai
 from google.genai import types
 
 from app_config import get_app_config_value
-from actions.windows_utils import capture_window
+from actions.windows_utils import capture_window, window_pid
 from actions.elic_vision import (
     VISION_MODELS,
     _build_image_part,
@@ -167,7 +171,166 @@ _CLAIM_LABELS = {
 }
 
 
-def verify_comment_numbers(comment: str, facts: dict | None) -> dict:
+# Manifest (DTA'ya gelen kanonik vaka JSON'u) → doğrulanabilir DEĞER kümeleri.
+# live3d brief'i nT taşır (`magnetic`/`anomaly`); legacy3dmag yalnız derinlik +
+# güven taşır — olmayan alan UYDURULMAZ, o alan doğrulanmaz.
+_DEPTH_TOL_M = 0.1
+_CONFIDENCE_TOL = 1
+_NT_TOL = 0.3
+
+_DEPTH_SENTENCE = re.compile(r"(?i)derinlik")
+_CONFIDENCE_SENTENCE = re.compile(r"(?i)güven")
+_DEPTH_CLAIM = re.compile(
+    r"(\d+(?:[.,]\d+)?)(?:\s*(?:–|-|—)\s*(\d+(?:[.,]\d+)?))?\s*(?:m|metre)\b"
+)
+_CONFIDENCE_CLAIM = re.compile(r"%\s*(\d{1,3})")
+_NT_CLAIM = re.compile(r"(\d+(?:[.,]\d+)?)\s*nT\b")
+
+def _decimal(value) -> float | None:
+    text = str(value).strip().replace(",", ".")
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def _tr(value: float) -> str:
+    """Sayıyı konuşulur biçimde yazar: tam sayıda ondalık GÖSTERİLMEZ (90, 3,6)."""
+    text = f"{float(value):.1f}".rstrip("0").rstrip(".")
+    return text.replace(".", ",") or "0"
+
+
+def manifest_facts(device_context: dict | None) -> dict:
+    """Kanonik vaka JSON'undan derinlik/güven/nT kümelerini çıkarır (saf)."""
+    if not isinstance(device_context, dict):
+        return {}
+    if str(device_context.get("caseType") or "") not in ("legacy3dmag", "live3d"):
+        return {}
+    detections = device_context.get("detections")
+    if not isinstance(detections, list):
+        return {}
+    depths: list[float] = []
+    confidences: list[float] = []
+    nt_values: list[float] = []
+    for item in detections[:200]:
+        if not isinstance(item, dict):
+            continue
+        for key in ("depthM", "depthTopM", "depthBottomM"):
+            depth = _decimal(item.get(key))
+            if depth is not None:
+                depths.append(depth)
+        conf = _decimal(item.get("confidencePct"))
+        if conf is not None:
+            confidences.append(conf)
+        for key in ("magnetic", "anomaly"):
+            ntv = _decimal(item.get(key))
+            if ntv is not None:
+                nt_values.append(ntv)
+    facts: dict = {}
+    if depths:
+        facts["depths"] = sorted({round(v, 2) for v in depths})
+    if confidences:
+        facts["confidences"] = sorted({round(v, 1) for v in confidences})
+    if nt_values:
+        facts["nt"] = sorted({round(v, 1) for v in nt_values})
+    facts["detectionCount"] = len(detections)
+    return facts
+
+
+def _nearest(value: float, candidates: list[float]) -> float | None:
+    if not candidates:
+        return None
+    return min(candidates, key=lambda candidate: abs(candidate - value))
+
+
+def _value_mismatch(field: str, label: str, spoken: float, data: float | None) -> dict:
+    return {
+        "field": field,
+        "label": label,
+        "spoken": _tr(spoken),
+        "data": _tr(data) if data is not None else "—",
+    }
+
+
+def verify_manifest_values(comment: str, manifest: dict | None) -> dict:
+    """Yorumdaki derinlik / güven yüzdesi / nT değerlerini manifestle karşılaştırır.
+
+    Cümle kapsamlıdır: derinlik yalnız "derinlik" cümlesinde, güven yalnız
+    "güven" cümlesinde, nT ise birimiyle yazıldığı için her yerde denetlenir —
+    fırça boyu ya da lateral yüzdesi yanlış uyuşmazlık üretmez.
+    """
+    manifest = manifest if isinstance(manifest, dict) else {}
+    depths = [v for v in (manifest.get("depths") or []) if isinstance(v, (int, float))]
+    confidences = [v for v in (manifest.get("confidences") or []) if isinstance(v, (int, float))]
+    nt_values = [v for v in (manifest.get("nt") or []) if isinstance(v, (int, float))]
+    if not (depths or confidences or nt_values):
+        return {"status": "unavailable", "checked": 0, "mismatches": [], "fields": []}
+    plain = strip_markdown(str(comment or ""))
+    mismatches: list[dict] = []
+    checked = 0
+    fields: list[str] = []
+
+    def _check_depth(text: str) -> None:
+        nonlocal checked
+        hit = False
+        for match in _DEPTH_CLAIM.finditer(text):
+            for group in match.groups():
+                value = _decimal(group) if group else None
+                if value is None:
+                    continue
+                checked += 1
+                hit = True
+                nearest = _nearest(value, depths)
+                if nearest is None or abs(nearest - value) > _DEPTH_TOL_M:
+                    mismatches.append(_value_mismatch("depth", "derinlik (m)", value, nearest))
+        if hit and "derinlik (m)" not in fields:
+            fields.append("derinlik (m)")
+
+    def _check_confidence(text: str) -> None:
+        nonlocal checked
+        hit = False
+        for match in _CONFIDENCE_CLAIM.finditer(text):
+            value = _decimal(match.group(1))
+            if value is None:
+                continue
+            checked += 1
+            hit = True
+            nearest = _nearest(value, confidences)
+            if nearest is None or abs(nearest - value) > _CONFIDENCE_TOL:
+                mismatches.append(_value_mismatch("confidence", "güven (%)", value, nearest))
+        if hit and "güven (%)" not in fields:
+            fields.append("güven (%)")
+
+    for sentence in _SENTENCE_SPLIT.split(plain):
+        text = sentence.strip()
+        if not text:
+            continue
+        if _DEPTH_SENTENCE.search(text):
+            _check_depth(text)
+        if _CONFIDENCE_SENTENCE.search(text):
+            _check_confidence(text)
+    if nt_values:
+        for match in _NT_CLAIM.finditer(plain):
+            value = _decimal(match.group(1))
+            if value is None:
+                continue
+            checked += 1
+            if "nT" not in fields:
+                fields.append("nT")
+            nearest = _nearest(value, nt_values)
+            if nearest is None or abs(nearest - value) > _NT_TOL:
+                mismatches.append(_value_mismatch("nt", "nT", value, nearest))
+    if not checked:
+        return {"status": "no-claims", "checked": 0, "mismatches": [], "fields": []}
+    return {
+        "status": "mismatch" if mismatches else "match",
+        "checked": checked,
+        "mismatches": mismatches,
+        "fields": fields,
+    }
+
+
+def verify_comment_numbers(comment: str, facts: dict | None, manifest: dict | None = None) -> dict:
     """Yorumdaki sayıları köprü verisiyle karşılaştırır (saf, ağ yok).
 
     Dönüş: `{status, checked, mismatches, sentence}`. Köprü verisi yoksa
@@ -179,7 +342,7 @@ def verify_comment_numbers(comment: str, facts: dict | None) -> dict:
     plain = strip_markdown(str(comment or ""))
     checked = 0
     mismatches: list[dict] = []
-    seen: set[tuple[str, int]] = set()
+    seen: set[tuple[str, str]] = set()
     checked_fields: set[str] = set()
     for key, pattern in _CLAIM_PATTERNS:
         expected = _int(numbers.get(key))
@@ -194,7 +357,7 @@ def verify_comment_numbers(comment: str, facts: dict | None) -> dict:
             checked_fields.add(key)
             if spoken == expected:
                 continue
-            signature = (key, spoken)
+            signature = (key, str(spoken))
             if signature in seen:
                 continue
             seen.add(signature)
@@ -206,6 +369,16 @@ def verify_comment_numbers(comment: str, facts: dict | None) -> dict:
                     "data": expected,
                 }
             )
+    # Değer denetimi (derinlik / güven / nT) aynı listeye katılır; aynı alanda
+    # aynı yanlış değer birden çok geçse tek satır olarak raporlanır.
+    values = verify_manifest_values(plain, manifest)
+    for item in values.get("mismatches") or []:
+        signature = (str(item.get("field")), str(item.get("spoken")))
+        if signature in seen:
+            continue
+        seen.add(signature)
+        mismatches.append(item)
+    checked += int(values.get("checked") or 0)
     if not checked:
         return {"status": "no-claims", "checked": 0, "mismatches": [], "sentence": ""}
     if mismatches:
@@ -224,10 +397,11 @@ def verify_comment_numbers(comment: str, facts: dict | None) -> dict:
         return {"status": "mismatch", "checked": checked, "mismatches": mismatches, "sentence": sentence}
     # Yalnız YORUMDA GEÇEN alanlar "tutuyor" diye sayılır; hiç anılmayan
     # alanı doğrulanmış gibi göstermek yanlış güven verirdi.
-    proven = ", ".join(
-        f"{numbers[key]} {_CLAIM_LABELS[key]}" for key in checked_fields
-    )
-    sentence = f"Canlı veri kontrolü: sayılar köprüyle tutuyor ({proven})."
+    proven_parts = [f"{numbers[key]} {_CLAIM_LABELS[key]}" for key in checked_fields]
+    if values.get("checked"):
+        proven_parts.extend(values.get("fields") or [])
+    proven = ", ".join(proven_parts)
+    sentence = f"Canlı veri kontrolü: sayılar köprü/manifest verisiyle tutuyor ({proven})."
     return {"status": "match", "checked": checked, "mismatches": [], "sentence": sentence}
 
 
@@ -280,7 +454,10 @@ def _build_votex_prompt(
         except Exception:
             stats_json = str(structured)[:2000]
     case_context = ""
-    if isinstance(device_context, dict) and device_context.get("caseType") == "legacy3dmag":
+    if isinstance(device_context, dict) and str(device_context.get("caseType") or "") in (
+        "legacy3dmag",
+        "live3d",
+    ):
         safe_context = dict(device_context)
         source = safe_context.get("source")
         if isinstance(source, dict):
@@ -577,6 +754,91 @@ def votex_comment_payload(text: str) -> dict:
     return payload
 
 
+# Denetim kaydı: her yorum (ve her başarısızlık) tek satır JSON olarak yazılır.
+# Yazma hatası yorumu ASLA bozmaz; kayıt `logs/` altında (gitignore).
+AUDIT_PATH = BASE_DIR / "logs" / "votex-comments.jsonl"
+
+
+def fallback_comment(facts: dict | None) -> str:
+    """Görsel yorum alınamadığında köprü verisinden deterministik cümle (saf).
+
+    Onay cümlesi ("yorum yaptım") KULLANILMAZ: ekran okunamadıysa bu iddia yanlış
+    olur (bkz. `_VOTEX_NO_COMMENT` kuralı).
+    """
+    numbers = (facts or {}).get("numbers") if isinstance(facts, dict) else None
+    parts: list[str] = []
+    if isinstance(numbers, dict):
+        for key, label in (
+            ("detections", "tespit"),
+            ("voids", "boşluk"),
+            ("pointCount", "nokta"),
+            ("cells", "hücre"),
+        ):
+            value = _int(numbers.get(key))
+            if value is not None:
+                parts.append(f"{value} {label}")
+    if not parts:
+        return "VOTEX ekranı okunamadı; köprü verisi de yok — VOTEX ve CANLI 3D paneli açık mı?"
+    revision = _int((facts or {}).get("revision"))
+    tail = f" (köprü rev {revision})" if revision is not None else ""
+    return f"VOTEX ekranı okunamadı; köprü verisi: {', '.join(parts)}{tail}."
+
+
+def _audit_comment(
+    *,
+    query: str,
+    title: str,
+    status: str,
+    comment: str = "",
+    spoken: str = "",
+    verification: dict | None = None,
+    facts: dict | None = None,
+    capture: str = "",
+    error: str = "",
+) -> None:
+    """Bir yorum/başarısızlık için jsonl denetim satırı yazar (sessizce)."""
+    check = verification if isinstance(verification, dict) else {}
+    record = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "status": str(status or ""),
+        "query": str(query or "")[:200],
+        "title": str(title or "")[:120],
+        "capture": str(capture or "")[:80],
+        "commentChars": len(comment or ""),
+        "spoken": str(spoken or "")[:400],
+        "spokenChars": len(spoken or ""),
+        "revision": (facts or {}).get("revision") if isinstance(facts, dict) else None,
+        "facts": (facts or {}).get("numbers") if isinstance(facts, dict) else None,
+        "verification": {
+            "status": check.get("status", "none"),
+            "checked": check.get("checked", 0),
+            "mismatches": check.get("mismatches", []),
+        },
+    }
+    if error:
+        record["error"] = str(error)[:300]
+    try:
+        AUDIT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with AUDIT_PATH.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+    except Exception:
+        pass
+
+
+def _bridge_pid() -> int:
+    """Köprüdeki VOTEX örneğinin PID'i (0 = bilinmiyor, uydurulmaz)."""
+    try:
+        from actions.votex_chat import fetch_health
+
+        health = fetch_health() or {}
+    except Exception:
+        return 0
+    try:
+        return max(0, int(health.get("pid") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def _fetch_live_state_quietly() -> dict | None:
     """Köprüden son CANLI 3D durumunu okur; köprü kapalıysa `None` (sessiz)."""
     try:
@@ -609,27 +871,64 @@ def analyze_votex_screen(
     image_path: Path | None = None
     window_title = ""
     last_detail = ""
+    capture_kind = ""
+    bridge_pid = _bridge_pid()
+    captured_pid = 0
 
     try:
         for cand in candidates:
             # Yalnız VOTEX penceresi: DTA/terminal kareyi kirletmesin.
-            ok, detail, payload = capture_window(cand, clip_to_window=True)
+            ok, detail, payload = capture_window(
+                cand, clip_to_window=True, expect_pid=bridge_pid or None
+            )
             if ok:
                 image_path = Path(str(payload.get("image_path", "")))
                 window_title = str(payload.get("window_title", "") or cand).strip()
+                capture_kind = str(detail or payload.get("clip") or "")[:80]
+                captured_pid = int(payload.get("window_pid") or window_pid(payload.get("hwnd") or 0) or 0)
                 break
             last_detail = detail
 
         if image_path is None:
+            _audit_comment(
+                query=query,
+                title="",
+                status="no-window",
+                error=f"VOTEX penceresi bulunamadi: {last_detail}",
+            )
             return (
                 f"VOTEX penceresi bulunamadi (aranan: {', '.join(candidates)}). "
                 f"{last_detail} VOTEX acik mi? config/api_keys.json icinde "
                 f"votex_window_title degerini kontrol et (ornek: 'Votex')."
             )
 
+        # Köprü örneği biliniyorsa yakalanan pencere AYNI süreç olmalı: iki VOTEX
+        # açıkken başka örneğin sayıları "doğrulanmış" gibi sunulmaz.
+        if bridge_pid and captured_pid != bridge_pid:
+            _audit_comment(
+                query=query,
+                title=window_title,
+                status="window-mismatch",
+                capture=capture_kind,
+                error=f"pencere PID {captured_pid} != koprü PID {bridge_pid}",
+            )
+            return (
+                f"VOTEX penceresi köprüdeki örnekle eşleşmiyor (pencere PID {captured_pid or '—'}, "
+                f"köprü PID {bridge_pid}). İki VOTEX açıksa DTA'nın bağlı olduğu örneği kullanın; "
+                "karışık veri doğrulanmış gibi sunulmaz, yorum üretilmedi."
+            )
+
         if not image_path.exists() or image_path.stat().st_size <= 0:
+            _audit_comment(
+                query=query, title=window_title, status="blank", capture=capture_kind,
+                error="ekran goruntusu bos geldi",
+            )
             return "VOTEX ekran goruntusu bos geldi. " + _screen_permission_message()
         if _image_looks_blank(image_path):
+            _audit_comment(
+                query=query, title=window_title, status="blank", capture=capture_kind,
+                error="ekran goruntusu siyah/bos",
+            )
             return "VOTEX ekran goruntusu siyah veya bos. " + _screen_permission_message()
 
         # VOTEX görüntüsünü ELIC HUD/heatmap/inference
@@ -649,12 +948,20 @@ def analyze_votex_screen(
             )
         except Exception as exc:
             _log_vision(f"votex fallback: {exc}")
-            return (
-                f"[VOTEX: {window_title or target}]\n"
-                "Ekran yakalandi ancak VOTEX ekranı için görsel yorum alınamadı. "
-                "ELIC'e ait sensor veya heatmap tahmini uygulanmadi. "
-                f"(Detay: {exc})"
+            # Görsel yorum yoksa köprü verisi konuşur (uydurma yok, "yorum
+            # yaptım" iddiası da yok).
+            fallback = fallback_comment(facts)
+            _audit_comment(
+                query=query,
+                title=window_title or target,
+                status="fallback",
+                comment=fallback,
+                spoken=spoken_summary(fallback),
+                facts=facts,
+                capture=capture_kind,
+                error=str(exc),
             )
+            return f"[VOTEX: {window_title or target}]\n{fallback}"
 
         # Yanıtın termal/ELIC'e özgü tavsiye sızdırmasını engelle, sonra cihaz
         # profil adlarını temizle ve sabit onay cümlesiyle başlat.
@@ -662,12 +969,22 @@ def analyze_votex_screen(
 
         # Köprü verisiyle SAYISAL denetim: uyuşmazlık sesli kısımda da söylenir,
         # denetim satırı `detail` alanında kalır.
-        verification = verify_comment_numbers(analysis, facts)
+        verification = verify_comment_numbers(analysis, facts, manifest_facts(device_context))
         if verification.get("status") == "mismatch":
             analysis = _insert_after_intro(analysis, str(verification.get("sentence") or ""))
         check_line = _verification_line(verification)
         if check_line:
             analysis = f"{analysis}\n{check_line}"
+        _audit_comment(
+            query=query,
+            title=window_title or target,
+            status="comment",
+            comment=analysis,
+            spoken=spoken_summary(analysis),
+            verification=verification,
+            facts=facts,
+            capture=capture_kind,
+        )
         return f"[VOTEX: {window_title or target}]\n{analysis}"
     finally:
         try:

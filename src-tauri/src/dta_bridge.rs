@@ -417,6 +417,9 @@ fn dispatch_chat_routes(
                 "ok": true,
                 "service": "votex-dta-bridge",
                 "addr": DTA_BRIDGE_ADDR,
+                // Süreç kimliği: DTA yakaladığı pencerenin BU örneğe ait olduğunu
+                // PID ile doğrular (iki VOTEX açıkken yanlış sahne yorumlanmasın).
+                "pid": std::process::id(),
             })
             .to_string(),
         ),
@@ -674,6 +677,8 @@ mod bridge_tests {
         assert_eq!(v["ok"], true);
         assert_eq!(v["service"], "votex-dta-bridge");
         assert_eq!(v["addr"], DTA_BRIDGE_ADDR);
+        // PID, cevap veren sürecin kendisi olmalı (sabit/uydurma değer değil).
+        assert_eq!(v["pid"], std::process::id());
     }
 
     #[test]

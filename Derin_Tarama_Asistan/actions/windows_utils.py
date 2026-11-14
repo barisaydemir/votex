@@ -563,11 +563,79 @@ def _log_capture(msg: str) -> None:
         pass
 
 
+def window_pid(hwnd: int) -> int:
+    """Pencereyi oluşturan sürecin PID'i (0 = bilinmiyor)."""
+    if not IS_WINDOWS or not hwnd:
+        return 0
+    try:
+        pid = ctypes.wintypes.DWORD()
+        ctypes.windll.user32.GetWindowThreadProcessId(int(hwnd), ctypes.byref(pid))
+        return int(pid.value)
+    except Exception:
+        return 0
+
+
+def window_title(hwnd: int) -> str:
+    """Pencere başlığı (pencere yoksa boş dize)."""
+    if not IS_WINDOWS or not hwnd:
+        return ""
+    try:
+        user32 = ctypes.windll.user32
+        length = user32.GetWindowTextLengthW(int(hwnd))
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(int(hwnd), buffer, length + 1)
+        return buffer.value.strip()
+    except Exception:
+        return ""
+
+
+def find_window_hwnd_by_pid(pid: int) -> int:
+    """PID'e ait görünür en büyük kök pencere (0 = yok).
+
+    İki VOTEX açıkken BAŞLIK eşleşmesi yanlış örneği seçebilir; PID süreç
+    kimliğidir, bu yüzden yakalama köprüdeki örneğe böyle kilitlenir.
+    """
+    if not IS_WINDOWS or not int(pid or 0):
+        return 0
+    user32 = ctypes.windll.user32
+    target_pid = int(pid)
+    best = [0, 0]  # hwnd, area
+
+    def _foreach(hwnd, lParam):  # noqa: N803 — Win32 imzası
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        if window_pid(int(hwnd)) != target_pid:
+            return True
+        try:
+            root = int(user32.GetAncestor(hwnd, 2) or hwnd)
+        except Exception:
+            root = int(hwnd)
+        rect = ctypes.wintypes.RECT()
+        if not user32.GetWindowRect(root, ctypes.byref(rect)):
+            return True
+        area = max(0, int(rect.right - rect.left)) * max(0, int(rect.bottom - rect.top))
+        if area < 100 * 100:
+            return True
+        if area > best[1]:
+            best[:] = [root, area]
+        return True
+
+    try:
+        EnumWindowsProc = ctypes.WINFUNCTYPE(
+            ctypes.c_bool, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM
+        )
+        user32.EnumWindows(EnumWindowsProc(_foreach), 0)
+    except Exception:
+        return 0
+    return best[0]
+
+
 def capture_window(
     target: str = "active_window",
     output_path: Path | None = None,
     *,
     clip_to_window: bool = False,
+    expect_pid: int | None = None,
 ) -> tuple[bool, str, dict]:
     """Ekran kadraji.
 
@@ -582,6 +650,15 @@ def capture_window(
 
         _ensure_dpi_aware()
         hwnd, owner_name, window_title = get_window_hwnd_and_title(target)
+
+        # Köprüdeki VOTEX örneği biliniyorsa pencere PID ile seçilir: iki VOTEX
+        # açıkken başlık eşleşmesi yanlış örneği yakalayabilir.
+        if expect_pid:
+            pid_hwnd = find_window_hwnd_by_pid(int(expect_pid))
+            if not pid_hwnd:
+                return False, f"PID {int(expect_pid)} icin gorunur pencere yok.", {}
+            hwnd = pid_hwnd
+            window_title = window_title(hwnd) or window_title
 
         if target != "active_window" and not hwnd:
             return False, f"'{target}' isimli pencere bulunamadi.", {}
@@ -718,6 +795,8 @@ def capture_window(
             "bounds": {"width": w, "height": h, "rect": list(used_bounds) if used_bounds else []},
             "detail": method or "fullscreen",
             "clip": "window" if method.startswith("window_crop") else "screen",
+            "hwnd": int(hwnd or 0),
+            "window_pid": window_pid(hwnd),
         }
     except Exception as exc:
         _log_capture(f"ERR {exc}")

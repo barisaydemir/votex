@@ -119,6 +119,18 @@ def fetch_live_state() -> dict[str, Any] | None:
     return state
 
 
+def fetch_health() -> dict[str, Any] | None:
+    """Köprünün kimlik bilgisi (`GET /health`) — VOTEX örneğinin PID'i burada.
+
+    Köprü kapalıysa `None`; PID yoksa çağıran taraf "bilinmiyor" der, uydurmaz.
+    """
+    try:
+        out = _http_json("GET", "/health")
+    except Exception:
+        return None
+    return out if isinstance(out, dict) and out.get("ok") else None
+
+
 def fetch_pending_panel_messages() -> list[dict[str, Any]]:
     """VOTEX panelinden gelen, henüz ack'lenmemiş mesajları çeker."""
     global _ack_cursor
