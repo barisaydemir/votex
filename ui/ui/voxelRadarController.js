@@ -37,6 +37,7 @@ function bytesToBase64(bytes) {
 
 let _hudInterval = null;
 let _relayRowsTimer = null;
+let _cameraLockTimer = null;
 let _lastFrame = 0;
 let _lastFpsTime = performance.now();
 let _fps = null;
@@ -71,6 +72,7 @@ function addOptions(extra = {}) {
     gridResolution: state.voxelRadarGridRes,
     source: state.voxelRadarSource,
     depthCells: state.voxelRadarDepthCells,
+    anomalies: state.voxelRadarAnomalies,
     frame: state.voxelRadarFrame,
     threshold: state.voxelRadarThreshold,
     zSlice: state.voxelRadarZSlice,
@@ -93,9 +95,16 @@ export function voxelRadarSourceStatus() {
   }
   const label = String(state.voxelRadarRecordingLabel || "").trim();
   if (count <= 0) return "Ölçülen derinlik hücresi yok — harita boş";
+  // Renk açıklaması tespit sayısıyla birlikte: boşluk camgöbeği, metal kırmızı.
+  const anomalies = Array.isArray(state.voxelRadarAnomalies) ? state.voxelRadarAnomalies : [];
+  const voidCount = anomalies.filter((d) => d?.type === "void").length;
+  const metalCount = anomalies.length - voidCount;
+  const anomalyNote = anomalies.length > 0
+    ? ` · ${voidCount} boşluk (camgöbeği) · ${metalCount} metal (kırmızı)`
+    : "";
   return label
-    ? `Kayıttan: ${label} · ${count} derinlik hücresi · noktasal 3B harita`
-    : `Ölçülen ${count} derinlik hücresi · noktasal 3B harita`;
+    ? `Kayıttan: ${label} · ${count} derinlik hücresi · noktasal 3B harita${anomalyNote}`
+    : `Ölçülen ${count} derinlik hücresi · noktasal 3B harita${anomalyNote}`;
 }
 
 export function updateVoxelRadarHudTelemetry(get = (id) => document.getElementById(id)) {
@@ -166,6 +175,27 @@ export function syncVoxelRadarUi(get = (id) => document.getElementById(id)) {
   }
 }
 
+/** Radar açılışı: [22,16,24] · hedef (0,−6.5,0) — kısa süre sabitlenir. */
+function lockRadarCamera() {
+  if (_cameraLockTimer) clearInterval(_cameraLockTimer);
+  let left = 5;
+  const apply = () => {
+    if (state.camera) {
+      state.camera.position.set(22, 16, 24);
+      state.camera.lookAt(0, -6.5, 0);
+      state.controls?.target?.set?.(0, -6.5, 0);
+      state.controls?.update?.();
+    }
+    left -= 1;
+    if (left <= 0) {
+      clearInterval(_cameraLockTimer);
+      _cameraLockTimer = null;
+    }
+  };
+  apply();
+  _cameraLockTimer = setInterval(apply, 120);
+}
+
 /**
  * CANLI 3D analizi → radar katmanı. Ölçülen derinlik hücrelerini yayınlar;
  * katman açıksa YALNIZ noktaları tazeler (kamera yerinde kalır).
@@ -179,6 +209,11 @@ export function syncVoxelRadarDepth(analysis) {
   if (!analysis) state.voxelRadarRecordingLabel = "";
   const cells = depthCellsFromAnalysis(analysis);
   state.voxelRadarDepthCells = cells;
+  // Tespitler haritaya renkli işaret olarak girer; derinliği ölçülemeyen
+  // tespit çizilmez (kural `buildAnomalyPoints`).
+  state.voxelRadarAnomalies = Array.isArray(analysis?.detections)
+    ? analysis.detections.filter((det) => det && det.depthKnown !== false)
+    : [];
   if (analysis?.frame && Number(analysis.frame.widthM) > 0 && Number(analysis.frame.lengthM) > 0) {
     state.voxelRadarFrame = { widthM: Number(analysis.frame.widthM), lengthM: Number(analysis.frame.lengthM) };
   }
@@ -200,6 +235,10 @@ export function openVoxelRadarPanel(get = (id) => document.getElementById(id)) {
   ensureViewer();
   addVoxelRadar(addOptions());
   syncVoxelRadarUi(get);
+  // RADAR GÖRÜNÜMÜ SABİT AÇI: canlı sekmeden kalan kadraj uçuşu/pozu radar
+  // açılışında devralınmaz. Kısa bir kilit, uçuşun son karelerini de ezer;
+  // sonrasında operatör kamerayı serbestçe döndürebilir.
+  lockRadarCamera();
   // 12 KANAL MONİTÖRÜ (bu sekmede): satır kaynağı CANLI 3D'nin köprü okuyucusu;
   // canlı tur radar sekmesinde koşmadığı için satırlar burada tazelenir.
   // Çizim/kadraj YOK — yalnız satır (masaüstünde abonelik zaten besliyor).
@@ -219,6 +258,10 @@ export function closeVoxelRadarPanel(get = (id) => document.getElementById(id)) 
   if (_relayRowsTimer) {
     clearInterval(_relayRowsTimer);
     _relayRowsTimer = null;
+  }
+  if (_cameraLockTimer) {
+    clearInterval(_cameraLockTimer);
+    _cameraLockTimer = null;
   }
   syncVoxelRadarUi(get);
   return false;

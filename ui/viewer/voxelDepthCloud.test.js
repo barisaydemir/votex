@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANOMALY_COLORS,
   DEPTH_CLOUD_MIN_DEPTH_M,
+  buildAnomalyPoints,
   buildDepthCloudData,
   depthCellsFromAnalysis,
   depthColor,
+  measuredExtent,
 } from "./voxelDepthCloud.js";
 
 describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
@@ -81,6 +84,72 @@ describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
     expect(cloud.count).toBe(0);
     expect(cloud.positions).toHaveLength(0);
     expect(cloud.peakDepthM).toBe(0);
+  });
+
+  it("harita ölçüsü ÖLÇÜLEN yayılımdan büyür/küçülür", () => {
+    const narrow = measuredExtent([
+      { x: 4, y: 4 },
+      { x: 5, y: 5 },
+    ]);
+    const wide = measuredExtent([
+      { x: 0, y: 0 },
+      { x: 12, y: 8 },
+    ]);
+    expect(wide.widthM).toBeGreaterThan(narrow.widthM);
+    expect(wide.lengthM).toBeGreaterThan(narrow.lengthM);
+    expect(wide.centerX).toBe(6);
+    expect(wide.centerY).toBe(4);
+    // Bozuk koordinat ölçüye girmez; ölçülemeyen veri null (uydurma çerçeve yok).
+    expect(measuredExtent([{ x: null, y: 1 }])).toBeNull();
+    expect(measuredExtent([])).toBeNull();
+  });
+
+  it("verilen merkez bulutu ölçülen yayılımın ortasına koyar", () => {
+    const cloud = buildDepthCloudData({
+      depthCells: [
+        { x: 4, y: 4, depth: 2, magnetic: 10 },
+        { x: 6, y: 8, depth: 3, magnetic: 10 },
+      ],
+      frame: { widthM: 4, lengthM: 6 },
+      center: { xM: 5, yM: 6 },
+    });
+    expect(cloud.positions[0]).toBeCloseTo(-1); // 4 − 5
+    expect(cloud.positions[2]).toBeCloseTo(-2); // 4 − 6
+    expect(cloud.positions[3]).toBeCloseTo(1); // 6 − 5
+    expect(cloud.positions[5]).toBeCloseTo(2); // 8 − 6
+  });
+
+  it("tespitler renkli işaret olur: boşluk camgöbeği, metal kırmızı", () => {
+    const points = buildAnomalyPoints([
+      { type: "void", x: 5, y: -3, z: 2, depthKnown: true },
+      { type: "metal", x: 0, y: -7, z: 0, depthKnown: true },
+      // Derinliği ölçülemeyen tespit çizilmez (nötr 5 m ölçüm gibi gösterilmez).
+      { type: "metal", x: 1, y: -5, z: 1, depthKnown: false },
+    ]);
+    expect(points.count).toBe(2);
+    expect(Array.from(points.kinds)).toEqual(["void", "metal"]);
+    expect(points.colors[0]).toBeCloseTo(ANOMALY_COLORS.void[0]);
+    expect(points.colors[2]).toBeCloseTo(ANOMALY_COLORS.void[2]);
+    expect(points.colors[3]).toBeCloseTo(ANOMALY_COLORS.metal[0]);
+    // Tespit koordinatı zaten sahne uzayında — aynen yerleşir.
+    expect(points.positions[0]).toBeCloseTo(5);
+    expect(points.positions[1]).toBeCloseTo(-3);
+    expect(points.positions[2]).toBeCloseTo(2);
+  });
+
+  it("harita METRE koordinatını okur: worldX/worldY varsa x/y kullanılmaz", () => {
+    const cloud = buildDepthCloudData({
+      depthCells: [
+        { x: 0.1, y: 0.1, worldX: -4, worldY: -2, depth: 3, magnetic: 10 },
+        { x: 0.9, y: 0.9, worldX: 4, worldY: 2, depth: 5, magnetic: 20 },
+      ],
+      frame: { widthM: 8, lengthM: 4 },
+      center: { xM: 0, yM: 0 },
+    });
+    expect(cloud.positions[0]).toBeCloseTo(-4);
+    expect(cloud.positions[2]).toBeCloseTo(-2);
+    expect(cloud.positions[3]).toBeCloseTo(4);
+    expect(cloud.positions[5]).toBeCloseTo(2);
   });
 
   it("renk derinlik bandından gelir: sığ sıcak, derin soğuk", () => {

@@ -115,8 +115,10 @@ describe("voxelRadarEngine", () => {
     const geo = layer.getObjectByName(VOXEL_POINTS_NAME).geometry;
     expect(geo.userData.totalPoints).toBe(2);
     expect(geo.attributes.position.count).toBe(2);
-    // İlk nokta: x−W/2, −derinlik, y−L/2
-    expect(geo.attributes.position.getX(0)).toBeCloseTo(-3);
+    // HARİTA ÖLÇÜSÜ ÖLÇÜLENDEN: x 2..6, y 3..7 → 5×5 m çerçeve, merkez (4,5).
+    // İlk nokta: x−merkez, −derinlik, y−merkez.
+    expect(geo.userData.dimensions).toBe("5×5m");
+    expect(geo.attributes.position.getX(0)).toBeCloseTo(-2);
     expect(geo.attributes.position.getY(0)).toBeCloseTo(-4);
     expect(geo.attributes.position.getZ(0)).toBeCloseTo(-2);
     expect(getVoxelRadarStats().source).toBe("live");

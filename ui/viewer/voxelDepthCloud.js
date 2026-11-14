@@ -68,26 +68,91 @@ function coord(value) {
 }
 
 /**
+ * Hücrenin SAHNE koordinatı (m, merkezli) — TEK dönüşüm.
+ *
+ * · `worldX/worldY` varsa (hibrit füzyon) doğrudan metre.
+ * · Canlı ızgara hücreleri (`gx/gy` + normalize `x/y` 0..1) çerçeveyle
+ *   çarpılarak metreye çevrilir: harita metrajı ölçülen çerçeveden gelir.
+ * · İkisi de yoksa (test/sentetik hücre) `x/y` metre kabul edilir.
+ */
+function cellMetres(cell, frame = null) {
+  const worldX = coord(cell?.worldX);
+  const worldY = coord(cell?.worldY);
+  if (worldX !== null && worldY !== null) return { x: worldX, y: worldY };
+  const x = coord(cell?.x);
+  const y = coord(cell?.y);
+  if (x === null || y === null) return null;
+  const widthM = Number(frame?.widthM);
+  const lengthM = Number(frame?.lengthM);
+  const gridCell = Number.isInteger(cell?.gx) && Number.isInteger(cell?.gy);
+  if (gridCell && Number.isFinite(widthM) && widthM > 0 && Number.isFinite(lengthM) && lengthM > 0) {
+    return { x: x * widthM, y: y * lengthM };
+  }
+  return { x, y };
+}
+
+/**
+ * ÖLÇÜLEN yayılım → harita çerçevesi (m).
+ *
+ * Çerçeve operatör metrajından değil, hücrelerin gerçek min/maks sınırından
+ * kurulur: veri daralınca harita küçülür, yayılınca büyür. Tek hücrede sıfır
+ * genişlik olmasın diye `minM` alt sınırı vardır; kenara `padM` pay eklenir.
+ * Hücre yoksa `null` döner (uydurma çerçeve yok).
+ *
+ * @param {Array} depthCells
+ * @param {{padM?:number, minM?:number}} [options]
+ * @returns {{widthM:number, lengthM:number, centerX:number, centerY:number, count:number}|null}
+ */
+export function measuredExtent(depthCells = [], frame = null, { padM = 0.5, minM = 1 } = {}) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let count = 0;
+  for (const cell of Array.isArray(depthCells) ? depthCells : []) {
+    const metres = cellMetres(cell, frame);
+    if (!metres) continue;
+    const { x, y } = metres;
+    count += 1;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  if (count === 0) return null;
+  const pad = Number.isFinite(padM) && padM >= 0 ? padM : 0.5;
+  const floorM = Number.isFinite(minM) && minM > 0 ? minM : 1;
+  return {
+    widthM: Math.max(floorM, maxX - minX + pad * 2),
+    lengthM: Math.max(floorM, maxY - minY + pad * 2),
+    centerX: (minX + maxX) / 2,
+    centerY: (minY + maxY) / 2,
+    count,
+  };
+}
+
+/**
  * Hücre listesinden bulut verisi kur (Three.js'e bağımlı değil — test edilebilir).
  *
- * @param {{depthCells?: Array, frame?: {widthM?:number, lengthM?:number}|null}} options
+ * @param {{depthCells?: Array, frame?: {widthM?:number, lengthM?:number}|null,
+ *   center?: {xM?:number, yM?:number}|null,
+ *   extent?: {widthM?:number, lengthM?:number}|null}} options
  * @returns {{count:number, positions:Float32Array, colors:Float32Array,
  *   intensities:Float32Array, widthM:number, lengthM:number,
- *   peakDepthM:number, maxAbs:number}}
+ *   peakDepthM:number, maxAbs:number, centerX:number, centerY:number}}
  */
-export function buildDepthCloudData({ depthCells = [], frame = null } = {}) {
+export function buildDepthCloudData({ depthCells = [], frame = null, center = null, extent = null } = {}) {
   const list = (Array.isArray(depthCells) ? depthCells : []).filter((cell) => {
     const depth = Number(cell?.depth);
-    const x = coord(cell?.x);
-    const y = coord(cell?.y);
-    return Number.isFinite(depth) && depth > DEPTH_CLOUD_MIN_DEPTH_M && x !== null && y !== null;
+    const metres = cellMetres(cell, frame);
+    return Number.isFinite(depth) && depth > DEPTH_CLOUD_MIN_DEPTH_M && metres !== null;
   });
 
   // Çerçeve: operatör metrajı verilmişse o; verilmemişse ÖLÇÜLEN yayılım.
-  let widthM = Number(frame?.widthM);
-  let lengthM = Number(frame?.lengthM);
-  const measuredMaxX = list.reduce((m, c) => Math.max(m, coord(c.x)), 0);
-  const measuredMaxY = list.reduce((m, c) => Math.max(m, coord(c.y)), 0);
+  let widthM = Number(extent?.widthM ?? frame?.widthM);
+  let lengthM = Number(extent?.lengthM ?? frame?.lengthM);
+  const measuredMaxX = list.reduce((m, c) => Math.max(m, cellMetres(c, frame)?.x ?? 0), 0);
+  const measuredMaxY = list.reduce((m, c) => Math.max(m, cellMetres(c, frame)?.y ?? 0), 0);
   if (!Number.isFinite(widthM) || widthM <= 0) widthM = Math.max(measuredMaxX, 1);
   if (!Number.isFinite(lengthM) || lengthM <= 0) lengthM = Math.max(measuredMaxY, 1);
 
@@ -100,18 +165,24 @@ export function buildDepthCloudData({ depthCells = [], frame = null } = {}) {
     if (depth > peakDepthM) peakDepthM = depth;
   }
 
+  // Merkez: ÖLÇÜLEN yayılımın ortası verilirse harita oraya ortalanır (çerçeve
+  // metrajı büyük olsa da veri sağda/köşede kalmaz). Verilmezse eski kural.
+  const centerX = Number.isFinite(Number(center?.xM)) ? Number(center.xM) : widthM / 2;
+  const centerY = Number.isFinite(Number(center?.yM)) ? Number(center.yM) : lengthM / 2;
+
   const count = list.length;
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const intensities = new Float32Array(count);
 
   list.forEach((cell, i) => {
-    const x = coord(cell.x);
-    const y = coord(cell.y);
+    const metres = cellMetres(cell, frame);
+    const x = metres.x;
+    const y = metres.y;
     const depth = Number(cell.depth);
-    positions[i * 3] = x - widthM / 2;
+    positions[i * 3] = x - centerX;
     positions[i * 3 + 1] = -depth;
-    positions[i * 3 + 2] = y - lengthM / 2;
+    positions[i * 3 + 2] = y - centerY;
 
     const [r, g, b] = depthColor(depth);
     colors[i * 3] = r;
@@ -123,5 +194,55 @@ export function buildDepthCloudData({ depthCells = [], frame = null } = {}) {
     intensities[i] = maxAbs > 0 ? Math.min(1, abs / maxAbs) : 0;
   });
 
-  return { count, positions, colors, intensities, widthM, lengthM, peakDepthM, maxAbs };
+  return { count, positions, colors, intensities, widthM, lengthM, peakDepthM, maxAbs, centerX, centerY };
+}
+
+/** Anomali renkleri: boşluk SOĞUK camgöbeği, metal SICAK kırmızı-turuncu. */
+export const ANOMALY_COLORS = Object.freeze({
+  void: Object.freeze([0.20, 0.85, 1.0]),
+  metal: Object.freeze([1.0, 0.32, 0.12]),
+});
+
+/**
+ * Tespitleri haritaya konacak işaretlere çevir (boşluk / metal).
+ *
+ * Tespit koordinatı (`x`, `y`, `z`) ZATEN sahne uzayındadır (merkezli metre);
+ * derinlik bulutu da `worldX/worldY` ile aynı uzayda çizilir — ikinci bir
+ * çerçeve dönüşümü yapılmaz. Derinliği ÖLÇÜLEMEYEN tespit haritaya konmaz
+ * (`depthKnown === false`): 5 m'lik nötr yerleşim değeri ölçüm gibi çizilmez.
+ *
+ * @param {Array} detections
+ * @returns {{count:number, positions:Float32Array, colors:Float32Array,
+ *   intensities:Float32Array, kinds:string[]}}
+ */
+export function buildAnomalyPoints(detections = []) {
+  const list = Array.isArray(detections) ? detections : [];
+  const placed = [];
+  for (const det of list) {
+    if (!det || det.depthKnown === false) continue;
+    const x = coord(det.x);
+    const z = coord(det.z);
+    const y = coord(det.y);
+    if (x === null || z === null || y === null) continue;
+    const kind = det.type === "void" ? "void" : "metal";
+    placed.push({ kind, x, y, z });
+  }
+
+  const count = placed.length;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const intensities = new Float32Array(count);
+  const kinds = new Array(count);
+  placed.forEach((p, i) => {
+    positions[i * 3] = p.x;
+    positions[i * 3 + 1] = p.y;
+    positions[i * 3 + 2] = p.z;
+    const color = ANOMALY_COLORS[p.kind];
+    colors[i * 3] = color[0];
+    colors[i * 3 + 1] = color[1];
+    colors[i * 3 + 2] = color[2];
+    intensities[i] = 1;
+    kinds[i] = p.kind;
+  });
+  return { count, positions, colors, intensities, kinds };
 }

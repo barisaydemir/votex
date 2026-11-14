@@ -137,6 +137,8 @@ export const state = {
   voxelRadarSource: "live",
   /** CANLI 3D analizinin `depth.depthGrid` hücreleri (ölçülen derinlik). */
   voxelRadarDepthCells: [],
+  // Ölçülen tespitler (boşluk/metal) — radar haritasında renkli işaret olur.
+  voxelRadarAnomalies: [],
   /** Ölçüm çerçevesi (m): {widthM, lengthM} — ızgara metrajı. */
   voxelRadarFrame: null,
   /**

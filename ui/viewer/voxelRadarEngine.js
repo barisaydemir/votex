@@ -11,10 +11,11 @@ import * as THREE from "three";
 import { state } from "../app/state.js";
 import { invalidate, onPreRender, offPreRender } from "./scene.js";
 import { normalizeLegacyResult } from "./legacyNormalize.js";
-import { buildDepthCloudData } from "./voxelDepthCloud.js";
+import { buildAnomalyPoints, buildDepthCloudData, measuredExtent } from "./voxelDepthCloud.js";
 
 export const VOXEL_RADAR_LAYER_NAME = "voxelRadarLayer";
 export const VOXEL_POINTS_NAME = "voxelRadarPoints";
+export const VOXEL_ANOMALY_NAME = "voxelRadarAnomalies";
 export const VOXEL_STRATA_NAME = "voxelRadarStrata";
 export const VOXEL_CALIBRATION_NAME = "voxelRadarCalibration";
 export const VOXEL_SLICER_PLANE_NAME = "voxelRadarSlicerPlane";
@@ -455,6 +456,8 @@ export function addVoxelRadar(options = {}) {
     // "sim" = Tur 83 eğitim/asimilasyon alanı, "legacy" = eski DİK 2B ızgara.
     source: options.source || state.voxelRadarSource || "live",
     depthCells: options.depthCells || state.voxelRadarDepthCells || [],
+    // Tespitler (boşluk/metal) haritanın içine renkli işaret olarak girer.
+    anomalies: options.anomalies || state.voxelRadarAnomalies || [],
     frame: options.frame || state.voxelRadarFrame || null,
     // Yeniden kurulumda kamera operatörün bıraktığı yerde kalsın (tazeleme).
     keepCamera: options.keepCamera === true,
@@ -489,12 +492,26 @@ export function addVoxelRadar(options = {}) {
   //    live → ölçülen derinlik hücreleri (uydurma yok, hücre yoksa nokta yok)
   //    sim/legacy → eski hacim yolları (eğitim/asimilasyon)
   let geometry;
+  let anomalyPoints = null;
   if (merged.source === "live") {
-    const cloud = buildDepthCloudData({ depthCells: merged.depthCells, frame: merged.frame });
+    // HARİTA ÖLÇÜSÜ ÖLÇÜLEN YAYILIMDAN: hücrelerin min/maks sınırı çerçeveyi
+    // kurar (veri daralınca harita küçülür, yayılınca büyür); merkez de ölçülen
+    // yayılımın ortasıdır. Hücre yoksa operatör çerçevesi kullanılır.
+    const extent = measuredExtent(merged.depthCells, merged.frame);
+    const cloud = buildDepthCloudData({
+      depthCells: merged.depthCells,
+      // `frame` ÖLÇEK için (normalize hücre × metraj), `extent` HARİTA ÖLÇÜSÜ
+      // için (veri yayılımı). Merkez ölçülen yayılımın ortası.
+      frame: merged.frame,
+      center: extent ? { xM: extent.centerX, yM: extent.centerY } : null,
+      extent,
+    });
     merged.frameWidth = cloud.widthM;
     merged.frameHeight = cloud.lengthM;
     merged.frameDepth = Math.max(2, cloud.peakDepthM || DEFAULT_FRAME.DEPTH * 0.5);
     geometry = buildLiveDepthGeometry(cloud);
+    // TESPİTLER (boşluk / metal) haritanın İÇİNE renkli işaret olarak konur.
+    anomalyPoints = buildAnomalyPoints(merged.anomalies || []);
   } else {
     geometry = buildVoxelGeometry(merged);
   }
@@ -520,6 +537,26 @@ export function addVoxelRadar(options = {}) {
   _pointMesh = new THREE.Points(geometry, material);
   _pointMesh.name = VOXEL_POINTS_NAME;
   _voxelLayer.add(_pointMesh);
+
+  // Anomali işaretleri AYRI nokta katmanı: aynı shader, daha büyük nokta ve
+  // tür rengi (boşluk camgöbeği / metal kırmızı). Yalnız ÖLÇÜLMÜŞ tespitler.
+  if (anomalyPoints && anomalyPoints.count > 0) {
+    const anomalyGeometry = new THREE.BufferGeometry();
+    anomalyGeometry.setAttribute("position", new THREE.BufferAttribute(anomalyPoints.positions, 3));
+    anomalyGeometry.setAttribute("aColor", new THREE.BufferAttribute(anomalyPoints.colors, 3));
+    anomalyGeometry.setAttribute("aIntensity", new THREE.BufferAttribute(anomalyPoints.intensities, 1));
+    anomalyGeometry.userData = {
+      totalPoints: anomalyPoints.count,
+      kinds: anomalyPoints.kinds,
+    };
+    const anomalyMaterial = material.clone();
+    anomalyMaterial.uniforms = THREE.UniformsUtils.clone(material.uniforms);
+    anomalyMaterial.uniforms.uPointSize.value = merged.pointSize * 1.9;
+    anomalyMaterial.uniforms.uThreshold.value = 0;
+    const anomalyMesh = new THREE.Points(anomalyGeometry, anomalyMaterial);
+    anomalyMesh.name = VOXEL_ANOMALY_NAME;
+    _voxelLayer.add(anomalyMesh);
+  }
 
   // 3. Ortam yardımcıları — ölçüm yokken çerçeve/katman da çizilmez.
   if (merged.showStrata && geometry.userData.totalPoints > 0) {

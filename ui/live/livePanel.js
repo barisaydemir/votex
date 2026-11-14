@@ -683,6 +683,14 @@ function liveTabActive() {
   return document.body?.dataset?.module === "live";
 }
 
+/**
+ * RADAR sekmesi: ölçüm hattı burada da koşar (harita ve tespitler aynı
+ * analizden gelir). Kamera/kadraj yine YALNIZ canlı sekmede çalışır.
+ */
+function radarTabActive() {
+  return document.body?.dataset?.module === "radar";
+}
+
 // ── operatörün çerçevesi (veri YOKKEN çizilen) — HİBRİT panelinin kaydı ──
 // CANLI ölçüm penceresi buradan GELMEZ: `liveFeed` ölçülen sınırlardan kurar.
 function liveFrame() {
@@ -2821,7 +2829,7 @@ function scheduleAutoAnalyze() {
   const run = () => {
     if (_autoAnalyzePending === token) _autoAnalyzePending = null;
     // Kapanmış sekmede sahneye yazma (sekmeden çıkışta `stopLivePanel` iptal eder).
-    if (token.cancelled || !liveTabActive()) return;
+    if (token.cancelled || !(liveTabActive() || radarTabActive())) return;
     runLiveAnalysis({ refit: false });
   };
   // rAF varsa ÖNCE o kare: boyama ile analiz aynı göreve düşmesin. Başsız
@@ -3379,7 +3387,9 @@ function draw(points, spec = null) {
     viewMode: panel.sceneMode,
     probeOrientation,
     // Hedef kilitliyken içerik kadrajı kurulmaz (kamera kilidi bozulmasın).
-    focusLocked: radarFocusLocked(),
+    // RADAR sekmesinde de kurulmaz: ölçüm hattı orada koşsa da kamera sabit
+    // kalır (radar görünümü operatörün açısıdır; ölçüm: [22,16,24]).
+    focusLocked: radarFocusLocked() || !liveTabActive(),
   });
   // İlk seçilen yönü HATIRLA: sonraki yüklemelerde aynı yönde kalır (kilit
   // `viewFit.planDirectionFor.pinnedAzimuth`; panel ikinci bir kural yazmaz).
@@ -4117,6 +4127,9 @@ function renderRefitNote() {
  * kurulum 🎯 düğmesiyle AYNI yoldan (`refitSurface`) yapılır — ikinci hesap yok.
  */
 function autoRefitAfterDraw(reframed = false) {
+  // Sekme kamerası: radar görünümü operatörün sabitlediği açıdır — otomatik
+  // kadraj orada çalışmaz (ölçüldü: radar kamerası [22,16,24] sabit kalıyordu).
+  if (!liveTabActive()) return;
   watchCameraGestures();
   if (reframed) panel.lastFramedMs = Date.now();
   attemptAutoRefit(reframed);
@@ -4735,11 +4748,18 @@ async function loadFrameRecording(path) {
  * aynı koddan geçer.
  */
 export function tickLivePanel() {
-  if (!liveTabActive()) {
+  // Radar sekmesi de ölçüm turu koşar: 3B harita, boşluk/metal işaretleri ve
+  // monitör satırları aynı analizden beslenir. Kamera dokunulmaz (`autoRefitAfterDraw`).
+  if (!liveTabActive() && !radarTabActive()) {
     // Sekme kapalıyken odak ölçeği çizilmez: HUD başka bir yüzeyin (görüntü /
     // hibrit) olabilir — canlı seçimin bandı oraya taşınmaz.
     clearStageDepthFocus();
     return;
+  }
+  if (!liveTabActive()) {
+    // Radar sekmesi: canlı sekmeden kalan kadraj uçuşu kamera taşımaya devam
+    // etmesin (ölçülen radar açısı [22,16,24] korunur).
+    cancelFramingGlide(panel.scene);
   }
   // Bağlantı/kayıt yoklaması YOK: ikisi de oturum olaylarıyla tazelenir.
   const turn = runLiveTurn({
@@ -4767,7 +4787,9 @@ export function tickLivePanel() {
   // KARE KARE KAYIT: kare zamanı gelmişse EKRANDAKİ ölçüm yazılır.
   tickFrameRecord();
   // CANLI 3D başladı: oturum kaydı kendiliğinden açılır (bir kez).
-  if (turn.drawn) maybeAutoRecord();
+  // Oturum kaydı yalnız CANLI 3D'de kendiliğinden açılır; radar sekmesindeki
+  // ölçüm turu kayıt başlatmaz (aynı veri, farklı yüzey).
+  if (turn.drawn && liveTabActive()) maybeAutoRecord();
   // Sahne dışarıdan kaldırılmışsa (sekmeden çıkış) yüzey yeniden kuruldu:
   // analiz elde duruyorsa gövdeleri de geri konur — liste ile sahne ayrışmaz.
   if (turn.drawn && panel.analysis && state.scene && !liveStructuresGroup(state.scene)) {
