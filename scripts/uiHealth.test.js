@@ -27,6 +27,7 @@ const RAIL = `
     <button class="vr-btn" data-mod="csv">CSV VERİ</button>
     <button class="vr-btn" data-mod="hybrid">HİBRİT</button>
     <button class="vr-btn" data-mod="live">CANLI 3D</button>
+    <button class="vr-btn" data-mod="radar">3D RADAR</button>
     <button class="vr-btn" data-mod="tools">ARAÇLAR</button>
     <button class="vr-btn" data-mod="sys">SİSTEM</button>
   </nav>`;
@@ -49,6 +50,9 @@ const GOOD = `<!doctype html>
       </details>
       <details class="tree-section" id="live-fold"><summary>CANLI 3D</summary>
         <div class="tree-body"><p id="live-hint">canlı</p></div>
+      </details>
+      <details class="tree-section" id="radar-fold"><summary>3D RADAR</summary>
+        <div class="tree-body"><p id="radar-hint">radar</p></div>
       </details>
       <div id="panel-fold-zone">${RAIL}</div>
     </div>

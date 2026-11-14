@@ -115,6 +115,30 @@ export const state = {
   legacyDepthMapVisible: false,
   /** Derinlik haritası plan opaklığı 0.2–0.95 */
   legacyDepthMapOpacity: 0.72,
+  /** Ultra-HD 3B Voksel / Radar Simülatörü ve Anomali Katmanı (aç/kapa) */
+  voxelRadarVisible: false,
+  /** Voksel radar modu: pointcloud | volumetric | slicer */
+  voxelRadarMode: "pointcloud",
+  /** Yoğunluk eşiği (0..0.95) */
+  voxelRadarThreshold: 0.22,
+  /** Z-Derinlik kesiti başlangıç metresi (0..15) */
+  voxelRadarZSlice: 0.0,
+  /** Nokta boyutu (1..8) */
+  voxelRadarPointSize: 3.2,
+  /** Opaklık (0.15..1.0) */
+  voxelRadarOpacity: 0.85,
+  /** Izgara çözünürlüğü: 14 | 83 | 96 | 128 | 256 */
+  voxelRadarGridRes: 128,
+  /**
+   * Veri kaynağı: "live" = ÖLÇÜLEN derinlik hücreleri · "sim" = Tur 83
+   * eğitim/asimilasyon alanı · "legacy" = eski DİK 2B ızgara.
+   * Varsayılan GERÇEK: simülasyon yalnız açıkça seçilince çizilir.
+   */
+  voxelRadarSource: "live",
+  /** CANLI 3D analizinin `depth.depthGrid` hücreleri (ölçülen derinlik). */
+  voxelRadarDepthCells: [],
+  /** Ölçüm çerçevesi (m): {widthM, lengthM} — ızgara metrajı. */
+  voxelRadarFrame: null,
   /** Kompakt dipol invert proxy ayak izi (CAD değil; varsayılan kapalı) */
   legacyInvertProxyVisible: false,
   /** 3D etiket modu: off | badge | full */

@@ -302,6 +302,25 @@ export async function setModule(name) {
     }
   }
 
+  // 3D RADAR AYRI SEKMEDİR: katman YALNIZ bu sekmede kurulur. Sekmeden
+  // çıkınca kaldırılır — CANLI 3D'nin ölçüm sahnesine karışmaz, orada
+  // kendiliğinden açılmaz. (CANLI 3D düğmeleri bu nedenle aşamadan kaldırıldı.)
+  if (name === "radar") {
+    try {
+      const { openVoxelRadarPanel } = await import("../ui/voxelRadarController.js");
+      openVoxelRadarPanel();
+    } catch (e) {
+      console.warn("[Rail] 3D Radar katmanı kurulamadı:", e);
+    }
+  } else if (prev === "radar") {
+    try {
+      const { closeVoxelRadarPanel } = await import("../ui/voxelRadarController.js");
+      closeVoxelRadarPanel();
+    } catch (e) {
+      console.warn("[Rail] 3D Radar katmanı kaldırılamadı:", e);
+    }
+  }
+
   // Modül JS'ini ilk açılışta yükle (lazy chunk)
   const loadModule = LAZY_LOADERS[name];
   if (!loaded.has(name) && loadModule) {

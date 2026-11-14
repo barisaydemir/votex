@@ -38,6 +38,7 @@ const surfaces = new Map();
  */
 export const NON_ANALYSIS_TABS = Object.freeze({
   live: "Canlı akış: girdi dosyası değil sürekli ölçüm; kendi \"Temizle\" düğmesi (clearScene) var, kayıt yükleme sahneyi Oynat'ta sıfırlar.",
+  radar: "3D Radar: girdi dosyası almaz; CANLI 3D analizinin ÖLÇÜLEN derinlik hücrelerini 3B nokta bulutu olarak gösterir. Sekmeden çıkınca katman kaldırılır (temizleme yaşam döngüsünde).",
   sys: "Sistem paneli: analiz sonucu göstermez (güncelleme/ayar durumu).",
   tools: "Araçlar paneli: analiz sonucu göstermez (hesap/dışa aktarma araçları).",
 });

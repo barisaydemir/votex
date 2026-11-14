@@ -254,6 +254,7 @@
           <button type="button" class="vr-btn" data-mod="tools" title="Analiz ve dışa aktarma araçları">🛠 <span>ARAÇLAR</span></button>
           <button type="button" class="vr-btn" data-mod="hybrid" data-i18n-title="rail.hybrid" title="Hibrit analiz (ELIC görüntü + CSV)">🔀 <span>HİBRİT</span></button>
           <button type="button" class="vr-btn" data-mod="live" title="Canlı 3D: cihaz akışını kaydet ve tekrar oynat">⚡ <span>CANLI 3D</span></button>
+          <button type="button" class="vr-btn" data-mod="radar" title="3D Radar: ölçülen derinlik haritası (ayrı bakış açısı)">⬡ <span>3D RADAR</span></button>
           <button type="button" class="vr-btn" data-mod="sys" data-i18n-title="rail.sys" title="Sistem (lisans, DTA/VPE, arşiv)">⚙ <span>SİSTEM</span></button>
         </div>
         <!-- SAHA ÇİPİ: yalnız dokunmatik + dar ekranda görünür (CSS + `ui/app/fieldMode.js`).
@@ -2101,6 +2102,152 @@
               </div>
             </div>
           </details>
+          <!-- 3D RADAR · AYRI SEKME (CANLI 3D'ye dokunmaz): noktalar ÖLÇÜLEN
+               derinlik hücreleridir (X/Z tarama konumu, Y derinlik). Kontroller
+               sol menüdeki radar fold'undadır (sahnenin üstünü kapatmaz). -->
+          <details class="dta-settings-fold" id="radar-fold" data-fold="radar">
+            <summary>
+              <span class="panel-tag" style="background:#38bdf8;">RADAR</span>
+              <span>3D Radar · ölçülen derinlik haritası</span>
+            </summary>
+            <div class="dta-settings" id="radar-panel">
+              <div id="radar-status" style="font-size:0.62rem;color:var(--muted);">Ölçüm bekleniyor…</div>
+              <div class="btn-row" style="margin-top:0.45rem;">
+                <button type="button" id="radar-layer-toggle" class="mil compact">Katmanı kapat</button>
+              </div>
+            <div id="stage-voxel-radar-hud" class="voxel-radar-hud in-panel" hidden>
+              <!-- Üst Telemetri Başlığı -->
+              <div class="voxel-hud-header">
+                <div class="voxel-hud-title-wrap">
+                  <span class="voxel-hud-dot"></span>
+                  <span class="voxel-hud-title">VOTEX <strong>ULTRA-HD 3B</strong> RADAR</span>
+                </div>
+                <div class="voxel-hud-telemetry">
+                  <div class="voxel-hud-stat">
+                    <span class="voxel-stat-lbl">NOKTA</span>
+                    <span id="voxel-hud-points" class="voxel-stat-val text-sky">0</span>
+                  </div>
+                  <div class="voxel-hud-stat">
+                    <span class="voxel-stat-lbl">VOKSEL</span>
+                    <span id="voxel-hud-voxels" class="voxel-stat-val text-emerald">0</span>
+                  </div>
+                  <div class="voxel-hud-stat">
+                    <span class="voxel-stat-lbl">TEPE</span>
+                    <span id="voxel-hud-peak" class="voxel-stat-val text-amber" title="Tur içi en güçlü ölçüm genliği (0..1 normalize)">0.00</span>
+                  </div>
+                  <div class="voxel-hud-stat">
+                    <span class="voxel-stat-lbl">FPS</span>
+                    <span id="voxel-hud-fps" class="voxel-stat-val text-purple">—</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Sol Kaydırılabilir Kontrol Paneli -->
+              <div id="voxel-panel-body" class="voxel-hud-body">
+                <!-- 1. Görselleştirme Modu -->
+                <div class="voxel-ctrl-group">
+                  <label class="voxel-ctrl-lbl">Görselleştirme Modu</label>
+                  <div class="voxel-mode-grid">
+                    <button type="button" id="btn-voxel-mode-pointcloud" class="mil compact active accent" data-mode="pointcloud">Nokta Bulutu</button>
+                    <button type="button" id="btn-voxel-mode-volumetric" class="mil compact" data-mode="volumetric">Voksel Isı</button>
+                    <button type="button" id="btn-voxel-mode-slicer" class="mil compact" data-mode="slicer">Kesit Analiz</button>
+                  </div>
+                </div>
+
+                <!-- 2. Yoğunluk Eşiği (Anomali Filtresi) -->
+                <div class="voxel-ctrl-group">
+                  <div class="voxel-ctrl-head">
+                    <label class="voxel-ctrl-lbl">Yoğunluk Eşiği</label>
+                    <span id="val-voxel-threshold" class="voxel-ctrl-val">0.22</span>
+                  </div>
+                  <input id="slider-voxel-threshold" type="range" min="0.00" max="0.95" step="0.01" value="0.22" class="voxel-slider" />
+                  <div class="voxel-ctrl-sub">
+                    <span>0.00 (Tüm Zemin)</span>
+                    <span>0.95 (Saf Anomali)</span>
+                  </div>
+                </div>
+
+                <!-- 3. Z-Derinlik Kesiti (Slicer) -->
+                <div class="voxel-ctrl-group">
+                  <div class="voxel-ctrl-head">
+                    <label class="voxel-ctrl-lbl">Z-Derinlik Kesiti</label>
+                    <span id="val-voxel-zslice" class="voxel-ctrl-val text-emerald">0.0 m - 15.0 m</span>
+                  </div>
+                  <input id="slider-voxel-zslice" type="range" min="0.0" max="14.5" step="0.2" value="0.0" class="voxel-slider" />
+                </div>
+
+                <!-- 4. Nokta Boyutu ve Opaklık -->
+                <div class="voxel-ctrl-row">
+                  <div class="voxel-ctrl-group flex-1">
+                    <div class="voxel-ctrl-head">
+                      <label class="voxel-ctrl-lbl">Boyut</label>
+                      <span id="val-voxel-size" class="voxel-ctrl-val">3.2</span>
+                    </div>
+                    <input id="slider-voxel-size" type="range" min="1.0" max="8.0" step="0.2" value="3.2" class="voxel-slider" />
+                  </div>
+                  <div class="voxel-ctrl-group flex-1">
+                    <div class="voxel-ctrl-head">
+                      <label class="voxel-ctrl-lbl">Opaklık</label>
+                      <span id="val-voxel-opacity" class="voxel-ctrl-val">0.85</span>
+                    </div>
+                    <input id="slider-voxel-opacity" type="range" min="0.15" max="1.0" step="0.05" value="0.85" class="voxel-slider" />
+                  </div>
+                </div>
+
+                <!-- 5. Izgara Çözünürlüğü -->
+                <div class="voxel-ctrl-group">
+                  <div class="voxel-ctrl-head">
+                    <label class="voxel-ctrl-lbl">Izgara Çözünürlüğü</label>
+                    <span id="val-voxel-grid" class="voxel-ctrl-val">128</span>
+                  </div>
+                  <select id="select-voxel-grid" class="voxel-select">
+                    <option value="14">Izgara 14 — Standart Hızlı</option>
+                    <option value="83">Izgara 83 — Yüksek Yoğunluk</option>
+                    <option value="96">Izgara 96 — Maksimum Rapor</option>
+                    <option value="128" selected>Izgara 128 — HD Tarama</option>
+                    <option value="256">Izgara 256 — Ultra-HD GPU</option>
+                  </select>
+                </div>
+
+                <!-- 6. Filtre ve Katman Toggles -->
+                <div class="voxel-toggles">
+                  <label class="voxel-toggle-lbl">
+                    <span>Tur 83 Simülasyonu (eğitim)</span>
+                    <input id="toggle-voxel-sim" type="checkbox" />
+                  </label>
+                  <label class="voxel-toggle-lbl">
+                    <span>Jeolojik Katmanlar</span>
+                    <input id="toggle-voxel-strata" type="checkbox" checked />
+                  </label>
+                  <label class="voxel-toggle-lbl">
+                    <span>Trilineer Enterpolasyon</span>
+                    <input id="toggle-voxel-interp" type="checkbox" checked />
+                  </label>
+                  <label class="voxel-toggle-lbl">
+                    <span>Zemin Gürültü Filtresi</span>
+                    <input id="toggle-voxel-noise" type="checkbox" checked />
+                  </label>
+                </div>
+
+                <!-- 7. Hızlı Kamera Açıları -->
+                <div class="voxel-cam-row">
+                  <button type="button" id="cam-voxel-iso" class="mil compact">3B İzometrik</button>
+                  <button type="button" id="cam-voxel-top" class="mil compact">Üstten (XY)</button>
+                  <button type="button" id="cam-voxel-side" class="mil compact">Yan (XZ)</button>
+                </div>
+              </div>
+            </div>
+              <p style="font-size:0.6rem;color:var(--muted);margin:0.45rem 0 0;">
+                Her nokta bir ÖLÇÜM hücresidir: X/Z tarama konumu, Y derinlik.
+                Ara değer uydurulmaz; hücre yoksa sahne boş kalır.
+              </p>
+              <p style="font-size:0.6rem;color:var(--muted);margin:0.35rem 0 0;">
+                “Tur 83 Simülasyonu (eğitim)” yalnız eğitim/asimilasyon içindir —
+                işaretlenmedikçe çizilmez. Katman bu sekme açılınca kurulur,
+                sekmeden çıkınca kaldırılır; CANLI 3D akışı etkilenmez.
+              </p>
+            </div>
+          </details>
         </div><!-- /panel-fold-zone -->
 
         <div id="ops-core-b" class="ops-core" data-mod="image">
@@ -2500,6 +2647,7 @@
               <span class="hc bl"></span>
               <span class="hc br"></span>
             </div>
+            <!-- Ultra-HD 3B Voksel / Radar HUD & Kontrol Paneli -->
             <div class="placeholder" id="placeholder" data-i18n-html="stage.placeholder">
               JPG / PNG yükle → çekim tipi seç → <strong>Analizi Başlat</strong>
             </div>

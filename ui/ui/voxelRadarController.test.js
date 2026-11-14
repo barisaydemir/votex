@@ -1,0 +1,220 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
+
+vi.stubGlobal("requestAnimationFrame", () => 0);
+
+import { state } from "../app/state.js";
+import {
+  bindVoxelRadarControls,
+  syncVoxelRadarUi,
+  updateVoxelRadarHudTelemetry,
+} from "./voxelRadarController.js";
+import {
+  isVoxelRadarActive,
+  removeVoxelRadar,
+  VOXEL_MODES,
+} from "../viewer/voxelRadarEngine.js";
+import { bindLegacyVisualizationToggles } from "./legacyVisualizationController.js";
+
+function makeMockElement(id = "") {
+  const listeners = new Map();
+  const classes = new Set();
+  const attrs = new Map();
+
+  return {
+    id,
+    dataset: {},
+    style: {},
+    hidden: false,
+    value: "",
+    checked: false,
+    textContent: "",
+    classList: {
+      add: (...names) => names.forEach((n) => classes.add(n)),
+      remove: (...names) => names.forEach((n) => classes.delete(n)),
+      toggle: (name, force) => {
+        if (force === undefined) {
+          if (classes.has(name)) classes.delete(name);
+          else classes.add(name);
+        } else if (force) {
+          classes.add(name);
+        } else {
+          classes.delete(name);
+        }
+      },
+      contains: (name) => classes.has(name),
+    },
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    getAttribute: (k) => attrs.get(k) ?? null,
+    addEventListener: (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    appendChild: function (child) {
+      if (child) child.parentElement = this;
+    },
+    click: function () {
+      const list = listeners.get("click") || [];
+      list.forEach((fn) => fn({ target: this }));
+    },
+    dispatchEvent: function (event) {
+      const list = listeners.get(event.type) || [];
+      list.forEach((fn) => fn({ target: this, ...event }));
+    },
+  };
+}
+
+describe("voxelRadarController", () => {
+  let elements = {};
+  const get = (id) => elements[id] || null;
+
+  beforeEach(() => {
+    state.scene = new THREE.Scene();
+    const canvasEl = makeMockElement("canvas");
+    elements["viewer"] = makeMockElement("viewer");
+    canvasEl.parentElement = elements["viewer"];
+
+    state.renderer = {
+      domElement: canvasEl,
+      setSize: () => {},
+      render: () => {},
+    };
+    state.camera = new THREE.PerspectiveCamera();
+    state.controls = {
+      target: new THREE.Vector3(),
+      update: () => false,
+    };
+    state.voxelRadarVisible = false;
+
+    vi.stubGlobal("document", {
+      getElementById: (id) => elements[id] || null,
+    });
+
+    elements = {
+      "stage-voxel-radar-hud": makeMockElement("stage-voxel-radar-hud"),
+      "voxel-hud-points": makeMockElement("voxel-hud-points"),
+      "voxel-hud-voxels": makeMockElement("voxel-hud-voxels"),
+      "voxel-hud-peak": makeMockElement("voxel-hud-peak"),
+      "voxel-hud-fps": makeMockElement("voxel-hud-fps"),
+      "btn-voxel-mode-pointcloud": makeMockElement("btn-voxel-mode-pointcloud"),
+      "btn-voxel-mode-volumetric": makeMockElement("btn-voxel-mode-volumetric"),
+      "btn-voxel-mode-slicer": makeMockElement("btn-voxel-mode-slicer"),
+      "slider-voxel-threshold": makeMockElement("slider-voxel-threshold"),
+      "val-voxel-threshold": makeMockElement("val-voxel-threshold"),
+      "slider-voxel-zslice": makeMockElement("slider-voxel-zslice"),
+      "val-voxel-zslice": makeMockElement("val-voxel-zslice"),
+      "slider-voxel-size": makeMockElement("slider-voxel-size"),
+      "val-voxel-size": makeMockElement("val-voxel-size"),
+      "slider-voxel-opacity": makeMockElement("slider-voxel-opacity"),
+      "val-voxel-opacity": makeMockElement("val-voxel-opacity"),
+      "select-voxel-grid": makeMockElement("select-voxel-grid"),
+      "val-voxel-grid": makeMockElement("val-voxel-grid"),
+      "toggle-voxel-sim": makeMockElement("toggle-voxel-sim"),
+      "toggle-voxel-strata": makeMockElement("toggle-voxel-strata"),
+      "toggle-voxel-interp": makeMockElement("toggle-voxel-interp"),
+      "toggle-voxel-noise": makeMockElement("toggle-voxel-noise"),
+      "cam-voxel-iso": makeMockElement("cam-voxel-iso"),
+      "cam-voxel-top": makeMockElement("cam-voxel-top"),
+      "cam-voxel-side": makeMockElement("cam-voxel-side"),
+      "radar-layer-toggle": makeMockElement("radar-layer-toggle"),
+      "radar-status": makeMockElement("radar-status"),
+      "placeholder": makeMockElement("placeholder"),
+      "viewer": makeMockElement("viewer"),
+    };
+
+    elements["slider-voxel-threshold"].value = "0.22";
+    elements["slider-voxel-zslice"].value = "0.0";
+    elements["slider-voxel-size"].value = "3.2";
+    elements["slider-voxel-opacity"].value = "0.85";
+    elements["select-voxel-grid"].value = "128";
+    elements["toggle-voxel-sim"].checked = true;
+  });
+
+  afterEach(() => {
+    removeVoxelRadar();
+    state.scene = null;
+  });
+
+  it("sol menüdeki katman düğmesi voksel katmanını ve HUD'ı açar/kapatır", () => {
+    bindVoxelRadarControls({ get });
+
+    elements["radar-layer-toggle"].click();
+    expect(isVoxelRadarActive()).toBe(true);
+    expect(elements["stage-voxel-radar-hud"].hidden).toBe(false);
+    expect(elements["radar-layer-toggle"].textContent).toBe("Katmanı kapat");
+
+    elements["radar-layer-toggle"].click();
+    expect(isVoxelRadarActive()).toBe(false);
+    expect(elements["stage-voxel-radar-hud"].hidden).toBe(true);
+    expect(elements["radar-layer-toggle"].textContent).toBe("Katmanı aç");
+  });
+
+  it("legacy görselleştirme kurulumu katman düğmesini ikinci kez bağlamaz", () => {
+    bindVoxelRadarControls({ get });
+    bindLegacyVisualizationToggles({
+      get,
+      state,
+      sync: {
+        tomography: vi.fn(),
+        subsurface: vi.fn(),
+        underground: vi.fn(),
+        geothermal: vi.fn(),
+        depth: vi.fn(),
+        invert: vi.fn(),
+      },
+      setStatus: vi.fn(),
+    });
+
+    elements["radar-layer-toggle"].click();
+    expect(isVoxelRadarActive()).toBe(true);
+
+    elements["radar-layer-toggle"].click();
+    expect(isVoxelRadarActive()).toBe(false);
+  });
+
+  it("slider input olayları shader uniform'larını ve etiketleri günceller", () => {
+    bindVoxelRadarControls({ get });
+    elements["radar-layer-toggle"].click();
+
+    elements["slider-voxel-threshold"].value = "0.40";
+    elements["slider-voxel-threshold"].dispatchEvent({ type: "input" });
+    expect(elements["val-voxel-threshold"].textContent).toBe("0.40");
+    expect(state.voxelRadarThreshold).toBe(0.40);
+
+    elements["slider-voxel-zslice"].value = "4.2";
+    elements["slider-voxel-zslice"].dispatchEvent({ type: "input" });
+    expect(elements["val-voxel-zslice"].textContent).toBe("4.2 m - 15.0 m");
+    expect(state.voxelRadarZSlice).toBe(4.2);
+  });
+
+  it("mod butonları render modunu günceller", () => {
+    bindVoxelRadarControls({ get });
+    elements["radar-layer-toggle"].click();
+
+    elements["btn-voxel-mode-volumetric"].click();
+    expect(state.voxelRadarMode).toBe(VOXEL_MODES.VOLUMETRIC);
+    expect(elements["btn-voxel-mode-volumetric"].classList.contains("accent")).toBe(true);
+
+    elements["btn-voxel-mode-slicer"].click();
+    expect(state.voxelRadarMode).toBe(VOXEL_MODES.SLICER);
+    expect(elements["btn-voxel-mode-slicer"].classList.contains("accent")).toBe(true);
+  });
+
+  it("kaldırılan sahne düğmeleri artık bağlanmaz (ölü bağ yok)", () => {
+    bindVoxelRadarControls({ get });
+    // Kaldırılan id'ler mock'ta YOK; bağlayıcı çökmemeli ve tıklama katman açmamalı.
+    expect(get("stage-btn-voxel-radar")).toBe(null);
+    expect(get("btn-voxel-radar")).toBe(null);
+    expect(get("btn-voxel-hud-close")).toBe(null);
+    expect(get("toggle-voxel-panel-btn")).toBe(null);
+    expect(isVoxelRadarActive()).toBe(false);
+  });
+
+  it("HUD telemetrisi ölçülen değerleri birimsiz yazar (dB yok)", () => {
+    bindVoxelRadarControls({ get });
+    elements["radar-layer-toggle"].click();
+    syncVoxelRadarUi(get);
+    updateVoxelRadarHudTelemetry(get);
+    expect(elements["voxel-hud-peak"].textContent).not.toMatch(/db/i);
+  });
+});

@@ -96,6 +96,7 @@ import { metalAlarm } from "./viewer/metalAlarm.js";
 
 import { initDepthSliceAnimation } from "./viewer/depthSliceAnimator.js";
 import { bindStagePaneControls } from "./ui/stageLayout.js";
+import { bindVoxelRadarControls } from "./ui/voxelRadarController.js";
 import { APP_MODE, appLabelFor, defaultModuleFor, isArtemisMode, moduleInfo } from "./app/appMode.js";
 
 // ── SAHA (tablet) KİPİ: MASAÜSTÜ MODÜLLERİ HİÇ İNDİRİLMEZ ────────────────────
@@ -2123,6 +2124,7 @@ setStatus(t("status.readyHint"));
 initHeartbeat();
 heartbeatSet("GÖRÜNTÜ · DTA");
 bindStagePaneControls({ onLayoutChange: () => import("./viewer/scene.js").then(({ onResize }) => onResize()) }); // 3D alanı için sol/sağ/DTA panellerini aç-kapat
+bindVoxelRadarControls({ get: (id) => $(id), setStatus }); // Ultra-HD 3B Voksel / Radar denetleyicisi
 // SAHA KATMANI (K1+K2): yalnız dokunmatik + dar ekranda 3B ilk ekranı alır ve
 // rayda CANLI 3D kalır (`ui/app/fieldMode.js`). Masaüstünde medya eşleşmez →
 // `data-saha` YAZILMAZ, CSS bloğu hiç uygulanmaz. Ray ilk modülü uyguladıktan

@@ -102,6 +102,18 @@ export const MODULE_REGISTRY = Object.freeze({
     bind: "bindLivePanel",
     lazy: true,
   }),
+  radar: Object.freeze({
+    // AYRI BAKIŞ AÇISI: gerçek ölçümden noktasal 3B derinlik haritası.
+    // CANLI 3D'nin akış/kayıt hattından bağımsızdır: sekme açılınca katman
+    // kurulur, sekmeden çıkınca kaldırılır — CANLI 3D sahnesi kirlenmez.
+    owner: APP_MODE_ELIC,
+    label: "3D RADAR",
+    note: "DERİNLİK HARİTASI",
+    fold: Object.freeze(["radar-fold"]),
+    entry: null,
+    bind: null,
+    lazy: false,
+  }),
   legacy: Object.freeze({
     owner: APP_MODE_ARTEMIS,
     label: "LEGACY3DMAG",

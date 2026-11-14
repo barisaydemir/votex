@@ -138,7 +138,7 @@ UI_LAYOUT_CHILDREN = ("panel-ops", "panel-stage", "panel-intel")
 # (ui/app/__tests__/appMode.test.js) iki tarafın ayrışmasını engeller.
 # Elle güncelleme gerekirse ÖNCE appMode.js, sonra burası.
 RAIL_MODULES_BY_MODE = {
-    APP_MODE_ELIC: ("image", "csv", "hybrid", "live", "tools", "sys"),
+    APP_MODE_ELIC: ("image", "csv", "hybrid", "live", "radar", "tools", "sys"),
     # CANLI 3D paylaşılan modüldür (appMode.js: MODULE_OWNER_SHARED) — Artemis'te de
     # ray'da görünür; buradan çıkarılırsa appMode.test.js paket aynasını düşürür.
     APP_MODE_ARTEMIS: ("live", "legacy", "tools", "sys"),
@@ -158,6 +158,7 @@ MODE_REQUIRED_MARKUP = {
         "csv-fold",
         "unified-fold",
         "live-fold",
+        "radar-fold",
     ),
     APP_MODE_ARTEMIS: ("votex-ray", "panel-fold-zone", "legacy-dik-box"),
 }

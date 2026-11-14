@@ -2657,6 +2657,20 @@ function liveBuildUpStepM(scene) {
   return ((width + length) / 2) / res;
 }
 
+/**
+ * VOKSEL RADAR KÖPRÜSÜ: ÖLÇÜLEN derinlik hücrelerini radar katmanına yayınlar.
+ *
+ * Kaynak tek: CANLI 3D analizinin `depth.depthGrid`i (ikinci derinlik hesabı
+ * yok). Katman kapalıysa denetleyici yalnız state'i tazeler — sahne çizilmez.
+ */
+function publishVoxelRadarDepth(analysis) {
+  import("../ui/voxelRadarController.js")
+    .then(({ syncVoxelRadarDepth }) => syncVoxelRadarDepth(analysis))
+    .catch(() => {
+      // Radar modülü yüklenemezse canlı analiz yolu etkilenmez.
+    });
+}
+
 function runLiveAnalysis({ refit = true } = {}) {
   // Eski odak YENİ tespitlere taşınmaz: seçim, geri dönüş pozu ve klavye imleci
   // bırakılır — yoksa durum satırı "Odak: 18. METAL" derken liste seçimsiz
@@ -2678,6 +2692,8 @@ function runLiveAnalysis({ refit = true } = {}) {
     from: lastMeasurementPoint(panel.scene.points),
     unit: probeRangeUnit(),
   });
+  // Ölçülen derinlik haritası radar katmanına gider (kaynak: bu analiz).
+  publishVoxelRadarDepth(panel.analysis);
   // "ÜZERİNE İNŞA": yalnız boşlukların düşük-alan maskesinden dördüncü köşe
   // ÖNERİSİ. Tespit listesine/sayaca/rapora yazılmaz; 3B'de hayalet çizilir.
   // OTOMATİK TEKRAR KAPISI: ilk kez görülen öneri çizilmez; aynı geometri
@@ -3751,6 +3767,8 @@ function clearScene() {
   panel.analysis = null;
   panel.buildUp = null;
   panel.buildUpGate.reset();
+  // Sahne temizlendi: radar katmanındaki ölçüm hücreleri de gider.
+  publishVoxelRadarDepth(null);
   // Defter de sahnenin parçasıdır: temizlenen alanın tespiti yeni taramaya taşınmaz.
   resetDetectionLedger(panel.ledger);
   panel.selectedIndices = [];
@@ -5247,6 +5265,7 @@ export function stopLivePanel() {
   panel.analysis = null;
   panel.buildUp = null;
   panel.buildUpGate.reset();
+  publishVoxelRadarDepth(null);
   resetDetectionLedger(panel.ledger);
   // Kimlik testi kapanırken pencereler ATILIR: yarım test sonraki oturuma sızmaz.
   // Kutu baştan kurulur (``iptal'' demek yanlış olurdu — test hiç başlamamıştı).

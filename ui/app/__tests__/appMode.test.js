@@ -77,6 +77,7 @@ describe("modül sahiplik kaydı — tek kaynak", () => {
       "csv",
       "hybrid",
       "live",
+      "radar",
       "tools",
       "sys",
     ]);
@@ -92,7 +93,8 @@ describe("modül sahiplik kaydı — tek kaynak", () => {
     // CANLI 3D paylaşılan modüldür (0.4.456): Artemis operatörü bağlı cihazı
     // canlı 3B'de görür — sahip değişti, hat değişmedi.
     expect(modulesOwnedBy(MODULE_OWNER_SHARED)).toEqual(["live", "tools", "sys"]);
-    expect(modulesOwnedBy(APP_MODE_ELIC)).toEqual(["image", "csv", "hybrid"]);
+    // 3D RADAR ayrı bakış açısıdır (ölçülen derinlik haritası) ve yalnız VOTEX'te.
+    expect(modulesOwnedBy(APP_MODE_ELIC)).toEqual(["image", "csv", "hybrid", "radar"]);
     expect(modulesOwnedBy(APP_MODE_ARTEMIS)).toEqual(["legacy"]);
     for (const name of modulesOwnedBy(APP_MODE_ELIC)) {
       expect(isModuleAllowed(name, APP_MODE_ARTEMIS), name).toBe(false);
