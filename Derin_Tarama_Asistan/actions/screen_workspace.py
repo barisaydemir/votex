@@ -52,7 +52,7 @@ def analyze_workspace_screens(
     """Etkin profilin ekranını analiz et; bilinmeyen profilde hiçbir cihazı tarama."""
     profile = normalize_device_profile(device_profile)
     if profile is None:
-        return "Cihaz profili seçilmedi veya geçersiz. Proton ELIC ya da Artemis / Legacy3DMAG seçin; iki cihaz birlikte analiz edilmedi."
+        return "Cihaz profili seçilmedi veya geçersiz. Proton ELIC ya da VOTEX (CANLI 3D) seçin; iki cihaz birlikte analiz edilmedi."
 
     q = (query or "Ekrani yorumla").strip()
     detected = detect_open_screens(profile)
@@ -61,18 +61,18 @@ def analyze_workspace_screens(
         from actions.votex_vision import analyze_votex_screen
         if not detected["votex_open"]:
             return (
-                "[Artemis / Legacy3DMAG] VOTEX analiz penceresi bulunamadi. "
+                "[VOTEX] Analiz penceresi bulunamadi. "
                 f"(aranan: {', '.join(_votex_candidates())}) ELIC ekrani bu cihaz profili icin analiz edilmedi."
             )
         result = analyze_votex_screen(q, device_context=device_context)
-        return "[CIHAZ PROFILI: Artemis / Legacy3DMAG]\n" + result
+        return "[VOTEX EKRANI]\n" + result
 
     if profile == DEVICE_PROFILE_PROTON_ELIC:
         from actions.elic_vision import analyze_elic_screen
         if not detected["elic_open"]:
             return (
                 "[Proton ELIC] ELIC analiz penceresi bulunamadi. "
-                f"(aranan: {', '.join(_elic_candidates())}) VOTEX/Legacy3DMAG ekrani bu profil icin analiz edilmedi."
+                f"(aranan: {', '.join(_elic_candidates())}) VOTEX ekranı bu profil için analiz edilmedi."
             )
         return "[CIHAZ PROFILI: Proton ELIC]\n" + analyze_elic_screen(q)
 

@@ -31,7 +31,10 @@ def test_artemis_profile_blocks_elic_and_thermal_tools():
     assert not should_block_device_tool(profile, "analyze_votex_screen")
     assert not should_block_device_tool(profile, "analyze_workspace_screens")
     assert not should_block_device_tool(profile, "guide_votex")
-    assert "Artemis / Legacy3DMAG" in DEVICE_PROFILE_BLOCK_MESSAGE
+    # Model/görünür metinlerde profil adı ANILMAZ: ekran "VOTEX" diye anılır.
+    assert "VOTEX" in DEVICE_PROFILE_BLOCK_MESSAGE
+    assert "Artemis" not in DEVICE_PROFILE_BLOCK_MESSAGE
+    assert "Legacy3DMAG" not in DEVICE_PROFILE_BLOCK_MESSAGE
 
 
 def test_elic_profile_keeps_thermal_and_elic_tools_available():

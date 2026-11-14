@@ -81,16 +81,16 @@ def device_profile_block_message(device_profile: str | None) -> str:
     profile = normalize_device_profile(device_profile)
     if profile == DEVICE_PROFILE_ARTEMIS_LEGACY3DMAG:
         return (
-            "Aktif analiz profili Artemis / Legacy3DMAG (VOTEX CANLI 3D). Bu araç bu akışta tanımlı "
+            "Aktif analiz profili VOTEX · CANLI 3D. Bu araç bu akışta tanımlı "
             "değil; VOTEX CANLI 3D "
             "özeti, ölçüm araçları ve yönlü tarif kullanılır."
         )
     if profile == DEVICE_PROFILE_PROTON_ELIC:
         return (
-            "Aktif analiz profili Proton ELIC. Artemis / Legacy3DMAG JSON'a özel araçlar "
-            "bu analizde kullanılamaz. Artemis'e geçmek için cihaz seçimini açıkça değiştirin."
+            "Aktif analiz profili Proton ELIC. VOTEX'e özel araçlar "
+            "bu analizde kullanılamaz. VOTEX'e geçmek için cihaz seçimini açıkça değiştirin."
         )
-    return "Cihaz profili seçilmedi veya geçersiz. Önce Proton ELIC ya da Artemis / Legacy3DMAG cihaz seçicisinden açıkça seçim yapın."
+    return "Cihaz profili seçilmedi veya geçersiz. Önce Proton ELIC ya da VOTEX (CANLI 3D) cihaz seçicisinden açıkça seçim yapın."
 
 
 DEVICE_PROFILE_BLOCK_MESSAGE = device_profile_block_message(DEVICE_PROFILE_ARTEMIS_LEGACY3DMAG)
@@ -124,7 +124,7 @@ def device_profile_for_outbox(meta: Any) -> str | None:
 def format_device_profile(profile: str | None) -> str:
     normalized = normalize_device_profile(profile)
     if normalized == DEVICE_PROFILE_ARTEMIS_LEGACY3DMAG:
-        return "Artemis / Legacy3DMAG"
+        return "VOTEX · CANLI 3D"
     if normalized == DEVICE_PROFILE_PROTON_ELIC:
         return "Proton ELIC"
     return "Belirsiz cihaz"

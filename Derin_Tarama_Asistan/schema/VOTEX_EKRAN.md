@@ -1,6 +1,10 @@
-# VOTEX ekran tanımı — Artemis / Legacy3DMAG yorum kılavuzu
+# VOTEX ekran tanımı — canlı 3D yorum kılavuzu
 
-**VOTEX**, Artemis / Legacy3DMAG JSON dik çekimlerini ve 3D yapıları gösterir.
+**VOTEX**, JSON dik çekimlerini ve 3D yapıları gösterir.
+
+## Anlatım kuralı (zorunlu)
+- Yanıtına TAM OLARAK şu cümleyle başla: "VOTEX ekranında yorum yaptım."
+- Cihaz/profil adı anma: "Artemis", "Legacy 3D MAG", "Legacy3DMAG", "Legacy 3D", "MAG" deme; ekranı her zaman "VOTEX ekranı" diye an.
 Bu akış Proton ELIC ekranını veya ELIC sensör/HUD verisini okumaz.
 Kullanıcı “VOTEX ekranını yorumla” dediğinde `analyze_votex_screen` kullanılır.
 
@@ -24,7 +28,7 @@ Kullanıcı “VOTEX ekranını yorumla” dediğinde `analyze_votex_screen` kul
 
 ## Renk (colormap / zemin)
 
-VOTEX Legacy3DMAG harita renkleri:
+VOTEX harita renkleri:
 
 | Renk | Anlam |
 |------|--------|
@@ -57,7 +61,7 @@ VOTEX Legacy3DMAG harita renkleri:
 3. “Tünel içi” / “oda içi” metal → boşluk içi hedef hipotezi.
 4. INTEL sayıları ile sahneyi çaprazla; çelişkide 3D + colormap esas.
 5. İnce çizgi / glow = ipucu; kesin tespit deme.
-6. Kısa saha dili; sonraki adım olarak Artemis/Legacy3DMAG üzerinde aynı ya da komşu adımı yeniden taramayı öner.
+6. Kısa saha dili; sonraki adım olarak VOTEX ekranında aynı ya da komşu adımı yeniden taramayı öner.
 
 ## DTA yönlendirme (`guide_votex`)
 
@@ -66,13 +70,13 @@ Eksik oda/tünel görülürse DTA `guide_votex` ile VOTEX’e müdahale eder:
 - İpucu: `{kind, cx, cy, rx?, ry?, label?}` — konum 0–1 normalize
 - VOTEX açık + en az bir 3D analiz yapılmış olmalı; sahne yeniden hesaplanır
 
-## Legacy3DMAG dik çekim (JSON) modu
+## Dik çekim (JSON) modu
 
-VOTEX'e Legacy3DMAG JSON yüklendiğinde ekran dik çekim (adım karesi) moduna geçer.
+VOTEX'e JSON verisi yüklendiğinde ekran dik çekim (adım karesi) moduna geçer.
 
 ### Nasıl tanınır
 
-- Sol panelde Legacy3DMAG dik çekim kartı: adım sayısı, tespit/hedef listesi, kalibrasyon rozeti
+- Sol panelde dik çekim kartı: adım sayısı, tespit/hedef listesi, kalibrasyon rozeti
 - Sahnede adım şablonu: satır×sütun kare grid (ör. 6×3 = 6 satır 3 sütun)
 - Kırmızı dolu blok = ölçülen tespit footprint'i (yalnız kendi ölçülen boyutu kadar)
 

@@ -2681,15 +2681,44 @@ class JarvisUI:
         # Ic daire doldur (radar zemini - cok koyu)
         # (zaten bg var; ekstra oval yok)
 
-        # Konusurken dis pulse halkalari
-        for pr in self.pulse_r:
-            alpha = max(0, int(140 * (1.0 - pr / max(1, FW * 0.70))))
-            rr = int(pr + field_r * 0.98)
+        # Konuşma animasyonu = RADAR: merkezden yayılan sonar halkaları.
+        # Dinleme (user_speaking) halkaları aynen kalır; konuşurken onların
+        # yerine radar ping'i çizilir.
+        if self.speaking and not self.paused:
+            self._draw_speaking_radar(c, FCX, FCY, field_r, accent)
+        else:
+            for pr in self.pulse_r:
+                alpha = max(0, int(140 * (1.0 - pr / max(1, FW * 0.70))))
+                rr = int(pr + field_r * 0.98)
+                c.create_oval(
+                    FCX - rr, FCY - rr, FCX + rr, FCY + rr,
+                    outline=self._ac(R, G, B, alpha),
+                    width=1,
+                )
+
+    def _draw_speaking_radar(self, c, FCX, FCY, field_r, accent):
+        """Konuşurken radar: sweep'in arkasından yayılan sonar halkaları.
+
+        Faz `self.tick`ten türetilir (rastgele yok): aynı tick aynı kareyi
+        çizer — kayıt/ekran görüntüsünde animasyon tekrar edilebilir.
+        """
+        a0, a1, a2 = accent
+        for k in range(3):
+            frac = (self.tick * 0.09 + k / 3.0) % 1.0
+            rr = int(field_r * (0.16 + 0.84 * frac))
+            alpha = int(150 * (1.0 - frac) ** 1.5)
+            if alpha <= 0:
+                continue
             c.create_oval(
                 FCX - rr, FCY - rr, FCX + rr, FCY + rr,
-                outline=self._ac(R, G, B, alpha),
-                width=1,
+                outline=self._ac(a0, a1, a2, alpha), width=2,
             )
+        # Ping: konuşma ritmiyle nefes alan merkez
+        pr = int(field_r * (0.05 + 0.025 * (0.5 + 0.5 * math.sin(self.tick * 0.22))))
+        c.create_oval(
+            FCX - pr, FCY - pr, FCX + pr, FCY + pr,
+            fill=self._ac(a0, a1, a2, 235), outline="",
+        )
 
     # ── Ana çizim ─────────────────────────────────────────────────────────────
     def _draw(self):
