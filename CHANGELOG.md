@@ -1,3 +1,10 @@
+## 0.4.570 — 14 Kasım 2026
+
+### VOTEX raporu CANLI 3D durumunu okur; PID eşleşmesi düzeltildi
+
+- RAPOR düğmesi köprüdeki güncel CANLI 3D durumunu kaydedip rapor üretiyor; oturum kaydı votex_live_state şemasını (tur, sahne, analiz, boşluk, konum) kabul ediyor.
+- PID ile yakalama düzeltildi: başlık yardımcısının gölgelenmesi kaldırıldı; iki VOTEX açıkken yanlış pencerenin sayıları doğrulanmış gibi sunulmuyor.
+
 ## 0.4.569 — 14 Kasım 2026
 
 ### VOTEX yorumu: köprü doğrulaması ve PID eşleşmesi

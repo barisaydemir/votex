@@ -1,26 +1,24 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.569",
-  "votexVersion": "0.4.569",
+  "version": "0.4.570",
+  "votexVersion": "0.4.570",
   "vpeVersion": "",
   "releasedAt": "2026-11-14",
   "notes": [
-    "VOTEX yorumu: köprü doğrulaması ve PID eşleşmesi",
-    "Yakalanan pencere artık /health PID'i ile köprüdeki VOTEX örneğine kilitleniyor; eşleşmezse yorum üretilmiyor.",
-    "Sayı denetimi derinlik, güven yüzdesi ve nT değerlerini manifest tespit verisiyle karşılaştırıyor; uyuşmazlık sesli cümlede ve [VERİ KONTROLÜ] satırında bildiriliyor.",
-    "Görsel yorum alınamazsa köprü verisinden deterministik cümle; her yorum jsonl denetim kaydına yazılıyor.",
-    "VOTEX 0.4.569 Windows setup üretildi."
+    "VOTEX raporu CANLI 3D durumunu okur; PID eşleşmesi düzeltildi",
+    "RAPOR düğmesi köprüdeki güncel CANLI 3D durumunu kaydedip rapor üretiyor; oturum kaydı votex_live_state şemasını (tur, sahne, analiz, boşluk, konum) kabul ediyor.",
+    "PID ile yakalama düzeltildi: başlık yardımcısının gölgelenmesi kaldırıldı; iki VOTEX açıkken yanlış pencerenin sayıları doğrulanmış gibi sunulmuyor."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "12e20007e3c681ab6bb9cccc1b4980a5a565b83f",
+    "gitSha": "1f9b104ae27be5e9d1f2ecfd2ed8700b027b514c",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 9,
+    "dirtyCount": 10,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
@@ -30,13 +28,14 @@
       "M package.json",
       "M src-tauri/Cargo.toml",
       "M src-tauri/tauri.artemis.conf.json",
-      "M src-tauri/tauri.conf.json"
+      "M src-tauri/tauri.conf.json",
+      "?? Derin_Tarama_Asistan/memory/votex_sessions/votex-20261114.jsonl"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.569",
+  "dtaVersion": "0.4.570",
   "dtaUi": {
-    "version": "0.4.569",
+    "version": "0.4.570",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -71,11 +70,11 @@
       "actions/votex_chat.py": "7481f45b2ce795b3f4c5f95a0feea077caec2dc3706b3a1b9b7463eee2374046",
       "actions/votex_guide.py": "ff846349104af883acf62095fda175818f1abb8523c356f34aefa109f6fcde2e",
       "actions/votex_live_state.py": "3319306725e783d9ca9dde1ea2e66293badae17d4eb378f3317ba483e599fb6c",
-      "actions/votex_session.py": "7193a2fb3e4a08514ef4297085fa82fab93268e9a1a420e854822d4a671abad0",
+      "actions/votex_session.py": "069ea313cc534e12fd72a39af81d0f184cdca8aa2c41fe08a116d761062f0786",
       "actions/votex_vision.py": "c159bd257b160b758187485151eec66b3d227a6635fdba4d4709a521b489368f",
       "actions/weather.py": "c6f640ffb456ddb02fa5e8b6067b9031f41c8947f9c7c01854631906b155bf9e",
       "actions/whatsapp.py": "482162dfe9738681952642eab7a65b2d681c9d2e0ac2339db8243bfff2ed6909",
-      "actions/windows_utils.py": "d776a5f21a4c310cd08d5fd769e7074a224ce34994e66311f2bfe484aa95ce0f",
+      "actions/windows_utils.py": "95b2a26a5940154f6e7d0aceaafe78cbed6074842ddc4e585a6b38ca7e2f81f3",
       "actions/youtube_stats.py": "03cd95c0f208bc9a0bfc026e66f2f1843626621158070f1e1eefaa7141ce0c02",
       "app_config.py": "2ff873ba0e3a7b5586421bce52e6c840cd8370f711708679f71ad822b4503fde",
       "core/api_server.py": "abd4e76d8d1f6989947ac94e08368bb16c6502398c1717be57ab3001a806c22d",
@@ -86,10 +85,10 @@
       "dta_layout.py": "0be4a32024bdeceeac9abc317c7a46c8e72ddc184b753605ed728bef4e546888",
       "dta_user_data.py": "8d73897728e9fa9aeaf39134dc50956075051f8596c3f76b4bf1436a08fe33ee",
       "launcher.py": "0a7be6e870ea29e9f6c3cd739b1026b3b4a83aac3763e18baae041009e7602be",
-      "main.py": "2782647f483ddd33095e5d1dc46e4451f601d55339614262554ad44a607cf409",
+      "main.py": "a8e770432f07552fe5ad6abd9407d2adbbc640b9a1faa31471c761645fbb229d",
       "memory/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "memory/memory_manager.py": "708420729bd59eef287f723e36a3c81befac554ff682157d613b09313148c186",
-      "ui.py": "7231915d9ad6e02adc1b1e24ea57493324e13f0e0aae6ed8cfc898ad93c79961"
+      "ui.py": "aef645c6d6ed52b9a3f6fcefad21fb05eb2ffe3bbac4abf60384b5a7c43431da"
     }
   }
 }
