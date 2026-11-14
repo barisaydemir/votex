@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 
@@ -210,42 +211,44 @@ def _analyze_votex_with_gemini(
 
 def _remove_foreign_device_sentences(text: str) -> str:
     """VOTEX yanıtından ELIC donanımı/karşılaştırması içeren cümleleri çıkar."""
-    import re
-
     sentences = re.split(r"(?<=[.!?])\s+", str(text or ""))
     forbidden = re.compile(r"(?:\btermal\w*|\bthermal\w*|\bli[\s-]?dar\w*|\blazer\w*|\blaser\w*|\bproton\b|\belic\b)", re.I)
     kept = [sentence.strip() for sentence in sentences if sentence.strip() and not forbidden.search(sentence)]
     return " ".join(kept).strip() or _VOTEX_NO_COMMENT
 
 
-# Yorumun ilk cümlesi SABİT: operatör "yorum yaptı" onayını duyar, cihaz
-# profili adı duymaz. Profil adları cevaptan temizlenir (veri/etiket değişmez).
+# Yorumun ilk cümlesi SABİT ve cihaz/profil adı ANILMAZ (operatör isteği):
+# "artemis 3d / legacy 3d mag" yerine yalnız "VOTEX ekranı" duyulur.
 VOTEX_COMMENT_INTRO = "VOTEX ekranında yorum yaptım."
 _VOTEX_NO_COMMENT = "VOTEX ekranında doğrulanabilir bir yorum üretilemedi."
+
+# En uzun ad önce: "Artemis / Legacy3DMAG" tek geçişte VOTEX olur.
+_PROFILE_NAME_PATTERNS = (
+    r"\bartemis\s*/\s*legacy\s*3\s*d\s*mag\b",
+    r"\blegacy\s*3\s*d\s*mag\b",
+    r"\blegacy\s*3d\b",
+    r"\bartemis\b",
+)
+# Ad değişiminden arta kalan "VOTEX / VOTEX" tekrarını topla.
+_VOTEX_RUN = re.compile(r"\bVOTEX\b(?:\s*[/·,-]?\s*\bVOTEX\b)+", re.I)
 
 
 def _scrub_profile_names(text: str) -> str:
     """Cihaz/profil adlarını "VOTEX"e çevirir — DTA o adları SÖYLEMEZ."""
-    import re
-
     cleaned = str(text or "")
-    for pattern in (
-        r"\bartemis\s*/\s*legacy\s*3\s*d\s*mag\b",
-        r"\blegacy\s*3\s*d\s*mag\b",
-        r"\blegacy\s*3d\b",
-        r"\blegacy3dmag\b",
-        r"\bartemis\b",
-    ):
+    for pattern in _PROFILE_NAME_PATTERNS:
         cleaned = re.sub(pattern, "VOTEX", cleaned, flags=re.I)
-    cleaned = re.sub(r"(?:\bVOTEX\b\s*){2,}", "VOTEX ", cleaned)
-    return cleaned.strip()
+    return _VOTEX_RUN.sub("VOTEX", cleaned).strip()
 
 
-def _with_votex_intro(text: str) -> str:
-    """Yorum tek cümleyle başlar: "VOTEX ekranında yorum yaptım." (tekrar yok)."""
-    body = str(text or "").strip()
-    if not body:
-        return VOTEX_COMMENT_INTRO
+def _finalize_comment(text: str) -> str:
+    """Model yorumunu yayına hazırlar: adları temizler, onay cümlesini başa alır.
+
+    Yorum üretilemediyse "yorum yaptım" DENMEZ: `_VOTEX_NO_COMMENT` aynen döner.
+    """
+    body = _scrub_profile_names(_remove_foreign_device_sentences(text))
+    if not body or body == _VOTEX_NO_COMMENT:
+        return body or VOTEX_COMMENT_INTRO
     if body.lower().startswith(VOTEX_COMMENT_INTRO.lower()):
         return body
     return f"{VOTEX_COMMENT_INTRO} {body}"
@@ -312,9 +315,7 @@ def analyze_votex_screen(
 
         # Yanıtın termal/ELIC'e özgü tavsiye sızdırmasını engelle, sonra cihaz
         # profil adlarını temizle ve sabit onay cümlesiyle başlat.
-        analysis = _scrub_profile_names(_remove_foreign_device_sentences(analysis))
-        if analysis and analysis != _VOTEX_NO_COMMENT:
-            analysis = _with_votex_intro(analysis)
+        analysis = _finalize_comment(analysis)
         return f"[VOTEX: {window_title or target}]\n{analysis}"
     finally:
         try:
