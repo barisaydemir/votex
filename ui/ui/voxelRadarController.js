@@ -22,7 +22,7 @@ import {
   getVoxelRadarStats,
   VOXEL_MODES,
 } from "../viewer/voxelRadarEngine.js";
-import { depthBandLegendText, depthCellsFromAnalysis } from "../viewer/voxelDepthCloud.js";
+import { depthBandLegendText, depthCellsFromAnalysis, measuredExtent } from "../viewer/voxelDepthCloud.js";
 import { isTauriRuntime, loadSessionRecording, pickSessionRecording } from "../api/tauri.js";
 
 /** Ham bayt → base64 (tarayıcı kayıt seçimi; Rust okuyucusunun yerine). */
@@ -102,9 +102,14 @@ export function voxelRadarSourceStatus() {
   const anomalyNote = anomalies.length > 0
     ? ` · ${voidCount} boşluk (camgöbeği) · ${metalCount} metal (kırmızı)`
     : "";
+  // ÖLÇÜLEN metraj + ızgara aralığı: harita büyüyüp küçüldüğü için sayı şart.
+  const extent = measuredExtent(state.voxelRadarDepthCells || [], state.voxelRadarFrame);
+  const scaleNote = extent
+    ? ` · ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · ızgara 1 m`
+    : "";
   return label
-    ? `Kayıttan: ${label} · ${count} derinlik hücresi · noktasal 3B harita${anomalyNote}`
-    : `Ölçülen ${count} derinlik hücresi · noktasal 3B harita${anomalyNote}`;
+    ? `Kayıttan: ${label} · ${count} derinlik hücresi · noktasal 3B harita${anomalyNote}${scaleNote}`
+    : `Ölçülen ${count} derinlik hücresi · noktasal 3B harita${anomalyNote}${scaleNote}`;
 }
 
 export function updateVoxelRadarHudTelemetry(get = (id) => document.getElementById(id)) {
@@ -176,6 +181,41 @@ export function syncVoxelRadarUi(get = (id) => document.getElementById(id)) {
       placeholder.style.display = "";
     }
   }
+}
+
+/**
+ * "Veriye sığdır" pozu — ÖLÇÜLEN metraj ve tepe derinlikten (saf; test edilebilir).
+ * @param {{widthM?:number, lengthM?:number, peakDepthM?:number}} [data]
+ * @returns {{position:[number,number,number], target:[number,number,number]}}
+ */
+export function radarFitPose({ widthM, lengthM, peakDepthM } = {}) {
+  const span = Math.max(2, Number(widthM) || 0, Number(lengthM) || 0);
+  const depth = Math.max(2, Number(peakDepthM) || 0);
+  // Hedef derinliğin ÜST yarısında: kamera yer altına inmeden hacmi görsün.
+  const target = [0, -depth * 0.35, 0];
+  const radius = Math.hypot(span / 2, depth * 0.4);
+  const distance = Math.max(6, radius * 2.1);
+  const dir = [0.60, 0.50, 0.66];
+  return {
+    position: [target[0] + dir[0] * distance, target[1] + dir[1] * distance, target[2] + dir[2] * distance],
+    target,
+  };
+}
+
+/** Ölçülen veriye tek seferlik kamera uyumu (otomatik kadraj değil, düğme). */
+function fitRadarToData(get = (id) => document.getElementById(id)) {
+  const extent = measuredExtent(state.voxelRadarDepthCells || [], state.voxelRadarFrame);
+  if (!extent || !state.camera) return false;
+  const peakDepthM = (state.voxelRadarDepthCells || []).reduce((m, cell) => Math.max(m, Number(cell.depth) || 0), 0);
+  const pose = radarFitPose({ widthM: extent.widthM, lengthM: extent.lengthM, peakDepthM });
+  state.camera.position.set(...pose.position);
+  state.controls?.target?.set?.(...pose.target);
+  state.camera.lookAt(...pose.target);
+  state.controls?.update?.();
+  invalidate();
+  const note = `Kadraj: ölçülen ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · tepe derinlik ${peakDepthM.toFixed(1)} m`;
+  get("radar-legend-depth-bands")?.setAttribute("title", note);
+  return true;
 }
 
 /** Radar açılışı: [22,16,24] · hedef (0,−6.5,0) — kısa süre sabitlenir. */
@@ -318,6 +358,11 @@ export function bindVoxelRadarControls({ get = (id) => document.getElementById(i
   };
 
   get("radar-layer-toggle")?.addEventListener("click", handleToggle);
+  // Veriye sığdır: tek seferlik kamera uyumu (radar otomatik kadraj yapmaz).
+  get("radar-fit")?.addEventListener("click", () => {
+    const ok = fitRadarToData(get);
+    setStatus(ok ? voxelRadarSourceStatus() : "Sığdırılacak ölçüm yok");
+  });
 
   // 1b. KAYITTAN yükle (prob bağlı değilken gerçek ölçümle radar).
   const fileInput = get("radar-recording-file");

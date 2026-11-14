@@ -6,6 +6,7 @@ vi.stubGlobal("requestAnimationFrame", () => 0);
 import { state } from "../app/state.js";
 import {
   bindVoxelRadarControls,
+  radarFitPose,
   syncVoxelRadarUi,
   updateVoxelRadarHudTelemetry,
 } from "./voxelRadarController.js";
@@ -208,6 +209,17 @@ describe("voxelRadarController", () => {
     expect(get("btn-voxel-hud-close")).toBe(null);
     expect(get("toggle-voxel-panel-btn")).toBe(null);
     expect(isVoxelRadarActive()).toBe(false);
+  });
+
+  it("veriye sığdır pozu ölçülen metraj/derinlikten büyür ve hedefe bakar", () => {
+    const narrow = radarFitPose({ widthM: 6, lengthM: 6, peakDepthM: 4 });
+    const wide = radarFitPose({ widthM: 15, lengthM: 11, peakDepthM: 12 });
+    expect(wide.position[0]).toBeGreaterThan(narrow.position[0]);
+    expect(wide.position[1]).toBeGreaterThan(narrow.position[1]);
+    expect(wide.target[1]).toBeLessThan(narrow.target[1]); // daha derin → hedef aşağıda
+    // Veri yoksa bile pozu sonlu ve minimum ölçekli üretir (uydurma alan değil).
+    const empty = radarFitPose({});
+    expect(empty.position.every(Number.isFinite)).toBe(true);
   });
 
   it("HUD telemetrisi ölçülen değerleri birimsiz yazar (dB yok)", () => {

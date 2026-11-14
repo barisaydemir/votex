@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   ANOMALY_COLORS,
+  ANOMALY_MIN_FOOTPRINT_M,
   DEPTH_BAND_MID_M,
   DEPTH_BAND_SHALLOW_M,
   DEPTH_CLOUD_MIN_DEPTH_M,
+  buildAnomalyOutlines,
   buildAnomalyPoints,
   buildDepthCloudData,
   depthBandLegendText,
@@ -87,6 +89,46 @@ describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
     expect(cloud.count).toBe(0);
     expect(cloud.positions).toHaveLength(0);
     expect(cloud.peakDepthM).toBe(0);
+  });
+
+  it("güven düşükse renk nötre soluklaşır; güven yoksa renk değişmez", () => {
+    const cloud = buildDepthCloudData({
+      depthCells: [
+        { x: 1, y: 1, depth: 2, magnetic: 10, confidence: 1 },
+        { x: 2, y: 2, depth: 2, magnetic: 10, confidence: 0.1 },
+        { x: 3, y: 3, depth: 2, magnetic: 10 },
+      ],
+      frame: { widthM: 4, lengthM: 4 },
+    });
+    const high = [cloud.colors[0], cloud.colors[1], cloud.colors[2]];
+    const low = [cloud.colors[3], cloud.colors[4], cloud.colors[5]];
+    const plain = [cloud.colors[6], cloud.colors[7], cloud.colors[8]];
+    // Düşük güven nötr griye (0,55) daha yakın; yüksek güven taban palete yakın.
+    expect(Math.abs(low[0] - 0.55)).toBeLessThan(Math.abs(high[0] - 0.55));
+    // Güven alanı yoksa renk taban paletin kendisi (ikinci bir varsayım yok).
+    const base = depthColor(2);
+    plain.forEach((value, index) => expect(value).toBeCloseTo(base[index], 5));
+  });
+
+  it("tespit ayak izi + derinlik çubuğu ÖLÇÜLEN ölçüden kurulur", () => {
+    const outlines = buildAnomalyOutlines([
+      { type: "metal", x: 2, y: -4, z: 3, widthM: 2, lengthM: 1, depthKnown: true },
+      { type: "void", x: -1, y: -2, z: 0, widthM: 0, lengthM: 0, depthKnown: true },
+      // Derinliği bilinmeyen tespit çizilmez.
+      { type: "metal", x: 0, y: -5, z: 0, depthKnown: false },
+    ]);
+    expect(outlines.count).toBe(2);
+    expect(outlines.positions).toHaveLength(2 * 10 * 3);
+    // İlk köşe: x − widthM/2, y = −derinlik, z − lengthM/2
+    expect(outlines.positions[0]).toBeCloseTo(1);
+    expect(outlines.positions[1]).toBeCloseTo(-4);
+    expect(outlines.positions[2]).toBeCloseTo(2.5);
+    // Çubuğun üst ucu yüzeyde (y=0) biter: köşe 10'uncu → 27,28,29.
+    expect(outlines.positions[27]).toBeCloseTo(2);
+    expect(outlines.positions[28]).toBeCloseTo(0);
+    expect(outlines.positions[29]).toBeCloseTo(3);
+    // Ölçüsüz tespit en küçük ayak iziyle çizilir (sıfır genişlik olmaz).
+    expect(outlines.positions[30]).toBeCloseTo(-1 - ANOMALY_MIN_FOOTPRINT_M / 2);
   });
 
   it("legend derinlik bantları sabitlerden gelir (ikinci eşik listesi yok)", () => {

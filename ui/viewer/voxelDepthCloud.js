@@ -197,10 +197,14 @@ export function buildDepthCloudData({ depthCells = [], frame = null, center = nu
     positions[i * 3 + 1] = -depth;
     positions[i * 3 + 2] = y - centerY;
 
-    const [r, g, b] = depthColor(depth);
-    colors[i * 3] = r;
-    colors[i * 3 + 1] = g;
-    colors[i * 3 + 2] = b;
+    // GÜVEN KODU: ölçülen güven varsa renk nötre doğru soluklaşır (düşük güven =
+    // soluk nokta). Güven yoksa renk DEĞİŞMEZ — "güven" uydurulmaz.
+    const confidence = Number(cell?.confidence);
+    const mix = Number.isFinite(confidence) ? 0.35 + 0.65 * Math.max(0, Math.min(1, confidence)) : 1;
+    const [baseR, baseG, baseB] = depthColor(depth);
+    colors[i * 3] = 0.55 + (baseR - 0.55) * mix;
+    colors[i * 3 + 1] = 0.55 + (baseG - 0.55) * mix;
+    colors[i * 3 + 2] = 0.55 + (baseB - 0.55) * mix;
 
     // Parlaklık: ÖLÇÜLEN genliğin tur içi maksimuma oranı (0..1).
     const abs = Math.abs(Number(cell.magnetic) || 0);
@@ -208,6 +212,69 @@ export function buildDepthCloudData({ depthCells = [], frame = null, center = nu
   });
 
   return { count, positions, colors, intensities, widthM, lengthM, peakDepthM, maxAbs };
+}
+
+/** Ölçülmüş en küçük ayak izi (m): sıfır genişlikli tespit çizgi olarak kalmasın. */
+export const ANOMALY_MIN_FOOTPRINT_M = 0.4;
+
+/**
+ * Tespitlerin ÖLÇÜLEN ayak izini yere iz düşümü + derinlik çubuğu olarak kur.
+ *
+ * Nokta işareti tek başına "ne kadar büyük / ne kadar derinde" demiyordu:
+ * `widthM`/`lengthM` ölçülen ayak izi, `y` (ya da `depth`) ölçülen derinliktir.
+ * Her tespit için 4 kenar (8 köşe) + 1 dikey çubuk (2 köşe) = 10 köşe.
+ * Derinliği bilinmeyen tespit çizilmez (`depthKnown === false`).
+ *
+ * @param {Array} detections
+ * @returns {{count:number, positions:Float32Array, colors:Float32Array}}
+ */
+export function buildAnomalyOutlines(detections = []) {
+  const list = (Array.isArray(detections) ? detections : []).filter((det) => det && det.depthKnown !== false);
+  const placed = [];
+  for (const det of list) {
+    const x = coord(det.x);
+    const z = coord(det.z);
+    const depth = Number.isFinite(Number(det.depth)) ? Number(det.depth) : -coord(det.y);
+    if (x === null || z === null || !Number.isFinite(depth) || depth <= 0) continue;
+    const widthM = Math.max(ANOMALY_MIN_FOOTPRINT_M, Number(det.widthM) || 0);
+    const lengthM = Math.max(ANOMALY_MIN_FOOTPRINT_M, Number(det.lengthM) || 0);
+    const kind = det.type === "void" ? "void" : "metal";
+    placed.push({ x, z, depth, widthM, lengthM, kind });
+  }
+
+  const positions = new Float32Array(placed.length * 10 * 3);
+  const colors = new Float32Array(placed.length * 10 * 3);
+  placed.forEach((p, i) => {
+    const color = ANOMALY_COLORS[p.kind];
+    const hw = p.widthM / 2;
+    const hl = p.lengthM / 2;
+    const y = -p.depth;
+    const corners = [
+      [p.x - hw, y, p.z - hl],
+      [p.x + hw, y, p.z - hl],
+      [p.x + hw, y, p.z + hl],
+      [p.x - hw, y, p.z + hl],
+    ];
+    const segments = [
+      [corners[0], corners[1]],
+      [corners[1], corners[2]],
+      [corners[2], corners[3]],
+      [corners[3], corners[0]],
+      [[p.x, y, p.z], [p.x, 0, p.z]],
+    ];
+    segments.forEach((segment, s) => {
+      segment.forEach((point, v) => {
+        const index = (i * 10 + s * 2 + v) * 3;
+        positions[index] = point[0];
+        positions[index + 1] = point[1];
+        positions[index + 2] = point[2];
+        colors[index] = color[0];
+        colors[index + 1] = color[1];
+        colors[index + 2] = color[2];
+      });
+    });
+  });
+  return { count: placed.length, positions, colors };
 }
 
 /** Anomali renkleri: boşluk SOĞUK camgöbeği, metal SICAK kırmızı-turuncu. */

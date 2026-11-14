@@ -11,11 +11,13 @@ import * as THREE from "three";
 import { state } from "../app/state.js";
 import { invalidate, onPreRender, offPreRender } from "./scene.js";
 import { normalizeLegacyResult } from "./legacyNormalize.js";
-import { buildAnomalyPoints, buildDepthCloudData, measuredExtent } from "./voxelDepthCloud.js";
+import { buildAnomalyOutlines, buildAnomalyPoints, buildDepthCloudData, measuredExtent } from "./voxelDepthCloud.js";
 
 export const VOXEL_RADAR_LAYER_NAME = "voxelRadarLayer";
 export const VOXEL_POINTS_NAME = "voxelRadarPoints";
 export const VOXEL_ANOMALY_NAME = "voxelRadarAnomalies";
+export const VOXEL_ANOMALY_OUTLINE_NAME = "voxelRadarAnomalyOutlines";
+export const VOXEL_GRID_NAME = "voxelRadarGrid";
 export const VOXEL_STRATA_NAME = "voxelRadarStrata";
 export const VOXEL_CALIBRATION_NAME = "voxelRadarCalibration";
 export const VOXEL_SLICER_PLANE_NAME = "voxelRadarSlicerPlane";
@@ -557,6 +559,35 @@ export function addVoxelRadar(options = {}) {
     const anomalyMesh = new THREE.Points(anomalyGeometry, anomalyMaterial);
     anomalyMesh.name = VOXEL_ANOMALY_NAME;
     _voxelLayer.add(anomalyMesh);
+
+    // AYAK İZİ + DERİNLİK ÇUBUĞU: tespitin ÖLÇÜLEN widthM/lengthM kutusu ve
+    // derinliğe inen çubuk. Nokta "nerede", çizgi "ne kadar büyük/derin" der.
+    const outlines = buildAnomalyOutlines(merged.anomalies || []);
+    if (outlines.count > 0) {
+      const outlineGeometry = new THREE.BufferGeometry();
+      outlineGeometry.setAttribute("position", new THREE.BufferAttribute(outlines.positions, 3));
+      outlineGeometry.setAttribute("color", new THREE.BufferAttribute(outlines.colors, 3));
+      outlineGeometry.userData = { totalPoints: outlines.count };
+      const outlineMesh = new THREE.LineSegments(
+        outlineGeometry,
+        new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }),
+      );
+      outlineMesh.name = VOXEL_ANOMALY_OUTLINE_NAME;
+      _voxelLayer.add(outlineMesh);
+    }
+  }
+
+  // METRİK ZEMİN IZGARASI: 1 m aralıklı referans. Yalnız ÖLÇÜM varken çizilir
+  // (boş haritada "taranmış alan" izlenimi vermesin).
+  if (merged.source === "live" && geometry.userData.totalPoints > 0) {
+    const size = Math.max(4, Math.ceil(Math.max(merged.frameWidth, merged.frameHeight)));
+    const divisions = Math.max(4, Math.min(48, Math.round(size)));
+    const grid = new THREE.GridHelper(size, divisions, 0x2f5568, 0x1f3a46);
+    grid.name = VOXEL_GRID_NAME;
+    grid.position.y = -0.02;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.35;
+    _voxelLayer.add(grid);
   }
 
   // 3. Ortam yardımcıları — ölçüm yokken çerçeve/katman da çizilmez.
