@@ -98,6 +98,76 @@ def test_report_without_records_is_refused(tmp_path, monkeypatch):
     assert "kayıt yok" in summary
 
 
+def live_state(revision: int = 3, points: int = 120, ran: bool = True):
+    return {
+        "schema": "votex_live_state",
+        "schemaVersion": 1,
+        "revision": revision,
+        "generatedAt": datetime.now().isoformat(timespec="seconds"),
+        "scene": {
+            "mode": "3D",
+            "pointCount": points,
+            "cells": 40,
+            "gridRes": 12,
+            "frame": {"widthM": 12.0, "lengthM": 9.0, "measured": True},
+        },
+        "analysis": {"ran": ran, "rows": 7, "detections": 3, "keptCount": 1},
+        "voids": {"count": 2, "summary": "2 boşluk adayı"},
+        "pose": {"xM": 1.2, "yM": 3.4, "note": ""},
+    }
+
+
+def test_live_state_is_recorded_and_rendered(tmp_path, monkeypatch):
+    """CANLI 3D panel durumu (votex_live_state) da oturuma yazılır."""
+    isolate(tmp_path, monkeypatch)
+    assert session.record_snapshot(live_state(), "artemis_legacy3dmag")
+    assert session.record_snapshot(live_state(), "artemis_legacy3dmag") is None
+    path, summary = session.write_report(operator="Barış")
+    assert path is not None
+    text = Path(path).read_text(encoding="utf-8")
+    assert "CANLI 3D" in text
+    assert "120 nokta · 40 hücre" in text
+    assert "7 satır · 3 tespit · 1 korunan" in text
+    assert "2 boşluk adayı" in text
+    assert "ölçüldü (1,2 m, 3,4 m)" in text
+    assert "12 × 9 m (ölçülen çerçeve)" in text
+    assert "1 özet" in summary
+
+
+def test_empty_panel_state_is_not_recorded(tmp_path, monkeypatch):
+    isolate(tmp_path, monkeypatch)
+    empty = live_state(points=0, ran=False)
+    empty["scene"]["cells"] = 0
+    empty["analysis"] = {"ran": False, "rows": 0, "detections": 0, "keptCount": 0}
+    assert session.record_snapshot(empty) is None
+    assert session.records() == []
+
+
+def test_report_button_records_current_live_state(tmp_path, monkeypatch):
+    """RAPOR: kayıt yoksa köprüdeki güncel durum bir kez yazılır."""
+    isolate(tmp_path, monkeypatch)
+    import actions.votex_chat as votex_chat
+
+    monkeypatch.setattr(votex_chat, "fetch_live_state", lambda: live_state())
+    path, summary = session.write_report(capture_live=True)
+    assert path is not None, summary
+    assert "CANLI 3D" in Path(path).read_text(encoding="utf-8")
+    # İkinci tıklama aynı turu ikinci kez yazmaz.
+    path2, summary2 = session.write_report(capture_live=True)
+    assert path2 is not None
+    assert "1 özet" in summary2
+
+
+def test_report_button_with_empty_bridge_still_refuses(tmp_path, monkeypatch):
+    isolate(tmp_path, monkeypatch)
+    import actions.votex_chat as votex_chat
+
+    monkeypatch.setattr(votex_chat, "fetch_live_state", lambda: None)
+    path, summary = session.write_report(capture_live=True)
+    assert path is None
+    assert "kayıt yok" in summary
+
+
 def test_empty_note_is_not_recorded(tmp_path, monkeypatch):
     isolate(tmp_path, monkeypatch)
     assert "boş" in session.record_note("   ").lower()

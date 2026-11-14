@@ -1673,7 +1673,9 @@ class JarvisUI:
         def _run():
             try:
                 from actions import votex_session
-                path, message = votex_session.write_report()
+                # Operatör tarama yaptıysa kayıt çoğu zaman yoktur: köprüdeki
+                # güncel CANLI 3D durumu bir kez kaydedilir, veri uydurulmaz.
+                path, message = votex_session.write_report(capture_live=True)
                 line = f"{message}" + (f" · {path}" if path else "")
                 self.root.after(0, lambda: self.write_log(f"SYS: {line}"))
             except Exception as exc:

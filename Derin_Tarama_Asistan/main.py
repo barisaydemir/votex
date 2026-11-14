@@ -1240,7 +1240,7 @@ class JarvisLive:
         `create_field_report` (ELIC penceresi arama) yolu buraya bağlanamaz.
         """
         try:
-            path, message = votex_session.write_report()
+            path, message = votex_session.write_report(capture_live=True)
             line = f"{message}" + (f" · {path}" if path else "")
             self.ui.write_log(f"SYS: {line}")
             self._push_votex_chat("", line, source="panel")
@@ -1644,7 +1644,9 @@ class JarvisLive:
 
             elif name == "finish_survey_report":
                 path, summary = votex_session.write_report(
-                    str(args.get("operator") or ""), str(args.get("note") or "")
+                    str(args.get("operator") or ""),
+                    str(args.get("note") or ""),
+                    capture_live=True,
                 )
                 result = summary + (f" Dosya: {path}" if path else "")
 

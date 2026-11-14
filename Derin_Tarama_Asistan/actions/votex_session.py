@@ -1,6 +1,7 @@
 """VOTEX oturum kaydı ve çekim raporu.
 
-DTA'nın VOTEX'ten aldığı CANLI 3D özetlerini (`votex_live3d`) ve operatör
+DTA'nın VOTEX'ten aldığı CANLI 3D özetlerini (`votex_live_state` — panel
+`ui/live/liveState.js`; eski `votex_live3d` vakası da kabul edilir) ve operatör
 notlarını diske yazar; sonunda okunabilir bir Markdown rapor üretir.
 
 Sözleşme:
@@ -28,6 +29,11 @@ from actions.relative_targets import (
 BASE_DIR = Path(__file__).resolve().parent.parent
 SESSION_DIR = BASE_DIR / "memory" / "votex_sessions"
 REPORT_DIR = BASE_DIR / "reports"
+
+# Kaydedilebilir tek şemalar: CANLI 3D panel durumu ve eski live3d vakası.
+LIVE_STATE_SCHEMA = "votex_live_state"
+LIVE3D_SCHEMA = "votex_live3d"
+RECORDABLE_SCHEMAS = (LIVE_STATE_SCHEMA, LIVE3D_SCHEMA)
 
 REPORT_DISCLAIMER = (
     "Sınırlar: hücre = TARAMA SIRASI (metre iddiası yok), tespitler ölçüm adayıdır "
@@ -69,18 +75,46 @@ def records(session_path: Path | None = None) -> list[dict[str, Any]]:
     return _read_lines(session_path or _session_path())
 
 
+def _revision(snapshot: dict[str, Any]) -> int | None:
+    value = snapshot.get("revision")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value)
+
+
+def has_content(snapshot: dict[str, Any] | None) -> bool:
+    """Özet gerçek bir tarama taşıyor mu? (boş panel rapora ölçüm yazmaz)"""
+    if not isinstance(snapshot, dict) or snapshot.get("schema") not in RECORDABLE_SCHEMAS:
+        return False
+    scene = snapshot.get("scene") if isinstance(snapshot.get("scene"), dict) else {}
+    analysis = snapshot.get("analysis") if isinstance(snapshot.get("analysis"), dict) else {}
+    if analysis.get("ran") is True:
+        return True
+    for value in (analysis.get("rows"), analysis.get("detections"), scene.get("pointCount")):
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+            return True
+    return bool(snapshot.get("detections"))
+
+
 def record_snapshot(snapshot: dict[str, Any] | None, profile: str | None = None) -> str | None:
-    """`votex_live3d` özetini kaydeder; yazıldıysa dosya yolunu döner."""
-    if not isinstance(snapshot, dict) or snapshot.get("schema") != "votex_live3d":
+    """CANLI 3D özetini kaydeder; yazıldıysa dosya yolunu döner."""
+    if not isinstance(snapshot, dict) or snapshot.get("schema") not in RECORDABLE_SCHEMAS:
+        return None
+    if not has_content(snapshot):
         return None
     existing = records()
     stamp = str(snapshot.get("generatedAt") or "")
-    signature = (stamp, str(profile or snapshot.get("deviceProfile") or ""))
+    revision = _revision(snapshot)
+    signature = (stamp, str(profile or snapshot.get("deviceProfile") or ""), revision)
     for item in existing:
         if item.get("kind") != "snapshot":
             continue
         data = item.get("data") or {}
-        if (str(data.get("generatedAt") or ""), str(item.get("profile") or "")) == signature and stamp:
+        if (
+            str(data.get("generatedAt") or ""),
+            str(item.get("profile") or ""),
+            _revision(data),
+        ) == signature and stamp:
             return None
     SESSION_DIR.mkdir(parents=True, exist_ok=True)
     path = _session_path(stamp or None)
@@ -107,6 +141,26 @@ def record_note(text: str) -> str:
     return f"Not kaydedildi ({len(clean)} karakter)."
 
 
+def capture_live_state() -> str | None:
+    """Köprüdeki GÜNCEL CANLI 3D durumunu kaydeder (yoksa/boşsa None).
+
+    RAPOR düğmesi bunu çağırır: operatör tarama yapıp rapor istediğinde köprü
+    son durumu taşıyorsa kayıt düşer. Veri UYDURULMAZ — köprü kapalıysa veya
+    sahne/analiz boşsa `None` döner.
+    """
+    try:
+        from actions.votex_chat import fetch_live_state
+
+        state = fetch_live_state()
+    except Exception:
+        return None
+    if not isinstance(state, dict) or state.get("schema") != LIVE_STATE_SCHEMA:
+        return None
+    if not has_content(state):
+        return None
+    return record_snapshot(state, state.get("deviceProfile"))
+
+
 def last_snapshot() -> dict[str, Any] | None:
     """En son kaydedilmiş VOTEX özeti (yoksa None)."""
     for item in reversed(records()):
@@ -131,9 +185,69 @@ def status_text() -> str:
     )
 
 
+def _number(value: Any) -> str:
+    """Gereksiz sıfırları atarak Türkçe ondalık (``12`` · ``12,5``)."""
+    try:
+        return f"{float(value):g}".replace(".", ",")
+    except (TypeError, ValueError):
+        return _cell(value)
+
+
+def _metre(value: float) -> str:
+    """1 ondalıklı metre, Türkçe virgül (``1,2``)."""
+    return f"{float(value):.1f}".replace(".", ",")
+
+
 def _cell(value: Any, fallback: str = "—") -> str:
     text = " ".join(str(value).split()) if value is not None else ""
     return text or fallback
+
+
+def _live_state_lines(index: int, item: dict[str, Any], data: dict[str, Any]) -> list[str]:
+    """CANLI 3D panel özetini rapora yazar — yalnız panelin verdiği alanlar."""
+    scene = data.get("scene") if isinstance(data.get("scene"), dict) else {}
+    analysis = data.get("analysis") if isinstance(data.get("analysis"), dict) else {}
+    voids = data.get("voids") if isinstance(data.get("voids"), dict) else {}
+    pose = data.get("pose") if isinstance(data.get("pose"), dict) else {}
+    frame = scene.get("frame") if isinstance(scene.get("frame"), dict) else {}
+
+    lines = [
+        "",
+        f"### {index}. CANLI 3D · {item.get('at', '')} · panel turu {data.get('revision', 0)}",
+    ]
+    if frame.get("widthM") and frame.get("lengthM"):
+        kind = "ölçülen çerçeve" if frame.get("measured") else "operatör/kayıt çerçevesi"
+        lines.append(
+            f"- Çerçeve: {_number(frame.get('widthM'))} × {_number(frame.get('lengthM'))} m ({kind})"
+        )
+    else:
+        lines.append("- Çerçeve: çerçeve yok")
+    lines.append(
+        f"- Sahne: {scene.get('pointCount', 0)} nokta · {scene.get('cells', 0)} hücre · "
+        f"ızgara {_cell(scene.get('gridRes'))} · mod {_cell(scene.get('mode'))}"
+    )
+    if analysis.get("ran") is True:
+        kept = analysis.get("keptCount")
+        lines.append(
+            f"- Analiz: {analysis.get('rows', 0)} satır · {analysis.get('detections', 0)} tespit"
+            + (f" · {kept} korunan" if kept else "")
+        )
+    else:
+        lines.append("- Analiz: bu turda çalışmadı; tespit sayısı raporda yok")
+    void_count = voids.get("count", 0)
+    lines.append(
+        f"- Boşluk işareti: {void_count}"
+        + (f" · {_cell(voids.get('summary'), '')}" if void_count else "")
+    )
+    x_m, y_m = pose.get("xM"), pose.get("yM")
+    if isinstance(x_m, (int, float)) and isinstance(y_m, (int, float)):
+        position = f"ölçüldü ({_metre(x_m)} m, {_metre(y_m)} m)"
+    else:
+        position = "ölçülmedi"
+    if pose.get("note"):
+        position += f" · {_cell(pose.get('note'), '')}"
+    lines.append(f"- Konum: {position}")
+    return lines
 
 
 def report_markdown(operator: str = "", extra_note: str = "") -> str:
@@ -158,6 +272,9 @@ def report_markdown(operator: str = "", extra_note: str = "") -> str:
         lines.append("- Bu oturumda VOTEX özeti kaydedilmedi; rapor ölçüm içermiyor.")
     for index, item in enumerate(snapshots, start=1):
         data = item["data"]
+        if data.get("schema") == LIVE_STATE_SCHEMA:
+            lines += _live_state_lines(index, item, data)
+            continue
         frame = data.get("frame") if isinstance(data.get("frame"), dict) else {}
         surface = data.get("surface") if isinstance(data.get("surface"), dict) else {}
         analysis = data.get("analysis") if isinstance(data.get("analysis"), dict) else {}
@@ -219,8 +336,16 @@ def report_markdown(operator: str = "", extra_note: str = "") -> str:
     return "\n".join(lines)
 
 
-def write_report(operator: str = "", note: str = "") -> tuple[str | None, str]:
-    """Raporu `reports/` altına yazar; (yol, kısa özet) döner."""
+def write_report(
+    operator: str = "", note: str = "", *, capture_live: bool = False
+) -> tuple[str | None, str]:
+    """Raporu `reports/` altına yazar; (yol, kısa özet) döner.
+
+    `capture_live=True` (RAPOR düğmesi): kayıt yoksa köprüdeki güncel CANLI 3D
+    durumu bir kez yazılır. Veri uydurulmaz — köprü boşsa eski mesaj kalır.
+    """
+    if capture_live:
+        capture_live_state()
     items = records()
     if not items:
         return None, "Rapor için kayıt yok: önce VOTEX'te CANLI 3D taraması yapılmalı."
