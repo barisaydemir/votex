@@ -1,3 +1,12 @@
+## 0.4.569 — 14 Kasım 2026
+
+### VOTEX yorumu: köprü doğrulaması ve PID eşleşmesi
+
+- Yakalanan pencere artık /health PID'i ile köprüdeki VOTEX örneğine kilitleniyor; eşleşmezse yorum üretilmiyor.
+- Sayı denetimi derinlik, güven yüzdesi ve nT değerlerini manifest tespit verisiyle karşılaştırıyor; uyuşmazlık sesli cümlede ve [VERİ KONTROLÜ] satırında bildiriliyor.
+- Görsel yorum alınamazsa köprü verisinden deterministik cümle; her yorum jsonl denetim kaydına yazılıyor.
+- VOTEX 0.4.569 Windows setup üretildi.
+
 ## 0.4.568 — 14 Kasım 2026
 
 ### 54

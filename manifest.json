@@ -1,21 +1,23 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.568",
-  "votexVersion": "0.4.568",
+  "version": "0.4.569",
+  "votexVersion": "0.4.569",
   "vpeVersion": "",
   "releasedAt": "2026-11-14",
   "notes": [
-    "54",
-    "54",
-    "VOTEX 0.4.568 Windows setup üretildi."
+    "VOTEX yorumu: köprü doğrulaması ve PID eşleşmesi",
+    "Yakalanan pencere artık /health PID'i ile köprüdeki VOTEX örneğine kilitleniyor; eşleşmezse yorum üretilmiyor.",
+    "Sayı denetimi derinlik, güven yüzdesi ve nT değerlerini manifest tespit verisiyle karşılaştırıyor; uyuşmazlık sesli cümlede ve [VERİ KONTROLÜ] satırında bildiriliyor.",
+    "Görsel yorum alınamazsa köprü verisinden deterministik cümle; her yorum jsonl denetim kaydına yazılıyor.",
+    "VOTEX 0.4.569 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "7c7ab155096619f070723acdbecf6b2890b7799e",
+    "gitSha": "12e20007e3c681ab6bb9cccc1b4980a5a565b83f",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 9,
@@ -32,9 +34,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.568",
+  "dtaVersion": "0.4.569",
   "dtaUi": {
-    "version": "0.4.568",
+    "version": "0.4.569",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -58,22 +60,22 @@
       "actions/respan_gateway.py": "796b94da9c04dd5fe837b21e36f5fbaac77a141ad643c95f1efe65d51bc14c20",
       "actions/respan_tracing.py": "4dceb343e6b66313d168f41e58370b29857d9f2f8ca1eabbf2e4fd5d12bd2ea7",
       "actions/screen_vision.py": "bf18d2c169f39535235099d82f137cf34abeb5d2fb3b30f3046fd6eca6a61791",
-      "actions/screen_workspace.py": "8251334f9e7d294c2a35a039d7d2dc755458bd2c5be66d0461e0cbee50d276d0",
-      "actions/sensor_validation.py": "d07f57629697df8c9798d0d6121ca2731cdda152c9af4ac5c005ea3a3237f6d3",
+      "actions/screen_workspace.py": "0ce40dfc893a1535dab863e385bb4e1aee39b2e3cb61989d48334dc139599caf",
+      "actions/sensor_validation.py": "dd6af56a3789a4dee4601ae200b510db62b8b181c367451ccd97336fd0bd94e9",
       "actions/shell.py": "9f929f76f2f6f03739ad87cb4bd13b71ad7425e712f1fa1153ca0835b9a5e7c8",
       "actions/sieve_scrape.py": "ac3a8fb71674b79283819d98a6bb12e22a6b3633878baeff1656493e1e0c5366",
       "actions/survey_nav.py": "65188e640bd8283ed5e13e8a7f0908ce1588cf87e4ae0b4cad6af007316c9d71",
       "actions/sys_info.py": "2d1f03a80112f77a4a57661073468c75794e03002e85d86695cd28fc2b0fe176",
       "actions/tts.py": "c19db586bee75d493ab92b1393cc47738369f51f33d9d5a47d3aa3b00b5f3e6b",
       "actions/votex_case_reader.py": "b54df8b0ef4d8708e3d5de12e17d2ed5799f9bbb15013fc428881090a71c6dc3",
-      "actions/votex_chat.py": "3775df895c446c22278d2e3f8efa6be8c195e6c8a5aa4b7707ea2447e965824f",
+      "actions/votex_chat.py": "7481f45b2ce795b3f4c5f95a0feea077caec2dc3706b3a1b9b7463eee2374046",
       "actions/votex_guide.py": "ff846349104af883acf62095fda175818f1abb8523c356f34aefa109f6fcde2e",
       "actions/votex_live_state.py": "3319306725e783d9ca9dde1ea2e66293badae17d4eb378f3317ba483e599fb6c",
       "actions/votex_session.py": "7193a2fb3e4a08514ef4297085fa82fab93268e9a1a420e854822d4a671abad0",
-      "actions/votex_vision.py": "f476d8bc027dba5036583e6a0bfd302c136545c80b4f2f616f62f5452c6baabb",
+      "actions/votex_vision.py": "c159bd257b160b758187485151eec66b3d227a6635fdba4d4709a521b489368f",
       "actions/weather.py": "c6f640ffb456ddb02fa5e8b6067b9031f41c8947f9c7c01854631906b155bf9e",
       "actions/whatsapp.py": "482162dfe9738681952642eab7a65b2d681c9d2e0ac2339db8243bfff2ed6909",
-      "actions/windows_utils.py": "bfda2ca303cade833aed24cb3908e60e7dfd6ffed83bc9329f7871bd69064a2d",
+      "actions/windows_utils.py": "d776a5f21a4c310cd08d5fd769e7074a224ce34994e66311f2bfe484aa95ce0f",
       "actions/youtube_stats.py": "03cd95c0f208bc9a0bfc026e66f2f1843626621158070f1e1eefaa7141ce0c02",
       "app_config.py": "2ff873ba0e3a7b5586421bce52e6c840cd8370f711708679f71ad822b4503fde",
       "core/api_server.py": "abd4e76d8d1f6989947ac94e08368bb16c6502398c1717be57ab3001a806c22d",
@@ -84,10 +86,10 @@
       "dta_layout.py": "0be4a32024bdeceeac9abc317c7a46c8e72ddc184b753605ed728bef4e546888",
       "dta_user_data.py": "8d73897728e9fa9aeaf39134dc50956075051f8596c3f76b4bf1436a08fe33ee",
       "launcher.py": "0a7be6e870ea29e9f6c3cd739b1026b3b4a83aac3763e18baae041009e7602be",
-      "main.py": "2b324cbbb6f2037b6f2a58bcf4b8f2232e267e3ea6f91f21db19c886d6938723",
+      "main.py": "2782647f483ddd33095e5d1dc46e4451f601d55339614262554ad44a607cf409",
       "memory/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "memory/memory_manager.py": "708420729bd59eef287f723e36a3c81befac554ff682157d613b09313148c186",
-      "ui.py": "0dba6b9b143782f3b6341ff21eff431f0e1b90649a95e9c803f906b7baddc099"
+      "ui.py": "7231915d9ad6e02adc1b1e24ea57493324e13f0e0aae6ed8cfc898ad93c79961"
     }
   }
 }
