@@ -1,6 +1,6 @@
 [package]
 name = "votex"
-version = "0.4.511"
+version = "0.4.566"
 description = "Digital Future Tech — manyetik sensör AI analiz modülü"
 authors = ["Digital Future Tech"]
 edition = "2021"
@@ -35,3 +35,7 @@ votex_prob = { path = "../votex-prob" }  # paylaşılan köprü HTTP katmanı (v
 
 [features]
 default = []
+# ÜRETİM GÖMÜLÜ ARAYÜZ. `tauri build` bu bayrağı KENDİSİ açar; düz
+# `cargo build --release` AÇMAZ ve ikili arayüzü gömmek yerine geliştirme
+# sunucusuna (`devUrl`) bağlanır — bunu açmadan üretilen ikili sahada açılmaz.
+custom-protocol = ["tauri/custom-protocol"]

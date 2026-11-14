@@ -52,6 +52,8 @@ yama/
 
 # DTA yerel çalışma verileri (venv, build çıktıları, loglar, kullanıcı verileri)
 Derin_Tarama_Asistan/.venv_jarvis/
+# Çevrimdışı wheel deposu: ikililer izlenmez, README izlenir
+Derin_Tarama_Asistan/wheels/*.whl
 Derin_Tarama_Asistan/dist/
 Derin_Tarama_Asistan/logs/
 Derin_Tarama_Asistan/reports/
@@ -95,3 +97,23 @@ public/__e2e_*.png
 
 # Yayının ürettiği kanal okuması (manifest.json izlenir, bu üretilir)
 /OKU.txt
+# Kanalın DTA arayüz yükü (kanal varsayılanı depo kökü; yük üretilir)
+/DTA-UI/
+
+# VOTEX Lite paket çıktıları (üretilen)
+modules/dft_packager/staging-lite/
+modules/dft_packager/dist-lite/
+.tmp-smoke-lite/
+.tmp-aethon-check/
+AETHON-PAKET/
+.tmp-aethon-check-live/
+.tmp-aethon-check/
+.tmp-ps-probe/
+.aethon-pair/
+.tmp-aethon-pc.log
+.tmp-sim-home/
+.tmp-sim-src/
+.tmp-pair-sim/
+.tmp-sim-daemon.log
+# Düğüm anahtarları (private key) — asla commit edilmez
+.aethon_keys/

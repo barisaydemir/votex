@@ -8,6 +8,11 @@
  *                        "SİSTEM > Güncelleme" ekranı TAM OLARAK buradan okur
  *     Votex.exe        ← paket binary'si (manifest.files.votex)
  *     VotexProb.exe    ← opsiyonel (VPE; verilmezse kanaldaki kopya korunur)
+ *     DTA-UI/          ← DTA Python arayüz kaynağı (manifest.dtaUi.files +
+ *                        dosya başına sha256); SİSTEM > Güncelleme bunu da
+ *                        kurar, yani arayüz değişikiliği setup istemez.
+ *                        Runtime/wheel/config taşınmaz; requirements
+ *                        değiştiyse yayın DURUR (setup gerekir).
  *
  * Kullanım:
  *   node scripts/publish_update.mjs                     # varsayılan kanal klasörü
@@ -26,6 +31,16 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
+import { fingerprintLine, sourceFingerprint } from "./sourceFingerprint.mjs";
+import {
+  DTA_UI_DIR,
+  assertDtaDepsUnchanged,
+  dtaUiManifest,
+  dtaUiSummary,
+  planDtaUi,
+  writeDtaUiPayload,
+} from "./dtaUiPayload.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -133,6 +148,7 @@ export function buildUpdateManifest({
   votexFile = VOTEX_FILE,
   vpeFile = VPE_FILE,
   schemaVersion = 1,
+  source = null,
 } = {}) {
   const section = parseChangelogSection(changelog, version);
   if (!section) throw new Error(`CHANGELOG.md'de ${version} bölümü yok — manifest yayınlanmadı`);
@@ -140,7 +156,7 @@ export function buildUpdateManifest({
   if (!notes.length) {
     throw new Error(`${version} bölümünde sürüm notu yok — manifest yayınlanmadı (ekran boş kalırdı)`);
   }
-  return {
+  const manifest = {
     schemaVersion,
     product,
     version,
@@ -150,6 +166,10 @@ export function buildUpdateManifest({
     notes,
     files: { votex: votexFile, vpe: vpeFile },
   };
+  // Kaynak parmak izi (git SHA + kirli ağaç): "bu paket hangi kodu içeriyor?"
+  // sorusu mtime/hash tahminine kalmadan manifestten okunur.
+  if (source) manifest.source = source;
+  return manifest;
 }
 
 /** package.json ↔ Cargo.toml ↔ tauri.conf.json sürümü aynı mı? */
@@ -206,7 +226,7 @@ function readPrevManifest(dir) {
 function printHelp() {
   console.log(
     "Kullanım: node scripts/publish_update.mjs [--dir <kanal klasörü>] [--exe <binary>] " +
-      "[--vpe <binary> --vpe-version <v>] [--dry-run]"
+      "[--vpe <binary> --vpe-version <v>] [--no-dta] [--dry-run]"
   );
 }
 
@@ -216,6 +236,7 @@ function main() {
   let exe = DEFAULT_EXE;
   let vpe = null;
   let vpeVersion = null;
+  let noDta = false;
   let dryRun = false;
 
   for (let i = 0; i < argv.length; i++) {
@@ -224,6 +245,7 @@ function main() {
     else if (a === "--exe") exe = argv[++i];
     else if (a === "--vpe") vpe = argv[++i];
     else if (a === "--vpe-version") vpeVersion = argv[++i];
+    else if (a === "--no-dta") noDta = true;
     else if (a === "--dry-run") dryRun = true;
     else if (a === "-h" || a === "--help") return printHelp();
     else {
@@ -260,12 +282,14 @@ function main() {
   const carriedVpe = typeof prevVpe === "string" ? prevVpe : "";
   const vpeKept = !vpe && existsSync(join(targetDir, VPE_FILE));
 
+  const source = sourceFingerprint(ROOT);
   let manifest;
   try {
     manifest = buildUpdateManifest({
       version,
       changelog: readFileSync(join(ROOT, "CHANGELOG.md"), "utf-8"),
       vpeVersion: vpeVersion ?? carriedVpe,
+      source,
     });
   } catch (e) {
     console.error(`❌ ${e.message}`);
@@ -275,12 +299,34 @@ function main() {
   const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf-8");
   const dateText = parseChangelogSection(changelog, version)?.dateText ?? "";
 
+  // DTA arayüz yükü — kanalın ikinci yarısı. `requirements.txt` değiştiyse
+  // yayın DURUR: runtime/wheel kanaldan gelmez, yeni bağımlılık sahada
+  // ImportError olurdu (setup gerekir).
+  const dtaRoot = join(ROOT, "Derin_Tarama_Asistan");
+  const dtaRequirements = readFileSync(join(dtaRoot, "requirements.txt"), "utf-8");
+  let dtaPlan = null;
+  if (noDta) {
+    console.log("\n⏭️  --no-dta: DTA arayüz yükü yayınlanmıyor (yalnız uygulama).");
+  } else {
+    try {
+      manifest.dtaRequirementsSha256 = assertDtaDepsUnchanged(prev, dtaRequirements);
+      dtaPlan = planDtaUi({ root: dtaRoot, version });
+      manifest.dtaVersion = version;
+      manifest.dtaUi = dtaUiManifest(dtaPlan);
+    } catch (e) {
+      console.error(`❌ ${e.message}`);
+      process.exit(1);
+    }
+  }
+
   console.log("╔══════════════════════════════════════════════════╗");
   console.log(`║  GÜNCELLEME KANALI — ${version}${" ".repeat(Math.max(0, 27 - version.length))}║`);
   console.log("╚══════════════════════════════════════════════════╝");
   console.log(`📂 kanal:     ${targetDir}`);
   console.log(`📦 binary:    ${exe} (${(statSync(exeSrc).size / 1024 / 1024).toFixed(1)} MB)`);
   console.log(`🧩 VPE:       ${vpeKept ? "kanaldaki kopya korunuyor" : vpe ? "yenisi kopyalanıyor" : "yok"}`);
+  console.log(`🧿 ${dtaUiSummary(dtaPlan)}`);
+  console.log(`🧾 ${fingerprintLine(source)}`);
   console.log(`📝 notlar (${manifest.notes.length}):`);
   for (const n of manifest.notes) console.log(`   - ${n.slice(0, 120)}${n.length > 120 ? "…" : ""}`);
   console.log("\nmanifest.json:");
@@ -309,6 +355,12 @@ function main() {
   mkdirSync(targetDir, { recursive: true });
   copyFileSync(exeSrc, join(targetDir, VOTEX_FILE));
   if (vpe) copyFileSync(resolve(ROOT, vpe), join(targetDir, VPE_FILE));
+  if (dtaPlan) {
+    const payload = writeDtaUiPayload({ plan: dtaPlan, channelDir: targetDir });
+    console.log(
+      `  ✅ ${String(payload.written).padStart(9)}   ${join(dir, dtaPlan.dir || DTA_UI_DIR)}/ (DTA arayüzü${payload.removed ? ", eski yük silindi" : ""})`
+    );
+  }
   writeFileSync(join(targetDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf-8");
   writeFileSync(
     join(targetDir, "OKU.txt"),

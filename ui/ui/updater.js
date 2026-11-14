@@ -8,6 +8,7 @@ import { $ } from "../app/state.js";
 import { setStatus } from "../app/status.js";
 import { logLine } from "./telemetry.js";
 import { t, tPhrase } from "../i18n/index.js";
+import { sourceLabel, sourceTitle } from "./updateSource.js";
 
 function paintStatus(st) {
   const badge = $("update-badge");
@@ -24,6 +25,35 @@ function paintStatus(st) {
   const path = st?.packagePath || st?.package_path || "";
   const noteList = st?.notes || [];
 
+  // DTA arayüzü: kurulu sürüm + paketteki sürüm (uygulamadan AYRI satır —
+  // kanal DTA'yı da yeniliyor, operatör ikisini birlikte görmeli).
+  const dtaCur = st?.dtaCurrentVersion || null;
+  const dtaAv = st?.dtaAvailableVersion || null;
+  const dtaVer = $("update-dta-ver");
+  const dtaAvail = $("update-dta-avail");
+  if (dtaVer) {
+    dtaVer.textContent = dtaCur || "—";
+    dtaVer.title = dtaCur
+      ? `Kurulu DTA arayüzü ${dtaCur}`
+      : "Kurulu DTA sürümü bilinmiyor (bu kurulumda sürüm işareti yok)";
+  }
+  if (dtaAvail) dtaAvail.textContent = dtaAv || "—";
+
+  // Hangi kod çalışıyor? İki cevap ayrı: SEÇİLİ paket (manifest) ve KURULU
+  // derleme (yanındaki build_meta.json) — operatör ikisini karşılaştırabilmeli.
+  const src = $("update-source");
+  if (src) {
+    src.textContent = sourceLabel(st?.source);
+    src.title = sourceTitle(st?.source);
+  }
+  const installed = $("update-installed-source");
+  if (installed) {
+    installed.textContent = sourceLabel(st?.installedSource);
+    installed.title = sourceTitle(st?.installedSource, {
+      fallback: "Kurulu derlemenin build_meta.json'u yok (bu kurulum parmak izsiz)",
+    });
+  }
+
   if (ver) ver.textContent = cur;
   if (avail) avail.textContent = av || "—";
   if (msg) msg.textContent = st?.message || "—";
@@ -33,11 +63,16 @@ function paintStatus(st) {
       ? `<ul>${noteList.map((n) => `<li>${n}</li>`).join("")}</ul>`
       : "";
   }
-  if (btnApply) btnApply.disabled = !ready;
+  // DTA arayüzü tek başına da yenilenebilir (uygulama sürümü aynı olsa bile):
+  // düğme o durumda da açık kalmalı, yoksa operatör "neden basamıyorum" der.
+  const dtaReady = !!st?.dtaUpdateAvailable;
+  if (btnApply) btnApply.disabled = !(ready || dtaReady);
   if (badge) {
-    badge.hidden = !ready;
-    badge.textContent = ready ? `${t("header.update")} ${av}` : "";
-    badge.dataset.state = ready ? "ready" : "idle";
+    badge.hidden = !(ready || dtaReady);
+    badge.textContent = ready
+      ? `${t("header.update")} ${av}`
+      : `${t("header.update")} DTA ${dtaAv}`;
+    badge.dataset.state = ready || dtaReady ? "ready" : "idle";
   }
 }
 

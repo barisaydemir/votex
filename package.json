@@ -1,7 +1,7 @@
 {
   "name": "votex",
   "private": true,
-  "version": "0.4.511",
+  "version": "0.4.566",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "dev:tablet": "vite --host 0.0.0.0 --port 1421 --strictPort",
     "relay": "node scripts/liveRelay.mjs",
     "lan": "node scripts/lanPublish.mjs",
+    "saha": "node scripts/aethonFieldSession.mjs",
     "build": "vite build",
     "build:elic": "vite build",
     "build:artemis": "vite build --mode artemis",
@@ -39,6 +40,7 @@
     "installer:verify": "node scripts/installerVerify.mjs",
     "installer:cleanup": "node scripts/installerCleanup.mjs",
     "setup:prune": "node scripts/setupPrune.mjs",
+    "dta:read": "node scripts/dtaRead.mjs",
     "dta:sync-check": "python scripts/dta_sync_check.py",
     "dta:update": "python scripts/dta_update.py",
     "check:rust": "cargo check",

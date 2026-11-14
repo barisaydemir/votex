@@ -30,9 +30,46 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 VOTEX = HERE.parent.parent  # C:\votex
 DTA_SRC = VOTEX / "Derin_Tarama_Asistan"
+
+# Kaynak parmak izi (build meta'sına yazılır) — aynı klasördeki yardımcı.
+# `build_single_setup` bu modülü yolla yükler; yol her iki girişte de eklensin.
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from source_fingerprint import fingerprint_line, source_fingerprint  # noqa: E402
+
+# Çevrimdışı wheel deposunun doldurma komutu — TEK metin: aşağıdaki iki kapı da
+# bunu söyler, ayrı bir kopya yazma.
+WHEELHOUSE_HINT = (
+    "python -m pip download -r Derin_Tarama_Asistan/requirements.txt "
+    "-d Derin_Tarama_Asistan/wheels --only-binary=:all:"
+)
 OUT = HERE / "dist" / "DFT_Installer"
+
+
+def dta_ui_version() -> str:
+    """Repo sürümü (package.json) — kurulu DTA arayüz işaretine yazılır."""
+    try:
+        raw = (VOTEX / "package.json").read_text(encoding="utf-8")
+        return str(json.loads(raw)["version"]).strip()
+    except Exception:
+        return ""
 BUNDLE_DIR = VOTEX / "src-tauri" / "target" / "release" / "bundle" / "nsis"
 RELEASE_DIR = VOTEX / "src-tauri" / "target" / "release"
+
+
+def build_meta(setup_name: str, *, root: Path = VOTEX) -> dict:
+    """Kurulum klasörü meta'sı + KAYNAK PARMAK İZİ (hangi kod?).
+
+    `source.dirty == False` ise paketin kodu tam olarak `source.gitSha`dadır;
+    `True` ise commit dışındaki değişiklikler `source.dirtyFiles`ta listelenir.
+    """
+    return {
+        "created": datetime.now().isoformat(timespec="seconds"),
+        "setup": setup_name,
+        "votex_root": str(root),
+        "note": "VOTEX needs Node+Rust on target; DTA needs Python separately",
+        "source": source_fingerprint(root),
+    }
 
 
 def log(msg: str) -> None:
@@ -162,53 +199,12 @@ def prebake_embed_packages(dest: Path) -> None:
     if not req.is_file():
         raise SystemExit(f"DTA paketi üretilemedi: requirements.txt yok ({req})")
 
-    wheels.mkdir(parents=True, exist_ok=True)
+    # Çevrimdışı kapı: depo boşsa derleme DURUR — sessizce internete düşmez.
     if not any(wheels.glob("*.whl")):
-        host_py = Path(
-            os.environ.get("LOCALAPPDATA", "")
-        ) / "Programs" / "Python" / "Python312" / "python.exe"
-        if not host_py.is_file():
-            host_py = Path(sys.executable)
-        log("Wheels indiriliyor (build PC, bir kez)…")
-        subprocess.run(
-            [
-                str(host_py),
-                "-m",
-                "pip",
-                "download",
-                "-r",
-                str(req),
-                "-d",
-                str(wheels),
-                "--prefer-binary",
-                "--only-binary=:all:",
-            ],
-            check=False,
-            timeout=600,
+        raise SystemExit(
+            "DTA paketi üretilemedi: çevrimdışı wheel deposu boş "
+            f"({wheels}).\n   Doldur: {WHEELHOUSE_HINT}"
         )
-        # PyAudio bazı ortamlarda ilk wheel çözümlemesinde atlanabilir.
-        if not any(wheels.glob("PyAudio*.whl")) and not any(wheels.glob("pyaudio*.whl")):
-            subprocess.run(
-                [
-                    str(host_py),
-                    "-m",
-                    "pip",
-                    "download",
-                    "-d",
-                    str(wheels),
-                    "--prefer-binary",
-                    "pyaudio",
-                    "Pillow",
-                    "psutil",
-                    "flask",
-                    "requests",
-                    "google-genai",
-                ],
-                check=False,
-                timeout=300,
-            )
-        for junk in list(wheels.glob("*.tar.gz")) + list(wheels.glob("*.zip")):
-            junk.unlink(missing_ok=True)
 
     pip_probe = subprocess.run(
         [str(py), "-m", "pip", "--version"],
@@ -244,36 +240,20 @@ def prebake_embed_packages(dest: Path) -> None:
         "install",
         "--disable-pip-version-check",
         "--no-warn-script-location",
-        "--prefer-binary",
+        "--no-index",
+        f"--find-links={wheels}",
+        "-r",
+        str(req),
     ]
-    if any(wheels.glob("*.whl")):
-        cmd += ["--no-index", f"--find-links={wheels}"]
-        log(f"Gömülü pip: {len(list(wheels.glob('*.whl')))} wheel")
-    else:
-        log("Wheels yok — gömülü pip internetten kuracak")
-    cmd += ["-r", str(req)]
+    log(f"Gömülü pip (çevrimdışı): {len(list(wheels.glob('*.whl')))} wheel")
     log("DTA paketleri gömülü Python'a kuruluyor…")
     install = subprocess.run(cmd, cwd=str(dest), timeout=900, check=False)
-    if install.returncode != 0 and "--no-index" in cmd:
-        log("Offline pip eksik — internet fallback")
-        install = subprocess.run(
-            [
-                str(py),
-                "-m",
-                "pip",
-                "install",
-                "--disable-pip-version-check",
-                "--no-warn-script-location",
-                "--prefer-binary",
-                "-r",
-                str(req),
-            ],
-            cwd=str(dest),
-            timeout=900,
-            check=False,
-        )
     if install.returncode != 0:
-        raise SystemExit(f"DTA paketleri gömülü Python'a kurulamadı (kod {install.returncode})")
+        raise SystemExit(
+            f"DTA paketleri gömülü Python'a kurulamadı (kod {install.returncode}) — "
+            "wheel deposu bu requirements'ı karşılamıyor.\n"
+            f"   Doldur: {WHEELHOUSE_HINT}"
+        )
 
     validate_embedded_runtime(dest)
 
@@ -449,6 +429,7 @@ def stage_dta(dest: Path) -> None:
         "ui.py",
         "launcher.py",
         "app_config.py",
+        "dta_layout.py",
         "requirements.txt",
         "baslat.vbs",
         "baslat.bat",
@@ -470,6 +451,13 @@ def stage_dta(dest: Path) -> None:
             dst,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "license.dat"),
         )
+
+    # Kurulu DTA arayüz sürümü: VOTEX'in güncelleme ekranı bunu okur.
+    # Kanal güncellemesi (DTA-UI yükü) aynı dosyayı tazeler — ikinci sürüm
+    # kaynağı yazma (scripts/release.mjs → package.json).
+    dta_version = dta_ui_version()
+    if dta_version:
+        (dest / "dta_ui_version.txt").write_text(f"{dta_version}\n", encoding="utf-8")
 
     # Gömülü Python (tablet paketinden)
     tablet_rt = (
@@ -505,70 +493,18 @@ def stage_dta(dest: Path) -> None:
             wheels_src = cand
             break
     wdst = dest / "wheels"
-    if wheels_src:
-        log(f"Wheels kopyalanıyor: {wheels_src}")
-        if wdst.exists():
-            shutil.rmtree(wdst)
-        shutil.copytree(wheels_src, wdst)
-        # sdist bırakma
-        for junk in wdst.glob("*.tar.gz"):
-            junk.unlink()
-        for junk in wdst.glob("*.zip"):
-            junk.unlink()
-    else:
-        # Build PC'de indir (win_amd64)
-        log("Wheels yok — indiriliyor (bir kez)…")
-        wdst.mkdir(parents=True, exist_ok=True)
-        req = dest / "requirements.txt"
-        host_py = Path(r"C:\Users\cpbar\AppData\Local\Programs\Python\Python312\python.exe")
-        if not host_py.is_file():
-            host_py = Path(sys.executable)
-        if req.is_file():
-            subprocess.run(
-                [
-                    str(host_py),
-                    "-m",
-                    "pip",
-                    "download",
-                    "-r",
-                    str(req),
-                    "-d",
-                    str(wdst),
-                    "--prefer-binary",
-                ],
-                check=False,
-            )
-            # sdist → wheel
-            for sdist in list(wdst.glob("*.tar.gz")) + list(wdst.glob("*.zip")):
-                subprocess.run(
-                    [str(host_py), "-m", "pip", "wheel", str(sdist), "-w", str(wdst), "--no-deps"],
-                    check=False,
-                    capture_output=True,
-                )
-                sdist.unlink(missing_ok=True)
-            # setuptools/wheel/pip
-            subprocess.run(
-                [
-                    str(host_py),
-                    "-m",
-                    "pip",
-                    "download",
-                    "-d",
-                    str(wdst),
-                    "setuptools",
-                    "wheel",
-                    "pip",
-                ],
-                check=False,
-            )
-        if not any(wdst.glob("*.whl")):
-            (dest / "WHEELS_EKSIK.txt").write_text(
-                "wheels/ yok — ilk açılışta internet gerekir.\n",
-                encoding="utf-8",
-            )
-            log("UYARI: wheels indirilemedi")
-        else:
-            log(f"Wheels hazır: {len(list(wdst.glob('*.whl')))} dosya")
+    if not wheels_src:
+        raise SystemExit(
+            "DTA paketi üretilemedi: çevrimdışı wheel deposu yok "
+            f"({DTA_SRC / 'wheels'}).\n   Doldur: {WHEELHOUSE_HINT}"
+        )
+    log(f"Wheels kopyalanıyor: {wheels_src}")
+    if wdst.exists():
+        shutil.rmtree(wdst)
+    shutil.copytree(wheels_src, wdst)
+    # sdist bırakma: çevrimdışı kurulum yalnız wheel kabul eder
+    for junk in list(wdst.glob("*.tar.gz")) + list(wdst.glob("*.zip")):
+        junk.unlink()
 
     # Hazır venv KOPYALAMA — pyvenv.cfg build PC yoluna (Users\cpbar\...) bağlı kalır,
     # hedef PC'de "No Python at ..." hatası verir. Gömülü runtime ile ilk açılışta kurulur.
@@ -767,12 +703,8 @@ def main() -> int:
         )
         log("UYARI: payload/runtimes eksik — VOTEX saha özellikleri kırılır")
 
-    meta = {
-        "created": datetime.now().isoformat(timespec="seconds"),
-        "setup": setup.name,
-        "votex_root": str(VOTEX),
-        "note": "VOTEX needs Node+Rust on target; DTA needs Python separately",
-    }
+    meta = build_meta(setup.name)
+    log(fingerprint_line(meta["source"]))
     (OUT / "build_meta.json").write_text(
         json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8"
     )

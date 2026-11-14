@@ -4,7 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Votex — Tactical Command</title>
-    <link rel="icon" type="image/png" href="/votex-logo.png" />
+    <!-- LOGO: WebP (512 px, ~42 kB). PNG sürümü 1,5 MB'tı ve her açılışta
+         iniyordu; sayfa artık WebP'yi kullanır (Chromium/WebView2 destekler). -->
+    <link rel="icon" type="image/webp" href="/votex-logo.webp" />
     <style>
       #boot-splash {
         position: fixed;
@@ -135,7 +137,7 @@
   </head>
   <body>
     <div id="boot-splash" aria-live="polite" aria-busy="true">
-      <img class="boot-brand" src="/votex-logo.png" alt="VOTEX" width="220" height="220" />
+      <img class="boot-brand" src="/votex-logo.webp" alt="VOTEX" width="220" height="220" />
       <div class="boot-sub">Tactical Geophysics · Command Center</div>
       <div class="boot-msg" id="boot-splash-msg" data-i18n="boot.msg">Yükleniyor — lütfen bekleyin</div>
       <div class="boot-bar" aria-hidden="true"><i></i></div>
@@ -159,7 +161,7 @@
 
     <div id="license-gate" class="license-gate" hidden aria-modal="true" role="dialog" aria-labelledby="license-gate-title">
       <div class="license-gate-panel">
-        <img class="license-gate-logo" src="/votex-logo.png" alt="VOTEX" width="96" height="96" />
+        <img class="license-gate-logo" src="/votex-logo.webp" alt="VOTEX" width="96" height="96" />
         <h1 id="license-gate-title" data-i18n="license.title">Lisans</h1>
         <p class="license-gate-sub" id="license-gate-sub" data-i18n="license.subLoading">Durum yükleniyor…</p>
         <dl class="license-gate-meta">
@@ -198,7 +200,7 @@
     <div class="app hud">
       <header class="top">
         <div class="brand">
-          <img class="brand-logo" src="/votex-logo.png" alt="VOTEX" width="44" height="44" />
+          <img class="brand-logo" src="/votex-logo.webp" alt="VOTEX" width="44" height="44" />
           <div class="brand-text">
             <span class="brand-mark">VOTEX</span>
             <span class="brand-sub">TACTICAL GEOPHYSICS · COMMAND CENTER</span>
@@ -621,6 +623,9 @@
             <div class="dta-settings" id="update-panel">
               <p class="hint compact" data-i18n="upd.hint">USB / klasör paketi · manifest.json · Suite (VOTEX + VPE)</p>
               <p class="hint compact"><span data-i18n="upd.installed">Kurulu:</span> <strong id="update-current-ver">—</strong> · <span data-i18n="upd.package">Paket:</span> <strong id="update-available-ver">—</strong></p>
+              <p class="hint compact">DTA arayüzü: <strong id="update-dta-ver">—</strong> · <span data-i18n="upd.package">Paket:</span> <strong id="update-dta-avail">—</strong></p>
+              <p class="hint compact mono"><span data-i18n="upd.source">Kaynak:</span> <strong id="update-source">—</strong></p>
+              <p class="hint compact mono"><span data-i18n="upd.installedSource">Kurulu kaynak:</span> <strong id="update-installed-source">—</strong></p>
               <p class="hint compact" id="update-msg">—</p>
               <p class="hint compact mono" id="update-package-path">Paket seçilmedi</p>
               <div id="update-notes" class="update-notes"></div>
@@ -1705,8 +1710,23 @@
             <div class="dta-settings" id="live-panel">
               <div id="live-link-status" style="font-size:0.62rem;color:var(--muted);">Bağlı değil — CİHAZ BAĞLANTISI (ARAÇLAR) sekmesinden bağlanın</div>
               <div id="live-stream-status" style="font-size:0.66rem;color:var(--text);margin-top:0.2rem;font-weight:600;">canlı nokta yok</div>
-              <div id="live-mag-signal" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-              <div id="live-mode-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;">mod: canlı — cihaz akışı sahneye yazılır; analiz aynı HİBRİT motorunu çağırır</div>
+              <!-- TEŞHİS (VARSAYILAN KAPALI): sinyal · mod · ham bayt satırları
+                   sürekli görünürken kartı şişiriyordu; operatör açınca gelir.
+                   Metin/karar DEĞİŞMEDİ — üç satır da kendi tek kaynağından
+                   yazılır (`magSignalText` · `replayModeNoteText` · `rawFrameLine`),
+                   panel yalnız yazar. Kimlikler korunur (testler ve `resetRawFrame`). -->
+              <details id="live-diagnostic-fold" style="margin-top:0.2rem;">
+                <summary style="font-size:0.6rem;color:var(--muted);cursor:pointer;">
+                  <span class="panel-tag" style="background:#64748b;">TEŞHİS</span>
+                  <span>sinyal · mod · ham bayt</span>
+                </summary>
+                <div id="live-mag-signal" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-mode-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;">mod: canlı — cihaz akışı sahneye yazılır; analiz aynı HİBRİT motorunu çağırır</div>
+                <!-- HAM BAYT TEŞHİSİ: gelen bildirimin KENDİ metni (virgülleriyle) ve
+                     ayrıştırıcının çıkardığı alan sayısı yan yana. Karar `device/rawFrame.js`te:
+                     uyuşmazsa "DÜŞÜREN BİZİZ", uyuşursa "çerçeve CİHAZDAN" yazar. -->
+                <div id="live-frame-raw" style="font-size:0.56rem;color:var(--muted);margin-top:0.15rem;white-space:pre-wrap;word-break:break-all;"></div>
+              </details>
 
               <!-- KANAL SEÇİMİ: 14 baytlık ikili çerçeve fiziksel büyüklük ADI
                    taşımiyor (`adim, zaman, K1, K2, A1, A2`); operatör hangi kanalın
@@ -1885,8 +1905,16 @@
               </details>
               <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.4rem;">
                 <button type="button" id="btn-live-clear" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Canlı ölçüm yüzeyini sahneden kaldır">🧹 Sahneyi temizle</button>
-                <button type="button" id="btn-live-refit" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kamerayı çizilen içeriğe göre yeniden kur">🎯 Kadrajı kur</button>
+                <button type="button" id="btn-live-refit" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kamerayı çizilen içeriğe göre yeniden kur (anında)">🎯 Kadrajı kur</button>
+                <!-- 🎯 OTOMATİK KADRAJ: yeni ölçüm geldikçe kadrajı kendiliğinden
+                     kurar (kamera 2,5 s hareketsizken). Karar `live/autoRefit`te;
+                     düğme operatör isteği olarak KALIR. Varsayılan AÇIK. -->
+                <label class="live-auto-check" title="Yeni ölçümde ve kamera durduğunda kadrajı kendiliğinden kurar — kamera 2,5 s hareketsizken (radar odağı kilidiyken beklemez)"><input type="checkbox" id="live-auto-refit" checked /> 🎯 otomatik</label>
               </div>
+              <!-- OTOMATİK KADRAJ SATIRI: tetiklendiğinde "🎯 otomatik kadraj · kamera durdu
+                   · dikey %N" yazar (operatör "kendiliğinden kuruldu mu?" sorusunu
+                   panelden okur). Metin `live/autoRefit`ten; panel cümle kurmaz. -->
+              <div id="live-refit-note" hidden style="font-size:0.56rem;color:#9fd3e8;margin-top:0.2rem;"></div>
               <!-- GÖRÜNÜM MODU: 3B Sanal Prob & Zemin Radar Diski (kavisli şerit yerine)
                    ↔ Klasik şerit/ızgara görünümü. Karar `probeRadarView.js`. -->
               <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.35rem;" role="group" aria-label="Görünüm modu">
@@ -1936,21 +1964,48 @@
                 <div id="live-channel-grid" class="live-channel-grid"></div>
               </div>
 
-              <div id="live-frame-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;"></div>
-              <!-- HAM BAYT TEŞHİSİ: gelen bildirimin KENDİ metni (virgülleriyle) ve
-                   ayrıştırıcının çıkardığı alan sayısı yan yana. Karar `device/rawFrame.js`te:
-                   uyuşmazsa "DÜŞÜREN BİZİZ", uyuşursa "çerçeve CİHAZDAN" yazar. -->
-              <div id="live-frame-raw" style="font-size:0.56rem;color:var(--muted);margin-top:0.15rem;white-space:pre-wrap;word-break:break-all;"></div>
-
+              <!-- ÇERÇEVE + YERLEŞİM AYNI SATIRDA (kart yüksekliği artmasın):
+                   çerçeve cümlesi `liveStream.liveFrameNoteText`ten (kendi ölçülmüş
+                   129 karakter / 2 satır bütçesi DEĞİŞMEDİ — ek ona eklenmez),
+                   yerleşim eki KISA biçimde `liveScene.placementNoteText`ten gelir
+                   ve varsayılan AÇIKtır; operatör anahtarla kapatır (tercih
+                   `uiMemory.livePlacementNote`; yalnız gerçek `false` kapatır). -->
+              <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:0.4rem;margin-top:0.25rem;">
+                <div id="live-frame-note" style="flex:1 1 12rem;font-size:0.58rem;color:var(--muted);"></div>
+                <span id="live-placement-note" style="font-size:0.56rem;color:var(--muted);white-space:nowrap;" title="harita merkezinin saha koordinatı (x/y) — gövde konumunu değiştirmez"></span>
+                <label style="display:flex;align-items:center;gap:0.2rem;font-size:0.55rem;color:var(--muted);white-space:nowrap;" title="Yerleşim teşhisi (harita merkezi) — varsayılan açık">
+                  <input type="checkbox" id="live-placement-note-toggle" checked /> merkez
+                </label>
+              </div>
               <!-- 🔎 Analiz: EKRANDAKİ hücreler HİBRİT'in kendi motoruna verilir
                    (ikinci bir tespit kuralı yok); sonuç yapı listesi + 3B gövdedir. -->
               <div style="margin-top:0.4rem;padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
                 <div style="font-size:0.68rem;font-weight:600;color:var(--text);">🔎 Analiz</div>
                 <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;align-items:center;">
                   <button type="button" id="btn-live-analyze" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ekrandaki hücreleri HİBRİT motoruna ver" disabled>▶ Analiz et</button>
+                  <!-- 🧠 DTA'YA ÖZET: cihazdan gelen CANLI 3D verisi yapılandırılmış
+                       bağlam olarak DTA'ya gider (şema `live/liveDtaBrief`). -->
+                  <button type="button" id="btn-live-dta" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="CANLI 3D özetini DTA'ya gönder — çerçeve, hücreler, tespitler ve ölçüm sınırları yapılandırılmış bağlam olarak">🧠 DTA'ya özet</button>
+                  <!-- 📄 ÇEKİM RAPORU: DTA oturum kayıtlarından raporu üretir
+                       (`finish_survey_report` → `reports/votex-cekim-*.md`). -->
+                  <button type="button" id="btn-live-report" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="VOTEX oturum kayıtlarından DTA'da çekim raporu üret (ölçülen/ölçülmeyen ayrımıyla)">📄 rapor</button>
                   <label class="live-auto-check" title="Veri büyüdükçe analizi kendiliğinden tazeler (bir satır seçiliyken bekler)"><input type="checkbox" id="live-auto-analyze" checked /> 🔁 eş zamanlı</label>
+                  <!-- EŞ ZAMANLI TAZELEME ARALIĞI: seçenekler JS sabitiyle birebir
+                       (`AUTO_ANALYZE_INTERVAL_CHOICES` — test kilitler); seçim
+                       oturumlar arası hatırlanır. Elle analiz sınırlanmaz. -->
+                  <label for="live-auto-interval" style="font-size:0.58rem;color:var(--muted);">aralık</label>
+                  <select id="live-auto-interval" title="Eş zamanlı tazeleme aralığı (elle analiz sınırlanmaz)"
+                          style="font-size:0.62rem;padding:0.15rem 0.25rem;">
+                    <option value="1000">1 s</option>
+                    <option value="2500" selected>2,5 s</option>
+                    <option value="5000">5 s</option>
+                  </select>
                 </div>
                 <div id="live-analysis-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;"></div>
+                <!-- "ÜZERİNE İNŞA": üç köşeden dördüncü köşe YALNIZ hayalet öneri.
+                     Tespit değildir; listeye/sayaca/rapora girmez. -->
+                <div id="live-build-up-note" hidden style="font-size:0.58rem;color:#7fe7ff;margin-top:0.15rem;" title="Üç köşesi ölçülmüş boşluğun dördüncü köşesi dikdörtgen varsayımıyla hayalet çizildi; ölçüm değildir"></div>
+                <div id="live-dta-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;" hidden></div>
                 <!-- HEDEF MENZİLİ sağ panele taşındı (tespit listesinin altına):
                      cümle yine `liveAnalysis.liveRangeNoteText`ten gelir — ikinci
                      bir menzil metni yazılmaz. -->
@@ -1959,6 +2014,40 @@
                      yayılımı. Cümle `noiseFloor.noiseFloorText`ten gelir; burada
                      sayı YOK — ölçüm yoksa sebebi yazılır ("0 nT" iddiası yok). -->
                 <div id="live-noise-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- 🧭 TARAMA GEÇİŞİ (P1/P3): yön ve seviye OPERATÖR BEYANIDIR
+                     (cihaz yön/derinlik ölçmez); kapanışta ÖLÇÜLEN nokta sayısı
+                     yazılır. Metin `live/scanPlan`ten — panel cümle kurmaz. -->
+                <div id="live-scan-pass" style="margin-top:0.35rem;padding-top:0.3rem;border-top:1px dashed var(--line);">
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:0.62rem;font-weight:600;color:var(--text);">🧭 Tarama geçişi</span>
+                    <span id="live-pass-count" style="font-size:0.56rem;color:var(--muted);">0 geçiş</span>
+                  </div>
+                  <div style="display:flex;gap:0.25rem;flex-wrap:wrap;margin-top:0.25rem;align-items:center;">
+                    <select id="live-pass-direction" title="Geçiş yönü — OPERATÖR BEYANI (cihaz yön ölçmez)"
+                            style="font-size:0.6rem;padding:0.1rem 0.2rem;">
+                      <option value="">yön: beyan yok</option>
+                      <option value="+x">+X</option>
+                      <option value="-x">−X</option>
+                      <option value="+y">+Y</option>
+                      <option value="-y">−Y</option>
+                    </select>
+                    <select id="live-pass-depth" title="Operatör derinlik seviyesi (beyan; ölçülmüş tespit derinliği ayrı yazılır)"
+                            style="font-size:0.6rem;padding:0.1rem 0.2rem;">
+                      <option value="">seviye yok</option>
+                      <option value="1">seviye 1</option>
+                      <option value="2">seviye 2</option>
+                      <option value="3">seviye 3</option>
+                      <option value="4">seviye 4</option>
+                      <option value="5">seviye 5</option>
+                    </select>
+                    <button type="button" id="btn-live-pass-next" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" title="Bu geçişi kapat — aralık ÖLÇÜLEN nokta sayısından yazılır">Geçiş bitti</button>
+                    <button type="button" id="btn-live-pass-reset" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Geçiş beyanını sıfırla">Sıfırla</button>
+                  </div>
+                  <div id="live-pass-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;"></div>
+                  <!-- 🎯 ODAK (P2): kutu yalnız listeyi süzer (analiz tüm sahnede). -->
+                  <label class="live-auto-check" title="Listeyi ölçülen hedefin penceresine süz — analiz tüm sahnede koşar" style="margin-top:0.2rem;"><input type="checkbox" id="live-focus-analyze" /> 🎯 hedef odağı</label>
+                  <div id="live-focus-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                </div>
                 <div style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;">🎯 Tespit listesi sağ panelde — <strong>Tespitler</strong> kartı en üstte.</div>
                 <!-- BOŞLUK ÇİZME (CANLI 3D): operatörün ELİYLE işaretlediği boşluk
                      cep(ler)i. Tespit DEĞİLDİR — analiz listesine ve sayaçlara
@@ -2860,6 +2949,36 @@
                 <!-- HEDEF MENZİLİ: "bana 12,4 m · 37°" — referans probun SON ölçüm
                      noktasıdır; cümle `liveAnalysis.liveRangeNoteText`ten gelir. -->
                 <div id="live-range-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- HEDEF YÖNLENDİRMESİ: "12:34:05'te bulundu · bana 4,2 m · 53° · cihaz
+                     yönüne göre 35° sağda — hafif sağa dön". Cümle `live/targetGuidance.
+                     guidanceModel`ten gelir; panel kendi açısını/mesafesini yazmaz. -->
+                <div id="live-target-guidance" style="font-size:0.6rem;color:var(--text);margin-top:0.2rem;font-weight:600;" hidden></div>
+                <!-- BANT AYARI: dönüş bantlarının sınırları (derece). Sınırlar TEK
+                     kaynaktan doğrulanır (`live/targetGuidance.normaliseGuidanceBands`)
+                     ve `uiMemory.guidanceBands`te saklanır; alttaki satır ÖLÇÜMDÜR
+                     (bu oturumda hangi bant kaç kez çalıştı) — kalibrasyon değil. -->
+                  <div id="live-guidance-tune-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;"></div>
+                <!-- ÖLÇÜM: kaç örnek birikti, |açı| yüzdelikleri ve bant payları.
+                     Cümle `live/targetGuidance.distributionText`ten; katlanırın
+                     DIŞINDA çünkü kart açıkken hep görünmeli. -->
+                <div id="live-guidance-measure-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- Ölçüm satırı katlanırın DIŞINDA: kart açıkken hep görünür. -->
+                <details id="live-guidance-tune" style="margin-top:0.3rem;">
+                  <summary style="font-size:0.58rem;color:var(--muted);cursor:pointer;">BANT AYARI · düz / hafif / dön / yan sınırı</summary>
+                  <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;margin-top:0.25rem;font-size:0.58rem;color:var(--muted);">
+                    <label>düz <input id="live-guid-duz" type="number" min="1" max="179" step="1" style="width:3.4rem;"></label>
+                    <label>hafif <input id="live-guid-hafif" type="number" min="1" max="179" step="1" style="width:3.4rem;"></label>
+                    <label>dön <input id="live-guid-don" type="number" min="1" max="179" step="1" style="width:3.4rem;"></label>
+                    <label>yan <input id="live-guid-yan" type="number" min="1" max="179" step="1" style="width:3.4rem;"></label>
+                    <button id="btn-live-guidance-reset" type="button" style="font-size:0.58rem;">Sıfırla</button>
+                    <button id="btn-live-guidance-suggest" type="button" style="font-size:0.58rem;">Öneriyi uygula</button>
+                    <button id="btn-live-guidance-clear" type="button" style="font-size:0.58rem;">Ölçümü sıfırla</button>
+                  </div>
+                </details>
+                <!-- DESEN ROZETİ KARTI: rozete basınca aynı satırın İKİ turdaki
+                     3×3 deseni yan yana gelir. İçerik `cellPattern.patternCardModel`
+                     ten gelir; panel kendi desen/korelasyon kuralını yazmaz. -->
+                <div id="live-pattern-card" class="pattern-card" hidden></div>
               </div>
             </details>
             <!-- 2B HARİTA + HAREKET İMLECİ: 3B sahneyi döndürmeden "neredeyim"
@@ -2908,15 +3027,16 @@
                  `live/liveMiniView.js`). Yan görünüm sabit 22° yan kesiti
                  gösterir; dönen kamera yavaş tur (30 sn) atar ve sürükleyince
                  duraklar. Ana sahne etkilenmez; 2B harita üstte kalır. -->
-            <div class="live-mini-card">
+            <div class="live-mini-card" id="live-mini-card">
               <div class="live-plan-head">
                 <span class="live-plan-title">🧊 3B görünüm</span>
                 <div class="live-mini-modes">
                   <button type="button" id="btn-live-mini-side" class="mil" aria-pressed="false" title="Sabit yan görünüm (22°) — kesiti okur">Yan görünüm</button>
                   <button type="button" id="btn-live-mini-orbit" class="mil accent" aria-pressed="true" title="Kamera yavaşça döner; sürükleyince durur">Dönen kamera</button>
+                  <button type="button" id="btn-live-mini-target" class="mil" aria-pressed="false" title="Ölçülen hedefe bakar (mini kamera; ana kamera değişmez)">Hedef</button>
                 </div>
               </div>
-              <canvas id="live-mini-canvas" width="320" height="200" aria-label="Canlı 3B önizleme: yan görünüm ya da dönen kamera"></canvas>
+              <canvas id="live-mini-canvas" width="320" height="200" aria-label="Canlı 3B önizleme: yan görünüm, dönen kamera ya da hedef kamerası"></canvas>
               <!-- Tur hızı: sağ = hızlı (8 sn/tur), sol = yavaş (120 sn/tur).
                    Konum → tur süresi çevrimi `live/liveMiniView.js`te tek yerde;
                    seçim `liveMiniTurnSeconds` olarak hatırlanır. -->
@@ -2926,6 +3046,19 @@
                 <span id="live-mini-speed-value" class="live-mini-speed-value">30 sn/tur</span>
               </label>
               <div id="live-mini-note" class="live-plan-note">canlı sahne yok — 3B görünüm boş</div>
+              <!-- TEK 3B EKRAN (operatör: "ekran 2 parça, solda ve sağda"):
+                   bu kart ana sahnenin AYNISINI ayrı kamerayla çiziyordu —
+                   işaretlenince kart gizlenir, ikinci WebGL tuvali kapanır ve
+                   tek 3B ekran kalır. Geri getirme düğmesi AYNI YERDE durur;
+                   seçim `uiMemory.liveMiniMerged`te oturumlar arası taşınır. -->
+              <label class="live-mini-speed" for="live-mini-merge">
+                <input type="checkbox" id="live-mini-merge" />
+                <span>Tek 3B ekran (bu kartı gizle)</span>
+              </label>
+              <div id="live-mini-restore" class="live-mini-restore" hidden>
+                <span>3B görünüm kartı gizli — tek 3B ekran açık.</span>
+                <button type="button" id="btn-live-mini-restore" class="mil" style="font-size:0.58rem;padding:0.2rem 0.45rem;" title="Sağdaki 3B kartını yeniden göster (ana 3B sahne etkilenmez)">🧊 Kartı geri getir</button>
+              </div>
             </div>
             </div>
           </div><!-- /#intel-live -->

@@ -117,6 +117,24 @@ fn main() -> ExitCode {
         status.notes.len(),
         status.available_version.as_deref().unwrap_or("(okunamadı)")
     );
+    println!(
+        "   DTA arayüzü: kurulu {} · paket {} · yenilenecek: {}",
+        status
+            .dta_current_version
+            .as_deref()
+            .unwrap_or("(bilinmiyor)"),
+        status
+            .dta_available_version
+            .as_deref()
+            .unwrap_or("(yük yok)"),
+        if status.dta_update_available {
+            "evet"
+        } else {
+            "hayır"
+        }
+    );
+    // Kaynak parmak izi metni TEK yerde biçimlenir (`ui/ui/updateSource.js`);
+    // probe kendi kopyasını yazmaz, alanları `--json` ile verir.
     if want_json {
         match serde_json::to_string(&status) {
             Ok(j) => println!("{j}"),

@@ -1,3 +1,366 @@
+## 0.4.566 — 14 Kasım 2026
+
+### Kaynak parmak izi: paket ve kurulu derleme
+
+- Kanal manifesti ve setup meta'lari artik kaynak parmak izi tasiyor (git SHA + kirli agac: dirty/dirtyCount/dirtyFiles); 'bu paket hangi kodu iceriyor' sorusu mtime/hash tahminine kalmiyor.
+- SISTEM > Guncelleme'de iki satir: secili paketin 'Kaynak:' izi ve KURULU derlemenin 'Kurulu kaynak:' izi (yanindaki build_meta.json'dan; kanal uygulamasi dosyayi manifestin iziyle tazeler). Parmak izi yoksa '—'.
+- Olcum: sourceFingerprint 5 + updateSource 6 + test_prepare_installer 14 + updater.rs 7; npm run test:js 4561 passed; npm run build gecti.
+
+## 0.4.565 — 14 Kasım 2026
+
+### DTA arayuzu VOTEX CANLI 3D kimliginde
+
+- DTA pencere basligi, ust serit rozeti, alt baslik ve tablet durum satiri VOTEX CANLI 3D kimligine gecti; JARVIS ve ARTEMIS/LEGACY3DMAG etiketleri kaldirildi.
+- Alt eylem satiri iki satira alindi; NAV/VOTEX/RAPOR/GONDER tablet ve masaustunde kesilmiyor, giris kutusu tam genislik.
+- Gorsel dogrulama: tablet 420x780 ve masaustu 1872x1021 ekran goruntuleriyle baslik, rozetler ve dugme satiri kontrol edildi.
+- VOTEX 0.4.565 Windows setup üretildi.
+
+## 0.4.564 — 13 Kasım 2026
+
+### Güncelleme hatası görünür ve uygulama geri açılır
+
+- Güncelleme batch'i başarısız olduğunda eski uygulama yeniden açılır; hata kalıcı sonuç dosyasında kalır ve güncelleme ekranında gösterilir.
+- Postflight bayat batch sonucunu reddeder; kilitli hedef, boş paket ve klasör hedef senaryoları izole hedefte sınanır.
+- Kadans-farkında buildUp replay'i eklendi; üretim eşikleri ve politikası değişmedi.
+- VOTEX 0.4.564 Windows setup üretildi.
+
+## 0.4.563 — 13 Kasım 2026
+
+### Gerçek boşluk fixture'ları ve öneri kararlılığı
+
+- 47 gerçek kayıttaki 10 boşluğun kompakt maskeleri ve tespit kutuları buildUp test fixture'ına alındı; 9 düşük-maske ve 1 beş köşeli zarf reddi test adlarında görünür.
+- Hayalet dördüncü köşe önerisi için operatör onayı istemeyen otomatik kapı eklendi: aynı öneri iki ardışık analizde veya tarama diliminde tekrar etmezse gösterilmez; gerçek 47 kayıtta 157 dilim önerisi süzüldü.
+- Beş köşeli zarf sadeleştirme adayı döndürülmüş üçgen, L, U ve kesik köşe fixture'larıyla test edildi; L/U/kesik köşe kapatılmıyor.
+- VOTEX 0.4.563 Windows setup üretildi.
+
+## 0.4.562 — 13 Kasım 2026
+
+### VOTEX raporu ve CANLI 3D durum köprüsü
+
+- DTA raporu artık ELIC penceresi aramadan VOTEX oturum kayıtlarından üretilir; rapor isteği model araç seçimine bırakılmaz.
+- CANLI 3D panel durumu köprüye yayınlanır; DTA get_live_state ile akış, sahne, kanal, kayıt/oynatma, analiz, boşluk ve saha doğrulaması durumunu okur.
+- VOTEX 0.4.562 Windows setup üretildi.
+
+## 0.4.561 — 13 Kasım 2026
+
+### DTA VOTEX-only calisma zamani
+
+- ELIC araclari ve yonergesi modelden kaldirildi; DTA yalniz VOTEX araclarini bildirir.
+- VOTEX 0.4.561 Windows setup üretildi.
+
+## 0.4.560 — 13 Kasım 2026
+
+### DTA arayüzü VOTEX'e geçti
+
+- Derin Tarama Asistan arayüzü yalnız VOTEX için yeniden düzenlendi: ELIC ekran analizi ve ELIC kayıt butonları kaldırıldı; NAV · VOTEX · RAPOR · GÖNDER satırı, VOTEX oturum raporu düğmesi ve VOTEX renk paleti (koyu zemin, yeşil HUD aksanı) eklendi.
+- VOTEX 0.4.560 Windows setup üretildi.
+
+## 0.4.559 — 12 Kasım 2026
+
+### DTA CANLI 3D bağlamını öğrendi
+
+- CANLI 3D > Analiz satırına 🧠 DTA'ya özet düğmesi eklendi: çerçeve (ölçülen/operatör ayrımı), hücre·ızgara·nT aralığı, konum kapısı cümlesi, satır/tespit/korunan sayıları, geçiş beyanları ve analiz ritmi tek mesajda DTA'ya gider; tespit satırı metni panelle aynı üreticiden (objectSummary.formatObjectRow) ve boş sahne (varsayılan 30×30 m) gönderilmez.
+- DTA sistem promptuna VOTEX CANLI 3D bloğu eklendi: 12 kanal ve rol eşlemesi, |B| = hypot(bx,by,bz) / tek kanal b_mag ise sütun değeri, hücre = TARAMA SIRASI (metre iddiası yok), konum kapısı reddi 'konum ölçülmedi' dili, kademe + proxy derinlik, defter 'önceki turdan', 1/2,5/5 s analiz ritmi, geçiş yön/seviye = operatör beyanı, iki görünüm ve votex_live3d şema alanları; CANLI 3D için termal/LiDAR/lazer doğrulaması önermiyor.
+- Rust bağlam kapısı iki tür tanıyor: legacy3dmag (davranış değişmedi) ve live3d (yalnız schema=votex_live3d ile kabul, kendi alan listesi, roles gibi serbest nesneler taşınmaz, 32 KiB sınırı ortak); bilinmeyen tür reddedilir, iki bağlam alanları karışmaz.
+- Ölçüm: npm run test:js 4 446 geçti/23 atlandı · cargo test dta_chat 7/7 · npm run build · cargo check · git diff --check temiz. Çalışan uygulamada düğme bağlandı, dolu özetle gönderim 'DTA'ya iletildi' verdi, boş sahnede 'önce canlı yüzey veya tespit gerekir' notu çıktı. Sınır: Gemini yanıtı API anahtarı olmadığı için ölçülmedi.
+- VOTEX 0.4.559 Windows setup üretildi.
+
+## 0.4.558 — 12 Kasım 2026
+
+### ee
+
+- ee
+- VOTEX 0.4.558 Windows setup üretildi.
+
+## 0.4.557 — 12 Kasım 2026
+
+### 3B ısıtma yalnız kazandıran aşamaya indirildi (boşta iş %43 azaldı)
+
+- Isıtma aşamaları release ablationıyla tek tek ölçüldü; canlı yüzey ve gövde/etiket ısıtması ek kazanç getirmediği için kaldırıldı. Kontrollü (aynı süreç) tıklama blocking: kapalı 199/175 · yalnız renderer+ortam 104/96 · +yüzey 71/32 · +gövde 93/90 · hepsi 35/58.
+- RELEASE önce/sonra (taze süreç, n=3): boşta ısıtma 1 037 ms (blocking 934) → 559–622 ms (508–572); ilk CANLI 3D tıklaması 288 → 310–320 ms; ısıtma kapalıyken tıklama 490 ms (blocking 435). Toplam iş azalmıyor, kazanç tıklama gecikmesinde.
+- Isıtma açılışta değil, ilk GERÇEK etkileşimden 800 ms sonra boşta koşar; isTrusted olmayan olaylar sayılmaz, saha kipinde çalışmaz, operatör CANLI 3B açarsa live-took-over ile atlar ve sahneyi temizlemez.
+
+## 0.4.556 — 12 Kasım 2026
+
+### yy
+
+- yy
+- VOTEX 0.4.556 Windows setup üretildi.
+
+## 0.4.555 — 12 Kasım 2026
+
+### Soğuk 3B tıklaması: gölgelendirici derlemesi tıklama karesinden çıktı
+
+- Boşta 3B ısıtma artık yalnız renderer + PMREM ortamı ısıtıyor; canlı yüzey ve gövde/etiket aşamaları ablationda kazanç getirmedikleri için kaldırıldı. **İzole profilli ablation (release, WebView2, her koşum ayrı profil + karıştırılmış düzen, n=3 medyan; ısıtma blocking / ilk CANLI 3D tıklaması blocking)**: kapalı 0 / 907 · yalnız renderer+ortam 545 / 236 · +yüzey 730 / 212 · +gövde 547 / 258 · hepsi 869 / 185 → kesme kararı doğrulandı (yüzey −24 ms için +185 ms, gövde kazanç yok). **Dev (tarayıcı)**: ısınmış soğuk tıklama 1 775/1 914 ms → 335 ms. Toplam iş azalmıyor; kazanç tıklama gecikmesinde.
+- Materyal bırakma TEK kural: releaseMaterialTexture — doku bırakılır, materyal (gölgelendirici programı) yaşar; disposeObject ve disposeStructureLabel aynı yoldan geçer (etiket sökümünde mat.dispose kaldırıldı), iki yol kilit testli.
+- Ölçüm: panel bağlamasının kendi işi 87–108 ms, soğuk tıklamanın 1,21 s'si ensureViewer (WebGL bağlamı 510–620 ms + PMREM 540–635 ms). Uzun oturum: 90 sentetik tur + 25 gerçek panel turunda program 27 / doku 8 tavanında sabit, JS yığını 95–101 MB.
+
+## 0.4.554 — 11 Kasım 2026
+
+### Tablet: AETHON yayını ve tarayıcı sayfası
+
+- PC çözülen ölçüm noktalarını AETHON'a yayınlıyor (votex.live); tablette yalnız AETHON düğümü + tarayıcı yeterli.
+- Köprü tablet sayfasını da sunuyor: tarayıcı http://<PC-IP>:1422/ açar; izinli yol listesi sabit, yol geçişi reddedilir.
+- Lite paketi artık üretilmiyor; tablet tarayıcıdan çalışır.
+- VOTEX 0.4.554 Windows setup üretildi.
+
+## 0.4.553 — 11 Kasım 2026
+
+### Ayrı tablet modülü (/tablet.html)
+
+- Tablet artık masaüstü arayüzünü (index.html + three.js ~1,4 MB) değil, kendi hafif sayfasını açar: tablet.html + ui/tablet/ (2,56 kB sayfa · 4,07 kB betik) — köprüyü relayClient'ten okur, komutu relayCommand'den gönderir, 2B nokta haritası + kanal satırı + kayıt künyesi gösterir; ikinci ayrıştırıcı/kural yok. Gömülü servis tablet.html'i tanır (asset_key + mime_for html, Rust testi kilitli). npm run lan iki adres basar: http://<IP>:1421/ (masaüstü) ve http://<IP>:1421/tablet.html (hafif modül). Ölçüm: 325 dosya / 4254 test, npm run build, cargo test tablet_link 9, git diff --check temiz. Sınır: tablet bu makinede yok, sahada açılış ölçülmedi.
+
+## 0.4.552 — 11 Kasım 2026
+
+### 888
+
+- 888
+- VOTEX 0.4.552 Windows setup üretildi.
+
+## 0.4.551 — 11 Kasım 2026
+
+### Tablet tanısı ve güvenlik duvarı kural yolu
+
+- İnternetsiz sahada tablet hattı: köprü durum satırı artık denenen köprü adresini yazar ve sayfa ad ile açıldıysa 'IP ile aç' uyarısı verir (sahada DNS/ad çözümü yok); npm run lan güvenlik duvarı kuralının exe YOLUNU ölçülen exe ile karşılaştırır — kural adı var ama başka kurulumun exe'si içinse HAZIR demez, kuralın yolunu ve --fix-firewall komutunu basar. Ölçüldü (bu makine): 192.168.1.23 · 1421/1422 dinliyor · kural var · HAZIR (kod 0). Sınır: tablet yok, uçtan uca offline bağlantı ölçülmedi.
+
+## 0.4.550 — 11 Kasım 2026
+
+### Tespit kalıcılığı, ölçüm hattı ve sayaç düzeltmesi
+
+- CANLI 3D: tespit defteri geri çekme penceresi 3 → 6 tur (ölçüldü: ≥5 analiz yaşayan kimlik %6,7 → %55,5, churn −%22, bayat liste bedeli raporda); bant ölçüm halkası (son 400 örnek, kalıcı) + ölçüm satırı + 'Öneriyi uygula' ve 'Ölçümü sıfırla' düğmeleri; ölçüm satırı BANT AYARI katlanırının dışına alındı (kart açıkken görünür). Rapor: reports/canli-sinyal/tespit-kalicilik.md.
+
+## 0.4.549 — 11 Kasım 2026
+
+### Yer tutucu notla yayınlanmış ara sürüm
+
+- Bu sürüm gerçek not yazılmadan (yer tutucu başlıkla) yayınlandı; kanal notu sonradan düzeltildi.
+- İçerik **0.4.550** ile tam notlarıyla yayınlandı: tespit kalıcılığı (geri çekme penceresi 3 → 6 tur), bant ölçüm halkası ve sayaç düzeltmesi.
+- Kurulum: uygulama → SİSTEM > Güncelleme (installer çalıştırılmaz).
+
+## 0.4.548 — 11 Kasım 2026
+
+### Hedef yönlendirmesi + bant ayarı, radar referansı ve tek 3B ekran
+
+- CANLI 3D: hedefe yönlendirme satırı (menzil/kerteriz + cihaz yönüne göre sağa/sola dön, 'cihazı sabit tut' uyarısı), bant ayarı kutusu ve oturum içi bant sayacı; radar kipinde ölçülen alan sınırı ile güncel konum işareti görünür; sağdaki 3B kartı varsayılan olarak birleşik (tek ekran). Ayrıca 'harita iki yarım mı' ölçüm sondası ve raporu.
+
+## 0.4.547 — 11 Kasım 2026
+
+### Odak kadrajı + tek 3B ekran
+
+- CANLI 3D odağı artık ölçüm çerçevesini kırpmıyor: satır seçimi ve radar kilidi kamerayı, çerçevenin tamamını içine alacak uzaklığın altına indirmiyor (alt sınır tek kuraldan: `liveFocusCamera.frameFitDistanceM` + `viewFit` köşe fiti). Radar kilidi kararı efektif uzaklıkla veriliyor; kadraj sınırı pozu geriye itiyorsa "yaklaştırdı" sayılmıyor.
+- Sağ paneldeki 3B kartına **Tek 3B ekran (bu kartı gizle)** kutusu geldi: işaretlenince ikinci WebGL tuvali kapanır ve tek 3B ekran kalır; geri getirme düğmesi kartın yerinde durur, tercih oturumlar arası taşınır (varsayılan değişmedi).
+- Ölçüm: 321 test dosyası geçti / 6 atlandı (4178 test), `npm run build` ve `git diff --check` temiz; yeni testler çerçeve köşelerinin kadrajda kalmasını, birleştirme tercihinin gidiş-dönüşünü ve mini görünümün tembel kurulumunu kilitler.
+
+## 0.4.546 — 10 Kasım 2026
+
+### t
+
+- t
+- VOTEX 0.4.546 Windows setup üretildi.
+
+## 0.4.545 — 10 Kasım 2026
+
+### Tespit yerleşimi düzeltmesi
+
+- CANLI 3D: tespit gövdeleri yeniden kendi sahne koordinatında — 0.4.544'te uygulanan origin + çerçeve/2 çıkarması kaldırıldı (gövdeler haritanın dışına düşüyordu).
+- Teşhis eki artık merkez X/Y m: harita merkezinin saha koordinatı; gövde konumunu değiştirmez (ok/kenar göstergesi/eksen etiketleri aynı vektör).
+- Ölçüm: 321 test dosyası geçti / 6 atlandı, build + cargo check + git diff --check temiz; yeni kilit testi taban büyüklüğünün konumu değiştirmediğini doğrular.
+
+## 0.4.544 — 10 Kasım 2026
+
+### CANLI 3D yerleşim düzeltmesi ve kayma teşhisi
+
+- CANLI 3D: tespit gövdeleri çerçeve merkezli sahne uzayına çevrildi (kayma = taban + çerçeve/2); nesneler artık kendi hücrelerinin üstünde durur, teşhis satırı kaymayı sayıyla yazar.
+- Yerleşim teşhisi: çerçeve notuyla aynı satırda kayma eki + anahtar (varsayılan açık); sahnede kayma oku, uç haritanın dışına çıkınca kenarda yön göstergesi ve uçta x/y bileşen etiketleri.
+- CANLI 3D teşhis satırları (sinyal · mod · ham bayt) tek kapalı katlamada; kart daha kompakt.
+- Ölçüm: test:js 321 dosya geçti / 6 atlandı; build + cargo check + git diff --check temiz.
+- VOTEX 0.4.544 Windows setup üretildi.
+
+## 0.4.543 — 10 Kasım 2026
+
+### Odak penceresi pay/asgari süpürmesi
+
+- Pencere payı ve asgari pencere 24 adayla aynı gerçek kayıtlarda süpürüldü. Üretim ayarı 1/4 koşumda kontrolü yeniyor; nominal en iyi aday 3/4 göründü ama penceresi 3,7 kat büyük ve kazanç komşu adaylarda tekrarlamıyor, bu yüzden kazanç ölçütü ölçümden önce yazıldı ve üretim sabitleri korundu. Hedef odağı ayrıntı iddiası kurmadan süzgeç olarak kalıyor.
+
+## 0.4.542 — 10 Kasım 2026
+
+### Tarama geçiş beyanı ve hedef odağı
+
+- P0'ın kapattığı otomatik geçiş bölütlemesinin yerine operatör beyanı geldi: geçiş kapanışında ölçülen nokta aralığı yazılıyor, yön ve derinlik seviyesi beyan olarak işaretleniyor. Hedef odağı ölçülen ayak izinden hücre penceresi kuruyor ve listeyi süzüyor; ölçümde pencere karıştırılmış kontrolü yalnız 1/4 koşumda yendiği için ayrıntı iddiası kurulmadı. Örüntü tekrarı 133 tespitte 1 ölçülebilir çift verdi; sınıf etiketi yazılmadı.
+
+## 0.4.541 — 10 Kasım 2026
+
+### P0: tarama dönüşü akışta ölçüldü
+
+- İki yönlü tarama kararı öncesi ölçüm yapıldı: üç aday sinyal (sayaç boşluğu, |B| çukuru, eğim sıçraması) altı gerçek kayıtta koşuldu. Sayaç sütunu hiç yok; |B| çukurları ile eğim sıçramaları aynı satırı işaret etmiyor ve kendi sınırları dilimden dilime üçte bir oranında tekrarlıyor. Bu yüzden otomatik geçiş bölütlemesi yazılmadı: geçiş sınırı operatör beyanından gelecek, eşikler üretime taşınmadı.
+
+## 0.4.540 — 10 Kasım 2026
+
+### 8
+
+- 8
+- VOTEX 0.4.540 Windows setup üretildi.
+
+## 0.4.539 — 10 Kasım 2026
+
+### Mini 3B görünüm kipi hatırlanıyor
+
+- Sağ panelin 3B kartında seçilen kip (yan görünüm, dönen kamera, hedef) artık oturumlar arası taşınıyor: uygulama yeniden açıldığında kart aynı kiple ve aynı düğme durumuyla gelir. Kip sözlüğü tek yerde kaldı; bozuk ya da bilinmeyen kayıt kip uydurmaz, varsayılan dönen kameraya düşer.
+
+## 0.4.538 — 10 Kasım 2026
+
+### 3
+
+- 3
+- VOTEX 0.4.538 Windows setup üretildi.
+
+## 0.4.537 — 10 Kasım 2026
+
+### Mini 3B görünüme hedef kamerası
+
+- Sağ panelin 3B kartına üçüncü kip eklendi: Hedef. Mini kamera ölçülen hedefe bakar ve kadrajı hedefin kendi sınır kutusundan kurar; ana kamera ve orbit hiç değişmez. Hedef seçimi radar kilidiyle aynı kuraldan gelir (en güçlü ölçülmüş tespit); hedef yoksa kadraj içeriğe döner ve not sebebi yazar, uydurma hedef konumu kullanılmaz.
+
+## 0.4.536 — 10 Kasım 2026
+
+### Radar kipinde çekim hedefe kilitlendi
+
+- Radar kipinde kadraj içeriğe göre kuruluyordu; ölçülen hedef kadrajda küçük kalıyordu. Artık en güçlü ÖLÇÜLMÜŞ tespit kilitleniyor (kutu + konum şartı, ölçülmemiş genlik uydurulmaz), kamera mevcut flyCameraTo kuralıyla hedefe yaklaşıyor ve aynı hedefe her turda yeniden uçulmuyor. Kilit yalnız kamerayı yaklaştırıyorsa uygulanıyor: 4 m tabanı küçük hedefte kamerayı geriye itebiliyor (ölçüldü 7,20 -> 9,60 m). Ölçüm (3 gerçek kayıt, üretim zinciri, hedefin ekrandaki dikey payı): medyan %9,6 -> %15,8; bir kayıtta 94,90 -> 20,38 m ve %8,1 -> %20,6; küçük hedefli kayıtta kilit atlandı.
+
+## 0.4.535 — 10 Kasım 2026
+
+### Radar diski de harita ve cetvelle aynı açı dilinde
+
+- Radar tuvali bir dereceyi haritanın 90 derece dönmüşünde çiziyordu (0 derece yukarı, 90 derece sağ). Artık 0 derece sağ, 90 derece aşağı. Dönüşüm tek yerde: radarCanvasAngle; hem boyanan dilim hem tarama çizgisi oradan geçiyor, böylece aynı derecede aynı tarafa düşüyorlar. Yeni test sahte tuval çağrılarıyla dilim merkezi ile tarama çizgisini dört yönde karşılaştırır ve harita dilini kilitler; sonda beklentisi ve rapor güncellendi.
+
+## 0.4.534 — 10 Kasım 2026
+
+### 1
+
+- 1
+- VOTEX 0.4.534 Windows setup üretildi.
+
+## 0.4.533 — 10 Kasım 2026
+
+### Kutup görünümü harita ve cetvelle aynı açı dilinde
+
+- Kutup görünümü aynı dereceyi haritadan ters tarafta çiziyordu (düşey ayna). Artık 0° = sağ, 90° = aşağı — Kartezyen harita ve cetvelle tek dil. Düzeltme renderLivePolar'da dört çizim noktasında (açı çizgileri, etiketler, noktalar, imleç); ölçüm modeli değişmedi. Yeni test, aynı derecenin kutup noktası ile cetvel taksimatını aynı ekran tarafında karşılaştırır; sonda beklentisi ve rapor da güncellendi. Radar diski hâlâ 90° dönük (ayrı iş).
+
+## 0.4.532 — 10 Kasım 2026
+
+### Sensör yönü ölçüldü: iğne kuzeyi gösteriyor
+
+- Sensör yönünün obje tarafının tersinde görünmesi tahminle değil üretim fonksiyonlarıyla ölçüldü: headingIndicator düz tutulan sondaya tam örneklerle koştu (güneye bakarken iğne 270° = tam ters taraf, işaret hatası yok — iğne kuzeyi gösteriyor). Aynı derecenin dört yüzeydeki yeri de ölçüldü: harita ve cetvel 0°=sağ/90°=aşağı derken kutup görünümü 3/4 derecede düşey ayna, radar diski 4/4 derecede 90° dönük; sonda ucu ölçümle aşağı bakıyor. Üretim çizimi ve eşikler değişmedi; rapor reports/canli-sinyal/yon-tersligi.md.
+
+## 0.4.531 — 10 Kasım 2026
+
+### Kayıt künyesi çözüm izlerini taşıyor
+
+- Kayıt .meta.json artık kayıt anındaki alan eşlemesi, birim, çerçeve ve eşleme anahtarını (cues) taşıyor; oynatma bu izleri ilk tercih olarak okuyor, sütunlara uymazsa sıradaki adaya düşüyor. Çerçeve de künyeden geliyor, yoksa eski davranış aynen.
+
+## 0.4.530 — 10 Kasım 2026
+
+### Desen rozetine tıklayınca iki turun 3x3 desen kartı açılıyor
+
+- CANLI 3D tespit satırındaki desen rozeti artık düğme: basınca #live-pattern-card açılıyor ve aynı satırın ÖNCEKİ tur / BU tur 3x3 deseni yan yana geliyor; altında 'desen tutarlılığı %NN · fark X · ortak kutu N/9 · teşhis göstergesi — nesne kanıtı değil'. Hesap yok, biçim var: çift patternFollow.followPatternConsistency'nin yeni pairs çıktısından (before/after/diff/text — rozet metni ile kart aynı kareden), biçim cellPattern.patternCardModel + patternTone'dan; ölçülmeyen kutu '—' yazar ('0' yazmaz), çift yoksa kart açılmaz. Aynı rozete ikinci basış kapatır; yeni analiz turunda açık kart tazelenir, satır kıyaslanamıyorsa kapanır. Kart bir gösterge: desen payı 3 kayıtta genellenmedi (0.4.525) ve rozet oynatmada ölçülemedi (0.4.527) — 'aynı cisim' iddiası kurmaz. Ölçüm: cellPattern 8 test, gerçek panel testi (kart açar: başlık + iki sütun x 9 kutu + dipnot; ikinci tık kapatır ve DOM temizlenir); tam paket 4058 geçti.
+
+## 0.4.529 — 10 Kasım 2026
+
+### Desen rozeti kayıt oynatımında ölçüldü: oynatmada sorulamıyor, canlı yolda %0-%19
+
+- Soru: tespit satırındaki ' · desen tutarlılığı %NN' rozeti gerçek kayıt oynatımında kaç satırda görünüyor? Sonda scripts/patternBadgeRateProbe.mjs üretim oynatma yolunu koşar (pointsFromRecordingBase64 → createRecording → recordingSlice → buildDataGrid (kaydın planı/gridRes) → analyzeLiveCells + panel defteri → followPatternConsistency); test opt-in VOTEX_PATTERN_BADGE_AUDIT=1. ÖLÇÜLDÜ: 37 kayıtta yalnız 1 kayıt konumlu nokta veriyor (oynatmada yüzey ancak o zaman çizilir) ve 6 noktalı o kayıt 6 karede 0 satır üretiyor → oynatmada rozet oranı SORULAMAZ (%—, %0 değil). Oynatma ölçülemediği için aynı kayıtlar canlı yolda ölçüldü (sıra ızgarası |B|, measureChurn badge:true, aynı kural): 336 → 0/61, 037 → 0/31, 404 → 45/240 (%18,8), benzersiz 12/137 (%8,8). Mekanizma: rozet satır kimliği turdan tura sürerse ve desen ölçülebilirse (korelasyon ≥3 ortak kutu) doğuyor; 336/037'de tespitler neredeyse her turda yeni kimlik alıyor, 404'te kimliğini koruyan azınlık rozet alıyor. badgeRate hesabı aday yokken pay null yazar; 0 satır ile 0 rozet ayrılır. Rapor: reports/canli-sinyal/desen-rozeti.md. Ölçüm: badgeRate 3 test + opt-in koşum; tam paket 4056 geçti.
+
+## 0.4.526 — 10 Kasım 2026
+
+### Canlı 3B tespit satırında desen tutarlılığı rozeti
+
+- Desen matematiği sondaya gömülüydü; canlı panel de aynı ölçütü gösterdiği için tek kaynak artık ui/live/cellPattern.js (ölçüt listesi, cellPattern, patternDiff, korelasyon 1-r). Sonda bu modülden import ediyor, kopyaları silindi. Panel göstergesi tur-arası kuralı ui/live/patternFollow.js: aynı defter satırının iki turdaki yerel deseni karşılaştırılır; korunan (bu turda ölçülmemiş) satır ve kimliksiz tespit gösterge almaz, desen ölçülemiyorsa (korelasyon 3 ortak kutu ister) metin yazılmaz. Rozet: ' · desen tutarlılığı %NN', title'ı bunun nesne kanıtı olmadığını söyler — 0.4.525 ölçümü desenin 3 kayıtta genellenmediğini gösterdi (404 +40, 037 +5, 336 -14 puan), bu yüzden gösterge yalnız teşhis. Ölçüm: cellPattern 6 test, patternFollow 4 test, gerçek panel testi (iki turda rozet doğar), sonda 25 test; tam paket 4053 geçti.
+
+## 0.4.525 — 10 Kasım 2026
+
+### Desen payı 3 kayıtta ölçüldü: genellenmiyor
+
+- Kurtarılan çiftlerin desen payı artık kayıt kayıt yan yana yazılıyor (patternShareByRecord + 'Kayıtlar arası karşılaştırma'), ve tablo desen payının okunabilmesi için şart olan taban payını (bant + ölçü + güç, desensiz) da taşıyor. 3 kayıt, 60 s, 2500 ms: 336 -> taban ayrımı -14, desen -14 (korunan 25 çift, kurtarılan 9, şans 163); 037 -> taban -17, desen +5 (9 / 5 / 71); 404 -> taban +28, desen +40 (61 / 21 / 143). Taban ayrımı yalnız 404'te pozitif; 336 ve 037'de şans çiftleri referanstan daha 'aynı' görünüyor (olası aynı: şans %26 ve %39, referans %12 ve %22), yani o kayıtlarda desen sütunu genelleme kanıtı değil - ölçüm var ama referans geçersiz. Sonuç: korelasyon seçimi tek kayıtta ölçülmüş bir ayrımdır ve 3 kayıtta genellenmedi; desen ölçütü üretim eşleştirmesine girmedi ve 'desen aynı cismi ayırıyor' hükmü tek kayıtla sınırlı kaldı. Bu makinede taban ayrımı 3 kayıtta 1 pozitif.
+
+## 0.4.524 — 10 Kasım 2026
+
+### Desen imzası ölçütü korelasyona geçti (ölçümle)
+
+- Hücre deseni imzası artık profilin şeklini karşılaştırıyor: 1 - Pearson r (3x3 z-profil, en az 3 ortak kutu). Seçim ölçümle yapıldı: yedi aday aynı 404 sondasında yarıştı ve karar ölçülebilirlik kontrollü ayrımdan verildi (ölçülen çiftler içinde korunan/kurtarılan/şans) — korelasyon 57/34/18 = 40 puan, ince 34, mevcut 32, sekil 32, duz 31, ince-sekil 31. Önce/sonra (404, dört şart birlikte): korunan 25 -> 23, boşluk<=1 hücre kurtarılanlarda 5 -> 1, boşluk<=2 hücrede 9 -> 3, şans 18 -> 7; desen medyanı referans 0,384, kurtarılan 1,23, şans 0,95 — aynı cismin yerel deseni tekrar ediyor, diğerleri etmiyor. Sınır: korelasyon 2 kutulu çiftte ölçülemedi ve kurtarılanların yalnız %14'ü ölçülebilir, yani düşüşün bir kısmı ölçülebilirlik; ayrım iddiası ölçülen alt kümede. Üretim eşleştirmesi değişmedi.
+
+## 0.4.523 — 10 Kasım 2026
+
+### Kurtarılan çiftlerde hücre deseni (komşuluk imzası)
+
+- Eşleştirme sondası artık sinyalin ŞEKLİNİ de karşılaştırıyor: cellPattern tespit kutusundaki hücreleri 3x3 z-profiline indiriyor, patternDiff iki turun yerel desenini yalnız ortak kutularda karşılaştırıyor. Desen sınırı referanstan (korunan çiftlerin p90'ı = 1,53) okunuyor, uydurulmuş eşik yok; rastgele şans tabanına da desen verildi (önceki koşumdaki 'desenli 0' bir ölçüm hatasıydı). 404 ölçümü (21 karşılaştırma): korunan 61 çiftte 25 -> 24, boşluk<=1 hücre kurtarılanlarda 5 -> 4, boşluk<=2 hücrede 9 -> 7, şans tabanında 18 -> 17 — desen referansı elemiyor, kurtarılanları eliyor; oran hâlâ şansa yakın. Kurtarılan 5 çiftin 4'ü dört kanıtı birlikte tutuyor (tur 101, 111, 171, 191). Üretim eşleştirmesi değişmedi.
+
+## 0.4.522 — 10 Kasım 2026
+
+### 404'te kurtarılan eşleşmeler ayrıştırıldı: çoğu aynı cisim değil
+
+- Eşleştirme sondasına çift imzası eklendi (ölçü bandı, göreli ölçü, tespitin kendi tepe genliği ve z-skoru, |Δderinlik|, kutu boşluğu) ve üç referansla karşılaştırıldı: üretim defterinin eşleştirdikleri (aynı-cisim referansı), adayların kurtardıkları, deterministik rastgele şans eşleşmesi. 'Olası aynı cisim' sınırları referansın p90'larından okunur (uydurma eşik yok). 404 kaydı, 60 s, 21 karşılaştırma: korunan 61 çift → olası aynı 25 (%41); boşluk ≤1 hücre 21 çift → olası 5 (%24); boşluk ≤2 hücre 41 çift → olası 9 (%22); rastgele 143 çift → olası 18 (%13). Kurtarılan payı şansa yakın, referansın çok altında → boşluk toleransı çoğunlukla farklı ölçümleri birleştirir; üretim eşleştirmesi değiştirilmedi. Yeni odak raporu: reports/canli-sinyal/kurtarilan-ciftler.md.
+
+## 0.4.521 — 10 Kasım 2026
+
+### Defter eşleştirmesi ölçüldü: kayma ana sebep değil
+
+- Yeni sonda scripts/liveLedgerIdentityProbe.mjs, üretim zincirini koşup ardışık iki analiz turunun ham tespit listelerini eşleştirme adaylarıyla karşılaştırıyor (taban: üretim ayak izi örtüşmesi; adaylar: kutu boşluğu ≤1/≤2 hücre, merkez ≤1/≤2 hücre + ölçü bandı) ve raporu reports/canli-sinyal/defter-eslestirme.md'ye yazıyor. Ölçüldü (3 kayıt × 60 s, 67 karşılaştırma): taban 588 churn; boşluk ≤1 hücre 518 (−%12), ≤2 hücre 454 (−%23); merkez kuralları ölçü bandı şartıyla daha dar (772/744). Tabanın eşleştirmediği 282 yeni tespitin yalnız 45'i (%16) ≤1 hücre, medyan en yakın boşluk 4,06 hücre ≈ 3,96 m — kayıpların çoğu kaymış aynı cisim değil. Kurtarılan çiftlerde ölçü bandı uyumu %25–31 olduğu için üretim eşleştirmesi DEĞİŞTİRİLMEDİ.
+
+## 0.4.520 — 10 Kasım 2026
+
+### Analiz aralığı → liste churn'ü ölçüldü
+
+- Yeni sonda scripts/liveChurnCadenceProbe.mjs, canlı panelin üretim zincirini koşup tespit listesi churn'ünü seçilen analiz aralığına göre ölçüyor (yalnız analiz koşan turlar arasında eklenen/geri çekilen, kayma, hücreden büyük kayma) ve reports/canli-sinyal/analiz-churn.md raporunu yazıyor. Ölçüldü (3 kayıt × 60 s × 250 ms tur): 1 s → 915 churn (321/dk), listesi değişen 157/169; 2,5 s → 476 (167/dk), 67/67; 5 s → 231 (81/dk), 32/32. Karşılaştırma başına churn düşmüyor (5,41 → 7,22): sakinlik daha az tazelemeden geliyor, eşleştirmeden değil. Aralık/eşik değiştirilmedi.
+
+## 0.4.519 — 10 Kasım 2026
+
+### Analiz ritmi operatör seçimi: 1 s / 2,5 s / 5 s
+
+- CANLI 3D > Analiz kartına eş zamanlı tazeleme aralığı seçicisi eklendi (#live-auto-interval); seçim arayüz belleğinde saklanıyor ve analiz kapısına minIntervalMs olarak geçiyor (varsayılan 2,5 s, elle analiz sınırlanmaz, diğer kapı koşulları değişmedi). Ölçüldü (3 kayıt × 30 s × 250 ms tur, aynı sonda): 1 s → 30 analiz (60-61,5/dk), liste 28-29; 2,5 s → 12 (24/dk), liste 10-11; 5 s → 6 (12/dk), liste 5 (10/dk); 700 ms taban 39-40 (≈80/dk). Rapor: reports/canli-sinyal/analiz-ritmi.md.
+
+## 0.4.518 — 10 Kasım 2026
+
+### Eş zamanlı analiz ritmi 2,5 saniye (liste yenilenmesi ölçüldü)
+
+- Otomatik analiz aralığı 700 ms'den 2500 ms'ye çıkarıldı (tek kaynak AUTO_ANALYZE_MIN_INTERVAL_MS; shouldAutoAnalyze kapısının koşulları değişmedi). Ölçüm (3 kayıt × 30 s × 250 ms cihaz turu, üretim zinciri): 700 ms'de 30 s'de 39-40 analiz (≈80/dk) ve liste 37-39 kez değişirken 2,5 s'de 12 analiz (≈24/dk) ve liste 10-11 kez değişiyor; 2 s 30/dk, 3 s 20/dk verdi. Elle 🔎 analizi sınırlanmaz.
+
+## 0.4.517 — 10 Kasım 2026
+
+### Canlı 3B: sıra ızgarasının sütun sayısı ilk turdan sabit
+
+- Metraj yokken sıra ızgarasının biçimi round(sqrt(n))den her turda yeniden dağıtılıyordu; biçim kuralı tek yere alındı (resolveStepGridShape) ve sütun sayısı ilk turdan donduruluyor. Ölçüm (3 kayıt × 30 tur, karekök): yeniden dağıtım 29/30 tur→0, eklenen/geri çekilen 166/135→41/35 ve 84/72→24/23, hücreden büyük kayma 56→0 ve 9→0; üçüncü kayıtta 89/70→113/97 (bedeli yazıldı). Metraj çerçeveli yol değişmedi.
+
+## 0.4.516 — 10 Kasım 2026
+
+### Canlı 3B: ızgara kafesi sabit (hücre boyu m cinsinden), tespit kayması ölçüldü
+
+- Canlı turda hücre boyu ilk ölçülen sıklıktan dondurulur ve taban kafese çakılır; buildDataGrid opsiyonel origin alır (HİBRİT/CSV değişmez). Ölçüm: metraj çerçeveli yolda çözünürlük yeniden çözümü 24→0, tespit listesi 178/139→17/16; metraj yokken kalan kayma sıra ızgarasından geliyor ve düzeltilmedi.
+
+## 0.4.515 — 9 Kasım 2026
+
+### Canlı 3B: adım ızgarası sinyali |B|, durum satırında korunan tespit sayısı
+
+- Adım ızgarası hücre değeri artık |B| = hypot(bx,by,bz): tek kaynak legacyRowMagnitude, taşıma stepGridPoints({ signalOf }); tek eksen (bx) yolu kaldırıldı. Gerçek kayıt ölçümü (10 kayıt · %20/%35/%50/%65/%80, karıştırılmış kontrol): tespit sayısı şişmedi, kontrol yanlışı %50'de 18→11 ve %65'te 18→10; bx 0 tespit veren kayıtta |B| 2 boşluk buldu. Eşikler değişmedi. Canlı 3B durum satırı korunan tespit sayısını da yazar (N tespit önceki turdan).
+
+## 0.4.514 — 9 Kasım 2026
+
+### son1
+
+- son1
+- VOTEX 0.4.514 Windows setup üretildi.
+
+## 0.4.513 — 9 Kasım 2026
+
+### Canlı 3D: önceki turdan korunan tespitler ayrı rozetle
+
+- Canlı 3B listesindeki tespit defteri satırı artık metnin ortasında değil satır başında ayrı rozetle gösteriliyor; birleşme eşikleri gerçek kayıtlarda süpürülüp belgelendi (ayrışma ölçülmedi, eşikler değişmedi).
+
+## 0.4.512 — 9 Kasım 2026
+
+### Canlı 3B tespit defteri
+
+- Canlı 3B'de yakalanan boşluk sonraki tazelemede kaybolmuyor: tespit defteri ayak izi kesişimiyle aynı cismi günceller, taranmayan alanın tespitini korur, aynı alan 3 tur yeniden ölçülüp bulunamazsa geri çeker.
+- Birleştirme defter üzerinden koşuyor: farklı turlarda yakalanan komşu iki boşluk tek BİRLEŞİK BOŞLUK gövdesine giriyor; kanıt kütlesi yalnız o turun ölçümünden.
+
 ## 0.4.511 — 9 Kasım 2026
 
 ### Yalnız Votex setup hattı

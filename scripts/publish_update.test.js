@@ -92,6 +92,21 @@ describe("publish_update.mjs — manifest (updater.rs sözleşmesi)", () => {
     });
   });
 
+  it("kaynak parmak izini manifeste taşır (git SHA + kirli ağaç)", () => {
+    const source = {
+      gitSha: "a".repeat(40),
+      branch: "main",
+      dirty: true,
+      dirtyCount: 1,
+      dirtyFiles: ["M Derin_Tarama_Asistan/ui.py"],
+    };
+    const withSource = buildUpdateManifest({ version: "0.4.304", changelog: CHANGELOG, source });
+    expect(withSource.source).toEqual(source);
+    // Parmak izi verilmezse alan UYDURULMAZ (eski yayınlar gibi kalır).
+    const without = buildUpdateManifest({ version: "0.4.304", changelog: CHANGELOG });
+    expect(without.source).toBeUndefined();
+  });
+
   it("devralınan VPE sürümünü taşır", () => {
     const m = buildUpdateManifest({
       version: "0.4.304",

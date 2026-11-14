@@ -29,6 +29,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 VOTEX = HERE.parent.parent
 DTA_SRC = VOTEX / "Derin_Tarama_Asistan"
+
+# Kaynak parmak izi (setup meta'sına yazılır) — aynı klasördeki yardımcı.
+# Modül hem doğrudan (`python build_single_setup.py`) hem de `prepare_installer`
+# tarafından yolla yüklenir; iki durumda da bulunsun.
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from source_fingerprint import fingerprint_line, source_fingerprint  # noqa: E402
 STAGING = HERE / "staging"
 DIST = HERE / "dist"
 # Workspace kökü (C:\votex\target) veya src-tauri/target — hangisi doluysa
@@ -49,7 +56,7 @@ def _resolve_release_dir() -> Path:
 RELEASE = _resolve_release_dir()
 BUNDLE_NSIS = RELEASE / "bundle" / "nsis"
 ISS = HERE / "DFT_Suite.iss"
-PACKAGE_VERSION = "0.4.511"
+PACKAGE_VERSION = "0.4.566"
 
 # Her tauri derlemesi kendi ikili kopyasını bırakır (scripts/snapshot_app_binary.mjs):
 #   elic    → votex-elic.exe      (Votex: GÖRÜNTÜ/CSV/HİBRİT)
@@ -380,6 +387,22 @@ def build_tauri(app_mode: str = APP_MODE_ELIC) -> None:
     run([npm, "run", script], cwd=VOTEX)
 
 
+def write_build_meta(dest: Path, *, root: Path = VOTEX) -> Path:
+    """Kurulan ikilinin YANINA kaynak parmak izi yaz: `build_meta.json`.
+
+    SİSTEM > Güncelleme ekranındaki "Kurulu kaynak" satırı bunu okur (setup'ın
+    kurduğu kod). Kanal güncellemesi aynı dosyayı manifestin parmak iziyle
+    tazeler (`updater::stage_build_meta`) — yoksa ekran setup'ın eski SHA'sını
+    "çalışan kod" diye gösterirdi.
+    """
+    path = dest / "build_meta.json"
+    path.write_text(
+        json.dumps({"source": source_fingerprint(root)}, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return path
+
+
 def stage_votex(
     staging_votex: Path,
     dest_name: str = "Votex.exe",
@@ -402,6 +425,7 @@ def stage_votex(
         )
     log(f"İkili kaynağı: {exe.name} ({exe.stat().st_size / (1024 * 1024):.1f} MB)")
     shutil.copy2(exe, staging_votex / dest_name)
+    write_build_meta(staging_votex)
     # UI assets for some builds
     for name in ("resources",):
         src = release / name
@@ -472,130 +496,6 @@ def stage_prob_engine(dest: Path) -> None:
     log(f"VotexProb motoru stage edildi: {dest / 'VotexProb.exe'}")
 
 
-ARTEMIS_ISS = HERE / "VotexArtemis.iss"
-ARTEMIS_STAGING = HERE / "staging_artemis"
-
-
-def write_artemis_info() -> None:
-    """VotexArtemis ayrı kurulum bilgilendirme metni."""
-    (ARTEMIS_STAGING / "INFO_BEFORE.txt").write_text(
-        f"""VotexArtemis kurulumu (sürüm {PACKAGE_VERSION})
-
-VotexArtemis AYRI BİR PROGRAMDIR:
-  • {chr(123)}autopf{chr(125)}\\VotexArtemis klasörüne kurulur; mevcut
-    DFT Suite / VOTEX / Derin Tarama Asistan kurulumlarına DOKUNMAZ.
-  • Eski kurulum kaldırılmaz; süreçler kapatılmaz.
-  • Kullanıcı verileri %APPDATA%\\VotexArtemis altında ayrı tutulur.
-  • Paket içinde DTA YOKTUR; yerel hesap motoru VotexProb.exe
-    (127.0.0.1:18766) aynı klasöre kurulur.
-  • Gerekli çalışma zamanları (VC++ / WebView2 / Node / Rust) sistemde
-    yoksa sessiz kurulur; varsa atlanır.
-
-Kurulum yönetici izni ister ve birkaç dakika sürebilir.
-Kısayol: masaüstü ve Başlat menüsü → VotexArtemis.
-""",
-        encoding="utf-8",
-    )
-
-
-def build_artemis_setup(args) -> int:
-    """VotexArtemis — ayrı program kurulumu üret.
-
-    DFT Suite akışından farkları:
-    - Yalnız votex.exe + resources stage edilir (DTA yok).
-    - VotexArtemis.exe olarak adlandırılır.
-    - VotexArtemis.iss derlenir: ayrı AppId, {autopf}\\VotexArtemis
-      klasörü, eski kurulumlara dokunmayan [Code] bölümü.
-    - Çıktı: dist/VotexArtemis_Setup_<sürüm>.exe + KURULUM_PAKETLERI.
-    """
-    # Zorunlu: paketleme başlamadan arayüz sağlık kontrolü — Artemis çıktısını denetle
-    ui_health_check(app_mode=APP_MODE_ARTEMIS)
-
-    iscc = find_iscc()
-    log(f"ISCC: {iscc}")
-
-    DIST.mkdir(parents=True, exist_ok=True)
-
-    if ARTEMIS_STAGING.exists():
-        shutil.rmtree(ARTEMIS_STAGING)
-    ARTEMIS_STAGING.mkdir(parents=True)
-
-    rt = HERE / "payload" / "runtimes"
-    if not (rt / "VC_redist.x64.exe").is_file():
-        log("Runtime dosyaları eksik — indiriliyor…")
-        run([sys.executable, str(HERE / "fetch_votex_runtimes.py")])
-    shutil.copytree(rt, ARTEMIS_STAGING / "runtimes")
-
-    if not args.skip_tauri:
-        log("Tauri NSIS / release build (VotexArtemis profili)…")
-        build_tauri(APP_MODE_ARTEMIS)
-    else:
-        log("Tauri build atlandı (--skip-tauri)")
-    build_prob_engine()
-
-    app_stage = ARTEMIS_STAGING / "VotexArtemis"
-    stage_votex(app_stage, dest_name="VotexArtemis.exe", snapshot=ARTEMIS_SNAPSHOT)
-    # Ayrı program kimliği: ikili staging'e doğrudan VotexArtemis.exe adıyla yazıldı
-    src_exe = app_stage / "VotexArtemis.exe"
-    if not src_exe.is_file():
-        raise SystemExit("staging VotexArtemis.exe yok — tauri build çıktısı eksik")
-    log(f"Ayrı program ikilisi hazır: {src_exe.name}")
-
-    # Hesap motoru: DTA yok — Artemis profili motoru (VotexProb.exe) taşır
-    stage_prob_engine(ARTEMIS_STAGING / "ProbEngine")
-
-    write_artemis_info()
-
-    log("Inno Setup derleniyor -> VotexArtemis_Setup.exe...")
-    run([str(iscc), str(ARTEMIS_ISS)], cwd=HERE)
-
-    out = DIST / f"VotexArtemis_Setup_{PACKAGE_VERSION}.exe"
-    if not out.is_file():
-        cands = sorted(
-            DIST.glob("VotexArtemis_Setup*.exe"),
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
-        )
-        if not cands:
-            raise SystemExit(f"VotexArtemis setup üretilemedi: {DIST}")
-        out = cands[0]
-
-    sha256 = hashlib.sha256()
-    with out.open("rb") as setup_file:
-        for chunk in iter(lambda: setup_file.read(1024 * 1024), b""):
-            sha256.update(chunk)
-
-    meta = {
-        "created": datetime.now().isoformat(timespec="seconds"),
-        "version": PACKAGE_VERSION,
-        "output": str(out),
-        "size_bytes": out.stat().st_size,
-        "size_mb": round(out.stat().st_size / (1024 * 1024), 1),
-        "sha256": sha256.hexdigest(),
-        "package": "votex-artemis",
-        "standalone_program": True,
-        "touch_dft_suite": False,
-        "user_action": f"Sadece VotexArtemis_Setup_{PACKAGE_VERSION}.exe çalıştır",
-        "notes": [
-            f"VotexArtemis {PACKAGE_VERSION} — DFT Suite'ten bağımsız ayrı program",
-            "Kurulum: {autopf}\\VotexArtemis · veriler: %APPDATA%\\VotexArtemis",
-            "Runtime'lar koşullu kurulur; mevcut sistem bileşenleri korunur",
-        ],
-    }
-    (DIST / "votex_artemis_setup_meta.json").write_text(
-        json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-
-    kurulum = VOTEX / "KURULUM_PAKETLERI"
-    kurulum.mkdir(parents=True, exist_ok=True)
-    dest = kurulum / f"VotexArtemis_{PACKAGE_VERSION}_Kurulum.exe"
-    shutil.copy2(out, dest)
-    log(f"KURULUM_PAKETLERI: {dest}")
-    log(f"TAMAM: {out} ({meta['size_mb']} MB)")
-    log("Kullanıcıya sadece bu dosyayı verin.")
-    return 0
-
-
 def write_info() -> None:
     (STAGING / "INFO_BEFORE.txt").write_text(
         """DFT Suite kurulumu
@@ -617,15 +517,43 @@ VOTEX ve DTA ayrı programlardır; kısayollar masaüstüne eklenir.
     )
 
 
+def setup_meta(
+    out: Path,
+    sha256_hex: str,
+    *,
+    version: str = PACKAGE_VERSION,
+    root: Path = VOTEX,
+) -> dict:
+    """Setup meta'sı: dosya kimliği + KAYNAK PARMAK İZİ (hangi kod?).
+
+    `source.dirty == False` ise paketin kodu tam olarak `source.gitSha`dadır;
+    `True` ise commit dışındaki değişiklikler `source.dirtyFiles`ta listelenir.
+    Paket içeriği artık mtime/hash tahminine bırakılmaz.
+    """
+    size = out.stat().st_size
+    return {
+        "created": datetime.now().isoformat(timespec="seconds"),
+        "version": version,
+        "output": str(out),
+        "size_bytes": size,
+        "size_mb": round(size / (1024 * 1024), 1),
+        "sha256": sha256_hex,
+        "votex_install_mode": "direct-staging",
+        "nested_tauri_setup": False,
+        "user_action": f"Sadece DFT_Suite_Setup_{version}.exe çalıştır",
+        "notes": [
+            "Legacy3DMag dik çekim → anomali / olası yapı şekilleri",
+            "DTA: PyAudio timeout + yazı-modu, Live 2.5 native-audio",
+            f"VOTEX {version} + Derin Tarama Asistan",
+        ],
+        "source": source_fingerprint(root),
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Tek DFT_Suite_Setup.exe üret")
     ap.add_argument("--skip-tauri", action="store_true")
     ap.add_argument("--skip-fetch", action="store_true")
-    ap.add_argument(
-        "--artemis",
-        action="store_true",
-        help="ayrı program modu: VotexArtemis_Setup üret (DFT Suite'e dokunmayan bağımsız kurulum)",
-    )
     ap.add_argument(
         "--keep-staging",
         action="store_true",
@@ -644,9 +572,6 @@ def main() -> int:
         help="yalnız arayüz sağlık kontrolünü çalıştır (varsayılan: index.html + dist/index.html)",
     )
     args = ap.parse_args()
-    if args.artemis:
-        return build_artemis_setup(args)
-
     if args.check_ui is not None:
         ui_health_check(
             [Path(p) for p in args.check_ui] or None, app_mode=args.app_mode
@@ -728,22 +653,8 @@ def main() -> int:
         for chunk in iter(lambda: setup_file.read(1024 * 1024), b""):
             sha256.update(chunk)
 
-    meta = {
-        "created": datetime.now().isoformat(timespec="seconds"),
-        "version": PACKAGE_VERSION,
-        "output": str(out),
-        "size_bytes": out.stat().st_size,
-        "size_mb": round(out.stat().st_size / (1024 * 1024), 1),
-        "sha256": sha256.hexdigest(),
-        "votex_install_mode": "direct-staging",
-        "nested_tauri_setup": False,
-        "user_action": f"Sadece DFT_Suite_Setup_{PACKAGE_VERSION}.exe çalıştır",
-        "notes": [
-            "Legacy3DMag dik çekim → anomali / olası yapı şekilleri",
-            "DTA: PyAudio timeout + yazı-modu, Live 2.5 native-audio",
-            f"VOTEX {PACKAGE_VERSION} + Derin Tarama Asistan",
-        ],
-    }
+    meta = setup_meta(out, sha256.hexdigest())
+    log(fingerprint_line(meta["source"]))
     (DIST / "setup_meta.json").write_text(
         json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8"
     )
