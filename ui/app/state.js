@@ -139,6 +139,12 @@ export const state = {
   voxelRadarDepthCells: [],
   /** Ölçüm çerçevesi (m): {widthM, lengthM} — ızgara metrajı. */
   voxelRadarFrame: null,
+  /**
+   * KAYITTAN yüklendiyse dosya adı (canlı analiz gelince temizlenir).
+   * Durum satırı "ölçülen" ile "kayıttan"ı ayırır — kayıt da gerçek ölçümdür,
+   * yalnız kaynağı farklıdır.
+   */
+  voxelRadarRecordingLabel: "",
   /** Kompakt dipol invert proxy ayak izi (CAD değil; varsayılan kapalı) */
   legacyInvertProxyVisible: false,
   /** 3D etiket modu: off | badge | full */
