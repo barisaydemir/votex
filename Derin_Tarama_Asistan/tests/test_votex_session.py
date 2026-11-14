@@ -168,6 +168,58 @@ def test_report_button_with_empty_bridge_still_refuses(tmp_path, monkeypatch):
     assert "kayıt yok" in summary
 
 
+def test_background_recorder_records_changing_turns_once_each(tmp_path, monkeypatch):
+    """Arka plan kaydı: her tur bir kez, aynı ölçüm tekrar yazılmaz."""
+    isolate(tmp_path, monkeypatch)
+    import actions.votex_chat as votex_chat
+
+    state = live_state(revision=10)
+    monkeypatch.setattr(votex_chat, "fetch_live_state", lambda: state)
+
+    assert session.capture_live_state() is not None
+    # Aynı ölçüm, yeni panel turu (revision) → tekrar yazılmaz.
+    state["revision"] = 11
+    assert session.capture_live_state() is None
+    # Yeni ölçüm (nokta sayısı değişti) → yazılır.
+    state["revision"] = 12
+    state["scene"]["pointCount"] = 140
+    assert session.capture_live_state() is not None
+    assert len([r for r in session.records() if r.get("kind") == "snapshot"]) == 2
+
+
+def test_recorder_thread_ticks_and_stops(tmp_path, monkeypatch):
+    isolate(tmp_path, monkeypatch)
+    calls: list[int] = []
+
+    def fake_capture():
+        calls.append(1)
+        return None
+
+    recorder = session.LiveSessionRecorder(interval_s=1.0, capture=fake_capture)
+    recorder.start()
+    try:
+        for _ in range(50):
+            if len(calls) >= 2:
+                break
+            import time
+
+            time.sleep(0.05)
+    finally:
+        recorder.stop()
+    assert len(calls) >= 2
+    assert recorder._thread is None
+
+
+def test_recorder_tick_swallows_bridge_errors(tmp_path, monkeypatch):
+    isolate(tmp_path, monkeypatch)
+
+    def boom():
+        raise RuntimeError("kopru yok")
+
+    assert session.LiveSessionRecorder(capture=boom).tick() is None
+    assert session.records() == []
+
+
 def test_empty_note_is_not_recorded(tmp_path, monkeypatch):
     isolate(tmp_path, monkeypatch)
     assert "boş" in session.record_note("   ").lower()

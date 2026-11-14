@@ -2286,6 +2286,16 @@ def main():
                 pass
 
     threading.Thread(target=runner, daemon=True).start()
+
+    # Tarama sırasında CANLI 3D turları oturuma yazılsın (rapor geçmişi).
+    # Köprü kapalıysa kaydedici sessizce boş döner; veri uydurulmaz.
+    try:
+        _session_recorder = votex_session.LiveSessionRecorder()
+        _session_recorder.start()
+        _boot_log("[session] CANLI 3D arka plan kaydı açıldı")
+    except Exception as exc:
+        _boot_log(f"[session] kaydedici açılamadı: {exc}")
+
     ui.root.mainloop()
 
 

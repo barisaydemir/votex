@@ -16,9 +16,10 @@ Sözleşme:
 from __future__ import annotations
 
 import json
+import threading
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from actions.relative_targets import (
     describe_snapshot,
@@ -96,6 +97,31 @@ def has_content(snapshot: dict[str, Any] | None) -> bool:
     return bool(snapshot.get("detections"))
 
 
+def _content_signature(snapshot: dict[str, Any]) -> tuple[Any, ...]:
+    """Aynı ÖLÇÜMÜ tanımlar: panel turu (revision) değişse de sayılar aynıysa
+    tekrar yazılmaz — geri sayım/otomatik analiz 5 s'de bir aynı özeti basıyor."""
+    scene = snapshot.get("scene") if isinstance(snapshot.get("scene"), dict) else {}
+    analysis = snapshot.get("analysis") if isinstance(snapshot.get("analysis"), dict) else {}
+    pose = snapshot.get("pose") if isinstance(snapshot.get("pose"), dict) else {}
+    return (
+        scene.get("pointCount"),
+        scene.get("cells"),
+        scene.get("gridRes"),
+        analysis.get("rows"),
+        analysis.get("detections"),
+        analysis.get("keptCount"),
+        pose.get("xM"),
+        pose.get("yM"),
+    )
+
+
+def _last_content_signature() -> tuple[Any, ...] | None:
+    last = last_snapshot()
+    if isinstance(last, dict) and last.get("schema") == LIVE_STATE_SCHEMA:
+        return _content_signature(last)
+    return None
+
+
 def record_snapshot(snapshot: dict[str, Any] | None, profile: str | None = None) -> str | None:
     """CANLI 3D özetini kaydeder; yazıldıysa dosya yolunu döner."""
     if not isinstance(snapshot, dict) or snapshot.get("schema") not in RECORDABLE_SCHEMAS:
@@ -158,7 +184,56 @@ def capture_live_state() -> str | None:
         return None
     if not has_content(state):
         return None
+    if _content_signature(state) == _last_content_signature():
+        return None
     return record_snapshot(state, state.get("deviceProfile"))
+
+
+# Tarama sırasında arka plan kaydı: 10 s'de bir köprü okunur, ölçüm
+# değişmediyse yazılmaz (aynı tur iki kez oturuma düşmez). Saatlik üst sınır
+# ~360 tur — rapor okunur kalır; analiz 2,5 s'de bir koşsa da her koşu yazılmaz.
+LIVE_RECORD_INTERVAL_S = 10.0
+
+
+class LiveSessionRecorder:
+    """CANLI 3D durumunu arka planda oturuma yazan daemon döngü.
+
+    Veri UYDURULMAZ: köprü kapalıysa/boşsa `capture_live_state` `None` döner.
+    """
+
+    def __init__(
+        self,
+        interval_s: float = LIVE_RECORD_INTERVAL_S,
+        capture: Callable[[], str | None] | None = None,
+    ) -> None:
+        self.interval_s = max(1.0, float(interval_s))
+        self._capture = capture or capture_live_state
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def tick(self) -> str | None:
+        try:
+            return self._capture()
+        except Exception:
+            return None
+
+    def _loop(self) -> None:
+        while not self._stop.wait(self.interval_s):
+            self.tick()
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, name="votex-session-recorder", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout=2.0)
+        self._thread = None
 
 
 def last_snapshot() -> dict[str, Any] | None:
