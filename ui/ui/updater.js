@@ -9,6 +9,7 @@ import { setStatus } from "../app/status.js";
 import { logLine } from "./telemetry.js";
 import { t, tPhrase } from "../i18n/index.js";
 import { sourceLabel, sourceTitle } from "./updateSource.js";
+import { dtaNoteText } from "./updateDtaNote.js";
 
 function paintStatus(st) {
   const badge = $("update-badge");
@@ -38,6 +39,14 @@ function paintStatus(st) {
       : "Kurulu DTA sürümü bilinmiyor (bu kurulumda sürüm işareti yok)";
   }
   if (dtaAvail) dtaAvail.textContent = dtaAv || "—";
+  // DTA adımı atlanıyorsa (geliştirme kopyası) sessiz kalma: sürüm satırı
+  // "yenilenecek" demediğinde operatör NEDENİNİ görmeli.
+  const dtaNote = $("update-dta-note");
+  if (dtaNote) {
+    const noteText = dtaNoteText(st, t);
+    dtaNote.textContent = noteText;
+    dtaNote.hidden = !noteText;
+  }
 
   // Hangi kod çalışıyor? İki cevap ayrı: SEÇİLİ paket (manifest) ve KURULU
   // derleme (yanındaki build_meta.json) — operatör ikisini karşılaştırabilmeli.

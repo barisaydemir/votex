@@ -118,7 +118,7 @@ fn main() -> ExitCode {
         status.available_version.as_deref().unwrap_or("(okunamadı)")
     );
     println!(
-        "   DTA arayüzü: kurulu {} · paket {} · yenilenecek: {}",
+        "   DTA arayüzü: kurulu {} · paket {} · yenilenecek: {}{}",
         status
             .dta_current_version
             .as_deref()
@@ -131,6 +131,11 @@ fn main() -> ExitCode {
             "evet"
         } else {
             "hayır"
+        },
+        if status.dta_skip_reason.as_deref() == Some("devCopy") {
+            " · atlandı: geliştirme kopyası"
+        } else {
+            ""
         }
     );
     // Kaynak parmak izi metni TEK yerde biçimlenir (`ui/ui/updateSource.js`);

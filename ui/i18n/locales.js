@@ -148,6 +148,8 @@ export const tr = {
     package: "Paket:",
     source: "Kaynak:",
     installedSource: "Kurulu kaynak:",
+    dtaSkipDevCopy:
+      "DTA güncellemesi atlandı: bu klasör geliştirme kopyası (depo içinde) — kanal DTA yükü buraya yazılmaz.",
     noPackage: "Paket seçilmedi",
     pick: "Paket seç",
     refresh: "Yenile",
@@ -741,6 +743,8 @@ export const en = {
     package: "Package:",
     source: "Source:",
     installedSource: "Installed source:",
+    dtaSkipDevCopy:
+      "DTA update skipped: this folder is a development copy (inside a repo) — the channel DTA payload is not written here.",
     noPackage: "No package selected",
     pick: "Choose package",
     refresh: "Refresh",

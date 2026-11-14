@@ -133,6 +133,11 @@ pub struct UpdateStatus {
     /// DTA arayüzü bu paketle yenilenecek mi?
     #[serde(default)]
     pub dta_update_available: bool,
+    /// DTA adımı neden ATLANIYOR (`"devCopy"` = depo içindeki geliştirme
+    /// kopyası). Atlanan adımda `dta_update_available` false kalır ve ekran bu
+    /// alanı yazar — "yenilenecek" deyip yükü yazmamak operatörü yanıltıyordu.
+    #[serde(default)]
+    pub dta_skip_reason: Option<String>,
     /// Paketin kaynak parmak izi (eski yayında yok → None).
     #[serde(default)]
     pub source: Option<SourceInfo>,
@@ -254,7 +259,18 @@ pub fn find_package_dir() -> Option<PathBuf> {
 /// derlemenin hem de bir önceki sürümü kuran operatörün gözünden sınar; kararı
 /// yine bu fonksiyon verir (`CURRENT_VERSION` yalnız `probe_status`'ta okunur).
 pub fn probe_dir(dir: &Path, current: &str) -> UpdateStatus {
-    let dta_current = dta_install_dir().as_deref().and_then(read_dta_version);
+    probe_dir_with_target(dir, current, dta_target_from_settings())
+}
+
+/// `probe_dir`'in saf çekirdeği: DTA hedefi dışarıdan verilir (test edilebilir).
+fn probe_dir_with_target(dir: &Path, current: &str, target: DtaTarget) -> UpdateStatus {
+    let dta_current = match &target {
+        DtaTarget::Install(p) => read_dta_version(p),
+        _ => None,
+    };
+    let dta_installable = matches!(&target, DtaTarget::Install(_));
+    let dta_skip_reason =
+        matches!(&target, DtaTarget::DevCopy(_)).then(|| "devCopy".to_string());
     match read_manifest(dir) {
         Ok(m) => {
             let avail = version_newer(&m.version, current);
@@ -262,9 +278,14 @@ pub fn probe_dir(dir: &Path, current: &str) -> UpdateStatus {
                 Some(p) if !p.version.trim().is_empty() && !p.files.is_empty() => {
                     // Sürüm bilinmiyorsa (eski kurulum) güncelleme ÖNERİLİR:
                     // "bilinmiyor" hükmü arayüzü sonsuza kadar güncellememek olurdu.
-                    let newer = match dta_current.as_deref() {
-                        Some(cur) => version_newer(&p.version, cur),
-                        None => true,
+                    let newer = if !dta_installable {
+                        // Geliştirme kopyasına yük yazılmaz: "yenilenecek" deme.
+                        false
+                    } else {
+                        match dta_current.as_deref() {
+                            Some(cur) => version_newer(&p.version, cur),
+                            None => true,
+                        }
                     };
                     (Some(p.version.clone()), newer)
                 }
@@ -291,6 +312,7 @@ pub fn probe_dir(dir: &Path, current: &str) -> UpdateStatus {
                 dta_current_version: dta_current,
                 dta_available_version: dta_available,
                 dta_update_available: dta_newer,
+                dta_skip_reason,
             }
         }
         Err(e) => UpdateStatus {
@@ -304,6 +326,7 @@ pub fn probe_dir(dir: &Path, current: &str) -> UpdateStatus {
             dta_current_version: dta_current,
             dta_available_version: None,
             dta_update_available: false,
+            dta_skip_reason,
             source: None,
             installed_source: installed_source_now(),
         },
@@ -342,6 +365,8 @@ pub fn probe_status() -> UpdateStatus {
             dta_current_version: dta_install_dir().as_deref().and_then(read_dta_version),
             dta_available_version: None,
             dta_update_available: false,
+            dta_skip_reason: matches!(&dta_target_from_settings(), DtaTarget::DevCopy(_))
+                .then(|| "devCopy".to_string()),
             source: None,
             installed_source: installed_source_now(),
         },
@@ -425,34 +450,71 @@ fn is_git_worktree(dir: &Path) -> bool {
         .any(|d| d.join(".git").exists())
 }
 
+/// Ayarın gösterdiği klasörün DTA hedefi olarak sınıfı (saf).
+///
+/// Geliştirme kopyası ile "DTA değil" AYRI sınıflardır: ikisine de yük
+/// yazılmaz, ama ekran yalnız dev kopyada atlamanın nedenini yazar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum DtaTarget {
+    /// Kurulu kopya — kanal DTA yükü buraya yazılır.
+    Install(PathBuf),
+    /// Depo içindeki geliştirme kopyası — yük YAZILMAZ.
+    DevCopy(PathBuf),
+    /// `ui.py` yok ya da yol çözülemedi — DTA hedefi değil.
+    Missing,
+}
+
+fn dta_target(dir: &Path) -> DtaTarget {
+    if !dir.join("ui.py").is_file() {
+        return DtaTarget::Missing;
+    }
+    if is_git_worktree(dir) {
+        return DtaTarget::DevCopy(dir.to_path_buf());
+    }
+    DtaTarget::Install(dir.to_path_buf())
+}
+
 /// DTA yükünün yazılabileceği KURULU klasör mü? (saf; ayar okumaz)
 ///
 /// Kurulum sayılması için `ui.py` olmalı ve klasör git çalışma ağacında
 /// olmamalı — geliştirme kopyası güncellenmez.
 fn dta_install_target(dir: &Path) -> Option<PathBuf> {
-    if !dir.join("ui.py").is_file() || is_git_worktree(dir) {
-        return None;
+    match dta_target(dir) {
+        DtaTarget::Install(dir) => Some(dir),
+        _ => None,
     }
-    Some(dir.to_path_buf())
 }
 
-/// Kurulu DTA klasörü — ayarlardaki başlatma yolundan (`launcher.py`/
-/// `baslat.vbs`) çıkar. Geliştirme kopyası (kendisinde YA DA üst dizinlerinde
-/// `.git` olan kaynak ağacı) GÜNCELLENMEZ: kanal yayını operatörün deposunu
-/// ezmemeli; `ui.py` yoksa da o klasör DTA sayılmaz.
-pub fn dta_install_dir() -> Option<PathBuf> {
+/// Ayarlardaki DTA başlatma yolundan hedef sınıfı.
+fn dta_target_from_settings() -> DtaTarget {
     let s = load_settings();
     let raw = s.dta_launch_path.trim();
     if raw.is_empty() {
-        return None;
+        return DtaTarget::Missing;
     }
-    let path = crate::app_settings::resolve_launch_path(raw).ok()?;
+    let Ok(path) = crate::app_settings::resolve_launch_path(raw) else {
+        return DtaTarget::Missing;
+    };
     let dir = if path.is_dir() {
         path
     } else {
-        path.parent()?.to_path_buf()
+        match path.parent() {
+            Some(parent) => parent.to_path_buf(),
+            None => return DtaTarget::Missing,
+        }
     };
-    dta_install_target(&dir)
+    dta_target(&dir)
+}
+
+/// Kurulu DTA klasörü — kanal yükünün yazılacağı yer. Geliştirme kopyası
+/// (kendisinde YA DA üst dizinlerinde `.git` olan kaynak ağacı) GÜNCELLENMEZ:
+/// kanal yayını operatörün deposunu ezmemeli; `ui.py` yoksa da o klasör DTA
+/// sayılmaz.
+pub fn dta_install_dir() -> Option<PathBuf> {
+    match dta_target_from_settings() {
+        DtaTarget::Install(dir) => Some(dir),
+        _ => None,
+    }
 }
 
 /// Kurulu derlemenin kaynak parmak izi — ikilinin yanındaki `build_meta.json`.
@@ -1003,6 +1065,63 @@ mod tests {
         // ui.py yoksa kurulum değil.
         let empty = tmp("dta-noui");
         assert_eq!(dta_install_target(&empty), None);
+    }
+
+    #[test]
+    fn dev_copy_skips_the_dta_update_and_says_why() {
+        let repo = tmp("skip-repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        let dta = repo.join("Derin_Tarama_Asistan");
+        fs::create_dir_all(&dta).unwrap();
+        fs::write(dta.join("ui.py"), "x\n").unwrap();
+
+        let pkg = tmp("skip-pkg");
+        let manifest = manifest_with("0.4.568", serde_json::json!({ "ui.py": "abc" }));
+        fs::write(
+            pkg.join("manifest.json"),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+
+        let st = probe_dir_with_target(&pkg, "0.4.568", dta_target(&dta));
+        // Paketteki DTA sürümü GÖRÜNÜR (operatör neyin atlandığını bilir) ...
+        assert_eq!(st.dta_available_version.as_deref(), Some("0.4.568"));
+        // ... ama "yenilenecek" DEMEZ ve nedenini yazar.
+        assert!(!st.dta_update_available);
+        assert_eq!(st.dta_skip_reason.as_deref(), Some("devCopy"));
+        assert!(st.dta_current_version.is_none());
+    }
+
+    #[test]
+    fn installed_dta_reports_the_update_without_a_skip_reason() {
+        let dta = tmp("inst-ok");
+        assert!(
+            !is_git_worktree(&dta),
+            "test ortamı: geçici klasörün üst dizinlerinde .git olmamalı"
+        );
+        fs::write(dta.join("ui.py"), "x\n").unwrap();
+
+        let pkg = tmp("inst-pkg");
+        let manifest = manifest_with("0.4.568", serde_json::json!({ "ui.py": "abc" }));
+        fs::write(
+            pkg.join("manifest.json"),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+
+        let st = probe_dir_with_target(&pkg, "0.4.568", dta_target(&dta));
+        assert_eq!(st.dta_skip_reason, None);
+        assert!(
+            st.dta_update_available,
+            "sürüm işareti yoksa güncelleme önerilir"
+        );
+        assert_eq!(st.dta_available_version.as_deref(), Some("0.4.568"));
+
+        // Sürüm işareti paketle aynıysa güncelleme yok (kapı değişmedi).
+        fs::write(dta.join("dta_ui_version.txt"), "0.4.568\n").unwrap();
+        let st = probe_dir_with_target(&pkg, "0.4.568", dta_target(&dta));
+        assert!(!st.dta_update_available);
+        assert_eq!(st.dta_current_version.as_deref(), Some("0.4.568"));
     }
 
     #[test]
