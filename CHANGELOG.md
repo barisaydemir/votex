@@ -1,3 +1,10 @@
+## 0.4.571 — 14 Kasım 2026
+
+### CANLI 3D kendiliğinden tazelenir; birleşik gövde çerçevesi, DTA kılavuzu, otomatik kayıt, tablet rayı
+
+- Sahne ve eş zamanlı analiz artık |B| imzası değişince kendiliğinden tazeleniyor; birleşik boşluk gövdeleri 3B'de camgöbeği çerçeveyle çiziliyor.
+- CANLI 3D ilk canlı turunda oturum kaydı açılıyor; panel ölçülen durumdan DTA kılavuz satırı basıyor; saha/tablet kipi yalnız CANLI 3D rayını bırakıyor.
+
 ## 0.4.570 — 14 Kasım 2026
 
 ### VOTEX raporu CANLI 3D durumunu okur; PID eşleşmesi düzeltildi

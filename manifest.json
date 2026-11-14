@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.570",
-  "votexVersion": "0.4.570",
+  "version": "0.4.571",
+  "votexVersion": "0.4.571",
   "vpeVersion": "",
   "releasedAt": "2026-11-14",
   "notes": [
-    "VOTEX raporu CANLI 3D durumunu okur; PID eşleşmesi düzeltildi",
-    "RAPOR düğmesi köprüdeki güncel CANLI 3D durumunu kaydedip rapor üretiyor; oturum kaydı votex_live_state şemasını (tur, sahne, analiz, boşluk, konum) kabul ediyor.",
-    "PID ile yakalama düzeltildi: başlık yardımcısının gölgelenmesi kaldırıldı; iki VOTEX açıkken yanlış pencerenin sayıları doğrulanmış gibi sunulmuyor."
+    "CANLI 3D kendiliğinden tazelenir; birleşik gövde çerçevesi, DTA kılavuzu, otomatik kayıt, tablet rayı",
+    "Sahne ve eş zamanlı analiz artık |B| imzası değişince kendiliğinden tazeleniyor; birleşik boşluk gövdeleri 3B'de camgöbeği çerçeveyle çiziliyor.",
+    "CANLI 3D ilk canlı turunda oturum kaydı açılıyor; panel ölçülen durumdan DTA kılavuz satırı basıyor; saha/tablet kipi yalnız CANLI 3D rayını bırakıyor."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "1f9b104ae27be5e9d1f2ecfd2ed8700b027b514c",
+    "gitSha": "baff58c8c400f404a1f97c177336b9aead19d51b",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 10,
@@ -33,9 +33,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.570",
+  "dtaVersion": "0.4.571",
   "dtaUi": {
-    "version": "0.4.570",
+    "version": "0.4.571",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -70,7 +70,7 @@
       "actions/votex_chat.py": "7481f45b2ce795b3f4c5f95a0feea077caec2dc3706b3a1b9b7463eee2374046",
       "actions/votex_guide.py": "ff846349104af883acf62095fda175818f1abb8523c356f34aefa109f6fcde2e",
       "actions/votex_live_state.py": "3319306725e783d9ca9dde1ea2e66293badae17d4eb378f3317ba483e599fb6c",
-      "actions/votex_session.py": "069ea313cc534e12fd72a39af81d0f184cdca8aa2c41fe08a116d761062f0786",
+      "actions/votex_session.py": "6f5f7c9a0f46365824391136cc149cc11679578db3b74d2c5ea0de719808e267",
       "actions/votex_vision.py": "c159bd257b160b758187485151eec66b3d227a6635fdba4d4709a521b489368f",
       "actions/weather.py": "c6f640ffb456ddb02fa5e8b6067b9031f41c8947f9c7c01854631906b155bf9e",
       "actions/whatsapp.py": "482162dfe9738681952642eab7a65b2d681c9d2e0ac2339db8243bfff2ed6909",
@@ -85,7 +85,7 @@
       "dta_layout.py": "0be4a32024bdeceeac9abc317c7a46c8e72ddc184b753605ed728bef4e546888",
       "dta_user_data.py": "8d73897728e9fa9aeaf39134dc50956075051f8596c3f76b4bf1436a08fe33ee",
       "launcher.py": "0a7be6e870ea29e9f6c3cd739b1026b3b4a83aac3763e18baae041009e7602be",
-      "main.py": "a8e770432f07552fe5ad6abd9407d2adbbc640b9a1faa31471c761645fbb229d",
+      "main.py": "b2252b701ff18061ba9d72e6d14f7f35e17bfd4eb60fb345870c696535ce0560",
       "memory/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "memory/memory_manager.py": "708420729bd59eef287f723e36a3c81befac554ff682157d613b09313148c186",
       "ui.py": "aef645c6d6ed52b9a3f6fcefad21fb05eb2ffe3bbac4abf60384b5a7c43431da"
