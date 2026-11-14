@@ -330,6 +330,7 @@ load_memory = update_memory = delete_memory = format_memory_for_prompt = None  #
 load_profile_memory = update_profile_memory = delete_profile_memory = None  # type: ignore
 sys_info = None  # type: ignore
 analyze_votex_screen = None  # type: ignore
+votex_comment_payload = None  # type: ignore
 guide_votex = None  # type: ignore
 get_navigation_guidance = get_survey_status = mark_survey_corner = start_survey = None  # type: ignore
 check_tool_allowed = record_tool_usage = None  # type: ignore
@@ -365,7 +366,7 @@ def _load_heavy_runtime() -> None:
     global pyaudio, genai, types
     global load_memory, update_memory, delete_memory, format_memory_for_prompt
     global load_profile_memory, update_profile_memory, delete_profile_memory
-    global sys_info, analyze_votex_screen
+    global sys_info, analyze_votex_screen, votex_comment_payload
     global guide_votex
     global get_navigation_guidance, get_survey_status, mark_survey_corner, start_survey
     global check_tool_allowed, record_tool_usage, FORMAT
@@ -400,6 +401,8 @@ def _load_heavy_runtime() -> None:
 
     from actions.votex_vision import analyze_votex_screen as _avs
     analyze_votex_screen = _avs
+    from actions.votex_vision import votex_comment_payload as _vcp
+    votex_comment_payload = _vcp
     from actions.votex_guide import guide_votex as _gv
     guide_votex = _gv
     try:
@@ -801,7 +804,9 @@ def load_system_prompt(device_profile: str | None = None) -> str:
         "analyze_votex_screen kullan; guide_votex yalnız VOTEX profilinde kullanılabilir. "
         "Cihaz/profil adı anma ('Artemis', 'Legacy 3D MAG', 'Legacy3DMAG', 'MAG'); "
         "ekranı 'VOTEX ekranı' diye an ve ekran yorumunu 'VOTEX ekranında yorum yaptım.' "
-        "cümlesiyle başlat.\n\n"
+        "cümlesiyle başlat. analyze_votex_screen yanıtı 'spoken' ve 'detail' alanları döner: "
+        "sesli yanıtta YALNIZ 'spoken' alanını aynen oku (markdown'sız 2-3 cümle); 'detail' "
+        "tam rapordur, kendiliğinden okuma — yalnız kullanıcı ayrıntı isterse özetle.\n\n"
         f"{marker}\n{legacy}"
         + VOTEX_LIVE_RULES
     )
@@ -1532,6 +1537,8 @@ class JarvisLive:
                 result = r or "Ekran analizi tamamlandi."
                 if r and not self._result_looks_like_error(r):
                     record_tool_usage(name)
+                    # Sesli yanıt kısa (`spoken`), tam rapor `detail` alanında.
+                    result = votex_comment_payload(r)
 
             elif name == "guide_votex":
                 r = await loop.run_in_executor(

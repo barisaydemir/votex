@@ -93,8 +93,11 @@ def test_gemini_path_forwards_view_context_into_prompt(monkeypatch, tmp_path):
 
     seen: dict = {}
 
-    def fake_prompt(query, title, structured=None, device_context=None, view_context=None):
+    def fake_prompt(
+        query, title, structured=None, device_context=None, view_context=None, live_facts=None
+    ):
         seen["view_context"] = view_context
+        seen["live_facts"] = live_facts
         return "prompt"
 
     class _FakeModels:
