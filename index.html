@@ -2113,6 +2113,21 @@
             </summary>
             <div class="dta-settings" id="radar-panel">
               <div id="radar-status" style="font-size:0.62rem;color:var(--muted);">Ölçüm bekleniyor…</div>
+              <!-- RENK AÇIKLAMASI: haritanın okunuşu. Renklerin kaynağı
+                   `ui/viewer/voxelDepthCloud.js` (derinlik paleti + ANOMALY_COLORS);
+                   buradaki kutular yalnız örnek renkdir, ikinci hesap yok. -->
+              <div id="radar-legend" title="Derinlik: sığ sıcak → derin soğuk · İşaretler: boşluk camgöbeği, metal kırmızı" style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;font-size:0.56rem;color:var(--muted);margin-top:0.3rem;">
+                <span style="display:inline-flex;align-items:center;gap:0.25rem;">
+                  <span style="width:42px;height:8px;border-radius:2px;background:linear-gradient(90deg,#ffb82e,#66d947,#40bfa1,#2672e0);"></span>
+                  Derinlik: sığ → derin
+                </span>
+                <span style="display:inline-flex;align-items:center;gap:0.25rem;">
+                  <span style="width:8px;height:8px;border-radius:50%;background:#33d9ff;"></span>Boşluk
+                </span>
+                <span style="display:inline-flex;align-items:center;gap:0.25rem;">
+                  <span style="width:8px;height:8px;border-radius:50%;background:#ff521f;"></span>Metal
+                </span>
+              </div>
               <div class="btn-row" style="margin-top:0.45rem;">
                 <button type="button" id="radar-layer-toggle" class="mil compact">Katmanı kapat</button>
                 <button type="button" id="radar-load-recording" class="mil compact" title="Oturum kaydını üretim zincirinden geçirip gerçek derinlik bulutunu kurar">Kayıttan yükle</button>

@@ -549,8 +549,9 @@ export function addVoxelRadar(options = {}) {
       totalPoints: anomalyPoints.count,
       kinds: anomalyPoints.kinds,
     };
+    // `ShaderMaterial.clone()` uniform'ları zaten kopyalar — taban malzemenin
+    // nokta boyu/eşiği bozulmaz.
     const anomalyMaterial = material.clone();
-    anomalyMaterial.uniforms = THREE.UniformsUtils.clone(material.uniforms);
     anomalyMaterial.uniforms.uPointSize.value = merged.pointSize * 1.9;
     anomalyMaterial.uniforms.uThreshold.value = 0;
     const anomalyMesh = new THREE.Points(anomalyGeometry, anomalyMaterial);

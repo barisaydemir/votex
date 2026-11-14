@@ -100,6 +100,7 @@ function cellMetres(cell, frame = null) {
  * Hücre yoksa `null` döner (uydurma çerçeve yok).
  *
  * @param {Array} depthCells
+ * @param {{widthM?:number, lengthM?:number}|null} [frame] normalize hücreleri metreye çeviren çerçeve
  * @param {{padM?:number, minM?:number}} [options]
  * @returns {{widthM:number, lengthM:number, centerX:number, centerY:number, count:number}|null}
  */
@@ -139,7 +140,7 @@ export function measuredExtent(depthCells = [], frame = null, { padM = 0.5, minM
  *   extent?: {widthM?:number, lengthM?:number}|null}} options
  * @returns {{count:number, positions:Float32Array, colors:Float32Array,
  *   intensities:Float32Array, widthM:number, lengthM:number,
- *   peakDepthM:number, maxAbs:number, centerX:number, centerY:number}}
+ *   peakDepthM:number, maxAbs:number}}
  */
 export function buildDepthCloudData({ depthCells = [], frame = null, center = null, extent = null } = {}) {
   const list = (Array.isArray(depthCells) ? depthCells : []).filter((cell) => {
@@ -194,7 +195,7 @@ export function buildDepthCloudData({ depthCells = [], frame = null, center = nu
     intensities[i] = maxAbs > 0 ? Math.min(1, abs / maxAbs) : 0;
   });
 
-  return { count, positions, colors, intensities, widthM, lengthM, peakDepthM, maxAbs, centerX, centerY };
+  return { count, positions, colors, intensities, widthM, lengthM, peakDepthM, maxAbs };
 }
 
 /** Anomali renkleri: boşluk SOĞUK camgöbeği, metal SICAK kırmızı-turuncu. */
