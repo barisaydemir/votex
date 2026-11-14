@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   ANOMALY_COLORS,
+  DEPTH_BAND_MID_M,
+  DEPTH_BAND_SHALLOW_M,
   DEPTH_CLOUD_MIN_DEPTH_M,
   buildAnomalyPoints,
   buildDepthCloudData,
+  depthBandLegendText,
   depthCellsFromAnalysis,
   depthColor,
   measuredExtent,
@@ -84,6 +87,13 @@ describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
     expect(cloud.count).toBe(0);
     expect(cloud.positions).toHaveLength(0);
     expect(cloud.peakDepthM).toBe(0);
+  });
+
+  it("legend derinlik bantları sabitlerden gelir (ikinci eşik listesi yok)", () => {
+    // Metin doğrudan dışa açılan sabitlerle kurulur: biri değişirse etiket de değişir.
+    expect(depthBandLegendText()).toBe(
+      `sığ 0–${DEPTH_BAND_SHALLOW_M} m · orta ${DEPTH_BAND_SHALLOW_M}–${DEPTH_BAND_MID_M} m · derin ${DEPTH_BAND_MID_M} m+`,
+    );
   });
 
   it("harita ölçüsü ÖLÇÜLEN yayılımdan büyür/küçülür", () => {

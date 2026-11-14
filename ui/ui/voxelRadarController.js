@@ -22,7 +22,7 @@ import {
   getVoxelRadarStats,
   VOXEL_MODES,
 } from "../viewer/voxelRadarEngine.js";
-import { depthCellsFromAnalysis } from "../viewer/voxelDepthCloud.js";
+import { depthBandLegendText, depthCellsFromAnalysis } from "../viewer/voxelDepthCloud.js";
 import { isTauriRuntime, loadSessionRecording, pickSessionRecording } from "../api/tauri.js";
 
 /** Ham bayt → base64 (tarayıcı kayıt seçimi; Rust okuyucusunun yerine). */
@@ -158,6 +158,9 @@ export function syncVoxelRadarUi(get = (id) => document.getElementById(id)) {
   // Radar panelinin durum satırı (ayrı sekme) — kaynak ve hücre sayısı.
   const statusEl = get("radar-status");
   if (statusEl) statusEl.textContent = voxelRadarSourceStatus();
+  // Legend derinlik bantları: metre sınırları TEK kaynaktan (`voxelDepthCloud`).
+  const bandsEl = get("radar-legend-depth-bands");
+  if (bandsEl) bandsEl.textContent = depthBandLegendText();
   // Sekme panelindeki katman düğmesi (HUD'ı kapatınca yeniden açma yolu).
   const layerBtn = get("radar-layer-toggle");
   if (layerBtn) layerBtn.textContent = active ? "Katmanı kapat" : "Katmanı aç";

@@ -24,6 +24,18 @@ export const DEPTH_BAND_SHALLOW_M = 3;
 export const DEPTH_BAND_MID_M = 10;
 
 /**
+ * Haritanın derinlik bandı etiketi (tek kaynak: yukarıdaki sabitler).
+ * Panel kendi metre sınırlarını YAZMAZ; metni buradan okur.
+ *
+ * @returns {string} ör. `sığ 0–3 m · orta 3–10 m · derin 10 m+`
+ */
+export function depthBandLegendText() {
+  const shallow = Number(DEPTH_BAND_SHALLOW_M).toLocaleString("tr-TR");
+  const mid = Number(DEPTH_BAND_MID_M).toLocaleString("tr-TR");
+  return `sığ 0–${shallow} m · orta ${shallow}–${mid} m · derin ${mid} m+`;
+}
+
+/**
  * Sığ → derin renk paleti (RGB 0..1). Isı haritası dili: sıcak = sığ.
  * @param {number} depthM
  * @returns {[number, number, number]}
