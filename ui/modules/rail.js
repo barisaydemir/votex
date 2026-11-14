@@ -307,6 +307,16 @@ export async function setModule(name) {
   // kendiliğinden açılmaz. (CANLI 3D düğmeleri bu nedenle aşamadan kaldırıldı.)
   if (name === "radar") {
     try {
+      // Radar sekmesi CANLI 3D'nin ÖLÇÜM HATTINI kullanır: 12 kanal monitörü
+      // ve derinlik hücreleri aynı akış aboneliğinden gelir. Panel bağlı
+      // değilse bağlanır (`bindLivePanel` idempotent) — ikinci bir ölçüm yolu
+      // kurulmaz. Radar dünyası çizilmediği için CANLI 3D sahnesi görünmez.
+      const { bindLivePanel } = await import("../live/livePanel.js");
+      bindLivePanel();
+    } catch (e) {
+      console.warn("[Rail] 3D Radar ölçüm paneli bağlanamadı:", e);
+    }
+    try {
       const { openVoxelRadarPanel } = await import("../ui/voxelRadarController.js");
       openVoxelRadarPanel();
     } catch (e) {

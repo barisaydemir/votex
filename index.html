@@ -1935,39 +1935,6 @@
                 <button type="button" id="btn-live-angle-oblique" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Eğik 45° — kabartı okunur, harita ekrana oturur">Eğik 45°</button>
                 <button type="button" id="btn-live-angle-side" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Yana yakın bakış — kesit görünümü">Yan</button>
               </div>
-              <!-- 📊 12 KANAL CANLI TEŞHİS MONİTÖRÜ: gelen 12 alanın anlık değerleri,
-                   min/max aralığı, sıfırlama (tare) delta farkı ve 3 vektör bileşkesi
-                   (eğim · manyetik · pusula). Karar ui/live/channelMonitor.js'te. -->
-              <div class="live-monitor-card" id="live-channel-monitor-card">
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.35rem;">
-                  <div style="font-size:0.68rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:0.3rem;">
-                    <span>📊 12 Kanal Monitör</span>
-                    <span id="live-channel-monitor-count" style="font-size:0.56rem;color:var(--muted);font-weight:normal;">0 paket</span>
-                  </div>
-                  <div style="display:flex;gap:0.25rem;">
-                    <button type="button" id="btn-channel-tare" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Mevcut değerleri sıfır kabul et — değişimleri Δ farkı olarak göster">⟲ Sıfırla (Tare)</button>
-                    <button type="button" id="btn-channel-pause" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Ekranı dondur / devam et">⏸ Dondur</button>
-                    <button type="button" id="btn-channel-reset" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Min / Max kayıtlarını sıfırla">⌫ Min/Max</button>
-                  </div>
-                </div>
-                <!-- Vektör Bileşkeleri (Türetilen Normlar) -->
-                <div id="live-channel-vectors" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.25rem;margin-bottom:0.35rem;">
-                  <div id="vec-tilt" class="channel-vec-box" title="Eğim normu ~1000 ise 1g yerçekimi ivmesidir, konum DEĞİLDİR">
-                    <span class="vec-label">📐 Eğim (#2,#3)</span>
-                    <span class="vec-val" id="val-vec-tilt">—</span>
-                  </div>
-                  <div id="vec-mag" class="channel-vec-box" title="Manyetik anomali şiddeti (#4,#5,#6) — metaller ve mıknatıs sıçratır">
-                    <span class="vec-label">🧲 Manyetik (#4-6)</span>
-                    <span class="vec-val" id="val-vec-mag">—</span>
-                  </div>
-                  <div id="vec-orient" class="channel-vec-box" title="Sabit büyüklüklü yön/pusula normu (#7,#8,#9)">
-                    <span class="vec-label">🧭 Yön (#7-9)</span>
-                    <span class="vec-val" id="val-vec-orient">—</span>
-                  </div>
-                </div>
-                <!-- 12 Kanal Izgarası -->
-                <div id="live-channel-grid" class="live-channel-grid"></div>
-              </div>
 
               <!-- ÇERÇEVE + YERLEŞİM AYNI SATIRDA (kart yüksekliği artmasın):
                    çerçeve cümlesi `liveStream.liveFrameNoteText`ten (kendi ölçülmüş
@@ -2116,6 +2083,40 @@
                 <button type="button" id="radar-layer-toggle" class="mil compact">Katmanı kapat</button>
                 <button type="button" id="radar-load-recording" class="mil compact" title="Oturum kaydını üretim zincirinden geçirip gerçek derinlik bulutunu kurar">Kayıttan yükle</button>
                 <input type="file" id="radar-recording-file" accept=".bin,application/octet-stream" hidden />
+              </div>
+              <!-- 📊 12 KANAL CANLI TEŞHİS MONİTÖRÜ (RADAR sekmesinde): gelen 12
+                   alanın anlık değerleri, min/max aralığı, sıfırlama (tare) delta
+                   farkı ve 3 vektör bileşkesi (eğim · manyetik · pusula). Tek
+                   ölçüm/çizim kaynağı ui/live/channelMonitor.js — kopyası yok. -->
+              <div class="live-monitor-card" id="live-channel-monitor-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.35rem;">
+                  <div style="font-size:0.68rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:0.3rem;">
+                    <span>📊 12 Kanal Monitör</span>
+                    <span id="live-channel-monitor-count" style="font-size:0.56rem;color:var(--muted);font-weight:normal;">0 paket</span>
+                  </div>
+                  <div style="display:flex;gap:0.25rem;">
+                    <button type="button" id="btn-channel-tare" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Mevcut değerleri sıfır kabul et — değişimleri Δ farkı olarak göster">⟲ Sıfırla (Tare)</button>
+                    <button type="button" id="btn-channel-pause" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Ekranı dondur / devam et">⏸ Dondur</button>
+                    <button type="button" id="btn-channel-reset" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Min / Max kayıtlarını sıfırla">⌫ Min/Max</button>
+                  </div>
+                </div>
+                <!-- Vektör Bileşkeleri (Türetilen Normlar) -->
+                <div id="live-channel-vectors" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.25rem;margin-bottom:0.35rem;">
+                  <div id="vec-tilt" class="channel-vec-box" title="Eğim normu ~1000 ise 1g yerçekimi ivmesidir, konum DEĞİLDİR">
+                    <span class="vec-label">📐 Eğim (#2,#3)</span>
+                    <span class="vec-val" id="val-vec-tilt">—</span>
+                  </div>
+                  <div id="vec-mag" class="channel-vec-box" title="Manyetik anomali şiddeti (#4,#5,#6) — metaller ve mıknatıs sıçratır">
+                    <span class="vec-label">🧲 Manyetik (#4-6)</span>
+                    <span class="vec-val" id="val-vec-mag">—</span>
+                  </div>
+                  <div id="vec-orient" class="channel-vec-box" title="Sabit büyüklüklü yön/pusula normu (#7,#8,#9)">
+                    <span class="vec-label">🧭 Yön (#7-9)</span>
+                    <span class="vec-val" id="val-vec-orient">—</span>
+                  </div>
+                </div>
+                <!-- 12 Kanal Izgarası -->
+                <div id="live-channel-grid" class="live-channel-grid"></div>
               </div>
             <div id="stage-voxel-radar-hud" class="voxel-radar-hud in-panel" hidden>
               <!-- Üst Telemetri Başlığı -->
