@@ -277,7 +277,8 @@ def analyze_votex_screen(
 
     try:
         for cand in candidates:
-            ok, detail, payload = capture_window(cand)
+            # Yalnız VOTEX penceresi: DTA/terminal kareyi kirletmesin.
+            ok, detail, payload = capture_window(cand, clip_to_window=True)
             if ok:
                 image_path = Path(str(payload.get("image_path", "")))
                 window_title = str(payload.get("window_title", "") or cand).strip()

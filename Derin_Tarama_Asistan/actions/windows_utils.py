@@ -544,6 +544,15 @@ def _capture_hwnd_printwindow(hwnd: int):
     return image
 
 
+def _looks_blank(image) -> bool:
+    """Kare neredeyse tek renk mi? (PrintWindow bazen boş bitmap döndürür)"""
+    try:
+        lo, hi = image.convert("L").getextrema()
+        return hi - lo < 8
+    except Exception:
+        return False
+
+
 def _log_capture(msg: str) -> None:
     try:
         log = Path(__file__).resolve().parent.parent / "logs" / "capture.log"
@@ -554,10 +563,19 @@ def _log_capture(msg: str) -> None:
         pass
 
 
-def capture_window(target: str = "active_window", output_path: Path | None = None) -> tuple[bool, str, dict]:
-    """
-    ELIC analizi icin TAM ekran kadraji.
-    Once sanal masaustu / birincil ekranin tamamı — pencere rect ile kirpma YOK.
+def capture_window(
+    target: str = "active_window",
+    output_path: Path | None = None,
+    *,
+    clip_to_window: bool = False,
+) -> tuple[bool, str, dict]:
+    """Ekran kadraji.
+
+    `clip_to_window=False` (varsayilan, ELIC): sanal masaustunun TAMAMI —
+    referans Snipping Tool goruntusu gibi, pencere rect'iyle kirpma YOK.
+    `clip_to_window=True` (VOTEX yorumu): once yalniz hedef pencerenin
+    dikdortgeni denenir; DTA/terminal gibi arka plan goruntuye girmez.
+    Kirpma alinamazsa tam ekran zincirine dusulur (detay "window_crop_*").
     """
     try:
         from PIL import ImageGrab
@@ -572,22 +590,64 @@ def capture_window(target: str = "active_window", output_path: Path | None = Non
         method = ""
         used_bounds: tuple[int, int, int, int] | None = None
 
-        # 1) Her zaman tam ekran (referans Snipping Tool resmi gibi)
-        full = _virtual_screen_rect()
-        for name, grabber in (
-            ("virtual_bitblt", lambda b: _capture_screen_rect(b)),
-            ("virtual_imagegrab", lambda b: ImageGrab.grab(bbox=b, all_screens=True)),
-        ):
+        # 0) Yalniz pencere (VOTEX): arka plan pencereleri kadraja sokma.
+        if clip_to_window and IS_WINDOWS and hwnd:
+            # 0a) PrintWindow: pencere başka pencerenin ALTINDA olsa da KENDİ
+            # içeriğini çizer — bitblt ekranı okur, örtülen kısmı yanlış alır.
             try:
-                image = grabber(full)
-                if image is not None and min(image.size) >= 64:
-                    method = name
-                    used_bounds = full
-                    break
-                image = None
+                shot = _capture_hwnd_printwindow(hwnd)
+                if shot is not None and min(shot.size) >= 64 and not _looks_blank(shot):
+                    image = shot
+                    method = "window_crop_printwindow"
+                    used_bounds = _window_rect(hwnd)
+                else:
+                    _log_capture(f"window_crop_printwindow bos/uygun degil ({target!r})")
             except Exception as exc:
-                _log_capture(f"{name} fail: {exc}")
+                _log_capture(f"window_crop_printwindow fail: {exc}")
                 image = None
+            # 0b) Pencereyi öne getirip ekrandan kes.
+            if image is None:
+                try:
+                    raise_window_topmost(window_title or target, steal_focus=True)
+                    time.sleep(0.25)
+                except Exception as exc:
+                    _log_capture(f"one getirme fail: {exc}")
+                bounds = _window_rect(hwnd)
+                if bounds:
+                    for name, grabber in (
+                        ("window_crop_bitblt", lambda b: _capture_screen_rect(b)),
+                        ("window_crop_imagegrab", lambda b: ImageGrab.grab(bbox=b, all_screens=True)),
+                    ):
+                        try:
+                            image = grabber(bounds)
+                            if image is not None and min(image.size) >= 64:
+                                method = name
+                                used_bounds = bounds
+                                break
+                            image = None
+                        except Exception as exc:
+                            _log_capture(f"{name} fail: {exc}")
+                            image = None
+            if image is None:
+                _log_capture(f"kirpma alinamadi ({target!r}) — tam ekrana dusuldu")
+
+        # 1) Tam ekran (varsayilan; kirpma istenmediyse ya da basarisizsa)
+        if image is None:
+            full = _virtual_screen_rect()
+            for name, grabber in (
+                ("virtual_bitblt", lambda b: _capture_screen_rect(b)),
+                ("virtual_imagegrab", lambda b: ImageGrab.grab(bbox=b, all_screens=True)),
+            ):
+                try:
+                    image = grabber(full)
+                    if image is not None and min(image.size) >= 64:
+                        method = name
+                        used_bounds = full
+                        break
+                    image = None
+                except Exception as exc:
+                    _log_capture(f"{name} fail: {exc}")
+                    image = None
 
         # 2) ImageGrab tüm ekranlar (bbox yok)
         if image is None:
@@ -657,6 +717,7 @@ def capture_window(target: str = "active_window", output_path: Path | None = Non
             "window_title": window_title,
             "bounds": {"width": w, "height": h, "rect": list(used_bounds) if used_bounds else []},
             "detail": method or "fullscreen",
+            "clip": "window" if method.startswith("window_crop") else "screen",
         }
     except Exception as exc:
         _log_capture(f"ERR {exc}")
