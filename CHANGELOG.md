@@ -1,3 +1,10 @@
+## 0.4.567 — 14 Kasım 2026
+
+### Temiz agactan yayin: kaynak izi tek commit'e bagli
+
+- 0.4.566 kirli agactan derlenmisti (manifest source.dirty=true, 319 dosya). 0.4.567 ayni kodu temiz agactan derler: manifest source.dirty=false ve gitSha tek bir commit'i gosterir, boylece 'hangi kod calisiyor' sorusu tahmine kalmaz.
+- Yerel birikim de commit'lendi (canli katman, DTA modulleri, olcum betikleri); agir olcum artefaktlari ve .aethon_keys ignore'da.
+
 ## 0.4.566 — 14 Kasım 2026
 
 ### Kaynak parmak izi: paket ve kurulu derleme

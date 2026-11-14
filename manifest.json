@@ -1,52 +1,40 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.566",
-  "votexVersion": "0.4.566",
+  "version": "0.4.567",
+  "votexVersion": "0.4.567",
   "vpeVersion": "",
   "releasedAt": "2026-11-14",
   "notes": [
-    "Kaynak parmak izi: paket ve kurulu derleme",
-    "Kanal manifesti ve setup meta'lari artik kaynak parmak izi tasiyor (git SHA + kirli agac: dirty/dirtyCount/dirtyFiles); 'bu paket hangi kodu iceriyor' sorusu mtime/hash tahminine kalmiyor.",
-    "SISTEM > Guncelleme'de iki satir: secili paketin 'Kaynak:' izi ve KURULU derlemenin 'Kurulu kaynak:' izi (yanindaki build_meta.json'dan; kanal uygulamasi dosyayi manifestin iziyle tazeler). Parmak izi yoksa '—'.",
-    "Olcum: sourceFingerprint 5 + updateSource 6 + test_prepare_installer 14 + updater.rs 7; npm run test:js 4561 passed; npm run build gecti."
+    "Temiz agactan yayin: kaynak izi tek commit'e bagli",
+    "0.4.566 kirli agactan derlenmisti (manifest source.dirty=true, 319 dosya). 0.4.567 ayni kodu temiz agactan derler: manifest source.dirty=false ve gitSha tek bir commit'i gosterir, boylece 'hangi kod calisiyor' sorusu tahmine kalmaz.",
+    "Yerel birikim de commit'lendi (canli katman, DTA modulleri, olcum betikleri); agir olcum artefaktlari ve .aethon_keys ignore'da."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "bf3933afbbc9cc763fb0d981a4d53db5abfa0410",
+    "gitSha": "c54dbaa2a12058b9407c09940307f87d96ce481d",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 319,
+    "dirtyCount": 9,
     "dirtyFiles": [
-      "M .gitignore",
-      "M AGENTS.md",
       "M CHANGELOG.md",
       "M Cargo.lock",
-      "M Derin_Tarama_Asistan/actions/elic_case_export.py",
-      "M Derin_Tarama_Asistan/actions/sensor_validation.py",
-      "M Derin_Tarama_Asistan/actions/survey_nav.py",
-      "M Derin_Tarama_Asistan/actions/votex_chat.py",
-      "M Derin_Tarama_Asistan/core/prompt.txt",
-      "M Derin_Tarama_Asistan/launcher.py",
-      "M Derin_Tarama_Asistan/main.py",
-      "M Derin_Tarama_Asistan/requirements.txt",
-      "M Derin_Tarama_Asistan/schema/VOTEX_EKRAN.md",
-      "M Derin_Tarama_Asistan/tests/ELIC_SAHA_TEST.md",
-      "M Derin_Tarama_Asistan/tests/test_respan_gateway.py",
-      "M Derin_Tarama_Asistan/tests/test_ui_status_badges.py",
-      "M Derin_Tarama_Asistan/tests/test_votex_chat_device_profile.py",
-      "M Derin_Tarama_Asistan/tools/build_tablet_package.py",
-      "M Derin_Tarama_Asistan/ui.py",
-      "M README.md"
+      "M modules/dft_packager/DFT_Suite.iss",
+      "M modules/dft_packager/build_single_setup.py",
+      "M package-lock.json",
+      "M package.json",
+      "M src-tauri/Cargo.toml",
+      "M src-tauri/tauri.artemis.conf.json",
+      "M src-tauri/tauri.conf.json"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.566",
+  "dtaVersion": "0.4.567",
   "dtaUi": {
-    "version": "0.4.566",
+    "version": "0.4.567",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
