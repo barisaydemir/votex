@@ -7,6 +7,7 @@ import { state } from "../app/state.js";
 import {
   bindVoxelRadarControls,
   radarFitPose,
+  syncVoxelRadarDepth,
   syncVoxelRadarUi,
   updateVoxelRadarHudTelemetry,
   voxelRadarSourceStatus,
@@ -244,5 +245,24 @@ describe("voxelRadarController", () => {
     syncVoxelRadarUi(get);
     updateVoxelRadarHudTelemetry(get);
     expect(elements["voxel-hud-peak"].textContent).not.toMatch(/db/i);
+  });
+});
+describe("syncVoxelRadarDepth — derinlik hücreleri kaybolmaz", () => {
+  it("analiz turunda ölçülmeyen hücre korunur, açık temizlik sıfırlar", () => {
+    state.voxelRadarSource = "live";
+    const analysis = (cells) => ({
+      depth: { depthGrid: cells },
+      detections: [],
+      frame: { widthM: 4, lengthM: 4 },
+    });
+    syncVoxelRadarDepth(analysis([{ gx: 0, gy: 0, depth: 2 }, { gx: 1, gy: 1, depth: 3 }]), { reset: true });
+    expect(state.voxelRadarDepthCells).toHaveLength(2);
+    syncVoxelRadarDepth(analysis([{ gx: 0, gy: 0, depth: 2 }, { gx: 3, gy: 3, depth: 4 }]));
+    expect(state.voxelRadarDepthCells).toHaveLength(3);
+    expect(state.voxelRadarStaleCount).toBe(1);
+    expect(voxelRadarSourceStatus()).toContain("önceki turdan");
+    syncVoxelRadarDepth(null);
+    expect(state.voxelRadarDepthCells).toEqual([]);
+    expect(state.voxelRadarStaleCount).toBe(0);
   });
 });

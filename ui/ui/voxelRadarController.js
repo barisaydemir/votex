@@ -31,6 +31,7 @@ import {
   VOXEL_MODES,
 } from "../viewer/voxelRadarEngine.js";
 import { depthBandLegendText, depthCellsFromAnalysis, measuredExtent } from "../viewer/voxelDepthCloud.js";
+import { createRadarDepthLedger, resetRadarDepthLedger, updateRadarDepthLedger } from "../live/radarDepthLedger.js";
 
 let _hudInterval = null;
 let _relayRowsTimer = null;
@@ -65,6 +66,9 @@ function measureFps() {
  */
 const _visual = { interpolation: true, noiseFilter: true, showStrata: true };
 
+/** Derinlik hücresi defteri — sahne temizliğinde açıkça sıfırlanır. */
+const _depthLedger = createRadarDepthLedger();
+
 /** Yeniden kurulumda kullanılan TAM seçenek kümesi (state + görsel bayraklar). */
 function addOptions(extra = {}) {
   return {
@@ -93,6 +97,8 @@ export function voxelRadarSourceStatus() {
     return "Eski DİK 2B ızgarası 3B hacme genişletildi";
   }
   const label = String(state.voxelRadarRecordingLabel || "").trim();
+  const stale = Math.max(0, Number(state.voxelRadarStaleCount) || 0);
+  const staleNote = stale > 0 ? ` · ${stale} önceki turdan` : "";
   if (count <= 0) return "Ölçülen derinlik hücresi yok — harita boş";
   // SINIF SAYAÇLARI TEK KAYNAKTAN (`detectionClass.formatDetectionClassCounts`):
   // dört sınıf her zaman yazılır, toplam tespit sayısına eşittir; oda/tünel
@@ -106,8 +112,8 @@ export function voxelRadarSourceStatus() {
     ? ` · ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · ızgara 1 m`
     : "";
   return label
-    ? `Kayıttan: ${label} · ${count} derinlik hücresi · noktasal 3B harita${anomalyNote}${scaleNote}`
-    : `Ölçülen ${count} derinlik hücresi · noktasal 3B harita${anomalyNote}${scaleNote}`;
+    ? `Kayıttan: ${label} · ${count} derinlik hücresi${staleNote} · noktasal 3B harita${anomalyNote}${scaleNote}`
+    : `Ölçülen ${count} derinlik hücresi${staleNote} · noktasal 3B harita${anomalyNote}${scaleNote}`;
 }
 
 export function updateVoxelRadarHudTelemetry(get = (id) => document.getElementById(id)) {
@@ -252,12 +258,24 @@ function lockRadarCamera() {
  * @param {object|null} analysis — `analyzeLiveCells` çıktısı
  * @returns {number} yayınlanan hücre sayısı
  */
-export function syncVoxelRadarDepth(analysis) {
+export function syncVoxelRadarDepth(analysis, { reset = false } = {}) {
   // Canlı temizlik (`null`) kayıt etiketini de siler: etiket yalnız eldeki
   // verinin kaynağını söyler, kalıcı bir "mod" değildir.
   if (!analysis) state.voxelRadarRecordingLabel = "";
-  const cells = depthCellsFromAnalysis(analysis);
-  state.voxelRadarDepthCells = cells;
+  if (reset) resetRadarDepthLedger(_depthLedger);
+  if (!analysis) {
+    // Açık temizlik: defter ve katman birlikte sıfırlanır.
+    resetRadarDepthLedger(_depthLedger);
+    state.voxelRadarDepthCells = [];
+    state.voxelRadarStaleCount = 0;
+  } else {
+    // DERİNLİK KAYBOLMAZ: bu turda ölçülmeyen hücre, taranan alanın içindeyse
+    // `RADAR_DEPTH_RETRACT_PASSES` tur korunur (`radarDepthLedger` tek kural).
+    const tracked = updateRadarDepthLedger(_depthLedger, depthCellsFromAnalysis(analysis));
+    state.voxelRadarDepthCells = tracked.cells;
+    state.voxelRadarStaleCount = tracked.kept;
+  }
+  const cells = state.voxelRadarDepthCells || [];
   // Tespitler haritaya renkli işaret olarak girer; derinliği ölçülemeyen
   // tespit çizilmez (kural `buildAnomalyPoints`).
   state.voxelRadarAnomalies = Array.isArray(analysis?.detections)

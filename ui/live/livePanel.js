@@ -2653,9 +2653,9 @@ function liveBuildUpStepM(scene) {
  * Kaynak tek: CANLI 3D analizinin `depth.depthGrid`i (ikinci derinlik hesabı
  * yok). Katman kapalıysa denetleyici yalnız state'i tazeler — sahne çizilmez.
  */
-function publishVoxelRadarDepth(analysis) {
+function publishVoxelRadarDepth(analysis, options = {}) {
   import("../ui/voxelRadarController.js")
-    .then(({ syncVoxelRadarDepth }) => syncVoxelRadarDepth(analysis))
+    .then(({ syncVoxelRadarDepth }) => syncVoxelRadarDepth(analysis, options))
     .catch(() => {
       // Radar modülü yüklenemezse canlı analiz yolu etkilenmez.
     });
@@ -3701,7 +3701,8 @@ function analyzeWholeRecording(recording) {
           buildUp: [],
         });
       }
-      publishVoxelRadarDepth(full.analysis);
+      // Yeni kayıt YENİ defter: önceki canlı taramanın derinlikleri taşınmaz.
+      publishVoxelRadarDepth(full.analysis, { reset: true });
       renderAnalysis();
       renderStatus();
       invalidate();
