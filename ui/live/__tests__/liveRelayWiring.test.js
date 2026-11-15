@@ -88,9 +88,9 @@ describe("canlı yayın köprüsü bağlantısı", () => {
     expect(server).toContain("RELAY_COMMAND_ACTIONS");
   });
 
-  it("tek kayıt: kare kaydı düğmeleri kaldırıldı, tur kodu ortak motorda durur", () => {
-    expect(panel).toContain("tickFrameRecord();");
-    expect(panel).toContain("appendFrame(panel.frameRecord, {");
+  it("tek kayıt: kare kaydı kodu kaldırıldı", () => {
+    expect(panel).not.toContain("tickFrameRecord");
+    expect(panel).not.toContain("appendFrame(panel.frameRecord");
     const html = read("../../../index.html");
     for (const id of ["btn-live-frame-start", "btn-live-frame-stop", "btn-live-frame-export", "live-frame-record-status"]) {
       expect(html).not.toContain(`id="${id}"`);

@@ -621,35 +621,3 @@ export function saveFileDialog(content, suggestedName, filterName, filterExts) {
 export function saveIdentityWindows(content) {
   return invokeDesktop("save_identity_windows", { content });
 }
-
-/**
- * CANLI 3D kare kaydını SABİT klasöre yazar (diyalog YOK).
- *
- * Diyalog iptal edilince kayıt kayboluyordu; artık dosya
- * `<veri kökü>/live-frames/kare-<damga>.json` altına düşer ve dönen TAM yol
- * panelde basılır. Klasör/ad kuralı Rust'ta (`live_frames`).
- *
- * @returns {Promise<string>} yazılan dosyanın tam yolu
- */
-export function saveLiveFrames(content) {
-  return invokeDesktop("save_live_frames", { content });
-}
-
-/**
- * Kare klasörü + son kare dosyaları (yeniden eskiye, Rust `RECENT_LIMIT`).
- *
- * @returns {Promise<{dir:string, exists:boolean, count:number,
- *   recent:Array<{path:string, fileName:string, bytes:number, modifiedMs:number}>}>}
- */
-export function liveFramesLibrary() {
-  return invokeDesktop("live_frames_library");
-}
-
-/**
- * Kare dosyasını metin olarak okur; çözüm `frameRecord.parseFrameRecord`te.
- * @returns {Promise<string>}
- */
-export function loadLiveFrames(path) {
-  return invokeDesktop("load_live_frames", { path });
-}
-

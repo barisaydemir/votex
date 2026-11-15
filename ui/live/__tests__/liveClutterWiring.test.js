@@ -98,15 +98,3 @@ describe("tek kayıt paneli iki sekmede paylaşılır", () => {
     expect(html).toContain('<div id="intel-live" data-intel-mod="live,radar">');
   });
 });
-
-describe("kare notu yalnız gerçek sınırları yazar", () => {
-  it("sabit açıklama satırı kaldı, sınır/atlama sayıları korunur", async () => {
-    const { createFrameRecording, startFrameRecording, appendFrame, frameRecordNoteText } =
-      await import("../frameRecord.js");
-    const rec = createFrameRecording();
-    startFrameRecording(rec, { now: 1 });
-    appendFrame(rec, { now: 1, points: [{ x: 0, y: 0, magnetic: 1 }] });
-    // Sağlıklı kayıtta not BOŞ: duvar metni yok.
-    expect(frameRecordNoteText(rec)).toBe("");
-  });
-});

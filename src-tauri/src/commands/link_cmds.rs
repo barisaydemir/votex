@@ -417,28 +417,6 @@ pub fn save_identity_windows(content: String) -> Result<String, String> {
     crate::identity_export::save_windows(&content)
 }
 
-/// CANLI 3D kare kaydını diyalogsuz sabit klasöre yazar.
-///
-/// Neden diyalogsuz: diyalog iptal edilince kayıt kayboluyordu ve yazılan
-/// dosyayı geri yükleme yolu yoktu. Yol/ad kuralı TEK kaynaktan
-/// (`live_frames`) gelir; panel yalnız dönen TAM yolu basar.
-#[tauri::command]
-pub fn save_live_frames(content: String) -> Result<String, String> {
-    crate::live_frames::save_frames(&content)
-}
-
-/// Kare klasörü + son kare dosyaları (yeniden eskiye) — listenin tek kaynağı.
-#[tauri::command]
-pub fn live_frames_library() -> Result<crate::live_frames::FramesLibrary, String> {
-    crate::live_frames::library()
-}
-
-/// Kare dosyasını metin olarak okur (panel `frameRecord.parseFrameRecord` ile çözer).
-#[tauri::command]
-pub fn load_live_frames(path: String) -> Result<String, String> {
-    crate::live_frames::read_frames(&path)
-}
-
 /// Oynatma için okunacak en büyük kayıt boyutu (32 MB).
 ///
 /// Sınır bilinçli: kayıt base64 olarak köprüden geçer ve sahne kurulurken

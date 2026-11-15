@@ -12,15 +12,11 @@
  * yazılıp listeden geri yükleniyor (ayrı oynatıcı yok — mevcut `createRecording`).
  * Liste/satır kuralı burada TEKRARLANMAZ: yalnız yer ve yol denetlenir.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const html = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
 const panelSrc = readFileSync(new URL("../livePanel.js", import.meta.url), "utf8");
-const frameSrc = readFileSync(new URL("../frameRecord.js", import.meta.url), "utf8");
-const tauriSrc = readFileSync(new URL("../../api/tauri.js", import.meta.url), "utf8");
-const libSrc = readFileSync(new URL("../../../src-tauri/src/lib.rs", import.meta.url), "utf8");
-const rustSrc = readFileSync(new URL("../../../src-tauri/src/live_frames.rs", import.meta.url), "utf8");
 
 /** `id="..."` öğesinin bulunduğu blok (kaba metin dilimi) — sıra denetimi. */
 const at = (needle) => {
@@ -96,39 +92,18 @@ describe("TEK 3B EKRAN: ikinci tuval gizlenebilir (operatör: \"ekran 2 parça\"
   });
 });
 
-describe("kare kaydı: sabit klasör + geri yükleme", () => {
-  it("tek kayıt kuralı: kare kaydı arayüzü kaldırıldı", () => {
-    for (const id of ["live-frame-fold", "live-frame-recent", "btn-live-frame-load"]) {
+describe("kare kaydı kodu tamamen kaldırıldı", () => {
+  it("arayüz, panel, Tauri köprüsü ve Rust modülü iz bırakmaz", () => {
+    for (const id of ["live-frame-fold", "live-frame-recent", "btn-live-frame-load", "live-frame-record-status"]) {
       expect(html).not.toContain(`id="${id}"`);
     }
-    // Kare dosyası yazma/geri yükleme kodu ortak oynatma motoruyla uyum için
-    // durur; operatöre ikinci bir kayıt yüzeyi gösterilmez.
-    expect(panelSrc).toContain("tickFrameRecord();");
-  });
-
-  it("yazım DİYALOGSUZ: panel `saveLiveFrames`, kare için saveFileDialog YOK", () => {
-    expect(panelSrc).toContain("saveLiveFrames");
-    expect(panelSrc).not.toContain('saveFileDialog(text, name, "Kare kaydı (JSON)"');
-    // Köprü (Tauri) komutu ve Rust modülü aynı adı taşır.
-    expect(tauriSrc).toContain('invokeDesktop("save_live_frames"');
-    expect(tauriSrc).toContain('invokeDesktop("live_frames_library"');
-    expect(tauriSrc).toContain('invokeDesktop("load_live_frames"');
-    expect(libSrc).toContain("mod live_frames;");
-    expect(libSrc).toContain("commands::link_cmds::save_live_frames");
-  });
-
-  it("yükleme çözümü tek yerde (`parseFrameRecord`) ve mevcut oynatma motorunda", () => {
-    expect(frameSrc).toContain("export function parseFrameRecord(");
-    expect(frameSrc).toContain("export function frameRecordPoints(");
-    expect(panelSrc).toContain("parseFrameRecord(text)");
-    // Geri yükleme ayrı bir oynatıcı YAZMAZ: kayıt `createRecording`e verilir.
-    expect(panelSrc).toContain("points: parsed.points,");
-  });
-
-  it("Rust yazımı boş/kare siz/yabancı içeriği reddeder", () => {
-    expect(rustSrc).toContain("kare listesi boş");
-    expect(rustSrc).toContain("kare kaydı değil (kind)");
-    // Listeleme yalnız kendi yazdığı önekli dosyaları görür.
-    expect(rustSrc).toContain("FRAMES_PREFIX");
+    expect(panelSrc).not.toContain("frameRecord");
+    expect(panelSrc).not.toContain("parseFrameRecord");
+    expect(panelSrc).not.toContain("tickFrameRecord");
+    expect(existsSync(new URL("../frameRecord.js", import.meta.url))).toBe(false);
+    expect(existsSync(new URL("../__tests__/frameRecord.test.js", import.meta.url))).toBe(false);
+    expect(existsSync(new URL("../../../src-tauri/src/live_frames.rs", import.meta.url))).toBe(false);
+    expect(readFileSync(new URL("../../api/tauri.js", import.meta.url), "utf8")).not.toContain("LiveFrames");
+    expect(readFileSync(new URL("../../../src-tauri/src/lib.rs", import.meta.url), "utf8")).not.toContain("live_frames");
   });
 });

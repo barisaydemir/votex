@@ -279,6 +279,32 @@ const csvRecording = (rows) => Buffer.from(
 /** 12 kanallı satır: #2/#3 konum (cm), #4–#6 manyetik (hazır profil sırası). */
 const csvRow = (t, xCm, yCm) => [t, xCm, yCm, 10, 20, 30, -100, -120, -80, -900, 0, 100 + t];
 
+/**
+ * SENTETİK TARAMA: yılan sırasıyla 5 × 24 m'lik ızgara (1029 nokta) ve merkezde
+ * |B| tepe noktası. Konum kapısı geçer (net ilerleme %10), manyetik tepe testte
+ * en az bir yapı üretir — sayı testte ÖLÇÜLÜR, burada sabitlenmez.
+ */
+function syntheticAnomalyRecording() {
+  const rows = [];
+  const data = [];
+  let t = 0;
+  let row = 0;
+  for (let y = -12; y <= 12.001; y += 0.5) {
+    const xs = [];
+    for (let x = -2.5; x <= 2.501; x += 0.25) xs.push(x);
+    if (row % 2 === 1) xs.reverse();
+    row += 1;
+    for (const x of xs) {
+      const spike = Math.round(900 * Math.exp(-((x * x) + (y * y)) / (2 * 0.8 * 0.8)));
+      data.push([t++, x, y, 10 + spike, 20, 30]);
+    }
+  }
+  rows.push(...data);
+  return Buffer.from(JSON.stringify({
+    scan: { columns: ["time", "x_coords", "y_coords", "bx", "by", "bz"], data: rows },
+  }), "utf8").toString("base64");
+}
+
 let points = [];
 const readPoints = () => points;
 /** Saha etiketi deposu (Rust dosyasının yerine): aynı `key` GÜNCELLENİR. */
@@ -3126,6 +3152,40 @@ describe("CANLI 3D paneli", () => {
     expect(valueOf(sloped)).toBeGreaterThanOrEqual(0);
     expect(valueOf(sloped)).toBeLessThan(valueOf(symmetric));
     expect(sloped).toMatch(/simetri %\d+/);
+  });
+
+
+  it("oynatma başlarken kaydın TAMAMI analiz edilir: bütün yapılar listede ve radar katmanında", async () => {
+    const { loadLiveRecording } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    state.voxelRadarAnomalies = [];
+    recordingFile = {
+      path: "C:/kayit/sentetik-yapi.bin",
+      fileName: "sentetik-yapi.bin",
+      bytes: 4096,
+      totalBytes: 4096,
+      truncated: false,
+      base64: syntheticAnomalyRecording(),
+    };
+
+    await loadLiveRecording("C:/kayit/sentetik-yapi.bin");
+    expect(els["live-replay-status"].textContent).toContain("1029 ölçüm noktası");
+    // Yükleme tek başına analiz koşmaz: liste boş kalır (iddia: "oynatma başlarken").
+    expect(els["live-structure-list"].children.length).toBe(0);
+    expect(state.voxelRadarAnomalies.length).toBe(0);
+
+    els["btn-live-replay-start"].click();
+    await vi.waitFor(() => {
+      expect(els["live-structure-list"].children.length).toBeGreaterThan(0);
+      // Radar katmanı AYNI tam analizden beslenir: hiçbir tespit listede kalıp
+      // katmanda kaybolmaz (veya tersi).
+      expect(state.voxelRadarAnomalies.length).toBe(els["live-structure-list"].children.length);
+    }, { timeout: 3000 });
+
+    const count = els["live-structure-list"].children.length;
+    expect(count).toBeGreaterThan(0);
+    expect(els["live-detections-sub"].textContent).toContain(`${count} tespit`);
+    els["btn-live-replay-stop"].click();
   });
 
 });

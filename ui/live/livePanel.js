@@ -169,15 +169,12 @@ import {
   fieldLabelSummary,
   fieldLabels,
   isTauriRuntime,
-  liveFramesLibrary,
-  loadLiveFrames,
   loadSessionRecording,
   openSessionRecordingFolder,
   pickSessionRecording,
   saveFieldLabel,
   saveFileDialog,
   saveIdentityWindows,
-  saveLiveFrames,
   sessionRecordingLibrary,
 } from "../api/tauri.js";
 // KÖPRÜ: tablet → masaüstü kayıt komutu ve tablet tarafında kuyruk okuma.
@@ -188,21 +185,6 @@ import {
   relayCommandsUrl,
   sendRelayCommand,
 } from "./relayCommand.js";
-// KARE KARE KAYIT: ölçümün kendisi kare kare (ham bayt kaydı `.bin` ayrıdır).
-import {
-  appendFrame,
-  createFrameRecording,
-  FRAME_POSITION_NOTE,
-  frameDue,
-  frameLibraryText,
-  frameRecordFileName,
-  frameRecordNoteText,
-  frameRecordPayload,
-  frameRecordStatusText,
-  parseFrameRecord,
-  startFrameRecording,
-  stopFrameRecording,
-} from "./frameRecord.js";
 import {
   FIELD_VERDICT_CONFIRMED,
   FIELD_VERDICT_REJECTED,
@@ -474,13 +456,6 @@ let _unsubs = [];
 const panel = {
   /** 12 Kanal Gerçek Zamanlı Teşhis Monitörü durumu (`channelMonitor.js`). */
   channelMonitor: createChannelMonitorState(),
-  /** KARE KARE CANLI KAYIT (`frameRecord.js`) — panel yalnız bağlar. */
-  frameRecord: createFrameRecording(),
-  /** KARE DOSYALARI (Rust `live_frames`): liste + yükleme; panel yol kurmaz. */
-  frameLibrary: null,
-  readFrames: null,
-  saveFrames: null,
-  readFramesFile: null,
   /** Köprüden uygulanan son teşhis satırının zamanı (aynı satır iki kez yazılmaz). */
   relayRowAt: null,
   /** Köprü kayıt künyesinin son yazılan hâli (DOM her turda yeniden yazılmaz). */
@@ -1387,7 +1362,6 @@ function rememberCardState(key, liveText) {
 /** Kart ↔ katlanır kutu eşlemesi (markup işareti `data-panel-fold`). */
 const LIVE_FOLDS = Object.freeze([
   { key: "record", id: "live-record-fold" },
-  { key: "frame", id: "live-frame-fold" },
   { key: "replay", id: "live-replay-fold" },
   { key: "identity", id: "live-identity-fold" },
   { key: "detections", id: "live-detections-fold" },
@@ -1570,9 +1544,6 @@ async function openRecordFolder() {
  * Tarayıcıda köprü yok: masaüstü uygulaması söylenir, uydurma yol basılmaz.
  */
 async function refreshLibrary() {
-  // Kare dosyaları listesi oturum kaydıyla BİRLİKTE tazelenir (ayrı zamanlayıcı
-  // yok): panel açılışında ve kayıt başlayınca/durunca ikisi de günceldir.
-  void refreshFrameLibrary();
   if (!panel.readLibrary) {
     if (!isTauriRuntime()) {
       panel.library = { bridge: false };
@@ -3215,7 +3186,6 @@ function renderAll() {
   renderFocus();
   renderVoidDraw();
   renderIdentity();
-  renderFrameRecord();
   renderRawFrame();
   renderChannelMonitors();
 }
@@ -3562,12 +3532,14 @@ async function exportAcquisitionForHybrid() {
  * Durum TEK yere yazılır: `panel.recording` (`liveRecording.createRecording`).
  * Çerçeve/eşleme/ızgara kararları orada bir kez alınır.
  */
-export async function loadLiveRecording(path) {
+export async function loadLiveRecording(path, { file: suppliedFile = null } = {}) {
   const target = String(path || "").trim();
   if (!target) return;
   stopReplay();
   try {
-    const file = await panel.readRecording(target);
+    // TARAYICI: dosya seçici Rust okuyucusu olmadan dosyayı doğrudan verir;
+    // çözüm/çerçeve/oynatma yolu AYNI kalır (ikinci bir okuyucu yok).
+    const file = suppliedFile || await panel.readRecording(target);
     // Eşleme ve BİRİM kaydın kendisinden çözülür, canlı bağlantıdan değil
     // (oynatma tanım gereği cihaz kapalıyken yapılır). Sütun adlarını öğrenmek
     // için ilk çözüm eşlemesiz koşar (başlıksız 12 alanlı kayıtta `#1…#12`).
@@ -3964,11 +3936,6 @@ function maybePublishLiveState() {
       },
       acquisition: {
         record: stateText("live-record-status"),
-        frame: [
-          panel.frameRecord?.active ? "kare kaydı açık" : "kare kaydı kapalı",
-          `${panel.frameRecord?.frames?.length || 0} kare`,
-          stateText("live-frame-record-status"),
-        ].filter(Boolean).join(" · "),
         replay: stateText("live-replay-status"),
         replaySpeed: Number($("live-replay-speed")?.value || 1),
       },
@@ -4587,204 +4554,6 @@ function startRelayCommands() {
   return _relayCommands;
 }
 
-// ── kare kare kayıt ──
-/**
- * Kare zamanı geldiyse EKRANDAKİ ölçümü yazar.
- *
- * Noktalar `planPoints()`ten gelir (canlıda son ölçümler, oynatmada çizilen
- * dilim), teşhis satırı `panel.lastRawParsed`tir — tablette bu satır köprüden
- * geldiği için kare kaydı tablette de doludur. Ölçüm yoksa kare yazılmaz.
- */
-function tickFrameRecord() {
-  if (!frameDue(panel.frameRecord, Date.now())) return;
-  appendFrame(panel.frameRecord, {
-    points: planPoints(),
-    row: panel.lastRawParsed,
-    orientation: probeOrientationNow(),
-    unit: probeRangeUnit(),
-    cells: panel.scene.cells.length,
-    note: String($("live-analysis-note")?.textContent || ""),
-  });
-  renderFrameRecord();
-}
-
-function renderFrameRecord() {
-  const recording = panel.frameRecord;
-  const statusEl = $("live-frame-record-status");
-  if (statusEl) statusEl.textContent = frameRecordStatusText(recording);
-  const frameFold = $("live-frame-fold-state");
-  const frameText = String(statusEl?.textContent || "kare kaydı yok");
-  if (frameFold) frameFold.textContent = cardStateText("frame", frameText);
-  rememberCardState("frame", frameText);
-  const noteEl = $("live-frame-record-note");
-  if (noteEl) noteEl.textContent = frameRecordNoteText(recording);
-  const startBtn = $("btn-live-frame-start");
-  if (startBtn) startBtn.disabled = recording?.active === true;
-  const stopBtn = $("btn-live-frame-stop");
-  if (stopBtn) stopBtn.disabled = recording?.active !== true;
-  const exportBtn = $("btn-live-frame-export");
-  if (exportBtn) exportBtn.disabled = !(recording?.frames?.length > 0);
-}
-
-/**
- * Kareleri JSON olarak yaz: masaüstünde dosya diyaloğu, tarayıcıda indirme.
- *
- * İki yol da AYNI gövdeyi yazar (`frameRecordPayload`) — tablette kayıt
- * alınabilsin diye ayrı bir "tablet biçimi" yoktur.
- */
-async function exportFrameRecord() {
-  const note = (text) => {
-    const el = $("live-frame-record-note");
-    if (el) el.textContent = text;
-    setStatus(text);
-  };
-  const payload = frameRecordPayload(panel.frameRecord, { at: Date.now() });
-  if (!payload) {
-    note("kare kaydı dışa aktarılmadı — kayıtlı kare yok");
-    return;
-  }
-  const text = JSON.stringify(payload);
-  const name = frameRecordFileName(Date.now());
-  if (!isTauriRuntime()) {
-    try {
-      const blob = new Blob([text], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = name;
-      anchor.click?.();
-      setTimeout(() => {
-        try {
-          URL.revokeObjectURL(url);
-        } catch {
-          // Tarayıcı URL'i zaten bırakmış olabilir.
-        }
-      }, 4000);
-      note(`kare kaydı indirildi: ${payload.frames.length} kare · ${name}`);
-    } catch (err) {
-      note(`kare kaydı indirilemedi: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    return;
-  }
-  try {
-    const save = typeof panel.saveFrames === "function" ? panel.saveFrames : saveLiveFrames;
-    const path = await save(text);
-    note(`kare kaydı yazıldı (${payload.frames.length} kare): ${path}`);
-    await refreshFrameLibrary();
-    // Yeni dosya listede SEÇİLİ gelsin: operatör tek adımda yükleyebilir.
-    const listEl = $("live-frame-recent");
-    if (listEl && path) listEl.value = String(path);
-    const loadBtn = $("btn-live-frame-load");
-    if (loadBtn) loadBtn.disabled = !String(listEl?.value || "").trim();
-  } catch (err) {
-    note(`kare kaydı yazılamadı: ${err instanceof Error ? err.message : String(err)}`);
-  }
-}
-
-// ── kare dosyaları: liste + geri yükleme ──
-/**
- * Kare klasörünü tazele (Rust `live_frames`).
- *
- * Tarayıcıda köprü yok: liste "masaüstünde yazılır" der, uydurma dosya adı
- * basılmaz. Okunamazsa sebep satıra düşer — "0 dosya" ile karıştırılmaz.
- */
-async function refreshFrameLibrary() {
-  if (!panel.readFrames) {
-    if (!isTauriRuntime()) {
-      panel.frameLibrary = { bridge: false };
-      renderFrameLibrary();
-      return;
-    }
-    panel.readFrames = liveFramesLibrary;
-  }
-  try {
-    panel.frameLibrary = await panel.readFrames();
-  } catch (e) {
-    panel.frameLibrary = { error: e instanceof Error ? e.message : String(e) };
-  }
-  renderFrameLibrary();
-}
-
-/** Kare listesini bas: seçenekler, "yükle" düğmesi ve tek satır künye. */
-function renderFrameLibrary() {
-  const listEl = $("live-frame-recent");
-  const rows = Array.isArray(panel.frameLibrary?.recent) ? panel.frameLibrary.recent : [];
-  if (listEl) {
-    const previous = String(listEl.value || "").trim();
-    listEl.innerHTML = "";
-    for (const row of rows) {
-      const option = document.createElement("option");
-      option.value = row.path;
-      option.textContent = row.fileName || row.path;
-      option.title = row.path;
-      listEl.appendChild(option);
-    }
-    // Seçim korunur; yoksa EN YENİ dosya seçili gelir (boş seçenek olmasın).
-    listEl.value = rows.some((row) => row.path === previous) ? previous : (rows[0]?.path || "");
-    listEl.disabled = rows.length === 0;
-  }
-  const loadBtn = $("btn-live-frame-load");
-  if (loadBtn) {
-    loadBtn.disabled = rows.length === 0;
-    loadBtn.title = rows.length
-      ? "Seçili kare dosyasını yükle — ▶ Oynat ile tekrar oynatılır"
-      : "Yüklenecek kare dosyası yok — önce 💾 Kareleri yaz";
-  }
-  const noteEl = $("live-frame-library-note");
-  if (noteEl) noteEl.textContent = frameLibraryText(panel.frameLibrary);
-}
-
-/**
- * KAYDEDİLMİŞ KARE DOSYASINI YÜKLE → mevcut oynatma yolu.
- *
- * Yeni bir oynatıcı YOK: dosyanın noktaları `createRecording`e verilir; plan,
- * kare adımları ve hız mevcut motordan gelir (`▶ Oynat` · ◀ Kare / Kare ▶).
- * Ölçüm noktası okunamayan dosya reddedilir ve sebep yazılır.
- */
-async function loadFrameRecording(path) {
-  const target = String(path || "").trim();
-  if (!target) return;
-  const note = (text) => {
-    const el = $("live-frame-library-note");
-    if (el) el.textContent = text;
-    setStatus(text);
-  };
-  stopReplay();
-  try {
-    const read = typeof panel.readFramesFile === "function" ? panel.readFramesFile : loadLiveFrames;
-    const text = await read(target);
-    const parsed = parseFrameRecord(text);
-    if (!parsed.ok) {
-      panel.recording = null;
-      renderReplay();
-      note(`kare kaydı yüklenemedi: ${parsed.reason}`);
-      return;
-    }
-    const name = target.split(/[\\/]/).pop() || target;
-    panel.recording = createRecording({
-      file: { path: target, fileName: name, bytes: text.length },
-      path: target,
-      points: parsed.points,
-      // Konum birimi metre DEĞİLSE künye bunu söyler (kareler adım ızgarası
-      // noktalarıdır; "metre" iddiası yazılmaz).
-      roles: {
-        applied: false,
-        columnCount: 0,
-        positionNote: parsed.unit === "m" ? "" : FRAME_POSITION_NOTE,
-        positionShort: parsed.unit === "m" ? "" : "adım ızgarası",
-      },
-      liveFrame: livePreferenceFrame(),
-    });
-    renderReplay();
-    renderStatus();
-    note(`kare kaydı yüklendi: ${parsed.count} kare · ${parsed.points.length} nokta — ▶ Oynat ile tekrar oynat`);
-  } catch (e) {
-    panel.recording = null;
-    renderReplay();
-    note(`kare kaydı yüklenemedi: ${e instanceof Error ? e.message : String(e)}`);
-  }
-}
-
 // ── bağlama ──
 /**
  * Şu anki canlı akış turu — zamanlayıcının çağırdığı fonksiyonun KENDİSİ.
@@ -4832,8 +4601,6 @@ export function tickLivePanel() {
   // TABLET: teşhis satırı ve kayıt künyesi KÖPRÜDEN gelir — masaüstünün çözdüğü
   // satır aynen uygulanır (12 kanal monitörü + prob yönelimi döner).
   if (!isTauriRuntime()) applyRelayRows();
-  // KARE KARE KAYIT: kare zamanı gelmişse EKRANDAKİ ölçüm yazılır.
-  tickFrameRecord();
   // CANLI 3D başladı: oturum kaydı kendiliğinden açılır (bir kez).
   // Oturum kaydı yalnız CANLI 3D'de kendiliğinden açılır; radar sekmesindeki
   // ölçüm turu kayıt başlatmaz (aynı veri, farklı yüzey).
@@ -5006,23 +4773,6 @@ export function bindLivePanel({
   $("live-channel-follow-auto")?.addEventListener("change", () => renderChannelFollow());
   $("btn-live-record-start")?.addEventListener("click", () => void startRecording());
   $("btn-live-record-stop")?.addEventListener("click", () => void stopRecording());
-  // KARE KARE KAYIT düğmeleri: kayıt ölçümün kendisidir, dışa aktarım JSON'dur.
-  $("btn-live-frame-start")?.addEventListener("click", () => {
-    startFrameRecording(panel.frameRecord, { now: Date.now() });
-    renderFrameRecord();
-    setStatus("Kare kaydı başladı — her kare ekrandaki ölçümü yazar");
-  });
-  $("btn-live-frame-stop")?.addEventListener("click", () => {
-    stopFrameRecording(panel.frameRecord, { now: Date.now() });
-    renderFrameRecord();
-    setStatus(`Kare kaydı durdu — ${panel.frameRecord.frames.length} kare elde`);
-  });
-  $("btn-live-frame-export")?.addEventListener("click", () => void exportFrameRecord());
-  // Kaydedilmiş kare dosyasını geri yükle → mevcut ▶ Oynat yolu.
-  $("btn-live-frame-load")?.addEventListener("click", () => {
-    const path = String($("live-frame-recent")?.value || "").trim();
-    if (path) void loadFrameRecording(path);
-  });
   $("btn-live-record-folder")?.addEventListener("click", () => void openRecordFolder());
   $("btn-live-replay-last")?.addEventListener("click", () => {
     const target = replayTarget();
@@ -5045,8 +4795,44 @@ export function bindLivePanel({
   });
   $("btn-live-replay-pick")?.addEventListener("click", () => {
     void (async () => {
-      if (!isTauriRuntime()) return;
       try {
+        // TARAYICI: Rust dosya seçicisi yok — aynı düğme tarayıcı dosya
+        // girişini açar ve dosyayı `loadLiveRecording`e doğrudan verir.
+        if (!isTauriRuntime()) {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = ".bin,.json,.txt,.csv,application/octet-stream";
+          input.addEventListener("change", () => {
+            void (async () => {
+              const file = input.files?.[0];
+              if (!file) return;
+              try {
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                let binary = "";
+                const CHUNK = 0x8000;
+                for (let i = 0; i < bytes.length; i += CHUNK) {
+                  binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+                }
+                await loadLiveRecording(file.name, {
+                  file: {
+                    fileName: file.name,
+                    base64: btoa(binary),
+                    bytes: bytes.length,
+                    totalBytes: bytes.length,
+                    truncated: false,
+                  },
+                });
+              } catch (e) {
+                const noteEl = $("live-replay-note");
+                if (noteEl) {
+                  noteEl.textContent = `Kayıt yüklenemedi: ${e instanceof Error ? e.message : String(e)}`;
+                }
+              }
+            })();
+          });
+          input.click();
+          return;
+        }
         const path = await pickSessionRecording();
         if (path) await loadLiveRecording(path);
       } catch (e) {
