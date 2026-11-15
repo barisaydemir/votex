@@ -6,6 +6,8 @@ vi.stubGlobal("requestAnimationFrame", () => 0);
 import { state } from "../app/state.js";
 import {
   bindVoxelRadarControls,
+  radarDataPose,
+  radarDepthRange,
   radarFitPose,
   syncVoxelRadarDepth,
   syncVoxelRadarUi,
@@ -264,5 +266,33 @@ describe("syncVoxelRadarDepth — derinlik hücreleri kaybolmaz", () => {
     syncVoxelRadarDepth(null);
     expect(state.voxelRadarDepthCells).toEqual([]);
     expect(state.voxelRadarStaleCount).toBe(0);
+  });
+});
+describe("radarDataPose — derinlik algısı ölçülen veriye oturur", () => {
+  it("veri yoksa poz üretmez (sabit açı korunur)", () => {
+    expect(radarDataPose([], null)).toBeNull();
+  });
+
+  it("ölçülen yayılım ve derinlikten poz kurar; derinlik aralığını taşır", () => {
+    const cells = [
+      { gx: 0, gy: 0, x: 0, y: 0, depth: 0.7 },
+      { gx: 9, gy: 9, x: 9, y: 9, depth: 3.4 },
+      { gx: 4, gy: 4, x: 4, y: 4, depth: 1.2 },
+    ];
+    // `frame` yokken x/y metre kabul edilir; çerçeve verilirse normalize sayılır.
+    const fit = radarDataPose(cells, null);
+    expect(fit).toBeTruthy();
+    expect(fit.extent.widthM).toBeGreaterThanOrEqual(10);
+    expect(fit.peakDepthM).toBeCloseTo(3.4, 5);
+    expect(fit.range).toEqual({ min: 0.7, max: 3.4, text: "derinlik 0.7–3.4 m" });
+    expect(fit.pose.position.every(Number.isFinite)).toBe(true);
+    // Sığ veride kamera, sabit uzak açıdan daha yakın olmalı.
+    const wide = radarFitPose({ widthM: 40, lengthM: 40, peakDepthM: 20 });
+    expect(Math.hypot(...fit.pose.position)).toBeLessThan(Math.hypot(...wide.position));
+  });
+
+  it("derinlik aralığı ölçülemeyen hücreleri yazmaz", () => {
+    expect(radarDepthRange([{ depth: 0 }, { depth: null }, { depth: "x" }])).toBeNull();
+    expect(radarDepthRange([{ depth: 2 }]).text).toBe("derinlik 2.0–2.0 m");
   });
 });

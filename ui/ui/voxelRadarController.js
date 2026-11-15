@@ -108,8 +108,9 @@ export function voxelRadarSourceStatus() {
   const anomalyNote = counts ? ` · ${counts}` : "";
   // ÖLÇÜLEN metraj + ızgara aralığı: harita büyüyüp küçüldüğü için sayı şart.
   const extent = measuredExtent(state.voxelRadarDepthCells || [], state.voxelRadarFrame);
+  const depthNote = depthRangeText(state.voxelRadarDepthCells || []);
   const scaleNote = extent
-    ? ` · ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · ızgara 1 m`
+    ? ` · ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · ızgara 1 m${depthNote ? ` · ${depthNote}` : ""}`
     : "";
   return label
     ? `Kayıttan: ${label} · ${count} derinlik hücresi${staleNote} · noktasal 3B harita${anomalyNote}${scaleNote}`
@@ -214,18 +215,62 @@ export function radarFitPose({ widthM, lengthM, peakDepthM } = {}) {
   };
 }
 
+/**
+ * Derinlik aralığı (m) — radar durum satırı için TEK hesap.
+ *
+ * Ölçülemeyen/negatif derinlik yazılmaz; hücre yoksa `null` (uydurma aralık yok).
+ *
+ * @param {Array} cells
+ * @returns {{min:number, max:number, text:string}|null}
+ */
+export function radarDepthRange(cells = []) {
+  const values = (Array.isArray(cells) ? cells : [])
+    .map((cell) => Number(cell?.depth))
+    .filter((depth) => Number.isFinite(depth) && depth > 0);
+  if (!values.length) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  return { min, max, text: `derinlik ${min.toFixed(1)}–${max.toFixed(1)} m` };
+}
+
+function depthRangeText(cells) {
+  return radarDepthRange(cells)?.text || "";
+}
+
+/**
+ * ÖLÇÜLEN veriye kamera pozu (saf): radar açılışı ve "Veriye sığdır" aynı
+ * kuralı okur — ikinci bir kadraj hesabı yazma.
+ *
+ * Veri yoksa `null`: sabit açı korunur, uydurma çerçeve kurulmaz.
+ *
+ * @param {Array} cells — derinlik hücreleri
+ * @param {{widthM?:number, lengthM?:number}|null} frame
+ * @returns {{pose:object, extent:object, peakDepthM:number, range:object}|null}
+ */
+export function radarDataPose(cells = [], frame = null) {
+  const extent = measuredExtent(Array.isArray(cells) ? cells : [], frame);
+  if (!extent) return null;
+  const peakDepthM = (Array.isArray(cells) ? cells : [])
+    .reduce((m, cell) => Math.max(m, Number(cell.depth) || 0), 0);
+  return {
+    pose: radarFitPose({ widthM: extent.widthM, lengthM: extent.lengthM, peakDepthM }),
+    extent,
+    peakDepthM,
+    range: radarDepthRange(cells),
+  };
+}
+
 /** Ölçülen veriye tek seferlik kamera uyumu (otomatik kadraj değil, düğme). */
 function fitRadarToData(get = (id) => document.getElementById(id)) {
-  const extent = measuredExtent(state.voxelRadarDepthCells || [], state.voxelRadarFrame);
-  if (!extent || !state.camera) return false;
-  const peakDepthM = (state.voxelRadarDepthCells || []).reduce((m, cell) => Math.max(m, Number(cell.depth) || 0), 0);
-  const pose = radarFitPose({ widthM: extent.widthM, lengthM: extent.lengthM, peakDepthM });
+  const fit = radarDataPose(state.voxelRadarDepthCells || [], state.voxelRadarFrame);
+  if (!fit || !state.camera) return false;
+  const { pose, extent, peakDepthM, range } = fit;
   state.camera.position.set(...pose.position);
   state.controls?.target?.set?.(...pose.target);
   state.camera.lookAt(...pose.target);
   state.controls?.update?.();
   invalidate();
-  const note = `Kadraj: ölçülen ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · tepe derinlik ${peakDepthM.toFixed(1)} m`;
+  const note = `Kadraj: ölçülen ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · tepe derinlik ${peakDepthM.toFixed(1)} m${range ? ` · ${range.text}` : ""}`;
   get("radar-legend-depth-bands")?.setAttribute("title", note);
   return true;
 }
@@ -302,10 +347,11 @@ export function openVoxelRadarPanel(get = (id) => document.getElementById(id)) {
   ensureViewer();
   addVoxelRadar(addOptions());
   syncVoxelRadarUi(get);
-  // RADAR GÖRÜNÜMÜ SABİT AÇI: canlı sekmeden kalan kadraj uçuşu/pozu radar
-  // açılışında devralınmaz. Kısa bir kilit, uçuşun son karelerini de ezer;
-  // sonrasında operatör kamerayı serbestçe döndürebilir.
-  lockRadarCamera();
+  // RADAR GÖRÜNÜMÜ: ölçülen veri varsa kamera VERİYE sığdırılır — sabit uzak
+  // açı sığ derinlikleri (ör. 0,7–1,5 m) düzleştirip "derinlik yok" gösteriyordu.
+  // Veri yoksa canlı sekmeden kalan kadraj devralınmaz; kısa kilit sabit açıya
+  // oturur. Sonrasında operatör kamerayı serbestçe döndürebilir.
+  if (!fitRadarToData(get)) lockRadarCamera();
   // 12 KANAL MONİTÖRÜ (bu sekmede): satır kaynağı CANLI 3D'nin köprü okuyucusu;
   // canlı tur radar sekmesinde koşmadığı için satırlar burada tazelenir.
   // Çizim/kadraj YOK — yalnız satır (masaüstünde abonelik zaten besliyor).
