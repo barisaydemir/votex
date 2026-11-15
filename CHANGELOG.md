@@ -1,3 +1,11 @@
+## 0.4.580 — 15 Kasım 2026
+
+### Tek kayıt paneli ve eksiksiz yapı listesi
+
+- CANLI 3D ve 3D RADAR aynı kayıt/oynatma panelini ve aynı bulunan yapı listesini kullanıyor; oynatma başında kaydın tamamı analiz edilip bütün yapılar listeye ve radar katmanına geliyor.
+- Kullanılmayan kare kaydı arayüzü, modülü, Tauri köprüsü ve Rust komutları kaldırıldı.
+- VOTEX 0.4.580 Windows setup üretildi.
+
 ## 0.4.579 — 15 Kasım 2026
 
 ### Tek kayıt paneli ve radar yapı listesi
