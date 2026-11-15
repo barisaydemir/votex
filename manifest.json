@@ -1,27 +1,28 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.571",
-  "votexVersion": "0.4.571",
+  "version": "0.4.577",
+  "votexVersion": "0.4.577",
   "vpeVersion": "",
-  "releasedAt": "2026-11-14",
+  "releasedAt": "2026-11-15",
   "notes": [
-    "CANLI 3D kendiliğinden tazelenir; birleşik gövde çerçevesi, DTA kılavuzu, otomatik kayıt, tablet rayı",
-    "Sahne ve eş zamanlı analiz artık |B| imzası değişince kendiliğinden tazeleniyor; birleşik boşluk gövdeleri 3B'de camgöbeği çerçeveyle çiziliyor.",
-    "CANLI 3D ilk canlı turunda oturum kaydı açılıyor; panel ölçülen durumdan DTA kılavuz satırı basıyor; saha/tablet kipi yalnız CANLI 3D rayını bırakıyor."
+    "Radar tespit sınıfları ve sınıf güveni",
+    "Radar haritasında tespitler ODA/TÜNEL/METAL/BOŞLUK olarak ayrı sınıf renkleriyle çiziliyor; simetrik tespitler YAPI, eşik altı YAPI ADAYI, ölçülemeyen simetri SINIF BELİRSİZ olarak sınıf güveniyle gösteriliyor.",
+    "VOTEX 0.4.577 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "baff58c8c400f404a1f97c177336b9aead19d51b",
+    "gitSha": "2a081a72aff6da6e89513329683b5e9ae96aaf73",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 10,
+    "dirtyCount": 11,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
+      "M manifest.json",
       "M modules/dft_packager/DFT_Suite.iss",
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
@@ -33,9 +34,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.571",
+  "dtaVersion": "0.4.577",
   "dtaUi": {
-    "version": "0.4.571",
+    "version": "0.4.577",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

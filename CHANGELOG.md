@@ -1,3 +1,46 @@
+## 0.4.577 — 15 Kasım 2026
+
+### Radar tespit sınıfları ve sınıf güveni
+
+- Radar haritasında tespitler ODA/TÜNEL/METAL/BOŞLUK olarak ayrı sınıf renkleriyle çiziliyor; simetrik tespitler YAPI, eşik altı YAPI ADAYI, ölçülemeyen simetri SINIF BELİRSİZ olarak sınıf güveniyle gösteriliyor.
+- VOTEX 0.4.577 Windows setup üretildi.
+
+## 0.4.576 — 14 Kasım 2026
+
+### votex
+
+- votex
+- VOTEX 0.4.576 Windows setup üretildi.
+
+## 0.4.575 — 14 Kasım 2026
+
+### jjhhj
+
+- hgff
+- VOTEX 0.4.575 Windows setup üretildi.
+
+## 0.4.574 — 14 Kasım 2026
+
+### kfl
+
+- gfg
+- VOTEX 0.4.574 Windows setup üretildi.
+
+## 0.4.573 — 14 Kasım 2026
+
+### Tablet 3B tam ekran + CANLI 3D otomatik tazeleme
+
+- Tablette 3B sahne istenince tam ekran kaplanır; düğme yalnız saha kipinde görünür, masaüstünde gizli, Escape ile çıkar.
+- CANLI 3D sahnesi ve eş zamanlı analiz |B| imzası değişince kendiliğinden tazelenir; birleşik boşluk gövdeleri 3B'de camgöbeği çerçeveyle çizilir.
+- CANLI 3D ilk turunda oturum kaydı açılır; DTA kılavuz satırı ölçülen durumdan sonraki adımı söyler; saha rayı yalnız CANLI 3D kalır.
+
+## 0.4.572 — 14 Kasım 2026
+
+### ggh
+
+- ttf
+- VOTEX 0.4.572 Windows setup üretildi.
+
 ## 0.4.571 — 14 Kasım 2026
 
 ### CANLI 3D kendiliğinden tazelenir; birleşik gövde çerçevesi, DTA kılavuzu, otomatik kayıt, tablet rayı
