@@ -80,6 +80,12 @@ const LAZY_LOADERS = {
     const { bindLivePanel } = await import("../live/livePanel.js");
     bindLivePanel();
   },
+  // RADAR sekmesi TEK kayıt/oynatma panelini paylaşır: aynı bağlayıcı koşar
+  // (ikinci bir dinleyici/ID yok), böylece kayıt düğmeleri burada da çalışır.
+  radar: async () => {
+    const { bindLivePanel } = await import("../live/livePanel.js");
+    bindLivePanel();
+  },
 };
 
 let _panelsPrepared = false;

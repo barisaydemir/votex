@@ -14,7 +14,6 @@ const panelSrc = readFileSync(new URL("../livePanel.js", import.meta.url), "utf8
 
 const FOLDS = [
   { id: "live-record-fold", state: "live-record-fold-state", source: "live-record-status" },
-  { id: "live-frame-fold", state: "live-frame-fold-state", source: "live-frame-record-status" },
   { id: "live-replay-fold", state: "live-replay-fold-state", source: "live-replay-status" },
 ];
 
@@ -41,7 +40,7 @@ describe("kayıt kartları katlanır — varsayılan KAPALI", () => {
 });
 
 describe("özet metni TEK kaynaktan kopyalanır", () => {
-  it("üç kart da durum metnini kendi yuvasına yazar (ikinci cümle yok)", () => {
+  it("kayıt ve oynatma kartı durum metnini kendi yuvasına yazar (ikinci cümle yok)", () => {
     for (const fold of FOLDS) {
       expect(panelSrc).toContain(`$("${fold.state}")`);
     }
@@ -86,6 +85,17 @@ describe("kart durumu oturumlar arası kalır", () => {
     // kaydı siliyordu.
     expect(panelSrc).not.toMatch(/rememberLiveCard\(\s*key\s*,\s*""\s*\)/);
     expect(panelSrc).toContain("if (!text || isCardEmptyText(key, text)) return;");
+  });
+});
+
+describe("tek kayıt paneli iki sekmede paylaşılır", () => {
+  it("kayıt/oynatma kartları tek grupta ve CANLI 3D + RADAR modlarında görünür", () => {
+    const start = html.indexOf('id="screen-record-group"');
+    expect(start).toBeGreaterThan(-1);
+    expect(html.slice(start, start + 300)).toContain('data-mod-show="live,radar"');
+    expect(html).not.toContain('id="live-frame-fold"');
+    // Sağ panel yapı listesi radar sekmesinde de okunur.
+    expect(html).toContain('<div id="intel-live" data-intel-mod="live,radar">');
   });
 });
 

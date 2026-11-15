@@ -2852,6 +2852,9 @@ function scheduleAutoAnalyze() {
  */
 
 function maybeAutoAnalyze() {
+  // OYNATMA: tespitler kaydın TAMAMINDAN bir kez çıkarılır (`startReplay`).
+  // Kare kare akan dilim, tam analizin listesini kısmi sonuçla ezmemeli.
+  if (recordingMode(panel.recording) === LIVE_MODE_REPLAY) return null;
   if (!autoAnalyzeEnabled()) return null;
   const decision = shouldAutoAnalyze({
     cells: panel.scene.cells.length,
@@ -3696,12 +3699,57 @@ function prepareReplayScene(recording) {
   if (recording.points.length > 0) draw(recordingSlice(recording), recording.plan);
 }
 
+/**
+ * Oynatılan kaydın TAMAMINI analiz eder (noktalar → ızgara → canlı motor).
+ *
+ * Zincir `radar/radarReplay.radarDepthFromPoints`te TEK yerde: burada ikinci
+ * bir derinlik/sınıf kuralı yok. Sonuç hem 3B gövdeleri hem radar katmanını
+ * hem de sağ menüdeki TESPİTLER listesini besler.
+ */
+function analyzeWholeRecording(recording) {
+  if (!recording || !Array.isArray(recording.points) || recording.points.length === 0) return;
+  import("../radar/radarReplay.js")
+    .then(({ radarDepthFromPoints }) => {
+      // Oynatma bu arada değiştiyse eski kaydın sonucu yeni listeyi ezmez.
+      if (panel.recording !== recording) return;
+      const full = radarDepthFromPoints({
+        points: recording.points,
+        frame: recording.plan?.frame ?? null,
+        gridRes: recording.plan?.gridRes ?? 0,
+      });
+      panel.analysis = full.analysis;
+      panel.selectedIndices = [];
+      panel.selectionAnchor = null;
+      panel.listFocusIndex = null;
+      if (state.scene) {
+        showLiveStructures(state.scene, full.analysis?.detections || [], {
+          bodies: full.analysis?.bodies || [],
+          frame: full.analysis?.frame ?? recording.plan?.frame ?? null,
+          origin: null,
+          buildUp: [],
+        });
+      }
+      publishVoxelRadarDepth(full.analysis);
+      renderAnalysis();
+      renderStatus();
+      invalidate();
+    })
+    .catch((err) => {
+      const noteEl = $("live-replay-note");
+      if (noteEl) noteEl.textContent = `Oynatma analizi kurulamadı: ${err instanceof Error ? err.message : String(err)}`;
+    });
+}
+
 function startReplay() {
   const recording = panel.recording;
   if (!recording || recording.playback.timer || !recordingHasPlayable(recording)) return;
   recording.playback.mode = LIVE_MODE_REPLAY;
   recording.playback.index = 0;
   prepareReplayScene(recording);
+  // BÜTÜN BULUNAN YAPILAR: oynatma başlarken kaydın TAMAMI bir kez analiz
+  // edilir; 3B gövdeler, radar derinliği ve sağ menüdeki yapı listesi aynı
+  // sonuçtan gelir. Kare kare akan yüzey bu analizi değiştirmez.
+  analyzeWholeRecording(recording);
   // ÖNCE zamanlayıcı yazılır, sonra düğmeler basılır: ters sırada `▶ Oynat`
   // oynatma boyunca etkin, `⏹ Durdur` pasif kalıyordu (operatör durduramıyordu).
   startReplayTimer();

@@ -31,17 +31,6 @@ import {
   VOXEL_MODES,
 } from "../viewer/voxelRadarEngine.js";
 import { depthBandLegendText, depthCellsFromAnalysis, measuredExtent } from "../viewer/voxelDepthCloud.js";
-import { isTauriRuntime, loadSessionRecording, pickSessionRecording } from "../api/tauri.js";
-
-/** Ham bayt → base64 (tarayıcı kayıt seçimi; Rust okuyucusunun yerine). */
-function bytesToBase64(bytes) {
-  let binary = "";
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(binary);
-}
 
 let _hudInterval = null;
 let _relayRowsTimer = null;
@@ -328,44 +317,6 @@ export function closeVoxelRadarPanel(get = (id) => document.getElementById(id)) 
   return false;
 }
 
-/**
- * KAYITTAN radar: dosyayı ÜRETİM zincirinden geçirip (çözüm → çerçeve/ızgara →
- * `analyzeLiveCells` → `depth.depthGrid`) derinlik bulutunu yayınlar.
- *
- * Zincir `ui/radar/radarReplay.js`te TEK yerde; burada ikinci bir derinlik
- * kuralı yok. Kayıt gerçek ölçümdür — simülasyon değildir, `source` "live" kalır.
- *
- * @param {string} path — `pick_session_recording` / kütüphaneden gelen dosya
- * @returns {Promise<object>} `radarDepthFromRecording` özeti
- */
-export async function loadRadarRecording(path, { fileName = "", readRecording = null } = {}) {
-  const target = String(path || "").trim();
-  if (!target) return { ok: false, reason: "kayıt seçilmedi", cloudCount: 0, depthGridCount: 0 };
-  const [{ radarDepthFromRecording }, { savedFieldRoleMaps, savedDeviceProfiles }] = await Promise.all([
-    import("../radar/radarReplay.js"),
-    import("./deviceLink.js"),
-  ]);
-  // Tarayıcı geliştirmesinde Rust okuyucusu YOK (`dev:vite`): dosya tarayıcıdan
-  // seçilirse aynı çözücüye ham bayt olarak verilir (zincir değişmez).
-  const reader = typeof readRecording === "function"
-    ? readRecording
-    : () => loadSessionRecording(target).then((file) => ({ ...file, fileName: file?.fileName || fileName }));
-  const result = await radarDepthFromRecording({
-    readRecording: reader,
-    path: target,
-    savedRoles: savedFieldRoleMaps(),
-    savedProfiles: savedDeviceProfiles(),
-  });
-  if (!result.ok) return result;
-
-  state.voxelRadarRecordingLabel = result.fileName;
-  state.voxelRadarSource = "live";
-  if (!isVoxelRadarActive()) addVoxelRadar(addOptions());
-  syncVoxelRadarDepth(result.analysis);
-  invalidate();
-  return result;
-}
-
 function escapeRadarText(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -460,66 +411,6 @@ export function bindVoxelRadarControls({ get = (id) => document.getElementById(i
   get("radar-fit")?.addEventListener("click", () => {
     const ok = fitRadarToData(get);
     setStatus(ok ? voxelRadarSourceStatus() : "Sığdırılacak ölçüm yok");
-  });
-
-  // 1b. KAYITTAN yükle (prob bağlı değilken gerçek ölçümle radar).
-  const fileInput = get("radar-recording-file");
-  const publishRecordingResult = (result) => {
-    if (!result.ok) {
-      setStatus(`Kayıt radarı kurulamadı: ${result.reason || "bilinmeyen sebep"}`);
-      return;
-    }
-    syncVoxelRadarUi(get);
-    setStatus(voxelRadarSourceStatus());
-  };
-
-  get("radar-load-recording")?.addEventListener("click", async () => {
-    try {
-      // Tarayıcı geliştirmesi: dosya girişi (Tauri invoke yok).
-      if (!isTauriRuntime()) {
-        if (!fileInput) {
-          setStatus("Kayıt seçici yok — masaüstü uygulamasında çalıştırın");
-          return;
-        }
-        fileInput.click();
-        return;
-      }
-      setStatus("Kayıt seçiliyor…");
-      const path = await pickSessionRecording();
-      if (!path) {
-        setStatus("Kayıt seçilmedi");
-        return;
-      }
-      setStatus("Kayıt çözülüyor…");
-      publishRecordingResult(await loadRadarRecording(path));
-    } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
-    }
-  });
-
-  fileInput?.addEventListener("change", async (e) => {
-    const file = e.target?.files?.[0];
-    if (!file) return;
-    try {
-      setStatus("Kayıt çözülüyor…");
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const result = await loadRadarRecording(file.name, {
-        fileName: file.name,
-        readRecording: async () => ({
-          fileName: file.name,
-          base64: bytesToBase64(bytes),
-          transport: "ble",
-          port: null,
-          fieldRoles: null,
-          unit: "",
-        }),
-      });
-      publishRecordingResult(result);
-    } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
-    } finally {
-      e.target.value = "";
-    }
   });
 
   // 2. Görselleştirme Mod Butonları

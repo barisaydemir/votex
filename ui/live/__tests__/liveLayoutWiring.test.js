@@ -97,10 +97,13 @@ describe("TEK 3B EKRAN: ikinci tuval gizlenebilir (operatör: \"ekran 2 parça\"
 });
 
 describe("kare kaydı: sabit klasör + geri yükleme", () => {
-  it("markup kare listesini ve yükleme düğmesini taşır", () => {
-    for (const id of ["live-frame-recent", "btn-live-frame-load", "live-frame-library-note"]) {
-      expect(html).toContain(`id="${id}"`);
+  it("tek kayıt kuralı: kare kaydı arayüzü kaldırıldı", () => {
+    for (const id of ["live-frame-fold", "live-frame-recent", "btn-live-frame-load"]) {
+      expect(html).not.toContain(`id="${id}"`);
     }
+    // Kare dosyası yazma/geri yükleme kodu ortak oynatma motoruyla uyum için
+    // durur; operatöre ikinci bir kayıt yüzeyi gösterilmez.
+    expect(panelSrc).toContain("tickFrameRecord();");
   });
 
   it("yazım DİYALOGSUZ: panel `saveLiveFrames`, kare için saveFileDialog YOK", () => {

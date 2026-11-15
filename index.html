@@ -1756,120 +1756,6 @@
                 </div>
               </details>
 
-              <!-- Kayıt: ham baytlar Rust tarafında (session_record) diske yazılır;
-                   durum metni tek kaynaktan (sessionRecord.recordStatusText).
-                   KATLANIR (operatör: "gereksiz kalabalık kalksın"): durum ÖZETTE
-                   tek satır kalır, düğmeler/uzun notlar açınca görünür — hiçbir
-                   işlev kaldırılmadı. -->
-              <details class="dta-settings-fold" id="live-record-fold" style="margin-top:0.45rem;">
-                <summary>
-                  <span class="panel-tag">⏺</span>
-                  <span>Oturum kaydı</span>
-                  <span id="live-record-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">kayıt yok</span>
-                </summary>
-                <div class="dta-settings">
-                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
-                  <button type="button" id="btn-live-record-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ham baytları eksiksiz .bin dosyasına yaz">▶ Kaydı başlat</button>
-                  <button type="button" id="btn-live-record-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kaydı kapat (.meta.json künyesi yazılır)">⏹ Durdur</button>
-                </div>
-                <div id="live-record-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kayıt yok</div>
-                <!-- Klasör satırı + açma düğmesi: yol Rust'tan gelir; klasör henüz
-                     yoksa/tarayıcı derlemesindeyse düğme pasif (boş klasör açılmaz). -->
-                <div style="display:flex;gap:0.35rem;align-items:flex-start;margin-top:0.2rem;">
-                  <div id="live-record-library" style="flex:1;min-width:0;font-size:0.58rem;color:var(--muted);overflow-wrap:anywhere;" title="">kayıt klasörü okunuyor…</div>
-                  <button type="button" id="btn-live-record-folder" class="mil" style="flex:none;font-size:0.58rem;padding:0.2rem 0.4rem;" title="" disabled>📂 Klasörü aç</button>
-                </div>
-                <div id="live-record-folder-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <div id="live-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                </div>
-              </details>
-              <!-- KARE KARE KAYIT: `.bin` HAM BAYT kaydıdır (masaüstü). Operatörün
-                   istediği kare kaydı ÖLÇÜMÜN kendisidir: her aralıkta ekrandaki
-                   noktalar + teşhis satırı + prob yönelimi tek kare olarak yazılır
-                   ve JSON olarak dışa aktarılır. Model `ui/live/frameRecord.js`;
-                   tablette noktalar köprüden geldiği için orada da doludur. -->
-              <details class="dta-settings-fold" id="live-frame-fold" style="margin-top:0.4rem;">
-                <summary>
-                  <span class="panel-tag">🎞</span>
-                  <span>Kare kaydı</span>
-                  <span id="live-frame-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">kare kaydı yok</span>
-                </summary>
-                <div class="dta-settings">
-                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
-                  <button type="button" id="btn-live-frame-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Saniyede bir o anki ölçümü kare olarak yazar (ham bayt değil)">▶ Kare kaydını başlat</button>
-                  <button type="button" id="btn-live-frame-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kare kaydını durdur — kareler elde kalır">⏹ Durdur</button>
-                  <button type="button" id="btn-live-frame-export" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kareleri JSON olarak yaz (masaüstü: dosya, tablet: indirme)" disabled>💾 Kareleri yaz</button>
-                </div>
-                <!-- KAYITLI KARE DOSYALARI: sabit klasöre yazılan dosyalar burada
-                     listelenir ve seçilen GERİ YÜKLENİR — ▶ Oynat aynı motordan
-                     oynatır (ayrı oynatıcı yok). Klasör/ad kuralı Rust'ta
-                     (`live_frames`), panel yol kurmaz. -->
-                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
-                  <select id="live-frame-recent" class="legacy-select" style="flex:1;min-width:0;font-size:0.58rem;" title="Yazılmış kare dosyaları (yeniden eskiye)" disabled>
-                    <option value="">kare dosyaları okunuyor…</option>
-                  </select>
-                  <button type="button" id="btn-live-frame-load" class="mil" style="flex:none;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Seçili kare dosyasını yükle — ▶ Oynat ile tekrar oynatılır" disabled>↧ Kareyi yükle</button>
-                </div>
-                <div id="live-frame-library-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <div id="live-frame-record-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kare kaydı yok — başlatınca ölçüm kare kare yazılır</div>
-                <div id="live-frame-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                </div>
-              </details>
-
-              <!-- Oynatma: kaydın ham baytları aynı çözümleyiciye yeniden verilir
-                   (ikinci bir okuma yolu yok); noktalar kare kare sahneye akar. -->
-              <details class="dta-settings-fold" id="live-replay-fold" style="margin-top:0.4rem;">
-                <summary>
-                  <span class="panel-tag">▶</span>
-                  <span>Oynatma</span>
-                  <span id="live-replay-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">oynatılacak kayıt yok</span>
-                </summary>
-                <div class="dta-settings">
-                <!-- Son kayıtlar: liste Rust taramasından gelir (yeniden eskiye);
-                     seçip yükle dosya seçiciyi açmaz. Sıra/limit JS'te YAZILMAZ. -->
-                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
-                  <select id="live-record-recent" class="legacy-select" style="flex:1;min-width:0;font-size:0.58rem;" title="Son kayıtlar (yeniden eskiye)" disabled>
-                    <option value="">kayıtlar okunuyor…</option>
-                  </select>
-                  <button type="button" id="btn-live-replay-recent" class="mil" style="flex:none;font-size:0.62rem;padding:0.25rem 0.5rem;" title="" disabled>↧ Bu kaydı yükle</button>
-                </div>
-                <div id="live-record-recent-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
-                  <button type="button" id="btn-live-replay-last" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bu oturumda yazılan kaydı yükle">↺ Son kaydı yükle</button>
-                  <button type="button" id="btn-live-replay-pick" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Diskten bir .bin kaydı seç">📂 Kayıt dosyası seç</button>
-                  <button type="button" id="btn-live-replay-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Noktaları sahneye kare kare akıt">▶ Oynat</button>
-                  <button type="button" id="btn-live-replay-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Oynatmayı durdur">⏸ Dur</button>
-                </div>
-                <!-- HİBRİT KÖPRÜSÜ: çizilmiş ölçüm `.dat` (x,y,değer) + 2B harita PNG
-                     olarak yazılır; HİBRİT sekmesinde "veri" ve "görüntü" yuvalarına
-                     yüklenip aynı çerçevede analiz edilir (dönüşüm:
-                     `live/acquisitionExport`). -->
-                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
-                  <button type="button" id="btn-live-export-hybrid" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ölçümü HİBRİT için .dat (x,y,değer) ve 2B harita PNG olarak yaz">💾 .dat + 2B görüntü</button>
-                </div>
-                <div id="live-export-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <!-- Hız ÇUBUĞU: 0,1× (yavaş çekim) … 4×. Kare aralığı = 120 ms ÷ hız
-                     (`liveStream.playbackIntervalMs`); hız yüklü kaydın
-                     `playback.speed`inde taşınır. Uçlar ve adım JS sabitleriyle
-                     aynıdır (`PLAYBACK_SPEED_MIN/MAX/STEP` — test kilitler). -->
-                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
-                  <label for="live-replay-speed" style="font-size:0.58rem;color:var(--muted);">Hız</label>
-                  <input type="range" id="live-replay-speed" min="0.1" max="4" step="0.1" value="1"
-                         style="flex:1;min-width:0;"
-                         title="Oynatma hızı — kare aralığı = 120 ms ÷ hız (0,1× yavaş çekim)" />
-                  <span id="live-replay-speed-value" style="font-size:0.58rem;color:var(--text);min-width:2.2rem;text-align:right;">1×</span>
-                </div>
-                <!-- Kare kare ilerleme: süren oynatmayı durdurur, planın bir
-                     karesini ileri/geri alır (`livePanel.stepReplay`). -->
-                <div style="display:flex;gap:0.3rem;margin-top:0.25rem;">
-                  <button type="button" id="btn-live-replay-prev" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare geri (oynatmayı durdurur)" disabled>◀ Kare</button>
-                  <button type="button" id="btn-live-replay-next" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare ileri (oynatmayı durdurur)" disabled>Kare ▶</button>
-                </div>
-                <div id="live-replay-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">oynatılacak kayıt yüklü değil</div>
-                <div id="live-replay-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                </div>
-              </details>
-
               <!-- KİMLİK TESTİ (5 ADIM): cihazın ham sütunlarını UYARAN altında
                    ölçer — duruş (gürültü tabanı) · 90° çevirme (yönle dönen) ·
                    mıknatıs (manyetik) · 1 m kaydırma (konum) · ısıtma (termal).
@@ -2103,6 +1989,93 @@
               </div>
             </div>
           </details>
+              <!-- TEK KAYIT PANELİ: aynı kayıt/oynatma kartları CANLI 3D ve
+                   RADAR sekmelerinde birlikte görünür (`data-mod-show`).
+                   İkinci bir kopya/ID yok; radarın ayrı yükleyicisi kaldırıldı. -->
+              <div id="screen-record-group" data-mod-show="live,radar">
+              <!-- Kayıt: ham baytlar Rust tarafında (session_record) diske yazılır;
+                   durum metni tek kaynaktan (sessionRecord.recordStatusText).
+                   KATLANIR (operatör: "gereksiz kalabalık kalksın"): durum ÖZETTE
+                   tek satır kalır, düğmeler/uzun notlar açınca görünür — hiçbir
+                   işlev kaldırılmadı. -->
+              <details class="dta-settings-fold" id="live-record-fold" style="margin-top:0.45rem;">
+                <summary>
+                  <span class="panel-tag">⏺</span>
+                  <span>Oturum kaydı</span>
+                  <span id="live-record-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">kayıt yok</span>
+                </summary>
+                <div class="dta-settings">
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-record-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ham baytları eksiksiz .bin dosyasına yaz">▶ Kaydı başlat</button>
+                  <button type="button" id="btn-live-record-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kaydı kapat (.meta.json künyesi yazılır)">⏹ Durdur</button>
+                </div>
+                <div id="live-record-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kayıt yok</div>
+                <!-- Klasör satırı + açma düğmesi: yol Rust'tan gelir; klasör henüz
+                     yoksa/tarayıcı derlemesindeyse düğme pasif (boş klasör açılmaz). -->
+                <div style="display:flex;gap:0.35rem;align-items:flex-start;margin-top:0.2rem;">
+                  <div id="live-record-library" style="flex:1;min-width:0;font-size:0.58rem;color:var(--muted);overflow-wrap:anywhere;" title="">kayıt klasörü okunuyor…</div>
+                  <button type="button" id="btn-live-record-folder" class="mil" style="flex:none;font-size:0.58rem;padding:0.2rem 0.4rem;" title="" disabled>📂 Klasörü aç</button>
+                </div>
+                <div id="live-record-folder-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                </div>
+              </details>
+              <!-- Oynatma: kaydın ham baytları aynı çözümleyiciye yeniden verilir
+                   (ikinci bir okuma yolu yok); noktalar kare kare sahneye akar. -->
+              <details class="dta-settings-fold" id="live-replay-fold" style="margin-top:0.4rem;">
+                <summary>
+                  <span class="panel-tag">▶</span>
+                  <span>Oynatma</span>
+                  <span id="live-replay-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">oynatılacak kayıt yok</span>
+                </summary>
+                <div class="dta-settings">
+                <!-- Son kayıtlar: liste Rust taramasından gelir (yeniden eskiye);
+                     seçip yükle dosya seçiciyi açmaz. Sıra/limit JS'te YAZILMAZ. -->
+                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
+                  <select id="live-record-recent" class="legacy-select" style="flex:1;min-width:0;font-size:0.58rem;" title="Son kayıtlar (yeniden eskiye)" disabled>
+                    <option value="">kayıtlar okunuyor…</option>
+                  </select>
+                  <button type="button" id="btn-live-replay-recent" class="mil" style="flex:none;font-size:0.62rem;padding:0.25rem 0.5rem;" title="" disabled>↧ Bu kaydı yükle</button>
+                </div>
+                <div id="live-record-recent-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-replay-last" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bu oturumda yazılan kaydı yükle">↺ Son kaydı yükle</button>
+                  <button type="button" id="btn-live-replay-pick" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Diskten bir .bin kaydı seç">📂 Kayıt dosyası seç</button>
+                  <button type="button" id="btn-live-replay-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Noktaları sahneye kare kare akıt">▶ Oynat</button>
+                  <button type="button" id="btn-live-replay-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Oynatmayı durdur">⏸ Dur</button>
+                </div>
+                <!-- HİBRİT KÖPRÜSÜ: çizilmiş ölçüm `.dat` (x,y,değer) + 2B harita PNG
+                     olarak yazılır; HİBRİT sekmesinde "veri" ve "görüntü" yuvalarına
+                     yüklenip aynı çerçevede analiz edilir (dönüşüm:
+                     `live/acquisitionExport`). -->
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-export-hybrid" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ölçümü HİBRİT için .dat (x,y,değer) ve 2B harita PNG olarak yaz">💾 .dat + 2B görüntü</button>
+                </div>
+                <div id="live-export-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- Hız ÇUBUĞU: 0,1× (yavaş çekim) … 4×. Kare aralığı = 120 ms ÷ hız
+                     (`liveStream.playbackIntervalMs`); hız yüklü kaydın
+                     `playback.speed`inde taşınır. Uçlar ve adım JS sabitleriyle
+                     aynıdır (`PLAYBACK_SPEED_MIN/MAX/STEP` — test kilitler). -->
+                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
+                  <label for="live-replay-speed" style="font-size:0.58rem;color:var(--muted);">Hız</label>
+                  <input type="range" id="live-replay-speed" min="0.1" max="4" step="0.1" value="1"
+                         style="flex:1;min-width:0;"
+                         title="Oynatma hızı — kare aralığı = 120 ms ÷ hız (0,1× yavaş çekim)" />
+                  <span id="live-replay-speed-value" style="font-size:0.58rem;color:var(--text);min-width:2.2rem;text-align:right;">1×</span>
+                </div>
+                <!-- Kare kare ilerleme: süren oynatmayı durdurur, planın bir
+                     karesini ileri/geri alır (`livePanel.stepReplay`). -->
+                <div style="display:flex;gap:0.3rem;margin-top:0.25rem;">
+                  <button type="button" id="btn-live-replay-prev" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare geri (oynatmayı durdurur)" disabled>◀ Kare</button>
+                  <button type="button" id="btn-live-replay-next" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare ileri (oynatmayı durdurur)" disabled>Kare ▶</button>
+                </div>
+                <div id="live-replay-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">oynatılacak kayıt yüklü değil</div>
+                <div id="live-replay-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                </div>
+              </details>
+
+              </div>
+
           <!-- 3D RADAR · AYRI SEKME (CANLI 3D'ye dokunmaz): noktalar ÖLÇÜLEN
                derinlik hücreleridir (X/Z tarama konumu, Y derinlik). Kontroller
                sol menüdeki radar fold'undadır (sahnenin üstünü kapatmaz). -->
@@ -2113,6 +2086,7 @@
             </summary>
             <div class="dta-settings" id="radar-panel">
               <div id="radar-status" style="font-size:0.62rem;color:var(--muted);">Ölçüm bekleniyor…</div>
+              <div style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;">⏺ Kayıt / ▶ oynatma tek panelde: CANLI 3D kayıt-oynatma kartları bu sekmede de görünür; oynatma kaydın tamamını analiz edip bütün bulunan yapıları çizer.</div>
               <!-- RENK AÇIKLAMASI: haritanın okunuşu. Sınıf renkleri TEK paletten
                    (`hybrid/structureMeshes.STRUCTURE_COLORS`) gelir ve `radar-legend-*
                    yuvalarına controller tarafından yazılır; burada ikinci renk yok. -->
@@ -2147,8 +2121,6 @@
               <div class="btn-row" style="margin-top:0.45rem;">
                 <button type="button" id="radar-layer-toggle" class="mil compact">Katmanı kapat</button>
                 <button type="button" id="radar-fit" class="mil compact" title="Kamerayı ÖLÇÜLEN yayılıma sığdır (tek seferlik; otomatik kadraj değil)">⛶ Veriye sığdır</button>
-                <button type="button" id="radar-load-recording" class="mil compact" title="Oturum kaydını üretim zincirinden geçirip gerçek derinlik bulutunu kurar">Kayıttan yükle</button>
-                <input type="file" id="radar-recording-file" accept=".bin,application/octet-stream" hidden />
               </div>
               <!-- 📊 12 KANAL CANLI TEŞHİS MONİTÖRÜ (RADAR sekmesinde): gelen 12
                    alanın anlık değerleri, min/max aralığı, sıfırlama (tare) delta
@@ -3137,7 +3109,7 @@
           <!-- ⚡ CANLI 3D: sayaçlar SOL paneldedir (tek host kuralı — aynı
                sayaç/satır iki yerde yaşamaz). Bu grup yalnız sahipliği bildirir:
                CANLI 3D sekmesinde GÖRÜNTÜ'nün analiz raporu okunmaz. -->
-          <div id="intel-live" data-intel-mod="live">
+          <div id="intel-live" data-intel-mod="live,radar">
             <div class="panel-head" style="margin-top:0.1rem;">
               <span class="panel-tag">CANLI 3D</span>
               <h2>Akış İzleme</h2>
