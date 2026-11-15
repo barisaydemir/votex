@@ -36,6 +36,7 @@ import { SIDE_VIEW_ELEVATION_DEG } from "./liveViewAngle.js";
 import { radarDiskRadiusM } from "./liveRadarFocus.js";
 import { buildDirectionArrow } from "../viewer/directionArrow.js";
 import { LABEL_POLICY_NOTE, structureLabelPolicy } from "./structureLabelPolicy.js";
+import { LEDGER_RETRACT_PASSES } from "./liveDetectionLedger.js";
 import {
   VIRTUAL_PROBE_NAME,
   RADAR_DISK_NAME,
@@ -631,6 +632,22 @@ const ENTRANCE_MARKER_COLOR = 0xffd166;
 export const STALE_BODY_STYLE = { opacity: 0.45, emissive: 0.4 };
 
 /**
+ * KORUNAN tespitin kare kare solma çarpanı (1 → `STALE_BODY_STYLE.opacity`).
+ *
+ * Ölçü değişmez; eksik kare sayısı arttıkça gövde kademeli solar. Pencere
+ * defterin kendi `retractPasses` değeridir — sahne ikinci bir sabit yazmaz.
+ * Son görünür karede (retract - 1) tam soluk değere iner; sonraki eksikte
+ * defter satırı zaten geri çekilir.
+ */
+function staleFadeFactor(detection, fallback = LEDGER_RETRACT_PASSES) {
+  const misses = Number(detection?.ledger?.misses);
+  if (!(misses > 0)) return 1;
+  const retract = Math.max(2, Number(detection?.ledger?.retractPasses) || fallback);
+  const progress = Math.min(1, misses / (retract - 1));
+  return 1 - (1 - STALE_BODY_STYLE.opacity) * progress;
+}
+
+/**
  * HARİTA MERKEZİNİN SAHA KOORDİNATI (`origin + çerçeve/2`).
  *
  * **GÖVDE KONUMUNA UYGULANMAZ** — 0.4.544'te bu değer tespitlerden çıkarıldı
@@ -846,12 +863,13 @@ export function showLiveStructures(scene, detections = [], {
     const color = detectionBodyColor(det);
     // Defterde korunan tespit SOLUK çizilir (ölçü aynı, kanıt yaşı farklı).
     const stale = det.ledger?.stale === true;
+    const fade = stale ? staleFadeFactor(det) : 1;
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
       emissiveIntensity: BODY_EMISSIVE * (stale ? STALE_BODY_STYLE.emissive : 1),
       transparent: true,
-      opacity: BODY_OPACITY * (stale ? STALE_BODY_STYLE.opacity : 1),
+      opacity: BODY_OPACITY * fade,
     });
     const mesh = buildStructureMesh({
       shape: det.shape || "unknown",
@@ -887,12 +905,15 @@ export function showLiveStructures(scene, detections = [], {
     const staleBody = Array.isArray(body.members)
       && body.members.length > 0
       && body.members.every((i) => detections[i]?.ledger?.stale === true);
+    const staleFade = staleBody
+      ? Math.min(...body.members.map((i) => staleFadeFactor(detections[i])))
+      : 1;
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
       emissiveIntensity: BODY_EMISSIVE * 0.6,
       transparent: true,
-      opacity: MERGED_BODY_OPACITY * (staleBody ? STALE_BODY_STYLE.opacity : 1),
+      opacity: MERGED_BODY_OPACITY * staleFade,
       side: THREE.DoubleSide,
       depthWrite: false,
     });

@@ -340,6 +340,9 @@ export function drawSurface({
       points: list,
       previous: surface.gridPlan ?? null,
       gridRes: Number(gridRes) > 0 ? Number(gridRes) : 0,
+      // Noktalar çerçevenin 0…w yerel uzayında: taban 0 olmalı, ilk hücre
+      // merkezi haritayı kaydırmasın (3B/2B/radar aynı merkez).
+      originAtZero: true,
     })
     : null;
   const drawnFrame = plan?.frame ?? resolvedFrame;

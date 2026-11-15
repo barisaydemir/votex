@@ -124,6 +124,8 @@ import {
   recordingPlayed,
   recordingSeriesSlice,
   recordingSlice,
+  recordingRadarSlice,
+  recordingMagneticAt,
 } from "./liveRecording.js";
 import { shotCardText, shotSummary } from "./shotCard.js";
 import { hybridExportPlan } from "./acquisitionExport.js";
@@ -146,7 +148,8 @@ import {
 // GEÇİŞ ŞERİTLERİ (P1): beyan edilen aralıklar haritada şerit olarak çizilir.
 import { passBandSummary, passBands } from "./scanPassBands.js";
 import { drawPassBands } from "./livePassBands.js";
-import { createDetectionLedger, resetDetectionLedger } from "./liveDetectionLedger.js";
+import { createDetectionLedger, resetDetectionLedger, REPLAY_LEDGER_RETRACT_PASSES } from "./liveDetectionLedger.js";
+import { REPLAY_RADAR_DEPTH_RETENTION_PASSES } from "./radarDepthLedger.js";
 import {
   cancelFramingGlide,
   drawSurface,
@@ -215,9 +218,13 @@ import {
 // Kalibre X/Y sayacına bağlı DEĞİL; haritaya yalnız konum olarak uygulanır.
 import {
   applyMagneticTrackToMap,
-  createMagneticPositionTracker,
-  magneticPositionNote,
 } from "../device/magneticPosition.js";
+import { positionNote } from "../konum/positionFinder.js";
+// CANLI ARTIMLI KONUM: tek çağrı noktası `createLocalizer`; rapor (2B iz,
+// belirsizlik, güven, kaynak, unknown, frame/insideFrame) localizer'dan gelir.
+import { createLocalizer } from "../konum/localizer.js";
+// ALAN: konum izinin ölçülen yayılımı — örnek sayısı alanı büyütmez.
+import { resolveAreaFrame } from "./positionFrame.js";
 // KANAL SEÇİMİ: 14 baytlık ikili çerçeve büyüklük ADI taşımıyor; operatör
 // kanal→rol eşlemesini CANLI 3D'den yapar. Rol listesi `device/fieldRoles`,
 // basım `live/liveChannelSelect` — panel kural yazmaz, yalnız bağlar.
@@ -474,12 +481,19 @@ const panel = {
   lastRawParsed: null,
   /** CANLI yol: cihazdan son okunan noktalar (`liveFeed`). */
   live: emptyFeed(),
-  /** Manyetik baş + adım izleyicisi (ayrı konum modülü; kalibrasyon istemez). */
-  magneticTracker: createMagneticPositionTracker(),
+  /** Manyetik baş + adım izleyicisi — localizer sarmalayıcısı (kalibrasyon istemez). */
+  magneticTracker: createLocalizer(),
   /** Son manyetik konum anlık görüntüsü (harita bunu okur). */
   magneticPosition: null,
+  /**
+   * OYNATMANIN manyetik konumu — canlı alandan AYRI. Oynatma bitince mod
+   * canlıya döner; kaydın izi canlı ızgaraya karışmasın diye bu alan okunmaz.
+   */
+  replayMagneticPosition: null,
   /** Anlık görüntüyü her satırda kopyalamamak için satır sayacı. */
   magneticRows: 0,
+  /** 3B radar konum katmanına son yayınlanan izin imzası (aynı iz tekrar kurulmaz). */
+  radarPositionKey: "",
   /** OYNATMA yolu: yüklenmiş kayıt (null = yüklü kayıt yok; `liveRecording`). */
   recording: null,
   /** EKRAN: en son çizilen çerçeve/kaynak + hücreler + kadraj (`liveSurface`). */
@@ -593,7 +607,7 @@ const panel = {
   // Girdi kaynakları: varsayılanlar cihaz köprüsü + Rust komutu; başsız test
   // GERÇEK panel yolunu koşabilmek için kendi okuyucularını verir (ikinci bir
   // akış/okuma yolu yazılmaz).    // Operatör metrajı verilmişse sıra ızgarası O metrajın içine kurulur.
-    readPoints: () => deviceMeterPoints({ frame: livePreferenceFrame() }),
+    readPoints: () => liveMeterPoints(),
   // Kanal seçicisinin okuma/yazma kapıları (tek depo: `deviceLink`). Başsız
   // test kendi depolarını verir; panel ikinci bir eşleme deposu açmaz.
   readChannelMap: deviceChannelMap,
@@ -692,6 +706,30 @@ function liveFrame() {
 function livePreferenceFrame() {
   const live = liveFrame();
   return live.source === "hybrid" ? live.frame : null;
+}
+
+/**
+ * CANLI ALAN ÇERÇEVESİ — ölçü gelse de alan örnek sayısıyla büyümesin.
+ *
+ * Konum kanalı reddedildiğinde noktalar tarama sırası ızgarasına düşer; ızgara
+ * çerçevesi verilmezse 1 hücre = 1 m kabul edilip 13 bin ölçüm ~115 × 116 m
+ * alan üretiyordu. Artık çerçeve konum modülünün izinden okunur; iz yoksa
+ * operatör metrajı (eski davranış) korunur.
+ */
+function liveStepFrame() {
+  // CANLI: gerçek konum izi varsa alan ondan. Yoksa operatör metrajı, o da
+  // yoksa sabit görünüm yedeği — karekök/örnek sayısı alan ÜRETMEZ.
+  return resolveAreaFrame({
+    track: panel.magneticPosition,
+    declared: livePreferenceFrame(),
+    preferTrack: true,
+  });
+}
+
+/** Canlı noktaları alan çerçevesiyle okuyan TEK yol (harita · 3B · radar · yayın). */
+function liveMeterPoints() {
+  const fit = liveStepFrame();
+  return deviceMeterPoints({ frame: fit.frame, frameSource: fit.source });
 }
 
 /**
@@ -890,6 +928,29 @@ function renderDtaGuide() {
   el.hidden = !text;
 }
 
+/**
+ * Ölçülmüş X/Y konumu var mı? TEK kural: oynatmada kaydın noktaları, canlıda
+ * konum kapısının "ölçüldü" hükmü. Durum satırı ve 2B harita aynı cevabı okur;
+ * manyetik iz yalnız bu cevap `false`ken devreye girer.
+ */
+function legacyPositionMeasuredNow() {
+  return recordingMode(panel.recording) === LIVE_MODE_REPLAY
+    ? (panel.recording?.points?.length || 0) > 0
+    : String(positionNoteNow() || "").startsWith("konum: ölçüldü");
+}
+
+/**
+ * KÜNYENİN manyetik konumu — kipin kendi kaynağı.
+ *
+ * Oynatmada kaydın dilimi, canlıda cihazın izleyicisi okunur. Alanlar ayrı
+ * tutulur: oynatma bittiğinde kaydın izi canlı ızgara sayısıyla karışmaz.
+ */
+function magneticPositionNow() {
+  return recordingMode(panel.recording) === LIVE_MODE_REPLAY
+    ? panel.replayMagneticPosition
+    : panel.magneticPosition;
+}
+
 function renderStatus() {
   renderDtaGuide();
   const {
@@ -907,16 +968,22 @@ function renderStatus() {
   // sebebi kalır. İki metin aynı anda basılmaz (çelişki olmasın).
   // Ölçülmüş X/Y konumu varsa manyetik iz onu EZMEZ; yalnız konum kapısı
   // reddettiyse devreye girer.
-  const legacyPositionMeasured = String(positionNoteNow() || "").startsWith("konum: ölçüldü");
-  const magneticNow = panel.magneticPosition?.ok === true && !legacyPositionMeasured
-    ? magneticPositionNote(panel.magneticPosition)
+  const legacyPositionMeasured = legacyPositionMeasuredNow();
+  // İz henüz 2 adıma ulaşmadıysa da künye yazılır: "veri yetersiz" sessiz
+  // kalmamalı (konum izi yokken nedenini operatör görür).
+  const magneticPosition = magneticPositionNow();
+  const magneticNow = magneticPosition && !legacyPositionMeasured
+    ? positionNote(magneticPosition)
     : "";
+  // AYNI İZ → 3B RADAR: durum satırı ile sahne tek kaynağı okur. Ölçülmüş X/Y
+  // varsa manyetik iz zaten `null` kalır; konum yoksa katman temizlenir.
+  publishVoxelRadarPosition(magneticPosition);
   const streamEl = $("live-stream-status");
   // Defter özeti DURUM SATIRINDA: korunan tespit sayısı kısa yazılır ("2 tespit
   // önceki turdan"). Sayı `analyzeLiveCells.keptCount`tan, sözcük tek kaynaktan.
   const ledgerSummary = liveLedgerSummaryText({ kept: panel.analysis?.keptCount });
   if (streamEl) {
-    streamEl.textContent = replaying
+    const progress = replaying
       ? playbackProgressText({
         played: recordingPlayed(panel.recording),
         // Nokta yoksa sayaç seriden gelir (|B| ölçümleri akar, harita değil).
@@ -936,6 +1003,12 @@ function renderStatus() {
         fillRatio: panel.scene.stats?.fillRatio,
         last: lastMeasurementPoint(panel.live.points),
       });
+    // OYNATMADA manyetik konum: üst satır adım/baş bilgisini yazar; konum
+    // kapısı reddi cümlesi manyetik iz varken BASILMAZ ("konum bulunamadı"
+    // iz çizerken yanlış olurdu). Ölçülmüş X/Y varsa manyetik devre dışı.
+    streamEl.textContent = replaying && magneticNow
+      ? `${progress} · ${magneticNow}`
+      : progress;
     // Özet HER İKİ kipte (canlı/oynatma) satırın sonuna eklenir.
     if (ledgerSummary) streamEl.textContent += ` · ${ledgerSummary}`;
   }
@@ -1196,26 +1269,27 @@ function renderPlanMap() {
   // MANYETİK KONUM: manyetik baş + adım izi varsa haritanın imleci/izi O olur.
   // Çerçeve merkezine çapalanır (`applyMagneticTrackToMap`); mutlak konum değil,
   // künye "göreli" ve adım varsayımını yazar. Yoksa eski nokta yolu korunur.
-  const magneticMap = applyMagneticTrackToMap(panel.magneticPosition, {
+  const magneticPosition = magneticPositionNow();
+  const magneticMap = applyMagneticTrackToMap(magneticPosition, {
     frame: panel.scene?.frame || null,
     origin: panel.scene?.stats?.origin || null,
   });
   const magneticPoints = magneticMap?.ok ? magneticMap.points : null;
   // Ölçülmüş X/Y varsa harita onu korur; manyetik iz yalnız konum reddinde
   // haritaya girer (iki konum kaynağı aynı imleci paylaşmaz).
-  const legacyRejected = !String(positionNoteNow() || "").startsWith("konum: ölçüldü");
+  const legacyRejected = !legacyPositionMeasuredNow();
   const magneticActive = legacyRejected
     && Array.isArray(magneticPoints)
-    && magneticPoints.length > 1;
+    && magneticPoints.length > 0;
   const mapPoints = magneticActive ? magneticPoints : points;
-  const mapNote = magneticActive ? magneticPositionNote(panel.magneticPosition) : devicePositionShortNote();
+  const mapNote = magneticActive ? positionNote(magneticPosition) : devicePositionShortNote();
   const last = mapPoints[mapPoints.length - 1] || null;
   renderPlanMode();
   // KONUMSUZ ÖLÇÜM (tek hat): konum kapısı reddettiyse harita çizilemez ama
   // ölçülen |B| çizilir — yatay eksen ölçüm SIRASI, konum değil. Karar
   // `liveSeries` modelinde; panel eşik kurmaz. Kutup kipi kendi okumasını
   // yaptığı için buradan önce döner (aşağıda).
-  if (panel.planMode !== PLAN_MODES.POLAR && mapPoints.length === 0) {
+  if (panel.planMode !== PLAN_MODES.POLAR && !magneticActive) {
     const series = panel.recording?.series || null;
     if (series?.ok) {
       // Oynatma sürerken hat kare kare UZAR (dilim o karenin ölçümleridir);
@@ -1305,9 +1379,9 @@ function renderPlanMap() {
     origin?.x, origin?.y,
     mapPoints.length,
     last?.x, last?.y,
-    panel.magneticPosition?.steps || 0,
-    panel.magneticPosition?.headingDeg || 0,
-    panel.magneticPosition?.ok === true ? "mb" : "mb-yok",
+    magneticPosition?.steps || 0,
+    magneticPosition?.headingDeg || 0,
+    magneticPosition?.ok === true ? "mb" : "mb-yok",
     mapNote,
     marks.length,
     marks[marks.length - 1]?.id || "",
@@ -1333,11 +1407,15 @@ function renderPlanMap() {
     marks,
     supported,
     // Ölçülen istikamet AYNI ölçümden gelir (`liveSurface` iğnesi): 2B harita
-    // açıyı hesaplamaz, haritanın kendi izdüşümüyle çizer.
-    facing,
-    // Manyetik iz kullanılıyorsa künye "göreli + adım varsayımı" der; yoksa
-    // eski konum kapısının sebebi yazılır (boş harita sessiz kalmasın).
-    positionNote: mapNote,
+    // açıyı hesaplamaz, haritanın kendi izdüşümüyle çizer. Manyetik iz
+    // çizilirken konum çiftinin yön oku GİZLENİR — "pusula alanı yok" cümlesi
+    // adım/baş ölçen manyetik izin yanında çelişki olurdu.
+    facing: magneticActive ? null : facing,
+    // Manyetik iz kullanılıyorsa künye İZİ anlatır (son adım + baş); ızgara
+    // bilgisi `planMapText`te satır sonuna düşer. Yoksa eski konum kapısının
+    // sebebi yazılır (boş harita sessiz kalmasın).
+    positionNote: magneticActive ? "" : mapNote,
+    magneticNote: magneticActive ? mapNote : "",
   });
   if (heldPool?.ok && note) note.textContent += ` · ${poolHeldNoteText()}`;
 }
@@ -1647,6 +1725,10 @@ async function refreshLabelSummary() {
 function renderReplay() {
   const recording = panel.recording;
   const statusEl = $("live-replay-status");
+  // Manyetik iz yüklendiği an künyede görünür (oynatma başlamadan da ölçüm var).
+  const magneticReplayNote = recording?.magneticTrack?.ok === true
+    ? positionNote(recording.magneticTrack)
+    : "";
   if (statusEl) {
     statusEl.textContent = recording
       ? replayFileText({
@@ -1658,6 +1740,7 @@ function renderReplay() {
         // Konum kapısı reddettiyse durum satırı "okunamadı" demez, sebebi yazar
         // (kısa biçim; uzun cümle alttaki künyede durur).
         positionNote: recording.roles?.positionShort || "",
+        magneticNote: magneticReplayNote,
       })
       : "oynatılacak kayıt yüklü değil";
   }
@@ -1676,6 +1759,7 @@ function renderReplay() {
           columnCount: recording.roles?.columnCount,
           // Konum çifti eğim çıktıysa künye "nokta yok" demez, SEBEBİ yazar.
           positionNote: recording.roles?.positionNote || "",
+          magneticNote: magneticReplayNote,
         }),
         recording.plan.frameNote || "",
       ].filter(Boolean).join(" · ")
@@ -1850,7 +1934,7 @@ function relayReaderNow() {
 function livePublishInput() {
   const note = devicePositionNote();
   return {
-    points: deviceMeterPoints({ frame: livePreferenceFrame() }),
+    points: liveMeterPoints(),
     positionNote: note,
     unit: note ? null : "m",
     // TEŞHİS SATIRI + KAYIT KÜNYESİ: tablet monitörü/prob yönelimi ve kayıt
@@ -2703,6 +2787,40 @@ function publishVoxelRadarDepth(analysis, options = {}) {
     });
 }
 
+let _voxelRadarApiPromise = null;
+
+/** Radar denetleyicisi TEK kez yüklenir: her karede yeni chunk isteği yok. */
+function voxelRadarApi() {
+  if (!_voxelRadarApiPromise) {
+    _voxelRadarApiPromise = import("../ui/voxelRadarController.js")
+      .catch(() => {
+        _voxelRadarApiPromise = null;
+        return null;
+      });
+  }
+  return _voxelRadarApiPromise;
+}
+
+/**
+ * KONUM İZİ → 3B RADAR. Manyetik/çıpa izi aynı konum modülünden gelir; burada
+ * ikinci bir koordinat hesabı YOKTUR. Yalnız iz DEĞİŞTİĞİNDE yayınlanır:
+ * durum satırı her turda koşsa da aynı iz yeniden kurulmaz.
+ */
+function publishVoxelRadarPosition(track) {
+  const points = Array.isArray(track?.points) ? track.points : [];
+  const last = points[points.length - 1] || null;
+  const px = track?.position?.x ?? last?.x ?? "";
+  const py = track?.position?.y ?? last?.y ?? "";
+  const key = track?.ok === true
+    ? [track.mode || "", points.length, px, py, track.reason || ""].join("|")
+    : "none";
+  if (key === panel.radarPositionKey) return;
+  panel.radarPositionKey = key;
+  voxelRadarApi().then((api) => {
+    api?.syncVoxelRadarPosition?.(track?.ok === true ? track : null);
+  });
+}
+
 function runLiveAnalysis({ refit = true } = {}) {
   // Eski odak YENİ tespitlere taşınmaz: seçim, geri dönüş pozu ve klavye imleci
   // bırakılır — yoksa durum satırı "Odak: 18. METAL" derken liste seçimsiz
@@ -2711,11 +2829,15 @@ function runLiveAnalysis({ refit = true } = {}) {
   if (panel.selectedIndices.length > 0 || panel.focusReturn) clearLiveFocus({ restoreCamera: false });
   // Seçim yokken de eski ölçek kalmasın (analiz yeni nesneler üretir).
   clearStageDepthFocus();
+  const replayingNow = recordingMode(panel.recording) === LIVE_MODE_REPLAY;
   panel.analysis = analyzeLiveCells({
     cells: panel.scene.cells,
     frame: panel.scene.frame,
     gridRes: panel.scene.gridRes,
     ledger: panel.ledger,
+    // OYNATMA: kare aralığı 120 ms — 6 karelik geri çekme toplu düşüş gibi
+    // görünüyordu. Oynatmada daha uzun pencere (canlı varsayılanı değişmez).
+    ledgerRetractPasses: replayingNow ? REPLAY_LEDGER_RETRACT_PASSES : null,
     // Sahadaki konum: çerçevenin cihaz uzayındaki origin'i (ızgara yerleştirmesi
     // `buildDataGrid`te; ikinci bir dönüşüm yok).
     origin: panel.scene.stats?.origin ?? null,
@@ -2725,7 +2847,12 @@ function runLiveAnalysis({ refit = true } = {}) {
     unit: probeRangeUnit(),
   });
   // Ölçülen derinlik haritası radar katmanına gider (kaynak: bu analiz).
-  publishVoxelRadarDepth(panel.analysis);
+  // OYNATMA: kare başına analiz olduğu için derinlik EMA ile taşınır (ani
+  // sıçrama yok). Canlı yolda smoothing 0 — mevcut davranış değişmez.
+  publishVoxelRadarDepth(panel.analysis, {
+    smoothing: replayingNow ? 0.35 : 0,
+    retractPasses: replayingNow ? REPLAY_RADAR_DEPTH_RETENTION_PASSES : null,
+  });
   // "ÜZERİNE İNŞA": yalnız boşlukların düşük-alan maskesinden dördüncü köşe
   // ÖNERİSİ. Tespit listesine/sayaca/rapora yazılmaz; 3B'de hayalet çizilir.
   // OTOMATİK TEKRAR KAPISI: ilk kez görülen öneri çizilmez; aynı geometri
@@ -3585,7 +3712,14 @@ export async function loadLiveRecording(path, { file: suppliedFile = null } = {}
     // Eşleme ve BİRİM kaydın kendisinden çözülür, canlı bağlantıdan değil
     // (oynatma tanım gereği cihaz kapalıyken yapılır). Sütun adlarını öğrenmek
     // için ilk çözüm eşlemesiz koşar (başlıksız 12 alanlı kayıtta `#1…#12`).
-    const probe = pointsFromRecordingBase64(file?.base64);
+    // KONUM KÜNYESİ: kayıt `.meta.json`ında `cues.anchors/measurements` varsa
+    // (radar sahne merkezine göre metre) çıpa yolu ilk çözümden itibaren okunur.
+    const positionCues = {
+      anchors: file?.anchors || null,
+      measurements: file?.measurements || null,
+      frame: file?.frame || null,
+    };
+    const probe = pointsFromRecordingBase64(file?.base64, positionCues);
     const mapping = recordingDeviceMapping({
       transport: file?.transport,
       port: file?.port,
@@ -3600,12 +3734,21 @@ export async function loadLiveRecording(path, { file: suppliedFile = null } = {}
     });
     const mapped = Object.keys(mapping.roles).length > 0;
     const decoded = mapped
-      ? pointsFromRecordingBase64(file?.base64, { fieldRoles: mapping.roles, unit: mapping.unit })
+      ? pointsFromRecordingBase64(file?.base64, {
+        ...positionCues,
+        fieldRoles: mapping.roles,
+        unit: mapping.unit,
+      })
       : probe;
     panel.recording = createRecording({
       file,
       path: target,
       points: decoded.points,
+      // Konum reddedilse de radar derinliği için GERÇEK satırlardan kurulan
+      // tarama sırası ızgarası taşınır (konum iddiası değil).
+      radarPoints: decoded.radarPoints || [],
+      // Ayrı konum modülünün göreli manyetik izi (satır damgalı).
+      magneticTrack: decoded.magneticTrack || null,
       // Konum reddedildiyse |B| serisi taşınır (2B kart harita değil tek hat).
       series: decoded.series || null,
       // Tek çekim özeti (|B| istatistiği + tutuş) — kart buradan yazar.
@@ -3623,8 +3766,18 @@ export async function loadLiveRecording(path, { file: suppliedFile = null } = {}
       },
       // Çerçeve: KAYIT KÜNYESİNDEKİ tercih, yoksa arayüz belleği (eski yol);
       // ikisi de yoksa `null` → çerçeve kaydın ölçülen sınırından kurulur.
-      liveFrame: file?.frame || livePreferenceFrame(),
+      // Çözümün yetkili alanı: kayıt künyesi → konum izi → sabit görünüm.
+      // (Aynı sayı ızgaraya da verildi; ikinci hesap yok.)
+      // `planRecording` "canlı tercih" diye YALNIZ beyan edilmiş alanı alır;
+      // izden kurulan çerçeve kaydın kendi planıdır (basis="recording").
+      liveFrame: file?.frame
+        || (decoded.areaSource === "declared" ? decoded.areaFrame : null)
+        || livePreferenceFrame(),
     });
+    // Yeni kayıt = yeni konum izi: önceki canlı iz bu haritaya taşınmaz.
+    panel.magneticTracker.reset();
+    panel.magneticPosition = null;
+    panel.replayMagneticPosition = null;
     renderReplay();
     renderStatus();
     // YENİ KAYIT = YENİ TARAMA: önceki taramanın operatör işaretleri bu haritaya
@@ -3652,8 +3805,43 @@ function stopReplay() {
     panel.recording.playback.timer = null;
     panel.recording.playback.mode = LIVE_MODE_LIVE;
   }
+  clearReplayMagnetic();
   renderReplay();
   renderStatus();
+}
+
+/** Oynatmanın manyetik konumunu bırak — canlı künye kaydın izini okumaz. */
+function clearReplayMagnetic() {
+  panel.replayMagneticPosition = null;
+  panel.planKey = "";
+}
+
+/**
+ * Oynatmanın manyetik konum dilimi: kayıt satır indeksiyle kesilir.
+ *
+ * Ölçülmüş X/Y varsa `null` döner (`recordingMagneticAt` kuralı) — manyetik iz
+ * gerçek konumu EZMEZ. Durum satırı ve 2B harita bu tek alanı okur.
+ */
+function updateReplayMagnetic(recording) {
+  panel.replayMagneticPosition = recordingMagneticAt(recording, recordingPlayed(recording));
+}
+
+/**
+ * Oynatmanın bir karesini UYGULA: sahne dilimi çizilir, derinlik/tespit aynı
+ * üretim motorundan kare için yeniden analiz edilir (tam kayıt analizi YOK).
+ *
+ * Defter (`panel.ledger`) kareler arasında korunur: bir karede bulunan hedef
+ * sonraki karede sebepsiz düşmez; derinlik hücreleri de defterle/smoothingle
+ * sürekli kalır (`publishVoxelRadarDepth` → `radarDepthLedger`).
+ */
+function runReplayFrame(recording) {
+  if (!recording) return;
+  updateReplayMagnetic(recording);
+  const points = recordingRadarSlice(recording);
+  if (points.length === 0) return;
+  draw(points, recording.plan);
+  // `draw` yalnız yüzeyi kurar; analiz aynı hücrelerden (canlı yolun kendisi).
+  runLiveAnalysis({ refit: false });
 }
 
 /** Oynatmanın bir karesi: dilim büyür, sahne + satır tazelenir. */
@@ -3661,9 +3849,8 @@ function replayTick() {
   const recording = panel.recording;
   if (!recording) return;
   recording.playback.index += 1;
-  // Konumsuz seride çizilecek 3B yüzey YOK: 2B kart `renderStatus` ile o
-  // karenin dilimini çizer (boş yüzeyi her karede kurmak boşa işti).
-  if (recording.points.length > 0) draw(recordingSlice(recording), recording.plan);
+  // KARE BAŞINA ANALİZ: derinlik ve tespitler o karenin ölçümünden doğar.
+  runReplayFrame(recording);
   renderStatus();
   if (recording.playback.index >= recording.plan.steps.length - 1) {
     const timer = recording.playback.timer;
@@ -3673,6 +3860,9 @@ function replayTick() {
     // yok saymak, kaydın bittiğini söylemeyen donuk bir ekran bırakırdı.
     // Yüklü kayıt ELDE KALIR (`▶ Oynat` ile yeniden oynatılır).
     recording.playback.mode = LIVE_MODE_LIVE;
+    // Kaydın manyetik izi canlı ızgara künyesine taşınmaz (künye kipin
+    // kendi kaynağını okur — `magneticPositionNow`).
+    clearReplayMagnetic();
     renderStatus();
     renderReplay();
   }
@@ -3693,13 +3883,13 @@ function startReplayTimer() {
 }
 
 /**
- * Oynatma sahnesini hazırla: canlı yüzey kaldırılır, ızgara kaydın TAMAMIYLA
- * çözülür (kareler arasında hücre boyu değişmez) ve verilen kare çizilir.
+ * Oynatma sahnesini hazırla: canlı yüzey kaldırılır, defter sıfırlanır; ilk
+ * kareyi çağıran `runReplayFrame` çizer.
  *
  * `▶ Oynat` ile kare adımı AYNI kurulumu kullanır — panelde ikinci bir
  * "oynatma sahnesi" kuralı yok.
  */
-function prepareReplayScene(recording) {
+function prepareReplayScene() {
   // Yeni anlık görüntü serisi: eski analiz zaman damgası taşınmaz (eş zamanlı
   // tazeleme ilk karede hemen koşabilsin).
   panel.autoAnalyzedMs = null;
@@ -3708,63 +3898,29 @@ function prepareReplayScene(recording) {
   if (state.scene) clearLiveScene(state.scene);
   resetFeed(panel.live);
   resetDetectionLedger(panel.ledger);
+  // 3D RADAR DE YENİ TARAMA: önceki oynatmanın derinlik defteri/merkezi
+  // taşınırsa ilk karede eski hücreler "önceki turdan" olarak görünür ve yeni
+  // hedefler eski haritanın üstüne düşer. Açık temizlik defteri, hücreleri ve
+  // sabit merkezi birlikte sıfırlar; ilk kare kendi ölçümünden kurulur.
+  publishVoxelRadarDepth(null, { reset: true });
   reflowSurface(panel.scene);
-  // Konumsuz seride yüzey kurulmaz (nokta yok); 2B kart dilimi çizer.
-  if (recording.points.length > 0) draw(recordingSlice(recording), recording.plan);
+  // İlk kareyi çağıran çizer (`runReplayFrame`): burada ikinci kez dilim/analiz
+  // kurmak aynı yüzeyi iki kez hazırlardı.
 }
 
 /**
- * Oynatılan kaydın TAMAMINI analiz eder (noktalar → ızgara → canlı motor).
- *
- * Zincir `radar/radarReplay.radarDepthFromPoints`te TEK yerde: burada ikinci
- * bir derinlik/sınıf kuralı yok. Sonuç hem 3B gövdeleri hem radar katmanını
- * hem de sağ menüdeki TESPİTLER listesini besler.
+ * Oynatmayı başlat: sahne sıfırlanır ve İLK kare aynı `runReplayFrame`
+ * hattından çizilir/analiz edilir. Tam kayıt ön-analizi yoktur; derinlik ve
+ * tespitler kare kare aynı üretim motorundan doğar.
  */
-function analyzeWholeRecording(recording) {
-  if (!recording || !Array.isArray(recording.points) || recording.points.length === 0) return;
-  import("../radar/radarReplay.js")
-    .then(({ radarDepthFromPoints }) => {
-      // Oynatma bu arada değiştiyse eski kaydın sonucu yeni listeyi ezmez.
-      if (panel.recording !== recording) return;
-      const full = radarDepthFromPoints({
-        points: recording.points,
-        frame: recording.plan?.frame ?? null,
-        gridRes: recording.plan?.gridRes ?? 0,
-      });
-      panel.analysis = full.analysis;
-      panel.selectedIndices = [];
-      panel.selectionAnchor = null;
-      panel.listFocusIndex = null;
-      if (state.scene) {
-        showLiveStructures(state.scene, full.analysis?.detections || [], {
-          bodies: full.analysis?.bodies || [],
-          frame: full.analysis?.frame ?? recording.plan?.frame ?? null,
-          origin: null,
-          buildUp: [],
-        });
-      }
-      // Yeni kayıt YENİ defter: önceki canlı taramanın derinlikleri taşınmaz.
-      publishVoxelRadarDepth(full.analysis, { reset: true });
-      renderAnalysis();
-      renderStatus();
-      invalidate();
-    })
-    .catch((err) => {
-      const noteEl = $("live-replay-note");
-      if (noteEl) noteEl.textContent = `Oynatma analizi kurulamadı: ${err instanceof Error ? err.message : String(err)}`;
-    });
-}
-
 function startReplay() {
   const recording = panel.recording;
   if (!recording || recording.playback.timer || !recordingHasPlayable(recording)) return;
   recording.playback.mode = LIVE_MODE_REPLAY;
   recording.playback.index = 0;
-  prepareReplayScene(recording);
-  // BÜTÜN BULUNAN YAPILAR: oynatma başlarken kaydın TAMAMI bir kez analiz
-  // edilir; 3B gövdeler, radar derinliği ve sağ menüdeki yapı listesi aynı
-  // sonuçtan gelir. Kare kare akan yüzey bu analizi değiştirmez.
-  analyzeWholeRecording(recording);
+  prepareReplayScene();
+  // İlk kare: aynı yol, tek kare (tam kayıt ön-analizi yok).
+  runReplayFrame(recording);
   // ÖNCE zamanlayıcı yazılır, sonra düğmeler basılır: ters sırada `▶ Oynat`
   // oynatma boyunca etkin, `⏹ Durdur` pasif kalıyordu (operatör durduramıyordu).
   startReplayTimer();
@@ -3800,8 +3956,8 @@ function stepReplay(direction) {
   // Kayıt ilk kez çiziliyorsa tam kurulum: canlı yüzey kalkar, ızgara kaydın
   // tamamıyla çözülür. Sonraki adımlar yalnız dilimi büyütür/küçültür.
   // Konumsuz seride 3B yüzey YOK: kart `renderStatus` ile dilimi çizer.
-  if (!showing) prepareReplayScene(recording);
-  else if (recording.points.length > 0) draw(recordingSlice(recording), recording.plan);
+  if (!showing) prepareReplayScene();
+  runReplayFrame(recording);
   renderStatus();
   renderReplay();
 }
@@ -4622,9 +4778,13 @@ export function tickLivePanel() {
     cancelFramingGlide(panel.scene);
   }
   // Bağlantı/kayıt yoklaması YOK: ikisi de oturum olaylarıyla tazelenir.
+  const liveArea = liveStepFrame();
   const turn = runLiveTurn({
     feed: panel.live,
     readPoints: panel.readPoints,
+    // Konum izi varsa 3B/2B/radar AYNI çerçeveyi kullanır. İz yoksa çerçeve
+    // ölçülen nokta sınırından kurulur (operatör tercihi 20×10'u zorlamaz).
+    frame: liveArea.source === "position" ? liveArea.frame : null,
     mode: recordingMode(panel.recording),
     // Sahne DIŞARIDAN kaldırılmış olabilir (sekmeden çıkışta rail
     // `clearLiveScene` çağırır): o hâlde nokta sayısı değişmese de yeniden kurulur.
@@ -5085,7 +5245,9 @@ export function bindLivePanel({
     // kopyalanır (her satırda 4 000 nokta kopyalamak boşa iş).
     panel.magneticRows += 1;
     panel.magneticTracker.pushRow(values);
-    if (panel.magneticRows % 10 === 0) panel.magneticPosition = panel.magneticTracker.snapshot();
+    if (panel.magneticRows % 10 === 0) {
+      panel.magneticPosition = panel.magneticTracker.snapshot(panel.scene?.frame || null);
+    }
     updateChannelMonitor(panel.channelMonitor, values, Date.now());
     feedChannelFollow(values);
     renderRawFrame();
@@ -5191,7 +5353,10 @@ export function stopLivePanel() {
   panel.lastRawParsed = null;
   panel.magneticTracker.reset();
   panel.magneticPosition = null;
+  panel.replayMagneticPosition = null;
   panel.magneticRows = 0;
+  panel.radarPositionKey = "";
+  publishVoxelRadarPosition(null);
   const rawEl = $("live-frame-raw");
   if (rawEl) rawEl.textContent = rawFrameLine({ raw: "" });
   panel.recording = null;

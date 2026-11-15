@@ -48,9 +48,9 @@ describe("CANLI SİNYAL — panel bağlantısı", () => {
   });
 
   it("oynatma durumu panelde ÖLÇÜLÜR ve metne geçirilir", () => {
-    // Pencere sinyal satırına kadar UZANIR: durum satırına defter özeti
-    // eklendikten sonra fonksiyon başı uzadı (2200 karakter yetmiyordu — ölçüldü).
-    const body = fnBody(panelSrc, "function renderStatus()", 3200);
+    // Pencere sinyal satırına kadar UZANIR: durum satırına defter özeti ve
+    // konum künyesi eklendikçe fonksiyon başı uzadı (2200 → 3200 → 3800).
+    const body = fnBody(panelSrc, "function renderStatus()", 3800);
     expect(body).toContain("const replaying = recordingMode(panel.recording) === LIVE_MODE_REPLAY;");
     expect(body).toContain("{ replaying }");
   });

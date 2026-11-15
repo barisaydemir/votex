@@ -252,13 +252,17 @@ describe('depthAnalysis — komşu araması indeksi', () => {
         if (neighbor && Math.abs(neighbor.magnetic) >= threshold) spread += 1;
       }
     }
-    return refSignal(cell.magnetic, ntRange, factor) * Math.max(0.3, Math.min(3, spread / 10));
+    const spreadFactor = Math.max(0.3, Math.min(3, spread / 10));
+    return Math.max(0.5, Math.min(30,
+      refSignal(cell.magnetic, ntRange, factor) * spreadFactor,
+    ));
   }
 
   function refSignal(signal, ntRange, factor) {
-    const abs = Math.abs(signal);
-    if (abs < 1) return 30;
-    return Math.max(0.5, Math.min(30, ((ntRange / (abs + 1)) * 2) * factor));
+    // Üretim modeli: genlik → görünür derinlik; kalibrasyon yokken ölçek 2.
+    const range = Math.max(1, Math.abs(Number(ntRange) || 0));
+    const abs = Math.abs(Number(signal) || 0);
+    return Math.max(0.5, Math.min(30, (range / (abs + 1)) * 2 * factor));
   }
 
   /** Delikli + çift kayıtlı sentetik grid (ilk kayıt kazanır — `find` kuralı). */
@@ -299,5 +303,45 @@ describe('depthAnalysis — komşu araması indeksi', () => {
     expect(result.depthGrid.map((c) => c.gradient)).toEqual(
       grid.map((cell) => refGradient(cell.gx, cell.gy, grid, gridRes)),
     );
+  });
+
+  it('derinlik hem genlikten hem KANAL GEOMETRİSİNDEN (hücre metre) türer', () => {
+    const fusionGrid = [
+      { gx: 0, gy: 0, x: 0, y: 0, magnetic: 400 },
+      { gx: 1, gy: 0, x: 1, y: 0, magnetic: 200 },
+      { gx: 0, gy: 1, x: 0, y: 1, magnetic: 100 },
+      { gx: 1, gy: 1, x: 1, y: 1, magnetic: 800 },
+    ];
+    const small = analyzeDepth({ fusionGrid, gridRes: 2, ntRange: 500, cellSizeM: 0.5 });
+    const large = analyzeDepth({ fusionGrid, gridRes: 2, ntRange: 500, cellSizeM: 3 });
+    expect(small.stats.cellSizeM).toBe(0.5);
+    expect(large.stats.cellSizeM).toBe(3);
+    expect(large.stats.avgDepth).toBeGreaterThan(small.stats.avgDepth);
+    // Güçlü sinyal sığ, zayıf sinyal derin okunur (aynı geometri).
+    const byMag = new Map(small.depthGrid.map((c) => [c.magnetic, c.depth]));
+    expect(byMag.get(800)).toBeLessThan(byMag.get(100));
+  });
+
+  it('canlı model 30 m tavanına YAPIŞMAZ; arka plan ölçülmüş sayılmaz ve kalibrasyon yoktur', () => {
+    const fusionGrid = [];
+    for (let gy = 0; gy < 6; gy += 1) {
+      for (let gx = 0; gx < 6; gx += 1) {
+        const peak = gx === 2 && gy === 2 ? 900 : gx === 4 && gy === 4 ? 220 : 8;
+        fusionGrid.push({ gx, gy, x: gx / 6, y: gy / 6, magnetic: peak });
+      }
+    }
+    const out = analyzeDepth({ fusionGrid, gridRes: 6, ntRange: 68, cellSizeM: 2, anomalyOnly: true });
+    expect(out.stats.depthModel).toBe('relative-amplitude');
+    expect(out.stats.calibrated).toBe(false);
+    expect(out.stats.calibrationNote).toContain('mutlak derinlik kalibrasyonu yok');
+    expect(out.stats.measuredCells).toBeLessThan(out.stats.sourceCells);
+    expect(out.stats.depthMax).toBeLessThan(30);
+    // Arka plan derinlik taşır ama ÖLÇÜLMÜŞ sayılmaz (radar bulutuna girmez).
+    const background = out.depthGrid.find((c) => c.magnetic === 8);
+    const strong = out.depthGrid.find((c) => c.magnetic === 900);
+    const weak = out.depthGrid.find((c) => c.magnetic === 220);
+    expect(background.depthMeasured).toBe(false);
+    expect(strong.depthMeasured).toBe(true);
+    expect(strong.depth).toBeLessThan(weak.depth);
   });
 });

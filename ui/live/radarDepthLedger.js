@@ -12,7 +12,7 @@
  *    (3 ondalık) kullanılır; ikisi de yoksa hücre izlenemez, bu tur eklenir.
  *  - Bu turda ölçülen hücre ÖLÇÜLEN değerle tazelenir (eski derinlik taşınmaz).
  *  - Bu turda ölçülmeyen hücre, ölçülen alanın SINIRI içindeyse "eksik" sayılır;
- *    `RADAR_DEPTH_RETRACT_PASSES` (6) tur KORUNUR, 7. eksik turda düşer.
+ *    `RADAR_DEPTH_RETRACT_PASSES` (48) tur KORUNUR, 49. eksik turda düşer.
  *    Sınır dışındaki hücre taranmamıştır — eksik sayılmaz, korunur
  *    (taranmayan yerin kaybolduğunu söylemek ölçüm değil varsayım olurdu).
  *  - Boş analiz (hücre yok) HİÇBİR ŞEYİ SİLMEZ: kapsama bilinmiyordur.
@@ -21,14 +21,19 @@
  *    önceki turdan" diyebilir. Derinlik değeri DEĞİŞTİRİLMEZ.
  */
 
-import { LEDGER_RETRACT_PASSES } from "./liveDetectionLedger.js";
-
 /**
- * Derinlik hücresinin kaç tur KORUNACAĞI. Tespit defteriyle aynı pencere (6);
- * fark yalnız karşılaştırmadadır: 6 eksik tur korunur, 7. turda geri çekilir
- * (operatör sözleşmesi: "6 tura kadar korunur, 7. turda düşer").
+ * Derinlik hücresinin kaç tur KORUNACAĞI.
+ *
+ * ÖLÇÜM (gerçek kayıt `cihaz-ble-20261115-161539-102.bin`, 48 oynatma karesi):
+ * 12 karelik pencere 1.684 eko, 24 kare 87 eko emekliye ayırdı; 48 kare 0.
+ * Emekliye ayrılanlar ölçülen kapsamanın İÇİNDEydi (`coveredBy`), yani yalnız
+ * kadraj dışına çıkanlar değildi. Bu yüzden derinlik defteri 48 tur tutar;
+ * tespit defterinin kendi 12 karelik penceresi DEĞİŞMEZ.
  */
-export const RADAR_DEPTH_RETRACT_PASSES = LEDGER_RETRACT_PASSES;
+export const RADAR_DEPTH_RETRACT_PASSES = 48;
+
+/** Oynatma derinlik defteri — canlıyla aynı, ölçülmüş 48 kare. */
+export const REPLAY_RADAR_DEPTH_RETENTION_PASSES = RADAR_DEPTH_RETRACT_PASSES;
 
 export function createRadarDepthLedger() {
   return { entries: [], pass: 0 };
@@ -112,6 +117,10 @@ function coveredBy(entry, bounds) {
  */
 export function updateRadarDepthLedger(ledger, cells = [], {
   retractPasses = RADAR_DEPTH_RETRACT_PASSES,
+  // Yeni derinliğin eskiye karışma oranı (0 = eski davranış: ölçülen değer
+  // doğrudan yazılır). Oynatma kare kare ilerlerken bu >0 verilir; canlı yol
+  // varsayılanı DEĞİŞTİRMEZ.
+  smoothing = 0,
 } = {}) {
   const deck = ledger && typeof ledger === "object" ? ledger : createRadarDepthLedger();
   if (!Array.isArray(deck.entries)) deck.entries = [];
@@ -133,7 +142,12 @@ export function updateRadarDepthLedger(ledger, cells = [], {
     const key = depthCellKey(cell);
     const entry = key ? seen.get(key) : null;
     if (entry) {
-      entry.cell = cell;
+      const previousDepth = Number(entry.cell?.depth);
+      const nextDepth = Number(cell?.depth);
+      const alpha = Math.max(0, Math.min(1, Number(smoothing) || 0));
+      entry.cell = alpha > 0 && Number.isFinite(previousDepth) && Number.isFinite(nextDepth)
+        ? { ...cell, depth: previousDepth + (nextDepth - previousDepth) * alpha }
+        : cell;
       entry.lastPass = pass;
       entry.misses = 0;
       untouched.delete(entry);
@@ -181,6 +195,7 @@ export function updateRadarDepthLedger(ledger, cells = [], {
       firstPass: entry.firstPass,
       lastPass: entry.lastPass,
       misses: entry.misses,
+      retractPasses: retractAfter,
       stale: entry.misses > 0,
     },
   }));

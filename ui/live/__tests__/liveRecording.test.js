@@ -9,6 +9,8 @@ import {
   recordingPlayed,
   recordingSeriesSlice,
   recordingSlice,
+  recordingRadarSlice,
+  recordingMagneticAt,
 } from "../liveRecording.js";
 import { magSeries } from "../liveSeries.js";
 import { LIVE_MODE_LIVE, LIVE_MODE_REPLAY } from "../liveStream.js";
@@ -275,5 +277,46 @@ describe("oynatma yardımcıları", () => {
   it("kayıt yokken dilim boştur", () => {
     expect(recordingSlice(null)).toEqual([]);
     expect(recordingPlayed(null)).toBe(0);
+  });
+
+  it("konum yoksa radar dilimi tarama ızgarasından gelir; oynatılabilir", () => {
+    const radarPoints = [
+      { x: 0, y: 0, magnetic: 10 },
+      { x: 1, y: 0, magnetic: 20 },
+      { x: 2, y: 0, magnetic: 30 },
+    ];
+    const r = createRecording({ points: [], radarPoints });
+    expect(recordingHasPlayable(r)).toBe(true);
+    expect(recordingSlice(r, 2)).toEqual([]);
+    expect(recordingRadarSlice(r, 2)).toHaveLength(2);
+    expect(r.plan.steps.length).toBeGreaterThan(0);
+  });
+
+  it("manyetik iz satır damgasıyla kesilir; ölçülmüş X/Y onu EZMEZ", () => {
+    const magneticTrack = {
+      ok: true,
+      points: [
+        { x: 0, y: 0, step: 0, row: 0, headingDeg: 30 },
+        { x: 0.65, y: 0, step: 1, row: 10, headingDeg: 31 },
+        { x: 1.3, y: 0, step: 2, row: 20, headingDeg: 32 },
+      ],
+      steps: 2,
+      stepLengthM: 0.65,
+      headingDeg: 32,
+    };
+    const r = createRecording({ points: [], radarPoints: [], magneticTrack });
+    expect(recordingMagneticAt(r, 5).ok).toBe(false);
+    const at20 = recordingMagneticAt(r, 20);
+    expect(at20.ok).toBe(true);
+    expect(at20.steps).toBe(2);
+    expect(at20.pathM).toBeCloseTo(1.3);
+    // Dilim belirsizliği TAM izin değeri değil: o karedeki adım/yolla büyür.
+    const at10 = recordingMagneticAt(r, 10);
+    expect(at10.uncertaintyM).toBeGreaterThan(0);
+    expect(at20.uncertaintyM).toBeGreaterThan(at10.uncertaintyM);
+    expect(at20.uncertaintyM).toBeLessThan(1);
+    // Gerçek konum varsa manyetik iz devre dışı.
+    const measured = createRecording({ points: pts([[0, 0]]), magneticTrack });
+    expect(recordingMagneticAt(measured, 20)).toBeNull();
   });
 });

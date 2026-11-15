@@ -285,6 +285,8 @@ function drawCursor(ctx, cursor) {
  *   işaret KİMLİKLERİ (`liveVoidEvidence` hükmü) — karar burada verilmez.
  *   `facing`: ölçülen istikamet iğnesi (`panel.scene.facing`) — verilirse
  *   `livePlanMap` onu haritanın kendi izdüşümüyle oka çevirir.
+ *   `magneticNote`: manyetik iz künyesi (son adım + baş); verilirse künye onu
+ *   başa alır ve tarama ızgarasını sona atar.
  *   `pad`: cetvel payı (`LIVE_PLAN_PAD`); `ruler`: cetvel künyesinin yazıldığı
  *   ikinci satır elementi (`planCompassText` — panel cümle kurmaz).
  * @returns {object|null} çizilen model (tuval yoksa null)
@@ -303,6 +305,7 @@ export function renderLivePlan({
   supported = null,
   facing = null,
   positionNote = "",
+  magneticNote = "",
   size = LIVE_PLAN_SIZE,
   pad = LIVE_PLAN_PAD,
 } = {}) {
@@ -321,12 +324,14 @@ export function renderLivePlan({
   });
   // Konum kaynağı reddedildiyse künye sebebi yazar (2B harita boş kalırken
   // "ölçüm yok" demek veriyi yok saymak olurdu).
-  if (note) note.textContent = planMapText(model, { positionNote });
+  if (note) note.textContent = planMapText(model, { positionNote, magneticNote });
   // Konum çifti eğim/yönelim ise harita yine çizilir (operatör "harita modu") ama
   // CETVEL metre iddia ETMEZ: sebep `positionNote`ta, ölçek satırı "ölçek yok".
   if (ruler) {
     ruler.textContent = planCompassText(model.compass, {
-      scaleClaim: !String(positionNote || "").trim(),
+      // Manyetik iz göreli/ölçek varsayımlıdır: künye ana metne taşınsa da
+      // cetvel metre iddia etmez.
+      scaleClaim: !String(positionNote || magneticNote || "").trim(),
     });
   }
   if (!canvas) return model;

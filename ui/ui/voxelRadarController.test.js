@@ -10,14 +10,17 @@ import {
   radarDepthRange,
   radarFitPose,
   syncVoxelRadarDepth,
+  syncVoxelRadarPosition,
   syncVoxelRadarUi,
   updateVoxelRadarHudTelemetry,
   voxelRadarSourceStatus,
 } from "./voxelRadarController.js";
 import {
+  addVoxelRadar,
   isVoxelRadarActive,
   removeVoxelRadar,
   VOXEL_MODES,
+  VOXEL_POSITION_TRACK_NAME,
 } from "../viewer/voxelRadarEngine.js";
 import { bindLegacyVisualizationToggles } from "./legacyVisualizationController.js";
 
@@ -155,6 +158,35 @@ describe("voxelRadarController", () => {
     state.voxelRadarDepthCells = [];
   });
 
+  it("durum satırı kaybolan tespiti ayrıca yazar (bulundu/kayboldu ayrımı)", () => {
+    state.voxelRadarDepthCells = [{ x: 1, y: 1, depth: 2 }];
+    state.voxelRadarAnomalies = [
+      { type: "metal", x: 0, y: -3, z: 0, depthKnown: true, ledger: { misses: 0, stale: false } },
+      { type: "metal", x: 2, y: -3, z: 0, depthKnown: true, ledger: { misses: 4, stale: true } },
+      { type: "void", x: 3, y: -3, z: 0, depthKnown: true, ledger: { misses: 0, stale: false } },
+    ];
+    const status = voxelRadarSourceStatus();
+    expect(status).toContain("2 metal · 1 boşluk");
+    expect(status).toContain("1 kayıp izleniyor");
+    state.voxelRadarAnomalies = [];
+    state.voxelRadarDepthCells = [];
+  });
+
+  it("ince izde durum satırı 3B/2B çerçevesini yazar (hücre payı eklemez)", () => {
+    state.voxelRadarFrame = { widthM: 10.82, lengthM: 1.97 };
+    // Hücreler çerçevenin içinde seyrek: ölçülen yayılım + 0,5 m pay YAZILMAZ.
+    state.voxelRadarDepthCells = [
+      { x: 0.1, y: 0.2, depth: 1 },
+      { x: 0.9, y: 0.8, depth: 1.4 },
+    ];
+    const status = voxelRadarSourceStatus();
+    expect(status).toContain("10.8×2.0 m");
+    expect(status).not.toContain("11.8");
+    expect(status).not.toContain("3.0 m");
+    state.voxelRadarFrame = null;
+    state.voxelRadarDepthCells = [];
+  });
+
   it("sol menüdeki katman düğmesi voksel katmanını ve HUD'ı açar/kapatır", () => {
     bindVoxelRadarControls({ get });
 
@@ -267,7 +299,84 @@ describe("syncVoxelRadarDepth — derinlik hücreleri kaybolmaz", () => {
     expect(state.voxelRadarDepthCells).toEqual([]);
     expect(state.voxelRadarStaleCount).toBe(0);
   });
+
+  it("çerçeve büyürse merkez frame/2'ye taşınır; hücre eklemek merkezi kaydırmaz", () => {
+    state.voxelRadarSource = "live";
+    const analysis = (cells, frame) => ({ depth: { depthGrid: cells }, detections: [], frame });
+    syncVoxelRadarDepth(
+      analysis([{ gx: 0, gy: 0, depth: 1 }], { widthM: 2, lengthM: 2 }),
+      { reset: true },
+    );
+    expect(state.voxelRadarCenter).toEqual({ xM: 1, yM: 1 });
+    // Aynı çerçevede yeni hücre: merkez DEĞİŞMEZ.
+    syncVoxelRadarDepth(analysis(
+      [{ gx: 0, gy: 0, depth: 1 }, { gx: 1, gy: 1, depth: 2 }],
+      { widthM: 2, lengthM: 2 },
+    ));
+    expect(state.voxelRadarCenter).toEqual({ xM: 1, yM: 1 });
+    // Çerçeve büyüdü: merkez yeni çerçevenin ortası (3B/2B ile aynı).
+    syncVoxelRadarDepth(analysis([{ gx: 0, gy: 0, depth: 1 }], { widthM: 10.82, lengthM: 1.97 }));
+    expect(state.voxelRadarCenter).toEqual({ xM: 5.41, yM: 0.985 });
+    syncVoxelRadarDepth(null);
+  });
 });
+describe("syncVoxelRadarPosition — konum izi 3B sahnede kalır", () => {
+  it("iz state'e yazılır, katman aktifken yalnız konum grubu kurulur; null temizler", () => {
+    state.scene = new THREE.Scene();
+    state.voxelRadarSource = "live";
+    state.voxelRadarDepthCells = [];
+    addVoxelRadar({ source: "live", depthCells: [], frame: { widthM: 6, lengthM: 6 } });
+    expect(isVoxelRadarActive()).toBe(true);
+
+    const track = {
+      ok: true,
+      mode: "magnetic-steps",
+      position: { x: 3, y: -2 },
+      points: [{ x: 0, y: 0 }, { x: 3, y: -2 }],
+    };
+    expect(syncVoxelRadarPosition(track)).toBe(track);
+    expect(state.voxelRadarPositionTrack).toBe(track);
+
+    const layer = state.scene.getObjectByName("voxelRadarLayer");
+    const group = layer.getObjectByName(VOXEL_POSITION_TRACK_NAME);
+    expect(group).toBeTruthy();
+    expect(group.children[0].geometry.attributes.position.count).toBe(2);
+
+    syncVoxelRadarPosition(null);
+    expect(state.voxelRadarPositionTrack).toBeNull();
+    expect(layer.getObjectByName(VOXEL_POSITION_TRACK_NAME)).toBeFalsy();
+  });
+});
+
+describe("syncVoxelRadarDepth — harita merkezi kareler arasında kaymaz", () => {
+  it("merkez ilk çerçevede sabitlenir; yeni hücreler tüm hedefleri kaydırmaz", () => {
+    state.voxelRadarSource = "live";
+    const analysis = (cells) => ({
+      depth: { depthGrid: cells },
+      detections: [],
+      frame: { widthM: 100, lengthM: 100 },
+    });
+    syncVoxelRadarDepth(
+      analysis([{ gx: 1, gy: 1, x: 0.1, y: 0.1, depth: 2 }]),
+      { reset: true },
+    );
+    const center = state.voxelRadarCenter;
+    expect(center).toEqual({ xM: 50, yM: 50 });
+
+    // Yeni tarama alanı sağa/aşağıya doğru büyür: merkez DEĞİŞMEZ.
+    syncVoxelRadarDepth(
+      analysis([
+        { gx: 1, gy: 1, x: 0.1, y: 0.1, depth: 2 },
+        { gx: 90, gy: 90, x: 0.9, y: 0.9, depth: 6 },
+      ]),
+    );
+    expect(state.voxelRadarCenter).toEqual(center);
+
+    syncVoxelRadarDepth(null);
+    expect(state.voxelRadarCenter).toBeNull();
+  });
+});
+
 describe("radarDataPose — derinlik algısı ölçülen veriye oturur", () => {
   it("veri yoksa poz üretmez (sabit açı korunur)", () => {
     expect(radarDataPose([], null)).toBeNull();
@@ -289,6 +398,17 @@ describe("radarDataPose — derinlik algısı ölçülen veriye oturur", () => {
     // Sığ veride kamera, sabit uzak açıdan daha yakın olmalı.
     const wide = radarFitPose({ widthM: 40, lengthM: 40, peakDepthM: 20 });
     expect(Math.hypot(...fit.pose.position)).toBeLessThan(Math.hypot(...wide.position));
+  });
+
+  it("çerçeve verilmişse kadraj da çerçeve ölçüsünü kullanır", () => {
+    const fit = radarDataPose([{ x: 0.5, y: 0.5, depth: 1 }], {
+      widthM: 10.82,
+      lengthM: 1.97,
+    });
+    expect(fit.extent.widthM).toBeCloseTo(10.82, 6);
+    expect(fit.extent.lengthM).toBeCloseTo(1.97, 6);
+    expect(fit.extent.centerX).toBeCloseTo(5.41, 6);
+    expect(fit.extent.centerY).toBeCloseTo(0.985, 6);
   });
 
   it("derinlik aralığı ölçülemeyen hücreleri yazmaz", () => {

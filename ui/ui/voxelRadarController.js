@@ -27,10 +27,11 @@ import {
   toggleVoxelRadar,
   isVoxelRadarActive,
   updateVoxelRadarUniforms,
+  updateVoxelRadarPosition,
   getVoxelRadarStats,
   VOXEL_MODES,
 } from "../viewer/voxelRadarEngine.js";
-import { depthBandLegendText, depthCellsFromAnalysis, measuredExtent } from "../viewer/voxelDepthCloud.js";
+import { depthBandLegendText, depthCellsFromAnalysis, frameExtent, measuredExtent } from "../viewer/voxelDepthCloud.js";
 import { createRadarDepthLedger, resetRadarDepthLedger, updateRadarDepthLedger } from "../live/radarDepthLedger.js";
 
 let _hudInterval = null;
@@ -69,6 +70,16 @@ const _visual = { interpolation: true, noiseFilter: true, showStrata: true };
 /** Derinlik hücresi defteri — sahne temizliğinde açıkça sıfırlanır. */
 const _depthLedger = createRadarDepthLedger();
 
+/**
+ * Radar haritasının sabit merkezi (sahne uzayı).
+ *
+ * Ölçülen yayılımın ortası her karede yeniden hesaplanınca yeni hücreler
+ * merkezi kaydırıyor ve TÜM noktalar sahne içinde zıplıyordu. Merkez bir kez
+ * çerçeveden sabitlenir; yeni hücreler konumlarını değiştirmez. `null` = henüz
+ * veri yok ya da açık temizlik yapıldı.
+ */
+let _centerM = null;
+
 /** Yeniden kurulumda kullanılan TAM seçenek kümesi (state + görsel bayraklar). */
 function addOptions(extra = {}) {
   return {
@@ -77,6 +88,12 @@ function addOptions(extra = {}) {
     depthCells: state.voxelRadarDepthCells,
     anomalies: state.voxelRadarAnomalies,
     frame: state.voxelRadarFrame,
+    // KONUM İZİ: 2B konum modülünün sabit merkeze göre izi; radar yeniden
+    // kurulduğunda (sekme/depth tazeleme) kaybolmaz.
+    positionTrack: state.voxelRadarPositionTrack || null,
+    // SABİT MERKEZ: tespit koordinatlarıyla aynı çerçeve merkezi; yeniden
+    // çizimde noktalar kaymaz.
+    center: _centerM,
     threshold: state.voxelRadarThreshold,
     zSlice: state.voxelRadarZSlice,
     pointSize: state.voxelRadarPointSize,
@@ -105,9 +122,13 @@ export function voxelRadarSourceStatus() {
   // "metal" sayılmaz.
   const anomalies = Array.isArray(state.voxelRadarAnomalies) ? state.voxelRadarAnomalies : [];
   const counts = formatDetectionClassCounts(anomalies);
-  const anomalyNote = counts ? ` · ${counts}` : "";
-  // ÖLÇÜLEN metraj + ızgara aralığı: harita büyüyüp küçüldüğü için sayı şart.
-  const extent = measuredExtent(state.voxelRadarDepthCells || [], state.voxelRadarFrame);
+  // "Bulundu" ile "kayboldu" ayrı okunur: defterde bu tur görülmeyen nesne
+  // sahnede soluk kalır, sayısı da durum satırında yazar.
+  const lost = anomalies.filter((det) => det?.ledger?.stale === true || Number(det?.ledger?.misses) > 0).length;
+  const lostNote = lost > 0 ? ` · ${lost} kayıp izleniyor` : "";
+  const anomalyNote = counts ? ` · ${counts}${lostNote}` : "";
+  // YETKİLİ ÇERÇEVE: 3B/2B ile aynı sayı. Hücre yayılımı + pay YAZILMAZ.
+  const extent = frameExtent(state.voxelRadarFrame);
   const depthNote = depthRangeText(state.voxelRadarDepthCells || []);
   const scaleNote = extent
     ? ` · ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · ızgara 1 m${depthNote ? ` · ${depthNote}` : ""}`
@@ -248,7 +269,9 @@ function depthRangeText(cells) {
  * @returns {{pose:object, extent:object, peakDepthM:number, range:object}|null}
  */
 export function radarDataPose(cells = [], frame = null) {
-  const extent = measuredExtent(Array.isArray(cells) ? cells : [], frame);
+  // Kadraj da HUD/3B ile aynı çerçeveyi okur; hücre seyrekliği ölçüyü büyütmez.
+  const extent = frameExtent(frame)
+    || measuredExtent(Array.isArray(cells) ? cells : [], frame);
   if (!extent) return null;
   const peakDepthM = (Array.isArray(cells) ? cells : [])
     .reduce((m, cell) => Math.max(m, Number(cell.depth) || 0), 0);
@@ -303,20 +326,27 @@ function lockRadarCamera() {
  * @param {object|null} analysis — `analyzeLiveCells` çıktısı
  * @returns {number} yayınlanan hücre sayısı
  */
-export function syncVoxelRadarDepth(analysis, { reset = false } = {}) {
+export function syncVoxelRadarDepth(analysis, { reset = false, smoothing = 0, retractPasses = null } = {}) {
   // Canlı temizlik (`null`) kayıt etiketini de siler: etiket yalnız eldeki
   // verinin kaynağını söyler, kalıcı bir "mod" değildir.
   if (!analysis) state.voxelRadarRecordingLabel = "";
-  if (reset) resetRadarDepthLedger(_depthLedger);
+  if (reset) {
+    resetRadarDepthLedger(_depthLedger);
+    _centerM = null;
+  }
   if (!analysis) {
     // Açık temizlik: defter ve katman birlikte sıfırlanır.
     resetRadarDepthLedger(_depthLedger);
+    _centerM = null;
     state.voxelRadarDepthCells = [];
     state.voxelRadarStaleCount = 0;
   } else {
     // DERİNLİK KAYBOLMAZ: bu turda ölçülmeyen hücre, taranan alanın içindeyse
-    // `RADAR_DEPTH_RETRACT_PASSES` tur korunur (`radarDepthLedger` tek kural).
-    const tracked = updateRadarDepthLedger(_depthLedger, depthCellsFromAnalysis(analysis));
+    // `RADAR_DEPTH_RETRACT_PASSES` (ölçülmüş 48) tur korunur (`radarDepthLedger` tek kural).
+    const tracked = updateRadarDepthLedger(_depthLedger, depthCellsFromAnalysis(analysis), {
+      smoothing,
+      ...(Number.isFinite(Number(retractPasses)) ? { retractPasses: Number(retractPasses) } : {}),
+    });
     state.voxelRadarDepthCells = tracked.cells;
     state.voxelRadarStaleCount = tracked.kept;
   }
@@ -326,15 +356,56 @@ export function syncVoxelRadarDepth(analysis, { reset = false } = {}) {
   state.voxelRadarAnomalies = Array.isArray(analysis?.detections)
     ? analysis.detections.filter((det) => det && det.depthKnown !== false)
     : [];
-  if (analysis?.frame && Number(analysis.frame.widthM) > 0 && Number(analysis.frame.lengthM) > 0) {
-    state.voxelRadarFrame = { widthM: Number(analysis.frame.widthM), lengthM: Number(analysis.frame.lengthM) };
+  // ÇERÇEVE DEĞİŞİRSE MERKEZ DE DEĞİŞİR: canlı tarama küçük bir izle başlar ve
+  // çerçeve büyür (ör. 10,82 × 1,97 m). Merkez ilk küçük karede sabit kalırsa
+  // yeni noktalar sahne merkezinden kayar, kadraj dışına düşer ve radar
+  // "hemen kayboluyor" görünür. Hücre eklenmesi merkezi KAYDIRMAZ; yalnız
+  // yetkili çerçeve değişince merkez `frame/2`ye oturur (3B/2B ile aynı).
+  const nextWidthM = Number(analysis?.frame?.widthM);
+  const nextLengthM = Number(analysis?.frame?.lengthM);
+  const frameChanged = Number.isFinite(nextWidthM) && nextWidthM > 0
+    && Number.isFinite(nextLengthM) && nextLengthM > 0
+    && (Math.abs(nextWidthM - Number(state.voxelRadarFrame?.widthM)) > 1e-6
+      || Math.abs(nextLengthM - Number(state.voxelRadarFrame?.lengthM)) > 1e-6);
+  if (Number.isFinite(nextWidthM) && nextWidthM > 0
+    && Number.isFinite(nextLengthM) && nextLengthM > 0) {
+    state.voxelRadarFrame = { widthM: nextWidthM, lengthM: nextLengthM };
   }
+  if (analysis && (!_centerM || frameChanged)) {
+    const widthM = Number(state.voxelRadarFrame?.widthM);
+    const lengthM = Number(state.voxelRadarFrame?.lengthM);
+    if (Number.isFinite(widthM) && widthM > 0 && Number.isFinite(lengthM) && lengthM > 0) {
+      _centerM = { xM: widthM / 2, yM: lengthM / 2 };
+    } else {
+      const extent = measuredExtent(cells, state.voxelRadarFrame);
+      if (extent) _centerM = { xM: extent.centerX, yM: extent.centerY };
+    }
+  }
+  state.voxelRadarCenter = _centerM;
   if (isVoxelRadarActive() && state.voxelRadarSource === "live") {
     addVoxelRadar(addOptions({ keepCamera: true }));
     syncVoxelRadarUi();
     invalidate();
   }
   return cells.length;
+}
+
+/**
+ * KONUM İZİ → 3B RADAR. Konum modülü canlı/oynatma karesinde buraya yayınlar.
+ *
+ * Katman aktifse YALNIZ konum grubu tazelenir (`updateVoxelRadarPosition`);
+ * derinlik noktaları, defter, tespitler ve kamera yerinde kalır. Katman kapalı
+ * ya da kaynak sim/legacy ise iz state'te bekler; radar açılınca geri gelir.
+ *
+ * @param {object|null} track — `buildVoxelPositionTrack` sözleşmesi
+ * @returns {object|null} saklanan iz
+ */
+export function syncVoxelRadarPosition(track) {
+  state.voxelRadarPositionTrack = track?.ok === true ? track : null;
+  if (isVoxelRadarActive() && state.voxelRadarSource === "live") {
+    updateVoxelRadarPosition(state.voxelRadarPositionTrack);
+  }
+  return state.voxelRadarPositionTrack;
 }
 
 /**

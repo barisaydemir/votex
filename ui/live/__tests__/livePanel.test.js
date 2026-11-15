@@ -34,6 +34,7 @@ import { sliderFromTurnSeconds } from "../liveMiniView.js";
 import { POLAR_SCENE_OFF_NOTE } from "../livePolar.js";
 import { deviceSession } from "../../device/deviceSession.js";
 import { STALE_DETECTION_NOTE } from "../../hybrid/objectSummary.js";
+import { localizeRows } from "../../konum/localizer.js";
 import { PATTERN_CARD_TITLE, PATTERN_CONSISTENCY_NOTE } from "../cellPattern.js";
 import { LIVE_SURFACE_NAME, clearLiveScene, liveSceneGroup, liveStructuresGroup } from "../liveScene.js";
 import { noiseFloor, noiseFloorText } from "../noiseFloor.js";
@@ -280,6 +281,33 @@ const csvRecording = (rows) => Buffer.from(
 const csvRow = (t, xCm, yCm) => [t, xCm, yCm, 10, 20, 30, -100, -120, -80, -900, 0, 100 + t];
 
 /**
+ * Manyetik izli kayıt: konum çifti sabit (kapı reddeder), ivme darbeleri +
+ * pusula #7–#9 yürüyüş izi üretir. Sütun adları `btStream` çözümüyle eşleşir.
+ */
+function magneticWalkingRecording() {
+  const rows = [];
+  const base = () => [0, 0, 1050, 10, 10, 10, 0, -250, 0, 0, 0, 0];
+  for (let i = 0; i < 40; i += 1) rows.push(base());
+  for (let s = 0; s < 4; s += 1) {
+    for (let k = 0; k < 3; k += 1) {
+      const row = base();
+      row[2] = 1050 + 90 - k * 20;
+      rows.push(row);
+    }
+    for (let k = 0; k < 10; k += 1) rows.push(base());
+  }
+  return Buffer.from(JSON.stringify({
+    scan: {
+      columns: [
+        "acc_x", "acc_y", "acc_z", "m1", "m2", "m3",
+        "bx", "by", "bz", "x_coords", "y_coords", "z_coords",
+      ],
+      data: rows,
+    },
+  }), "utf8").toString("base64");
+}
+
+/**
  * SENTETİK TARAMA: yılan sırasıyla 5 × 24 m'lik ızgara (1029 nokta) ve merkezde
  * |B| tepe noktası. Konum kapısı geçer (net ilerleme %10), manyetik tepe testte
  * en az bir yapı üretir — sayı testte ÖLÇÜLÜR, burada sabitlenmez.
@@ -437,6 +465,8 @@ beforeEach(async () => {
   makeHybridStage();
   rememberHybridFrame({ widthM: 20, lengthM: 10 });
   deviceSession.reset();
+  state.voxelRadarSource = "live";
+  state.voxelRadarPositionTrack = null;
   points = [];
   recordingFile = null;
   savedRoles = {};
@@ -1753,6 +1783,195 @@ describe("CANLI 3D paneli", () => {
     expect(els["live-plan-ruler-note"].textContent).toContain("cetvel: K üstte");
     expect(els["live-plan-ruler-note"].textContent).toContain("0° = D (haritanın sağı)");
     expect(els["live-plan-ruler-note"].textContent).toContain("pusula kuzeyi değil");
+  });
+
+  it("manyetik izli oynatmada 2B künye son adım + baş başta, ızgara sonda", async () => {
+    const { loadLiveRecording } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    recordingFile = {
+      path: "C:/kayit/manyetik-iz.bin",
+      fileName: "manyetik-iz.bin",
+      bytes: 4096,
+      totalBytes: 4096,
+      truncated: false,
+      base64: magneticWalkingRecording(),
+    };
+    await loadLiveRecording("C:/kayit/manyetik-iz.bin");
+    // Yükleme künyesi de manyetik izi yazar (oynatma başlamadan).
+    expect(els["live-replay-status"].textContent).toContain("manyetik konum (2B): son adım");
+    vi.useFakeTimers();
+    els["btn-live-replay-start"].click();
+    vi.advanceTimersByTime(120 * 30);
+    const note = els["live-plan-note"].textContent;
+    expect(note).toContain("manyetik konum (2B): son adım");
+    expect(note).toContain("baş 90°");
+    expect(note).toContain("tarama:");
+    // Sıra: manyetik son adım/baş ÖNCE, tarama ızgarası SONDA.
+    expect(note.indexOf("son adım")).toBeLessThan(note.indexOf("baş 90°"));
+    expect(note.indexOf("baş 90°")).toBeLessThan(note.indexOf("tarama:"));
+    expect(note).not.toContain("son nokta");
+    // Durum satırı da aynı manyetik künyeyi taşır (ikinci metin yok).
+    expect(els["live-stream-status"].textContent).toContain("manyetik konum (2B): son adım");
+    vi.useRealTimers();
+  });
+
+  it("manyetik izli oynatma 3B radar konum katmanına da yayınlanır (2B ile tek kaynak)", async () => {
+    const { loadLiveRecording } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    recordingFile = {
+      path: "C:/kayit/manyetik-radar.bin",
+      fileName: "manyetik-radar.bin",
+      bytes: 4096,
+      totalBytes: 4096,
+      truncated: false,
+      base64: magneticWalkingRecording(),
+    };
+    await loadLiveRecording("C:/kayit/manyetik-radar.bin");
+    vi.useFakeTimers();
+    els["btn-live-replay-start"].click();
+    // Konum izi ilk adımlarda "yetersiz" olabilir; 30 kare sonra manyetik iz kurulur.
+    vi.advanceTimersByTime(120 * 30);
+    vi.useRealTimers();
+    // Radar denetleyicisi dinamik import: iz yayını bir mikro görev sonra düşer.
+    await vi.waitFor(() => {
+      expect(state.voxelRadarPositionTrack?.ok).toBe(true);
+    });
+    const track = state.voxelRadarPositionTrack;
+    expect(track.mode).toMatch(/^magnetic/);
+    expect(track.points.length).toBeGreaterThan(0);
+    expect(track.position?.x).toBeTypeOf("number");
+    expect(track.position?.y).toBeTypeOf("number");
+  });
+
+  it("canlı artımlı akış localizer raporunu panele taşır", async () => {
+    const { stopLivePanel, bindLivePanel, tickLivePanel } = await loadPanel();
+    stopLivePanel();
+    let sink = null;
+    bindLivePanel({
+      readPoints,
+      readRecording,
+      readLibrary,
+      openFolder,
+      readSavedRoles,
+      saveLabel,
+      readLabels,
+      readLabelSummary,
+      createMiniView,
+      subscribeRows: (fn) => {
+        sink = fn;
+        return () => { sink = null; };
+      },
+    });
+    globalThis.document.body.dataset.module = "live";
+    const names = Array.from({ length: 12 }, (_, i) => `#${i + 1}`);
+    const row = (az = 1050) => [0, 0, az, 10, 10, 10, 0, -250, 0, 0, 0, 0];
+    const rows = [];
+    for (let i = 0; i < 40; i += 1) rows.push(row());
+    for (let s = 0; s < 4; s += 1) {
+      for (let k = 0; k < 3; k += 1) rows.push(row(1050 + 90 - k * 20));
+      for (let k = 0; k < 9; k += 1) rows.push(row());
+    }
+    // Tam 90 satır: panelin 10 satırlık anlık görüntüsü son satırı da kapsar.
+    while (rows.length < 90) rows.push(row());
+    for (const entry of rows) sink(names, entry);
+    tickLivePanel();
+    await vi.waitFor(() => {
+      expect(state.voxelRadarPositionTrack?.localization).toBeTruthy();
+    });
+    const track = state.voxelRadarPositionTrack;
+    // PANEL, toplu üretimle AYNI raporu taşır (ikinci rapor kuralı yok).
+    expect(track.localization).toEqual(localizeRows({ rows }).localization);
+    expect(track.localization.source).toBe("magnetic-dead-reckoning");
+    // Panel her 10 satırda bir anlık görüntü alır: 92 satırın sonuncusu 90'da.
+    expect(track.localization.samples).toBe(90);
+    expect(track.localization.estimates).toBe(4);
+    expect(track.localization.unknownSamples).toBe(86);
+    expect(track.localization.unknownReason).toContain("adım");
+    expect(track.position?.x).toBeTypeOf("number");
+    expect(track.position?.y).toBeTypeOf("number");
+  });
+
+  it("canlı panel konum yokken localizer'ın unknown gerekçesini yazar", async () => {
+    const { stopLivePanel, bindLivePanel, tickLivePanel } = await loadPanel();
+    stopLivePanel();
+    let sink = null;
+    bindLivePanel({
+      readPoints,
+      readRecording,
+      readLibrary,
+      openFolder,
+      readSavedRoles,
+      saveLabel,
+      readLabels,
+      readLabelSummary,
+      createMiniView,
+      subscribeRows: (fn) => {
+        sink = fn;
+        return () => { sink = null; };
+      },
+    });
+    globalThis.document.body.dataset.module = "live";
+    const names = Array.from({ length: 12 }, (_, i) => `#${i + 1}`);
+    for (let i = 0; i < 10; i += 1) {
+      sink(names, [0, 0, 1050, 10, 10, 10, 0, -250, 0, 0, 0, 0]);
+    }
+    tickLivePanel();
+    const line = els["live-stream-status"].textContent;
+    expect(line).toContain("manyetik konum yok");
+    expect(line).toContain("yeterli satır yok");
+  });
+
+  it("kayıt künyesindeki çıpa/menzil yüklerken MUTLAK konumu gösterir", async () => {
+    const { loadLiveRecording } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    recordingFile = {
+      path: "C:/kayit/cipa.bin",
+      fileName: "cipa.bin",
+      bytes: 4096,
+      totalBytes: 4096,
+      truncated: false,
+      base64: magneticWalkingRecording(),
+      anchors: [
+        { id: "A", x: -2, y: 0 },
+        { id: "B", x: 2, y: 0 },
+        { id: "C", x: 0, y: 3 },
+      ],
+      measurements: [
+        { anchorId: "A", distanceM: Math.hypot(2, 1) },
+        { anchorId: "B", distanceM: Math.hypot(2, 1) },
+        { anchorId: "C", distanceM: 2 },
+      ],
+    };
+    await loadLiveRecording("C:/kayit/cipa.bin");
+    const note = els["live-replay-status"].textContent;
+    expect(note).toContain("çıpa konumu (2B): 3 çıpa");
+    expect(note).toContain("merkezden (0,00, 1,00) m");
+    expect(note).toContain("belirsizlik ±");
+  });
+
+  it("oynatma bitince kaydın manyetik konumu canlı künyeye taşınmaz", async () => {
+    const { loadLiveRecording } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    recordingFile = {
+      path: "C:/kayit/manyetik-iz.bin",
+      fileName: "manyetik-iz.bin",
+      bytes: 4096,
+      totalBytes: 4096,
+      truncated: false,
+      base64: magneticWalkingRecording(),
+    };
+    await loadLiveRecording("C:/kayit/manyetik-iz.bin");
+    vi.useFakeTimers();
+    els["btn-live-replay-start"].click();
+    // Kaydın sonuna kadar: mod canlıya döner, yüklü kayıt elde kalır.
+    vi.advanceTimersByTime(120 * 100);
+    expect(els["live-mode-note"].textContent).toContain("mod: canlı");
+    const note = els["live-plan-note"].textContent;
+    expect(note).not.toContain("manyetik konum");
+    expect(note).not.toContain("son adım");
+    expect(els["live-stream-status"].textContent).toContain("canlı:");
+    expect(els["live-stream-status"].textContent).not.toContain("manyetik konum");
+    vi.useRealTimers();
   });
 
   it("seviyeleme satırı EKRANDAKİ yüzeyi anlatır (canlı: blok sayısı, kayıt: kaydın sebebi)", async () => {

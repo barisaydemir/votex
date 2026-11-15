@@ -1,3 +1,31 @@
+## 0.4.583 — 16 Kasım 2026
+
+### Canlı konum raporu ve radar izi ömrü
+
+- Canlı artımlı konum yolu createLocalizer üzerinden tek rapor üretiyor; 2B iz, belirsizlik, güven, kaynak etiketi ve unknown gerekçesi panel/3B sahne ile paylaşılıyor.
+- Radar derinlik defteri gerçek kayıtta erken emekliliği önlemek için 48 kare tutuyor; 12 karede 1.684 eko emekli olurken 48 karede 0 oldu, min 57 eko/57 görünür ve derinlik yayılımı 1,2847 m korundu.
+- Ölçüm: npm run test:js 4728 geçti / 38 atlandı; build, cargo check ve diff kontrolü temiz.
+- VOTEX 0.4.583 Windows setup üretildi.
+
+## 0.4.582 — 16 Kasım 2026
+
+### 3B radar konum izi
+
+- 3B RADAR sahnesinde konum izi sabit radar merkezine göre X/Z yüzeyinde çizilir; konumun derinliği uydurulmaz.
+- Canlı ve kayıt oynatma aynı konum modülünden beslenir; iz yalnız konum grubunu tazeler, derinlik/tespit defteri ve kamera korunur.
+- Çıpa çözümü tek imleç, manyetik iz çizgi olarak görünür; sekme kapanıp açılınca iz geri gelir.
+- Ölçüm: npm run test:js 4704 geçti / 32 atlandı; build, cargo check ve diff kontrolü temiz.
+- VOTEX 0.4.582 Windows setup üretildi.
+
+## 0.4.581 — 15 Kasım 2026
+
+### 3B radarda kalıcı tespit ve derinlik
+
+- 3B radar noktaları yaşla solar; tespitler kare arasında kaybolmadan defterden güncellenir.
+- Derinlik nokta boyu/opaklık ve renk bandıyla ölçeklenir; kayıp izler durum satırında ayrı sayılır.
+- Konum bulma modülü ve gerçek kayıt doğrulaması korunuyor.
+- VOTEX 0.4.581 Windows setup üretildi.
+
 ## 0.4.580 — 15 Kasım 2026
 
 ### Tek kayıt paneli ve eksiksiz yapı listesi

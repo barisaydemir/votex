@@ -20,11 +20,16 @@
 import {
   collectLegacyRows,
   legacyPositionEvidence,
+  legacyRowMagnitude,
   legacyRowsToDeviceAxes,
   legacyRowsToMagSeries,
   legacyRowsToMeterPoints,
+  resolveLegacyFieldColumns,
 } from "../device/btStream.js";
 import { positionSourceShortText, positionSourceText } from "../device/positionSource.js";
+import { localizeRows } from "../konum/localizer.js";
+import { findStepColumn, stepGridPoints } from "./stepGrid.js";
+import { resolveAreaFrame } from "./positionFrame.js";
 import { magSeries } from "./liveSeries.js";
 import { shotSummary } from "./shotCard.js";
 import { applyFieldRoles } from "../device/fieldRoles.js";
@@ -147,9 +152,11 @@ export function playbackSteps(pointCount, { ticks = PLAYBACK_TICKS_DEFAULT } = {
  * okunduğu `pointCount` ile söylenir.
  *
  * @param {string} base64
- * @param {{fieldRoles?:Object|null, unit?:string}} [options] — cihaz başına alan
- *   eşlemesi + koordinat birimi (`deviceUnits`). Birim canlı yoluyla AYNI
- *   dönüşümden geçer: verilmezse "m" (mevcut davranış).
+ * @param {{fieldRoles?:Object|null, unit?:string, anchors?:Array|null,
+ *   measurements?:Array|null, frame?:Object|null}} [options] — cihaz başına
+ *   alan eşlemesi + koordinat birimi (`deviceUnits`). `anchors`/`measurements`
+ *   kayıt künyesinden gelir; varsa konum önce çıpa üçgenlemesiyle üretilir.
+ *   Birim canlı yoluyla AYNI dönüşümden geçer: verilmezse "m" (mevcut davranış).
  * `positionNote`: konum çifti KONUM değilse (sabit büyüklüklü dönen vektör =
  * eğim) nokta üretilmez ve sebep buraya yazılır — oynatma künyesi bunu basar
  * (`positionSource` tek kaynak), "kayıtta nokta yok" demek veriyi yok saymak olurdu.
@@ -159,7 +166,13 @@ export function playbackSteps(pointCount, { ticks = PLAYBACK_TICKS_DEFAULT } = {
  *   positionNote:string, positionShort:string,
  *   series:object|null, shot:object|null, deviceAxes:{lidar:number[],scan:number[]}}
  */
-export function pointsFromRecordingBase64(base64, { fieldRoles = null, unit = "" } = {}) {
+export function pointsFromRecordingBase64(base64, {
+  fieldRoles = null,
+  unit = "",
+  anchors = null,
+  measurements = null,
+  frame = null,
+} = {}) {
   const text = String(base64 ?? "").trim();
   if (!text) {
     return {
@@ -202,6 +215,52 @@ export function pointsFromRecordingBase64(base64, { fieldRoles = null, unit = ""
   const series = evidence?.ok === false
     ? magSeries(magValues, { positionNote })
     : null;
+  let radarPoints = [];
+  // KONUM (ayrı modül): kayıt künyesinde çıpa + menzil varsa MUTLAK 2B konum;
+  // yoksa #1–#3 ivme + #7–#9 pusula ile göreli iz. Çıpa çözümü başarısız olursa
+  // `findPositionFromRows` manyetik ize düşer ve sebebi taşır.
+  const hasAnchorData = (Array.isArray(anchors) && anchors.length > 0)
+    || (Array.isArray(measurements) && measurements.length > 0);
+  const magneticTrack = hasAnchorData || (evidence?.ok === false && rows.length >= 30)
+    ? localizeRows({
+      rows,
+      anchors: Array.isArray(anchors) ? anchors : [],
+      measurements: Array.isArray(measurements) ? measurements : [],
+      frame,
+    })
+    : null;
+  // KAYIT KÜNYESİNDE ÇIPA YOK: yolun manyetik olduğu doğru, ama NEDEN çıpaya
+  // geçilmediği de künyede görünmeli. Bu bilgi yalnız kayıt yüklemesinde
+  // bilinir (çağıran çıpa istedi mi); `findPositionFromRows`un kendi
+  // sözleşmesine "çıpa yok" yazmak canlı izi de yanlış etiketlerdi.
+  if (magneticTrack && !hasAnchorData && !magneticTrack.anchorFallback) {
+    magneticTrack.anchorFallback = {
+      reason: "kayıt künyesinde çıpa/menzil yok",
+      missingAnchors: 3,
+      rejectedAnchors: [],
+    };
+  }
+  // RADAR İÇİN TARAMA IZGARASI: konum yoksa 3B radar hiç nokta görmüyordu
+  // (gerçek kayıtların tamamı kapıdan reddediliyor). Bu liste KONUM DEĞİLDİR:
+  // her hücre bir tarama adımıdır (`stepGrid` kuralı); yalnız derinlik/tespit
+  // motoruna girdi olur, `points` alanına YAZILMAZ (konum iddiası doğmaz).
+  // ALAN = konum izinin ÖLÇÜLEN yayılımı: örnek sayısı alanı büyütmez. İz yoksa
+  // (`null`) ızgara eski karekök kuralına düşer, metinde ölçü iddia edilmez.
+  // ALAN: kayıt künyesindeki gerçek beyan → konum izi → sabit görünüm.
+  // Karekök/örnek sayısı alanı BÜYÜTMEZ.
+  const area = resolveAreaFrame({ track: magneticTrack, declared: frame });
+  if (evidence?.ok === false && rows.length >= 4) {
+    const cols = resolveLegacyFieldColumns(shown);
+    const grid = stepGridPoints({
+      rows,
+      stepIndex: findStepColumn(rows),
+      signalOf: cols ? (row) => legacyRowMagnitude(row, cols) : null,
+      valueIndex: -1,
+      frame: area.frame,
+      frameSource: area.source,
+    });
+    if (grid.ok) radarPoints = grid.points;
+  }
   let shot = null;
   if (evidence?.ok === false && probe?.cols && Array.isArray(probe?.converted?.rows)) {
     const { cols, converted } = probe;
@@ -223,6 +282,11 @@ export function pointsFromRecordingBase64(base64, { fieldRoles = null, unit = ""
     positionNote,
     positionShort,
     series,
+    radarPoints,
+    magneticTrack,
+    // Yetkili alan: panel/oynatma aynı sayıyı kullanır (ikinci hesap yok).
+    areaFrame: area.frame,
+    areaSource: area.source,
     shot,
     deviceAxes,
     messageCount: Number(stats?.messageCount) || 0,
@@ -252,11 +316,13 @@ export function replayRolesNote({
   rolesApplied = false,
   columnCount = 0,
   positionNote = "",
+  magneticNote = "",
 } = {}) {
   // Konum kaynağı reddedildiyse "nokta yok" yanlış olur: kayıt ÇÖZÜLDÜ, çift
   // konum değil (eğim). Sebep ölçülen sayılarıyla yazılır.
   const blocked = String(positionNote || "").trim();
-  if (blocked && pointCount <= 0) return blocked;
+  const magnetic = String(magneticNote || "").trim();
+  if (blocked && pointCount <= 0 && !magnetic) return blocked;
   const base = "kayıt yüklendi — ▶ Oynat: noktalar kare kare sahneye akar (kamera kıpırdamaz)";
   const count = Math.max(0, Math.floor(Number(pointCount) || 0));
   const key = String(resolution?.key || "").trim();
@@ -266,6 +332,7 @@ export function replayRolesNote({
     const notes = [reason, unit ? `birim ${unit}` : ""].filter(Boolean);
     return notes.length ? `${base} · ${notes.join(" · ")}` : base;
   }
+  if (magnetic) return `${base} · ${magnetic}`;
   if (key && !rolesApplied) {
     const cols = Math.max(0, Math.floor(Number(columnCount) || 0));
     const columns = cols > 0 ? ` — kayıt ${cols} sütun (#1…#${cols})` : "";
@@ -358,10 +425,18 @@ export function replayFileText({
   truncated = false,
   pointCount = 0,
   positionNote = "",
+  // Manyetik iz oluştuysa künye "konum bulunamadı" DEMEZ: iz göreli de olsa
+  // çiziliyor ve adım/baş ölçülmüş (ayrı konum modülü).
+  magneticNote = "",
 } = {}) {
   const name = String(fileName ?? "").trim() || "bilinmiyor";
   const points = Math.max(0, Math.floor(Number(pointCount) || 0));
   if (points <= 0) {
+    const magnetic = String(magneticNote || "").trim();
+    if (magnetic) {
+      const size = Number(bytes) > 0 ? ` · ${formatRecordBytes(bytes)}` : "";
+      return `${name}${size} · ${magnetic}`;
+    }
     const reason = String(positionNote || "").trim();
     if (reason) {
       const size = Number(bytes) > 0 ? ` · ${formatRecordBytes(bytes)}` : "";

@@ -33,7 +33,7 @@
  */
 
 import { dataPointBounds } from "../hybrid/dataGrid.js";
-import { liveFrameFromBounds } from "../hybrid/frameScale.js";
+import { liveFrameFromBounds, normaliseFrame } from "../hybrid/frameScale.js";
 import { createLiveLeveler } from "./levelOffsets.js";
 import { noiseFloor } from "./noiseFloor.js";
 import { LIVE_MODE_LIVE } from "./liveStream.js";
@@ -66,7 +66,9 @@ export function resetFeed(feed) {
  * @param {{feed:object, readPoints?:() => Array, mode?:string,
  *   sceneMissing?:boolean, held?:{points?:Array, plan?:object}|null,
  *   surface?:{reflow?:() => void, draw?: (points:Array, spec:object|null) => void}|null,
- *   render?:() => void}} [input]
+ *   render?:() => void, frame?:{widthM:number,lengthM:number}|null}} [input]
+ *   `frame`: noktaların YERLEŞTİRİLDİĞİ yetkili alan (3B/2B/radar aynı sayı).
+ *   Verilmezse ölçülen nokta sınırından kurulur (eski davranış).
  *   `held`: canlı veri yokken sahneyi tutan kayıt (yüklü kayıt yoksa null).
  *   `surface`: çizim portu (`liveSurface`); `render`: sayaç satırı.
  * @returns {{drawn:boolean, reason:string, points?:number, frame?:object|null,
@@ -106,6 +108,7 @@ export function runLiveTurn({
   held = null,
   surface = null,
   render = null,
+  frame = null,
 } = {}) {
   if (!feed) return { drawn: false, reason: "no-feed" };
   if (mode !== LIVE_MODE_LIVE) return { drawn: false, reason: "replay" };
@@ -139,7 +142,14 @@ export function runLiveTurn({
   }
   feed.count = points.length;
   feed.signature = signature;
-  const window = liveFrameFromBounds(dataPointBounds(points));
+  // Yetkili alan verilmişse AYNEN kullanılır: noktalar o çerçeveye yerleştiği
+  // hâlde sınırlardan yeniden hesaplamak 3B/2B/radar sayılarını ayırıyordu.
+  const declared = frame && Number(frame.widthM) > 0 && Number(frame.lengthM) > 0
+    ? normaliseFrame(frame)
+    : null;
+  const window = declared
+    ? { frame: declared, span: null, reason: "" }
+    : liveFrameFromBounds(dataPointBounds(points));
   // Seviyeleme ARTIMLI: yalnız yeni noktalar işlenir, kapanmış bloklar donar.
   // Seviyeleyici yoksa (dışarıdan kurulmuş kutu) noktalar olduğu gibi çizilir —
   // uydurma ofset yok.

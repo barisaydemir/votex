@@ -137,10 +137,17 @@ export const state = {
   voxelRadarSource: "live",
   /** CANLI 3D analizinin `depth.depthGrid` hücreleri (ölçülen derinlik). */
   voxelRadarDepthCells: [],
+  /**
+   * 3B RADAR konum izi (radar merkezine göre x/y metre). Konum modülünün
+   * canlı/oynatma sonucudur; yalnız konum grubunu besler, derinliğe karışmaz.
+   */
+  voxelRadarPositionTrack: null,
   // Ölçülen tespitler (boşluk/metal) — radar haritasında renkli işaret olur.
   voxelRadarAnomalies: [],
   /** Ölçüm çerçevesi (m): {widthM, lengthM} — ızgara metrajı. */
   voxelRadarFrame: null,
+  // Sabit radar haritası merkezi (m): yeniden çizimlerde noktalar kaymaz.
+  voxelRadarCenter: null,
   /**
    * KAYITTAN yüklendiyse dosya adı (canlı analiz gelince temizlenir).
    * Durum satırı "ölçülen" ile "kayıttan"ı ayırır — kayıt da gerçek ölçümdür,

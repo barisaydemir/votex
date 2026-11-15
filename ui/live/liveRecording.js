@@ -35,6 +35,7 @@ import {
   normaliseFrame,
 } from "../hybrid/frameScale.js";
 import { LIVE_MODE_LIVE, playbackSteps, replayFrameNote } from "./liveStream.js";
+import { positionTrackAt } from "../konum/positionFinder.js";
 
 /** Arayüz belleğinde çerçeve yoksa kullanılan kenar (m) — kaynak `frameScale`. */
 export const RECORDING_FALLBACK_FRAME_M = FRAME_FALLBACK_M;
@@ -58,12 +59,15 @@ export const RECORDING_FALLBACK_FRAME_M = FRAME_FALLBACK_M;
  *   liveFrame:{widthM:number,lengthM:number,square:boolean}|null,
  *   gridRes:number, steps:number[], frameNote:string}}
  */
-export function planRecording({ points = [], seriesCount = 0, liveFrame = null, fallbackM = RECORDING_FALLBACK_FRAME_M } = {}) {
+export function planRecording({ points = [], radarPoints = [], seriesCount = 0, liveFrame = null, fallbackM = RECORDING_FALLBACK_FRAME_M } = {}) {
   const list = Array.isArray(points) ? points : [];
+  // Konum yoksa çerçeve/ızgara RADAR listesinden kurulur (`radarPoints` =
+  // tarama sırası ızgarası; konum iddiası değil). Nokta listesi boş kalır.
+  const geometry = list.length > 0 ? list : (Array.isArray(radarPoints) ? radarPoints : []);
   // Nokta YOKSA ama konumsuz seri VARSA adımlar seriden kurulur: oynatma
   // sayacı (|B| ölçümleri) kare kare akar — konum uydurulmadan. İkisi de
   // yoksa adım üretilmez (sayı uydurulmaz).
-  const bounds = dataPointBounds(list);
+  const bounds = dataPointBounds(geometry);
   // Çerçevenin SAHİBİ burasıdır (tek karar):
   //   operatör tercihi VAR  → o korunur; kayıt büyükse yalnız BÜYÜR.
   //   operatör tercihi YOK  → 30 m varsayılanı KULLANILMAZ; taban kaydın KENDİ
@@ -77,9 +81,9 @@ export function planRecording({ points = [], seriesCount = 0, liveFrame = null, 
   const base = preferred ?? measured?.frame ?? normaliseFrame(null, { fallbackM });
   const basis = preferred ? "operator" : (measured?.frame ? "recording" : "fallback");
   const fit = fitFrameToBounds(base, bounds, { fallbackM });
-  const gridRes = suggestDataGridRes({ points: list, frame: fit.frame });
+  const gridRes = suggestDataGridRes({ points: geometry, frame: fit.frame });
   // Not ızgaranın KENDİ sayısını yazar: yerleştirme kuralı `buildDataGrid`te.
-  const layout = buildDataGrid({ points: list, frame: fit.frame, gridRes });
+  const layout = buildDataGrid({ points: geometry, frame: fit.frame, gridRes });
   return {
     source: "recording",
     frame: fit.frame,
@@ -90,7 +94,7 @@ export function planRecording({ points = [], seriesCount = 0, liveFrame = null, 
     // (kayıttan kurulan çerçeve "canlı tercih" diye sunulmaz).
     liveFrame: preferred,
     gridRes: layout.gridRes,
-    steps: playbackSteps(list.length > 0 ? list.length : Math.max(0, Math.floor(Number(seriesCount) || 0))),
+    steps: playbackSteps(geometry.length > 0 ? geometry.length : Math.max(0, Math.floor(Number(seriesCount) || 0))),
     frameNote: replayFrameNote({
       stats: layout.stats,
       frame: fit.frame,
@@ -115,6 +119,10 @@ export function createRecording({
   file = null,
   path = "",
   points = [],
+  // Konum reddedilen kaydın RADAR noktaları (tarama sırası ızgarası).
+  radarPoints = [],
+  // Manyetik baş + adım izi (ayrı konum modülü; göreli).
+  magneticTrack = null,
   roles = null,
   // Konum reddedilen kayıtta ölçülen |B| serisi (`liveSeries`): haritanın
   // yerine çizilen tek hat. Nokta listesi BOŞ kalır — konum uydurulmaz.
@@ -140,6 +148,8 @@ export function createRecording({
     totalBytes: Number(file?.totalBytes) || 0,
     truncated: !!file?.truncated,
     points: leveling.points,
+    radarPoints: Array.isArray(radarPoints) ? radarPoints : [],
+    magneticTrack: magneticTrack && typeof magneticTrack === "object" ? magneticTrack : null,
     // Seviyeleme künyesi: uygulandı mı, hangi ölçüyle (sayılar `summary`de).
     leveling: { applied: leveling.applied, reason: leveling.reason, summary: leveling.summary },
     // Çözüm künyesi: not hangi eşlemenin uygulandığını BURADAN yazar.
@@ -159,6 +169,7 @@ export function createRecording({
     : null,
     plan: planRecording({
       points: leveling.points,
+      radarPoints: Array.isArray(radarPoints) ? radarPoints : [],
       seriesCount: series?.ok === true ? series.count : 0,
       liveFrame,
       fallbackM,
@@ -200,6 +211,7 @@ export function recordingPlayed(recording) {
 export function recordingHasPlayable(recording) {
   if (!recording || typeof recording !== "object") return false;
   if (Array.isArray(recording.points) && recording.points.length > 0) return true;
+  if (Array.isArray(recording.radarPoints) && recording.radarPoints.length > 0) return true;
   return recording.series?.ok === true;
 }
 
@@ -241,4 +253,32 @@ export function recordingSlice(recording, played = recordingPlayed(recording)) {
   if (!Array.isArray(list) || list.length === 0) return [];
   const upto = Math.max(0, Math.floor(Number(played) || 0));
   return upto >= list.length ? list : list.slice(0, upto);
+}
+
+/**
+ * Oynatmanın RADAR dilimi: konum varsa o, yoksa tarama sırası ızgarası.
+ *
+ * Bu liste 3B yüzey/derinlik motoruna girer; 2B haritada "konum" diye
+ * sunulmaz (künye konum reddinin sebebini yazar).
+ */
+export function recordingRadarSlice(recording, played = recordingPlayed(recording)) {
+  const list = Array.isArray(recording?.points) && recording.points.length > 0
+    ? recording.points
+    : recording?.radarPoints;
+  if (!Array.isArray(list) || list.length === 0) return [];
+  const upto = Math.max(0, Math.floor(Number(played) || 0));
+  return upto >= list.length ? list : list.slice(0, upto);
+}
+
+/**
+ * Manyetik konum izinin OYNATILAN dilimi (satır indeksiyle).
+ *
+ * İz gozlemcinin kendi `row` damgasını taşır (`magneticPosition`) — kare →
+ * satır eşlemesi tahmin edilmez. Ölçülmüş X/Y konumu varsa manyetik iz
+ * DÖNDÜRÜLMEZ (gerçek konumu ezmez).
+ */
+export function recordingMagneticAt(recording, played = recordingPlayed(recording)) {
+  if (Array.isArray(recording?.points) && recording.points.length > 0) return null;
+  const track = recording?.magneticTrack;
+  return positionTrackAt(track, played);
 }

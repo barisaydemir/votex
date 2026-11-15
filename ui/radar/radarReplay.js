@@ -28,18 +28,38 @@ import { buildDepthCloudData, depthCellsFromAnalysis } from "../viewer/voxelDept
  * @param {{points?:Array, frame?:object|null, gridRes?:number, sensitivity?:number}} options
  * @returns {{built:object, analysis:object, depthCells:Array, cloud:object}}
  */
-export function radarDepthFromPoints({ points = [], frame = null, gridRes = 0, sensitivity } = {}) {
+export function radarDepthFromPoints({
+  points = [],
+  frame = null,
+  gridRes = 0,
+  sensitivity,
+  // Tespit defteri (oynatma kare kare): verilirse aynı nesne turlar arasında
+  // korunur — kare başına kaybolma olmaz.
+  ledger = null,
+  origin = null,
+} = {}) {
   const list = Array.isArray(points) ? points : [];
-  const built = buildDataGrid({ points: list, frame, gridRes, origin: null });
+  const built = buildDataGrid({ points: list, frame, gridRes, origin });
   const analysis = analyzeLiveCells({
     cells: built.cells,
     frame: built.frame,
     gridRes: built.gridRes,
+    ledger,
+    origin,
     ...(Number.isFinite(Number(sensitivity)) ? { sensitivity: Number(sensitivity) } : {}),
   });
   const depthCells = depthCellsFromAnalysis(analysis);
   const cloud = buildDepthCloudData({ depthCells, frame: built.frame });
-  return { built, analysis, depthCells, cloud };
+  // Sözleşme: radar çıktısındaki depthGrid = ÇİZİLEN ölçülmüş hücreler.
+  // `analyzeLiveCells` tespit için tüm hücreleri taşır; radar yalnız
+  // `depthMeasured` olanları yayınlar.
+  const measuredAnalysis = {
+    ...analysis,
+    depth: analysis?.depth
+      ? { ...analysis.depth, depthGrid: depthCells, stats: { ...analysis.depth.stats, totalCells: depthCells.length } }
+      : analysis?.depth,
+  };
+  return { built, analysis: measuredAnalysis, depthCells, cloud };
 }
 
 /**
@@ -85,7 +105,12 @@ export async function radarDepthFromRecording({
   // Çözüm `loadLiveRecording` ile AYNI kapıdan geçer: ilk çözüm sütun adlarını
   // öğrenmek için eşlemesiz koşar, sonra `recordingDeviceMapping` (kayıt
   // künyesi → cihaz profili → kayıtlı roller → hazır 12 kanal profili) seçer.
-  const probe = pointsFromRecordingBase64(file.base64);
+  const positionCues = {
+    anchors: file.anchors || null,
+    measurements: file.measurements || null,
+    frame: file.frame || null,
+  };
+  const probe = pointsFromRecordingBase64(file.base64, positionCues);
   const mapping = recordingDeviceMapping({
     transport: file.transport || "",
     port: file.port || "",
@@ -98,10 +123,18 @@ export async function radarDepthFromRecording({
   });
   const mapped = Object.keys(mapping.roles || {}).length > 0;
   const decoded = mapped
-    ? pointsFromRecordingBase64(file.base64, { fieldRoles: mapping.roles, unit: mapping.unit })
+    ? pointsFromRecordingBase64(file.base64, {
+      ...positionCues,
+      fieldRoles: mapping.roles,
+      unit: mapping.unit,
+    })
     : probe;
   const points = Array.isArray(decoded?.points) ? decoded.points : [];
-  if (points.length === 0) {
+  // KONUM YOKSA RADAR YOK DEĞİLDİR: gerçek kayıtların tamamı konum kapısından
+  // reddediliyor. Tarama sırası ızgarası (`decoded.radarPoints`) derinlik
+  // motoruna girer; `points` alanı BOŞ kalır (konum iddiası doğmaz).
+  const radarPoints = Array.isArray(decoded?.radarPoints) ? decoded.radarPoints : [];
+  if (points.length === 0 && radarPoints.length === 0) {
     return empty(decoded?.positionNote || "kayıtta konum noktası yok", { fileName });
   }
 
@@ -109,12 +142,15 @@ export async function radarDepthFromRecording({
     file,
     path: target,
     points,
+    radarPoints,
+    magneticTrack: decoded.magneticTrack || null,
     series: decoded.series || null,
     shot: decoded.shot || null,
     roles: { ...mapping, applied: !!decoded.rolesApplied, columnCount: decoded.columns.length },
   });
+  const geometry = recording.points.length > 0 ? recording.points : recording.radarPoints;
   const replay = radarDepthFromPoints({
-    points: recording.points,
+    points: geometry,
     frame: recording.plan?.frame ?? file.frame ?? null,
     gridRes: recording.plan?.gridRes ?? 0,
   });
@@ -124,6 +160,8 @@ export async function radarDepthFromRecording({
     reason: "",
     fileName,
     points: recording.points.length,
+    radarPoints: recording.radarPoints.length,
+    positionPoints: recording.points.length,
     depthGridCount,
     cloudCount: replay.cloud.count,
     built: replay.built,

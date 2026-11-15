@@ -15,9 +15,11 @@ import {
   buildAnomalyOutlines,
   buildAnomalyPoints,
   buildDepthCloudData,
+  frameExtent,
   measuredExtent,
   unknownAnomalyPositions,
 } from "./voxelDepthCloud.js";
+import { buildVoxelPositionTrack } from "./voxelPositionTrack.js";
 
 export const VOXEL_RADAR_LAYER_NAME = "voxelRadarLayer";
 export const VOXEL_POINTS_NAME = "voxelRadarPoints";
@@ -28,6 +30,8 @@ export const VOXEL_GRID_NAME = "voxelRadarGrid";
 export const VOXEL_STRATA_NAME = "voxelRadarStrata";
 export const VOXEL_CALIBRATION_NAME = "voxelRadarCalibration";
 export const VOXEL_SLICER_PLANE_NAME = "voxelRadarSlicerPlane";
+export const VOXEL_POSITION_TRACK_NAME = "voxelRadarPositionTrack";
+export const VOXEL_POSITION_MARKER_NAME = "voxelRadarPositionMarker";
 
 export const VOXEL_MODES = Object.freeze({
   POINTCLOUD: "pointcloud",
@@ -45,6 +49,7 @@ export const DEFAULT_FRAME = Object.freeze({
 /** GLSL Vertex Shader: Dinamik nokta ölçekleme, derinlik sönümlemesi ve kesit elemesi */
 export const VERTEX_SHADER = `
   attribute float aIntensity;
+  attribute float aFade;
   attribute vec3 aColor;
 
   uniform float uPointSize;
@@ -52,17 +57,25 @@ export const VERTEX_SHADER = `
   uniform float uZSlice;
   uniform float uMode; // 0: pointcloud, 1: volumetric, 2: slicer
   uniform float uTime;
+  uniform float uDepthScale; // ÖLÇÜLEN en derin nokta (m)
+  uniform float uDepthCue;   // 1: derinlik boyut/opaklık ipucu açık
 
   varying vec3 vColor;
   varying float vIntensity;
+  varying float vFade;
+  varying float vDepthCue;
   varying float vVisible;
 
   void main() {
     vColor = aColor;
     vIntensity = aIntensity;
+    vFade = aFade;
 
     // Sahne koordinatlarında Y ekseni derinliktir (0 yüzey, negatif yeraltı)
     float depthMeters = -position.y;
+    // Derinlik ipucu ÖLÇEKLİ: en derin ölçüme göre 0..1. Yakın nokta büyük/
+    // parlak, uzak nokta küçük/soluk — renk bandı da aynı derinlikten gelir.
+    vDepthCue = clamp(depthMeters / max(uDepthScale, 0.01), 0.0, 1.0) * uDepthCue;
     vVisible = 1.0;
 
     if (aIntensity < uThreshold || depthMeters < uZSlice) {
@@ -86,9 +99,17 @@ export const VERTEX_SHADER = `
       intensityBoost *= 1.85;
     }
 
+    // Derinlik: uzak nokta küçülür (en fazla ~%45). Solma ayrı kanaldan gelir:
+    // defterde eskiyen nokta da küçülür ama shader eşiği onu silmez.
+    float depthScale = mix(1.0, mix(1.2, 0.55, vDepthCue), uDepthCue);
+    float ageScale = 0.5 + 0.5 * clamp(aFade, 0.0, 1.0);
+
     float wave = sin(position.x * 0.4 - uTime * 2.5) * 0.08;
     float distZ = max(-mvPosition.z, 0.1);
-    gl_PointSize = (uPointSize * intensityBoost + wave) * (180.0 / distZ);
+    // EKRANDA KAYBOLMAYAN TABAN: kamera uzaklaşınca nokta 1 px altına düşüp
+    // "hemen kayboluyor" görünüyordu. Derinlik/yaş ölçeği küçültmeye devam
+    // eder, ama nokta en az 2 px kalır (iz görünür, ölçü değişmez).
+    gl_PointSize = max(2.0, (uPointSize * intensityBoost + wave) * (180.0 / distZ) * depthScale * ageScale);
 
     if (vVisible < 0.5) {
       gl_PointSize = 0.0;
@@ -103,6 +124,8 @@ export const FRAGMENT_SHADER = `
 
   varying vec3 vColor;
   varying float vIntensity;
+  varying float vFade;
+  varying float vDepthCue;
   varying float vVisible;
 
   void main() {
@@ -120,7 +143,11 @@ export const FRAGMENT_SHADER = `
     }
 
     float radialFalloff = 1.0 - smoothstep(0.15, 0.5, dist);
-    float finalAlpha = uOpacity * radialFalloff * (0.45 + vIntensity * 0.55);
+    // Ölçüm parlaklığı (vIntensity) eşikte kullanılır; yaş solması (vFade) ve
+    // derinlik (vDepthCue) yalnız opaklığı azaltır — ani yok olma yok.
+    float ageAlpha = mix(0.25, 1.0, clamp(vFade, 0.0, 1.0));
+    float depthAlpha = 1.0 - 0.45 * clamp(vDepthCue, 0.0, 1.0);
+    float finalAlpha = uOpacity * radialFalloff * (0.45 + vIntensity * 0.55) * ageAlpha * depthAlpha;
 
     // Yüksek anomalide sıcak çekirdek parlaması
     vec3 finalColor = vColor + (vec3(0.25, 0.25, 0.25) * pow(clamp(vIntensity, 0.0, 1.0), 3.0) * radialFalloff);
@@ -240,11 +267,14 @@ function evaluateRealGridField(x, y, z, grid, frameW, frameH, frameD) {
  * Aynı shader kullanılır — `uThreshold` düşük genlikli hücreleri eler.
  */
 export function buildLiveDepthGeometry(cloud) {
-  const data = cloud || { count: 0, positions: new Float32Array(0), colors: new Float32Array(0), intensities: new Float32Array(0), widthM: DEFAULT_FRAME.WIDTH, lengthM: DEFAULT_FRAME.HEIGHT, peakDepthM: 0 };
+  const data = cloud || { count: 0, positions: new Float32Array(0), colors: new Float32Array(0), intensities: new Float32Array(0), fades: new Float32Array(0), widthM: DEFAULT_FRAME.WIDTH, lengthM: DEFAULT_FRAME.HEIGHT, peakDepthM: 0 };
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(data.positions, 3));
   geometry.setAttribute("aColor", new THREE.BufferAttribute(data.colors, 3));
   geometry.setAttribute("aIntensity", new THREE.BufferAttribute(data.intensities, 1));
+  // Yaş solması AYRI kanal: `aIntensity` ölçüm genliği olarak kalır ve shader
+  // eşiği yalnız onu eler; eskiyen hücre eşiğe takılıp bir karede silinmez.
+  geometry.setAttribute("aFade", new THREE.BufferAttribute(data.fades || new Float32Array(data.count || 0).fill(1), 1));
   geometry.userData = {
     totalPoints: data.count,
     activeCount: data.count,
@@ -278,6 +308,7 @@ export function buildVoxelGeometry(options = {}) {
   const positions = new Float32Array(totalPoints * 3);
   const colors = new Float32Array(totalPoints * 3);
   const intensities = new Float32Array(totalPoints);
+  const fades = new Float32Array(totalPoints).fill(1);
 
   const stepX = frameW / Math.max(1, nx - 1);
   const stepY = frameH / Math.max(1, ny - 1);
@@ -335,6 +366,7 @@ export function buildVoxelGeometry(options = {}) {
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
   geometry.setAttribute("aIntensity", new THREE.BufferAttribute(intensities, 1));
+  geometry.setAttribute("aFade", new THREE.BufferAttribute(fades, 1));
   geometry.userData = {
     totalPoints,
     dimensions: [nx, ny, nz],
@@ -468,6 +500,16 @@ export function addVoxelRadar(options = {}) {
     // Tespitler (boşluk/metal) haritanın içine renkli işaret olarak girer.
     anomalies: options.anomalies || state.voxelRadarAnomalies || [],
     frame: options.frame || state.voxelRadarFrame || null,
+    // SABİT HARİTA MERKEZİ: canlı radar her karede ölçülen yayılımın ortasına
+    // yeniden ortalanınca tüm hedefler kayıyordu. Denetleyici merkezi bir kez
+    // sabitler; tespit koordinatları da aynı çerçeve merkezindedir.
+    center: options.center || null,
+    // KONUM İZİ: 2B konum modülünün radar merkezine göre izi. Derinlik hücreleri
+    // gibi her kurulumda state'ten geri gelir; ayrı güncelleme yolu
+    // (`updateVoxelRadarPosition`) tüm radarı yeniden kurmaz.
+    positionTrack: options.positionTrack !== undefined
+      ? options.positionTrack
+      : (state.voxelRadarPositionTrack || null),
     // Yeniden kurulumda kamera operatörün bıraktığı yerde kalsın (tazeleme).
     keepCamera: options.keepCamera === true,
   };
@@ -503,16 +545,17 @@ export function addVoxelRadar(options = {}) {
   let geometry;
   let anomalyPoints = null;
   if (merged.source === "live") {
-    // HARİTA ÖLÇÜSÜ ÖLÇÜLEN YAYILIMDAN: hücrelerin min/maks sınırı çerçeveyi
-    // kurar (veri daralınca harita küçülür, yayılınca büyür); merkez de ölçülen
-    // yayılımın ortasıdır. Hücre yoksa operatör çerçevesi kullanılır.
-    const extent = measuredExtent(merged.depthCells, merged.frame);
+    // HARİTA ÖLÇÜSÜ YETKİLİ ÇERÇEVEDEN: canlı 3B/2B/radar AYNI sayıyı gösterir.
+    // Hücre yayılımı + pay kullanılsaydı radar 10,8 × 2,0 m yerine ~11,8 × 3,0 m
+    // yazıyordu. Çerçeve yoksa (eski/sim yol) ölçülen yayılım yedeği korunur.
+    const extent = frameExtent(merged.frame)
+      || measuredExtent(merged.depthCells, merged.frame);
     const cloud = buildDepthCloudData({
       depthCells: merged.depthCells,
       // `frame` ÖLÇEK için (normalize hücre × metraj), `extent` HARİTA ÖLÇÜSÜ
-      // için (veri yayılımı). Merkez ölçülen yayılımın ortası.
+      // için (veri yayılımı). Merkez SABİT: yeni hücreler haritayı kaydırmaz.
       frame: merged.frame,
-      center: extent ? { xM: extent.centerX, yM: extent.centerY } : null,
+      center: merged.center || (extent ? { xM: extent.centerX, yM: extent.centerY } : null),
       extent,
     });
     merged.frameWidth = cloud.widthM;
@@ -535,6 +578,9 @@ export function addVoxelRadar(options = {}) {
       uMode: { value: modeVal },
       uOpacity: { value: merged.opacity },
       uTime: { value: 0.0 },
+      // ÖLÇÜLEN derinlik: nokta boyu/opaklığı bu aralığa göre ölçeklenir.
+      uDepthScale: { value: Math.max(0.5, Number(geometry.userData.peakDepthM) || merged.frameDepth || 1) },
+      uDepthCue: { value: 1.0 },
     },
     vertexShader: VERTEX_SHADER,
     fragmentShader: FRAGMENT_SHADER,
@@ -554,6 +600,7 @@ export function addVoxelRadar(options = {}) {
     anomalyGeometry.setAttribute("position", new THREE.BufferAttribute(anomalyPoints.positions, 3));
     anomalyGeometry.setAttribute("aColor", new THREE.BufferAttribute(anomalyPoints.colors, 3));
     anomalyGeometry.setAttribute("aIntensity", new THREE.BufferAttribute(anomalyPoints.intensities, 1));
+    anomalyGeometry.setAttribute("aFade", new THREE.BufferAttribute(anomalyPoints.fades, 1));
     anomalyGeometry.userData = {
       totalPoints: anomalyPoints.count,
       kinds: anomalyPoints.kinds,
@@ -563,6 +610,10 @@ export function addVoxelRadar(options = {}) {
     const anomalyMaterial = material.clone();
     anomalyMaterial.uniforms.uPointSize.value = merged.pointSize * 1.9;
     anomalyMaterial.uniforms.uThreshold.value = 0;
+    // Nesne işareti de derinliğe göre hafifçe küçülür/solar; ayak izi ve dikey
+    // çubuk tam ölçüyü taşır. Tam kapatma yakın/uzak işaretleri aynı boyutta
+    // gösteriyordu; tam açma sığ işareti fazla küçültür.
+    anomalyMaterial.uniforms.uDepthCue.value = 0.7;
     const anomalyMesh = new THREE.Points(anomalyGeometry, anomalyMaterial);
     anomalyMesh.name = VOXEL_ANOMALY_NAME;
     _voxelLayer.add(anomalyMesh);
@@ -612,6 +663,13 @@ export function addVoxelRadar(options = {}) {
     grid.material.transparent = true;
     grid.material.opacity = 0.35;
     _voxelLayer.add(grid);
+  }
+
+  // KONUM İZİ: YALNIZ canlı/gerçek konumda. Simülasyon alanında konum modülü
+  // verisi yoktur; uydurma bir iz çizmek yanlış olurdu. Katman, derinlik
+  // noktalarından bağımsızdır ve sabit radar merkezine göre yüzeyde durur.
+  if (merged.source === "live") {
+    attachPositionTrack(_voxelLayer, merged.positionTrack);
   }
 
   // 3. Ortam yardımcıları — ölçüm yokken çerçeve/katman da çizilmez.
@@ -667,6 +725,162 @@ function makeQuestionSprite() {
   const sprite = new THREE.Sprite(material);
   sprite.scale.set(0.85, 0.85, 0.85);
   return sprite;
+}
+
+/**
+ * Konum imleci: yüzeyde halka + artı, yukarı kısa bir direk ve ok ucu.
+ *
+ * `depthTest:false`: imleç derinlik bulutunun içinde kaybolmasın (operatörün
+ * "neredeyim" işareti). Konumun DERİNLİĞİ yoktur; dikey çubuk yalnız işareti
+ * kalabalık nokta bulutunda görünür kılar, ölçülmüş bir derinlik iddia etmez.
+ */
+function buildPositionMarker() {
+  const marker = new THREE.Group();
+  marker.name = VOXEL_POSITION_MARKER_NAME;
+
+  const ringMaterial = new THREE.MeshBasicMaterial({
+    color: 0xf8fafc,
+    transparent: true,
+    opacity: 0.95,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.44, 32), ringMaterial);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.015;
+  ring.renderOrder = 30;
+  marker.add(ring);
+
+  const crossGeometry = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-0.62, 0, 0), new THREE.Vector3(0.62, 0, 0),
+    new THREE.Vector3(0, 0, -0.62), new THREE.Vector3(0, 0, 0.62),
+    // Direk: yüzeyden yukarı, imleci nokta bulutunun üstünde tutar.
+    new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1.35, 0),
+  ]);
+  const crossMaterial = new THREE.LineBasicMaterial({
+    color: 0x67e8f9,
+    transparent: true,
+    opacity: 0.95,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const cross = new THREE.LineSegments(crossGeometry, crossMaterial);
+  cross.renderOrder = 31;
+  marker.add(cross);
+
+  const tipMaterial = new THREE.MeshBasicMaterial({
+    color: 0xf8fafc,
+    transparent: true,
+    opacity: 0.95,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 16), tipMaterial);
+  tip.position.y = 1.5;
+  tip.renderOrder = 31;
+  marker.add(tip);
+
+  return marker;
+}
+
+function disposeObject(root) {
+  root?.traverse?.((obj) => {
+    if (obj.geometry) obj.geometry.dispose?.();
+    if (obj.material) {
+      if (Array.isArray(obj.material)) obj.material.forEach((m) => m?.dispose?.());
+      else obj.material.dispose?.();
+    }
+  });
+}
+
+/**
+ * İmleç ölçeği haritanın metre genişliğinden gelir.
+ *
+ * Sabit 0,4 m halka 100 m'lik sahada birkaç piksele düşüp kayboluyordu.
+ * Ölçek dünya biriminde büyür (2B haritadaki imleç gibi görünür kalır);
+ * konumun kendisi değişmez, yalnız işaretin boyu.
+ */
+function positionMarkerScale(layer) {
+  const options = layer?.userData?.options || {};
+  const span = Math.max(
+    Number(options.frameWidth) || DEFAULT_FRAME.WIDTH,
+    Number(options.frameHeight) || DEFAULT_FRAME.HEIGHT,
+    4,
+  );
+  return Math.max(1.2, Math.min(4, span / 50));
+}
+
+/**
+ * Konum grubunu katmana tak. Önceki grup (varsa) yalnız konum grubudur;
+ * derinlik noktaları/tespitler/DEFTER hiç dokunulmaz.
+ */
+function attachPositionTrack(layer, track) {
+  if (!layer) return null;
+  const previous = layer.getObjectByName(VOXEL_POSITION_TRACK_NAME);
+  if (previous) {
+    disposeObject(previous);
+    previous.parent?.remove(previous);
+  }
+  const data = buildVoxelPositionTrack(track);
+  if (!data.ok) return null;
+
+  const group = new THREE.Group();
+  group.name = VOXEL_POSITION_TRACK_NAME;
+  group.userData = {
+    mode: data.mode,
+    count: data.count,
+    static: data.static,
+  };
+
+  if (data.points.length >= 2) {
+    const geometry = new THREE.BufferGeometry().setFromPoints(
+      data.points.map((p) => new THREE.Vector3(p.x, p.y, p.z)),
+    );
+    const line = new THREE.Line(
+      geometry,
+      new THREE.LineBasicMaterial({
+        color: 0x67e8f9,
+        transparent: true,
+        opacity: 0.8,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    line.renderOrder = 25;
+    group.add(line);
+  }
+
+  const marker = buildPositionMarker();
+  marker.position.set(data.marker.x, data.marker.y, data.marker.z);
+  marker.scale.setScalar(positionMarkerScale(layer));
+  group.add(marker);
+  layer.add(group);
+  return group;
+}
+
+/**
+ * KONUM İZİNİ YALNIZ KONUM GRUBUNDA güncelle.
+ *
+ * `addVoxelRadar` tüm katmanı söker/yeniden kurar; her ölçüm turunda onu
+ * çağırmak derinlik noktalarını da yeniden kurardı. Bu yol yalnız konum
+ * grubunu değiştirir; derinlik/defter/persistans ve kamera korunur.
+ */
+export function updateVoxelRadarPosition(track) {
+  const layer = getVoxelRadarLayer();
+  if (!layer) return false;
+  if (state.voxelRadarSource !== "live") {
+    const previous = layer.getObjectByName(VOXEL_POSITION_TRACK_NAME);
+    if (previous) {
+      disposeObject(previous);
+      previous.parent?.remove(previous);
+    }
+    invalidate();
+    return false;
+  }
+  const group = attachPositionTrack(layer, track);
+  invalidate();
+  return !!group;
 }
 
 /** Voksel Radar Katmanını Güvenle Kaldır */

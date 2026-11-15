@@ -1043,14 +1043,14 @@ export async function saveDeviceFieldRoles(roles) {
  *
  * @returns {Array<{x:number,y:number,z:number|null,magnetic:number}>}
  */
-export function deviceMeterPoints({ frame = null } = {}) {
+export function deviceMeterPoints({ frame = null, frameSource = "operator" } = {}) {
   const values = assembler().values();
   const count = Array.isArray(values) ? values.length : 0;
   // Operatör metrajı önbellek ANAHTARINA girer: EN/BOY değişince sıra ızgarası
   // yeniden kurulur (yoksa ızgara eski metrajda kalırdı).
   const frameKey =
     frame && Number(frame.widthM) > 0 && Number(frame.lengthM) > 0
-      ? `${Number(frame.widthM)}x${Number(frame.lengthM)}`
+      ? `${Number(frame.widthM)}x${Number(frame.lengthM)}:${frameSource}`
       : "";
   if (count === _meterPoints.count && frameKey === (_meterPoints.frameKey || "")) {
     return _meterPoints.points;
@@ -1088,6 +1088,7 @@ export function deviceMeterPoints({ frame = null } = {}) {
       valueIndex: -1,
       // Operatör metrajı verilmişse ızgara o EN/BOY içine kurulur.
       frame,
+      frameSource,
       frozen: stepShape,
     });
     if (grid.ok) {

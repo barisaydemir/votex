@@ -114,6 +114,10 @@ describe("analyzeLiveCells", () => {
       fusionGrid: cells,
       gridRes,
       ntRange: robustDisplayRange(cells.map((c) => c.magnetic)),
+      // Üretim canlı yolu: hücre geometrisi + yalnız anomali hücreleri radar
+      // bulutuna girer (depthGrid'in kendisi tespit için tam kalır).
+      cellSizeM: ((FRAME.widthM + FRAME.lengthM) / 2) / gridRes,
+      anomalyOnly: true,
     });
     const expected = tieredStructureSets(buildStructureDetections({
       fusionGrid: cells,
@@ -192,6 +196,18 @@ describe("analyzeLiveCells", () => {
     expect(text).toContain("1.75σ");
     expect(text).toContain("eşiği geçen yapı yok");
     expect(text).not.toContain("derinlik");
+  });
+
+  it("derinlik künyesi KALİBRASYON OLMADIĞINI açıkça yazar", () => {
+    const text = liveAnalysisText({
+      cells: 400,
+      rows: [{ depthM: 4 }, { depthM: 12 }],
+      parameters: { seedZ: 1.75 },
+      sensitivity: 50,
+    });
+    expect(text).toContain("derinlik 4.0–12.0 m");
+    expect(text).toContain("kalibrasyonsuz görünür derinlik");
+    expect(text).toContain("genlik + hücre geometrisi");
   });
 });
 

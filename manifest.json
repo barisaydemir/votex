@@ -1,43 +1,53 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.580",
-  "votexVersion": "0.4.580",
+  "version": "0.4.583",
+  "votexVersion": "0.4.583",
   "vpeVersion": "",
-  "releasedAt": "2026-11-15",
+  "releasedAt": "2026-11-16",
   "notes": [
-    "Tek kayıt paneli ve eksiksiz yapı listesi",
-    "CANLI 3D ve 3D RADAR aynı kayıt/oynatma panelini ve aynı bulunan yapı listesini kullanıyor; oynatma başında kaydın tamamı analiz edilip bütün yapılar listeye ve radar katmanına geliyor.",
-    "Kullanılmayan kare kaydı arayüzü, modülü, Tauri köprüsü ve Rust komutları kaldırıldı.",
-    "VOTEX 0.4.580 Windows setup üretildi."
+    "Canlı konum raporu ve radar izi ömrü",
+    "Canlı artımlı konum yolu createLocalizer üzerinden tek rapor üretiyor; 2B iz, belirsizlik, güven, kaynak etiketi ve unknown gerekçesi panel/3B sahne ile paylaşılıyor.",
+    "Radar derinlik defteri gerçek kayıtta erken emekliliği önlemek için 48 kare tutuyor; 12 karede 1.684 eko emekli olurken 48 karede 0 oldu, min 57 eko/57 görünür ve derinlik yayılımı 1,2847 m korundu.",
+    "Ölçüm: npm run test:js 4728 geçti / 38 atlandı; build, cargo check ve diff kontrolü temiz.",
+    "VOTEX 0.4.583 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "19da4d8049ceffe2f35b4bc38f4ec238386d0645",
+    "gitSha": "9cac258cbdcb356d08126b7be3e0c38c8ecc7e16",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 11,
+    "dirtyCount": 70,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
+      "M manifest.json",
       "M modules/dft_packager/DFT_Suite.iss",
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
       "M src-tauri/Cargo.toml",
+      "M src-tauri/src/commands/link_cmds.rs",
+      "M src-tauri/src/session_record.rs",
       "M src-tauri/tauri.artemis.conf.json",
       "M src-tauri/tauri.conf.json",
-      "?? Derin_Tarama_Asistan/memory/votex_sessions/votex-20261114.jsonl",
-      "?? Derin_Tarama_Asistan/memory/votex_sessions/votex-20261115.jsonl"
+      "M ui/app/state.js",
+      "M ui/device/__tests__/magneticPosition.test.js",
+      "M ui/device/linkWiring.test.js",
+      "M ui/device/magneticPosition.js",
+      "M ui/hybrid/__tests__/depthAnalysis.test.js",
+      "M ui/hybrid/depthAnalysis.js",
+      "M ui/live/__tests__/liveAnalysis.test.js",
+      "M ui/live/__tests__/liveFeed.test.js"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.580",
+  "dtaVersion": "0.4.583",
   "dtaUi": {
-    "version": "0.4.580",
+    "version": "0.4.583",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

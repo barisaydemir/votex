@@ -250,15 +250,22 @@ describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
     const frame = fnBody(liveSrc, "frameEl.textContent = liveFrameNoteText(", 1600);
     // Kart içi satırlar KISA biçimi okur (uzun cümle 3B görünümü sıkıştırıyordu).
     expect(frame).toContain("positionNote: magneticNow || devicePositionShortNote()");
-    const plan = fnBody(liveSrc, "function renderPlanMap()", 8000);
+    const plan = fnBody(liveSrc, "function renderPlanMap()", 12000);
     // Manyetik konum varsa künye onu yazar; yoksa konum kapısının kısa sebebi.
-    expect(plan).toContain("const mapNote = magneticActive ? magneticPositionNote(panel.magneticPosition) : devicePositionShortNote()");
-    expect(plan).toContain("positionNote: mapNote");
+    // Kaynak kipin kendi alanından seçilir (oynatma ↔ canlı ayrı; künye karışmaz).
+    expect(plan).toContain("const magneticPosition = magneticPositionNow()");
+    expect(plan).toContain("const mapNote = magneticActive ? positionNote(magneticPosition) : devicePositionShortNote()");
+    // Manyetik iz künyesi ayrı taşınır: `planMapText` onu başa alır ve ızgarayı
+    // sona atar (son nokta/hücre cümlesi magnetic modda yazılmaz).
+    expect(plan).toContain('positionNote: magneticActive ? "" : mapNote');
+    expect(plan).toContain('magneticNote: magneticActive ? mapNote : ""');
     // Durum satırı TAM cümleyi yazar (sayılar + gerekçe).
-    const status = fnBody(liveSrc, "streamEl.textContent = replaying", 1400);
+    const status = fnBody(liveSrc, "const progress = replaying", 1800);
     // Konum notu TEK kaynaktan okunur: satır `positionNoteNow()`i çağırır
     // (masaüstünde `devicePositionNote`, tarayıcı/tablette köprü durumu).
     expect(status).toContain("positionNote: magneticNow || positionNoteNow(),");
+    // Oynatmada manyetik iz varsa üst satır adım/baş bilgisini de yazar.
+    expect(status).toContain("replaying && magneticNow");
     // Panel kendi sebep cümlesini yazmaz: "eğim", "sabit büyüklük" gibi
     // sözcükler yalnız `positionSource`ta geçer.
     expect(liveSrc).not.toContain("sabit büyüklüklü vektör");
@@ -343,9 +350,12 @@ describe('harita modu bağlantısı (canlı)', () => {
     // Pencere yedek yola kadar UZANIR: sıra ızgarası sinyali (|B|) ve biçim
     // dondurması (`frozen: stepShape`) eklendikçe fonksiyon başı uzadı
     // (2800 → 3400 → 4000; her seferinde ölçüldü — pencereyi daraltma).
-    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null } = {})', 4000);
+    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null, frameSource = "operator" } = {})', 4000);
     expect(meterBody).toContain('legacyRowsToMeterPoints(shown, rows');
     expect(meterBody).toContain('...LIVE_MAP_MODE');
+    // Alan kaynağı ızgaraya TAŞINIR: konum izi çerçevesi "operatör metrajı"
+    // diye etiketlenmez.
+    expect(meterBody).toContain('frameSource');
     const heatBody = fnBody(deviceSrc, 'function heatAccumulator()', 500);
     expect(heatBody).toContain('...LIVE_MAP_MODE');
     // İkinci bir çizim kararı yazılmaz: tek kaynak `positionDrawPolicy`.
@@ -354,9 +364,10 @@ describe('harita modu bağlantısı (canlı)', () => {
 
   it('metre iddiası kapalı: sebep künyede, cetvelde ölçek yok', () => {
     const mapBody = liveSrc.slice(liveSrc.indexOf('renderLivePlan({'), liveSrc.indexOf('renderLivePlan({') + 900);
-    expect(mapBody).toContain('positionNote: mapNote');
+    expect(mapBody).toContain('positionNote: magneticActive ? "" : mapNote');
+    expect(mapBody).toContain('magneticNote: magneticActive ? mapNote : ""');
     const viewSrc = read('ui', 'ui', 'livePlanView.js');
-    expect(viewSrc).toContain('scaleClaim: !String(positionNote || "").trim()');
+    expect(viewSrc).toContain('scaleClaim: !String(positionNote || magneticNote || "").trim()');
   });
 });
 

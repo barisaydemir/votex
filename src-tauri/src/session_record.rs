@@ -48,6 +48,12 @@ pub struct RecordCues {
     pub frame: Option<serde_json::Value>,
     /// Eşlemenin geldiği cihaz anahtarı (`ble:PROTON` gibi).
     pub mapping_key: Option<String>,
+    /// KONUMLANDIRMA ÇIPALARI: `[{id, x, y}]` (radar sahne merkezine göre metre).
+    /// Kayıt ham baytında çıpa yok; saha çıpaları buraya yazılırsa oynatma
+    /// `anchorLocalizer` ile MUTLAK konum üretir. Boşsa manyetik göreli yol.
+    pub anchors: Option<serde_json::Value>,
+    /// Çıpa menzilleri: `[{anchorId, distanceM}]` veya `rssiDbm`.
+    pub measurements: Option<serde_json::Value>,
 }
 
 impl RecordCues {
@@ -57,6 +63,8 @@ impl RecordCues {
             && self.unit.is_none()
             && self.frame.is_none()
             && self.mapping_key.is_none()
+            && self.anchors.is_none()
+            && self.measurements.is_none()
     }
 }
 
@@ -540,6 +548,14 @@ mod tests {
             unit: Some("cm".to_string()),
             frame: Some(serde_json::json!({"widthM": 11.0, "lengthM": 6.3, "square": false})),
             mapping_key: Some("ble:PROTON".to_string()),
+            anchors: Some(serde_json::json!([
+                {"id": "A", "x": -2.0, "y": 0.0},
+                {"id": "B", "x": 2.0, "y": 0.0},
+            ])),
+            measurements: Some(serde_json::json!([
+                {"anchorId": "A", "distanceM": 3.5},
+                {"anchorId": "B", "distanceM": 4.5},
+            ])),
         };
         assert!(!cues.is_empty());
         let rec = SessionRecorder::start_in_with(&dir, "ble", "", None, cues.clone()).unwrap();
@@ -550,6 +566,8 @@ mod tests {
         assert_eq!(meta["cues"]["mappingKey"], "ble:PROTON");
         assert_eq!(meta["cues"]["fieldRoles"]["x_pos"], "#2");
         assert_eq!(meta["cues"]["frame"]["widthM"], 11.0);
+        assert_eq!(meta["cues"]["anchors"][0]["id"], "A");
+        assert_eq!(meta["cues"]["measurements"][0]["distanceM"], 3.5);
         // Oynatma aynı alanları okuyabilir: serde turu kayıpsız.
         let read: RecordCues = serde_json::from_value(meta["cues"].clone()).unwrap();
         assert_eq!(read, cues);

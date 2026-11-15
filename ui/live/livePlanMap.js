@@ -403,14 +403,27 @@ export function planFacingText(arrow = null) {
  * x 7.0 · y 7.7 m" ile birebir aynı (ikinci bir biçimleyici yazma). İşaret
  * sayısı varsa cümlenin SONUNA eklenir (ölçüm yokken de işaretler görünür).
  *
+ * Manyetik iz çizilirken (`magneticNote`) künye ızgara son noktasını DEĞİL,
+ * izin son adımını + başını anlatır; tarama ızgarası satır SONUNA düşer.
+ * `magneticNote` `magneticPositionNote`un kendi metnidir (ikinci biçim yok).
+ *
  * @param {object|null} model
+ * @param {{positionNote?:string, magneticNote?:string}} [options]
  * @returns {string} ölçüm yoksa sebebi yazar (sayı uydurulmaz)
  */
-export function planMapText(model = null, { positionNote = "" } = {}) {
+export function planMapText(model = null, { positionNote = "", magneticNote = "" } = {}) {
   if (!model) return "";
   const markText = planMarkText(model.marks);
   const facingText = planFacingText(model.facingArrow);
   const withMarks = (base) => [base, markText, facingText].filter(Boolean).join(" · ");
+  const cells = Math.max(0, Math.floor(Number(model.cells) || 0));
+  const gridText = cells > 0 ? `tarama: ${cells} hücre` : "";
+  const magnetic = String(magneticNote || "").trim();
+  if (magnetic) {
+    // Manyetik iz ÖNCE: son adım + baş. Izgara yalnız ikincil ayrıntıdır.
+    const primary = withMarks(magnetic);
+    return gridText ? `${primary} · ${gridText}` : primary;
+  }
   if (!model.last) {
     // Konum kaynağı reddedildiyse "ölçüm yok" yanlış okunur (veri AKIYOR, ama
     // konum değil): künye ÖLÇÜLEN sebebi yazar (`positionSource` tek kaynak).
@@ -418,7 +431,6 @@ export function planMapText(model = null, { positionNote = "" } = {}) {
     return withMarks(blocked || LIVE_PLAN_NO_MEASUREMENT);
   }
   const where = formatObjectScanPosition({ scanX: model.last.x, scanY: model.last.y });
-  const cells = Math.max(0, Math.floor(Number(model.cells) || 0));
   const base = cells > 0
     ? `son nokta: ${where} · ${cells} hücre`
     : `son nokta: ${where}`;

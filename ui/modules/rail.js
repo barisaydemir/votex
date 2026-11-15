@@ -68,23 +68,23 @@ const FOLD_GROUPS = moduleFoldGroups();
  * ui/app/__tests__/appMode.test.js bunu doğrular.
  */
 const LAZY_LOADERS = {
-  csv: async () => {
+  csv: async (current = () => true) => {
     const { bindCsvPanel } = await import("../ui/csvPanel.js");
-    bindCsvPanel();
+    if (current()) bindCsvPanel();
   },
-  hybrid: async () => {
+  hybrid: async (current = () => true) => {
     const { bindUnifiedPanel } = await import("../hybrid/unifiedPanel.js");
-    bindUnifiedPanel();
+    if (current()) bindUnifiedPanel();
   },
-  live: async () => {
+  live: async (current = () => true) => {
     const { bindLivePanel } = await import("../live/livePanel.js");
-    bindLivePanel();
+    if (current()) bindLivePanel();
   },
   // RADAR sekmesi TEK kayıt/oynatma panelini paylaşır: aynı bağlayıcı koşar
   // (ikinci bir dinleyici/ID yok), böylece kayıt düğmeleri burada da çalışır.
-  radar: async () => {
+  radar: async (current = () => true) => {
     const { bindLivePanel } = await import("../live/livePanel.js");
-    bindLivePanel();
+    if (current()) bindLivePanel();
   },
 };
 
@@ -175,6 +175,10 @@ function prepareModulePanels() {
 }
 
 let active = defaultModuleFor();
+// Her `setModule` çağrısı yeni bir nesil açar. Async chunk yüklemesi/sekme
+// temizliği bitene kadar operatör başka sekmeye geçebilir; eski çağrının
+// sahneye katman eklemesi (özellikle 3D RADAR) yeni sekmenin üstünde kalırdı.
+let _moduleEpoch = 0;
 // main.js CSV bağlayıcısını başlangıçta kurduğu için ikinci kez bağlamayalım.
 // Artemis derlemesinde CSV/GÖRÜNTÜ yok; LEGACY3DMAG panelini main.js bağlar.
 const loaded = new Set(isArtemisMode() ? ["legacy"] : ["image", "csv"]);
@@ -253,6 +257,8 @@ export async function setModule(name) {
   if (!MODULES[name] || !isModuleAllowed(name)) name = defaultModuleFor();
   const prev = active;
   active = name;
+  const epoch = ++_moduleEpoch;
+  const current = () => epoch === _moduleEpoch && active === name;
   // Son seçilen sekme oturumlar arası hatırlanır (arayüz belleği TEK kaynak:
   // ui/app/uiMemory.js). Sekmeyi değiştiren tek yol burasıdır.
   rememberModule(name);
@@ -318,12 +324,16 @@ export async function setModule(name) {
       // değilse bağlanır (`bindLivePanel` idempotent) — ikinci bir ölçüm yolu
       // kurulmaz. Radar dünyası çizilmediği için CANLI 3D sahnesi görünmez.
       const { bindLivePanel } = await import("../live/livePanel.js");
+      if (!current()) return;
       bindLivePanel();
     } catch (e) {
       console.warn("[Rail] 3D Radar ölçüm paneli bağlanamadı:", e);
     }
     try {
       const { openVoxelRadarPanel } = await import("../ui/voxelRadarController.js");
+      // Sekme bu chunk yüklenirken değiştiyse radar katmanını KURMA: aksi
+      // hâlde 3D RADAR sahnesi yeni sekmenin üstünde kalır (ekran temizlenmez).
+      if (!current()) return;
       openVoxelRadarPanel();
     } catch (e) {
       console.warn("[Rail] 3D Radar katmanı kurulamadı:", e);
@@ -331,6 +341,7 @@ export async function setModule(name) {
   } else if (prev === "radar") {
     try {
       const { closeVoxelRadarPanel } = await import("../ui/voxelRadarController.js");
+      if (!current()) return;
       closeVoxelRadarPanel();
     } catch (e) {
       console.warn("[Rail] 3D Radar katmanı kaldırılamadı:", e);
@@ -343,14 +354,15 @@ export async function setModule(name) {
     loaded.add(name);
     heartbeatBusy(true);
     try {
-      await loadModule();
+      await loadModule(current);
     } catch (e) {
       console.warn(`[Rail] ${name} modülü yüklenemedi:`, e);
     } finally {
       heartbeatBusy(false);
     }
+    if (!current()) return;
   }
-  applyLayerVisibility();
+  if (current()) applyLayerVisibility();
 }
 
 export function activeModule() {

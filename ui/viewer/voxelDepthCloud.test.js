@@ -263,4 +263,54 @@ describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
     expect(bDeep).toBeGreaterThan(bShallow);
     expect(depthColor(-1)).toEqual([0.35, 0.45, 0.55]);
   });
+
+  it("defterde eksik tur sayısı arttıkça hücre SOLAR (ani kaybolma yok)", () => {
+    const cloud = buildDepthCloudData({
+      depthCells: [
+        { x: 0.25, y: 0.25, depth: 3, magnetic: 50, radarLedger: { misses: 0 } },
+        { x: 0.75, y: 0.75, depth: 3, magnetic: 50, radarLedger: { misses: 3 } },
+      ],
+      frame: { widthM: 2, lengthM: 2 },
+    });
+    // Solma AYRI kanal: shader eşiği ölçüm genliğini eler, yaş solmasını değil.
+    // Eski kodda ikisi aynı sayıydı ve 3 eksik turda nokta eşik altına düşüp
+    // defter turu dolmadan yok oluyordu.
+    expect(cloud.intensities[1]).toBe(cloud.intensities[0]);
+    expect(cloud.fades[1]).toBeLessThan(cloud.fades[0]);
+    expect(cloud.fades[1]).toBeGreaterThan(0);
+    expect(cloud.colors[3]).toBeGreaterThan(0);
+  });
+
+  it("tespit işareti defterde eskiyince solar; taze işaret tam parlak kalır", () => {
+    const fresh = { type: "metal", x: 1, y: -2, z: 1, depthKnown: true, ledger: { misses: 0, stale: false } };
+    const lost = { type: "metal", x: 3, y: -2, z: 1, depthKnown: true, ledger: { misses: 6, stale: true } };
+    const points = buildAnomalyPoints([fresh, lost]);
+    expect(points.count).toBe(2);
+    // İşaret ölçüm eşiğine takılmaz (intensity 1), yaşı ayrı kanaldan söner.
+    expect(Array.from(points.intensities)).toEqual([1, 1]);
+    expect(points.fades[0]).toBe(1);
+    expect(points.fades[1]).toBeLessThan(1);
+    expect(points.fades[1]).toBeGreaterThan(0);
+
+    // Ayak izi çizgisi de aynı yaşla koyulaşır ("kayboldu" anı görünür).
+    const outlines = buildAnomalyOutlines([fresh, lost]);
+    expect(outlines.count).toBe(2);
+    const freshR = outlines.colors[0];
+    const lostR = outlines.colors[10 * 3];
+    expect(lostR).toBeLessThan(freshR);
+    expect(lostR).toBeGreaterThan(0);
+  });
+
+  it("ölçülmemiş arka plan hücresi radar bulutuna GİRMEZ", () => {
+    const cells = depthCellsFromAnalysis({
+      depth: {
+        depthGrid: [
+          { depth: 4, magnetic: 10, depthMeasured: true },
+          { depth: 9, magnetic: 10, depthMeasured: false },
+        ],
+      },
+    });
+    expect(cells).toHaveLength(1);
+    expect(cells[0].depth).toBe(4);
+  });
 });

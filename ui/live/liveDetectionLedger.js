@@ -40,6 +40,13 @@ import { detectionBox as detectionBoxOf } from "./structureMerge.js";
  */
 export const LEDGER_RETRACT_PASSES = 6;
 
+/**
+ * OYNATMA geri çekme penceresi: kare aralığı 120 ms olduğu için 6 kare
+ * (~0,7 s) "makul solma" değil, toplu düşüş gibi görünüyordu (ölçüldü: 15.
+ * karede 5 hedef 1'e indi). Oynatma'da 12 kare (~1,4 s) korunur.
+ */
+export const REPLAY_LEDGER_RETRACT_PASSES = 12;
+
 /** Düşük (negatif) aile: birleşme/şekil kararında aynı kutupta sayılan türler. */
 export const LOW_FIELD_TYPES = ["void", "chamber", "tunnel"];
 
@@ -214,6 +221,8 @@ export function updateDetectionLedger(ledger, detections = [], {
       lastPass: entry.lastPass,
       misses: entry.misses,
       stale: entry.misses > 0,
+      // Solma ölçeği: sahne, kaç turun dolduğunu BURADAN okur (ikinci sabit yok).
+      retractPasses: retractAfter,
     },
   }));
   return {

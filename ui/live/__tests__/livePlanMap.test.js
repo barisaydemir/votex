@@ -348,6 +348,31 @@ describe("planMapText", () => {
     expect(LIVE_PLAN_NO_MEASUREMENT).toBe("canlı ölçüm yok — imleç yok");
   });
 
+  it("manyetik iz künyesi son adımı + başı yazar, tarama ızgarasını sona atar", () => {
+    const model = planMapModel({
+      cells: [cell(0, 0, 120)],
+      gridRes: 4,
+      frame: { widthM: 10, lengthM: 20 },
+      origin: { x: 100, y: 200 },
+      points: [{ x: 107, y: 207.7 }],
+    });
+    const magneticNote = "manyetik konum (2B): son adım 42 · 27,3 m · baş 60° · göreli · kalibrasyonsuz";
+    const text = planMapText(model, { magneticNote });
+    expect(text).toBe(`${magneticNote} · tarama: 1 hücre`);
+    expect(text).not.toContain("son nokta");
+    // Izgara ikinci planda: manyetik metinden SONRA ve işaretlerden sonra.
+    const marked = planMapModel({
+      cells: [cell(0, 0, 120)],
+      gridRes: 4,
+      frame: { widthM: 10, lengthM: 20 },
+      origin: { x: 100, y: 200 },
+      points: [{ x: 107, y: 207.7 }],
+      marks: [{ id: "a", cellX: 0.7, cellY: 0.385, radiusM: 0.5 }],
+    });
+    expect(planMapText(marked, { magneticNote }))
+      .toBe(`${magneticNote} · 1 işaret · tarama: 1 hücre`);
+  });
+
   it("konum kaynağı reddedildiyse SEBEBİ yazar (\"ölçüm yok\" demez)", () => {
     // Veri AKIYOR ama çift konum değil (eğim): "ölçüm yok" yanlış okunurdu.
     const reason = "konum yok — konum çifti sabit büyüklüklü vektör (|çift| CV %4,1 ≤ %20 · salınım 14,57 m) — dönen çift eğim/yönelimdir (yerçekimi bileşenleri), konum değil";

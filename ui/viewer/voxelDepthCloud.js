@@ -25,6 +25,20 @@ import { detectionClaim, detectionClassKey } from "../hybrid/detectionClass.js";
 /** Ölçülmüş sayılmayan derinlik: 0 ve negatif hücreler çizilmez. */
 export const DEPTH_CLOUD_MIN_DEPTH_M = 0.05;
 
+/**
+ * Defterdeki eksik tur sayısından GÖRSEL solma katsayısı (1 = taze).
+ *
+ * Bu katsayı ÖLÇÜM GENLİĞİNDEN AYRIDIR: shader eşiği `aIntensity`yi eler,
+ * solma ise `aFade`yi. İkisi aynı sayıya çarpılınca solan nokta eşiğin altına
+ * düşüp defter turu dolmadan yok oluyordu.
+ */
+export function radarAgeFade(ledger, { fallbackRetractPasses = 7, min = 0.15 } = {}) {
+  const misses = Math.max(0, Number(ledger?.misses) || 0);
+  if (misses <= 0) return 1;
+  const retire = Math.max(2, Number(ledger?.retractPasses) || fallbackRetractPasses);
+  return Math.max(min, 1 - misses / retire);
+}
+
 /** Derinlik bandı sınırları (m) — `depthAnalysis` bantlarıyla aynı. */
 export const DEPTH_BAND_SHALLOW_M = 3;
 export const DEPTH_BAND_MID_M = 10;
@@ -73,6 +87,9 @@ export function depthCellsFromAnalysis(analysis) {
   const grid = analysis?.depth?.depthGrid;
   if (!Array.isArray(grid)) return [];
   return grid.filter((cell) => {
+    // Arka plan hücresi derinlik taşımaz (`depthMeasured:false`): 3B radar
+    // yalnız ölçülebilir anomali hücrelerini çizer.
+    if (cell?.depthMeasured === false) return false;
     const depth = Number(cell?.depth);
     return Number.isFinite(depth) && depth > DEPTH_CLOUD_MIN_DEPTH_M;
   });
@@ -151,6 +168,25 @@ export function measuredExtent(depthCells = [], frame = null, { padM = 0.5, minM
 }
 
 /**
+ * YETKİLİ ÇERÇEVE → harita ölçüsü (m).
+ *
+ * Radar HUD'u ve kamera pozu, hücrelerin yayılımına +1 m pay eklemek yerine
+ * 3B/2B'nin kullandığı çerçevenin AYNISINI okur. Böylece ince izde (ör.
+ * 10,8 × 2,0 m) üç görünüm aynı sayıyı yazar; hücre seyrekliği ölçüyü
+ * büyütmez. Çerçeve geçersizse `null` (uydurma ölçü yok).
+ *
+ * @param {{widthM?:number, lengthM?:number}|null} frame
+ * @returns {{widthM:number, lengthM:number, centerX:number, centerY:number,
+ *   count:number}|null}
+ */
+export function frameExtent(frame = null) {
+  const widthM = Number(frame?.widthM);
+  const lengthM = Number(frame?.lengthM);
+  if (!(widthM > 0) || !(lengthM > 0)) return null;
+  return { widthM, lengthM, centerX: widthM / 2, centerY: lengthM / 2, count: 0 };
+}
+
+/**
  * Hücre listesinden bulut verisi kur (Three.js'e bağımlı değil — test edilebilir).
  *
  * @param {{depthCells?: Array, frame?: {widthM?:number, lengthM?:number}|null,
@@ -193,6 +229,7 @@ export function buildDepthCloudData({ depthCells = [], frame = null, center = nu
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const intensities = new Float32Array(count);
+  const fades = new Float32Array(count);
 
   list.forEach((cell, i) => {
     const metres = cellMetres(cell, frame);
@@ -207,17 +244,24 @@ export function buildDepthCloudData({ depthCells = [], frame = null, center = nu
     // soluk nokta). Güven yoksa renk DEĞİŞMEZ — "güven" uydurulmaz.
     const confidence = Number(cell?.confidence);
     const mix = Number.isFinite(confidence) ? 0.35 + 0.65 * Math.max(0, Math.min(1, confidence)) : 1;
+    // SİNYAL KESİLDİĞİNDE YUMUŞAK SOLMA: defter hücreyi 6 tur korur; her eksik
+    // turda renk/opaklık biraz düşer (7. turda düşer). Ani kaybolma yok.
+    // Solma `fades`te tutulur; `intensities` ÖLÇÜLEN genlik olarak kalır ki
+    // shader eşiği (`uThreshold`) taze ölçümü elerken yaşlanan noktayı silmesin.
+    const fade = radarAgeFade(cell?.radarLedger, { fallbackRetractPasses: 7 });
+    fades[i] = fade;
+    const lit = mix * fade;
     const [baseR, baseG, baseB] = depthColor(depth);
-    colors[i * 3] = 0.55 + (baseR - 0.55) * mix;
-    colors[i * 3 + 1] = 0.55 + (baseG - 0.55) * mix;
-    colors[i * 3 + 2] = 0.55 + (baseB - 0.55) * mix;
+    colors[i * 3] = 0.55 + (baseR - 0.55) * lit;
+    colors[i * 3 + 1] = 0.55 + (baseG - 0.55) * lit;
+    colors[i * 3 + 2] = 0.55 + (baseB - 0.55) * lit;
 
     // Parlaklık: ÖLÇÜLEN genliğin tur içi maksimuma oranı (0..1).
     const abs = Math.abs(Number(cell.magnetic) || 0);
     intensities[i] = maxAbs > 0 ? Math.min(1, abs / maxAbs) : 0;
   });
 
-  return { count, positions, colors, intensities, widthM, lengthM, peakDepthM, maxAbs };
+  return { count, positions, colors, intensities, fades, widthM, lengthM, peakDepthM, maxAbs };
 }
 
 /** Ölçülmüş en küçük ayak izi (m): sıfır genişlikli tespit çizgi olarak kalmasın. */
@@ -269,7 +313,9 @@ export function buildAnomalyOutlines(detections = []) {
       x, z, depth, widthM, lengthM,
       kind: detectionClassKey(det),
       dashed: claim.state === "candidate",
-      dim: claim.state === "candidate" ? 0.55 : 1,
+      // Aday soluk; ayrıca defterde eksik tur arttıkça soluklaşır (kaybolma
+      // anı görünür olur, nesne turu dolmadan silinmez).
+      dim: (claim.state === "candidate" ? 0.55 : 1) * radarAgeFade(det?.ledger, { fallbackRetractPasses: 12 }),
     });
   }
 
@@ -375,6 +421,7 @@ export function buildAnomalyPoints(detections = []) {
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const intensities = new Float32Array(count);
+  const fades = new Float32Array(count);
   const kinds = new Array(count);
   placed.forEach((p, i) => {
     positions[i * 3] = p.x;
@@ -385,8 +432,10 @@ export function buildAnomalyPoints(detections = []) {
     colors[i * 3] = color[0];
     colors[i * 3 + 1] = color[1];
     colors[i * 3 + 2] = color[2];
+    // İşaret eşiğe takılmasın: ölçüm 1, yaş solması ayrı `fades` kanalında.
     intensities[i] = 1;
+    fades[i] = radarAgeFade(p.det?.ledger, { fallbackRetractPasses: 12 });
     kinds[i] = p.kind;
   });
-  return { count, positions, colors, intensities, kinds };
+  return { count, positions, colors, intensities, fades, kinds };
 }

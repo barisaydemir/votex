@@ -140,6 +140,27 @@ export const stepGridFrameNote = (frame) =>
   )} × ${round2Text(frame.lengthM)} m, ölçülmüş konum değil)`;
 
 /**
+ * Not: yerleşim KONUM İZİNDEN gelir — ölçülmüş konum değil, izin yayılımıdır.
+ * İkinci bir "alan" iddiası yazılmaz; hücreler hâlâ tarama sırasıdır.
+ */
+export const stepGridPositionFrameNote = (frame) =>
+  `adım ızgarası — hücreler tarama SIRASIDIR; yerleşim KONUM İZİNDEN (${round2Text(
+    frame.widthM,
+  )} × ${round2Text(frame.lengthM)} m, iz tahmini)`;
+
+/** Not: yerleşim KAYIT/OPERATÖR BEYANINDAN gelir (ölçülmüş konum değil). */
+export const stepGridDeclaredFrameNote = (frame) =>
+  `adım ızgarası — hücreler tarama SIRASIDIR; yerleşim BEYAN EDİLEN ALANDAN (${round2Text(
+    frame.widthM,
+  )} × ${round2Text(frame.lengthM)} m)`;
+
+/** Not: alan ölçülmedi; sabit görünüm yedeği kullanıldı. */
+export const stepGridFallbackFrameNote = (frame) =>
+  `adım ızgarası — hücreler tarama SIRASIDIR; alan ölçülmedi, varsayılan görünüm (${round2Text(
+    frame.widthM,
+  )} × ${round2Text(frame.lengthM)} m)`;
+
+/**
  * Satırlarda SAYAN sütunu bulur (çerçeve sayacı gibi): ardışık satırlarda tam
  * +1 ilerleyen ve neredeyse hep tekil olan sütun.
  *
@@ -231,7 +252,9 @@ export function pickSignalIndex(rows, stepIndex = null) {
  * Ölçümleri tarama sırası ızgarasına yerleştirir.
  *
  * @param {{rows?:Array<Array<unknown>>, stepIndex?:number|null, valueIndex?:number,
- *   signalOf?:(row:Array<unknown>)=>number|null, cols?:number|null, cellM?:number}} input
+ *   signalOf?:(row:Array<unknown>)=>number|null, cols?:number|null, cellM?:number,
+ *   frame?:{widthM:number,lengthM:number}|null,
+ *   frameSource?:"operator"|"declared"|"position"|"fallback"}} input
  *   `signalOf` verilirse hücre değeri ONDAN okunur (|B| = üç eksen → hypot tek
  *   kaynaktan, `device/btStream.legacyRowMagnitude`); `valueIndex` yedeği tek
  *   sütundur ve yalnız çağıran açıkça isterse kullanılır.
@@ -247,6 +270,7 @@ export function stepGridPoints({
   cols = null,
   cellM = STEP_GRID_CELL_M,
   frame = null,
+  frameSource = "operator",
   frozen = null,
   freeze = STEP_GRID_FREEZE,
 } = {}) {
@@ -360,8 +384,15 @@ export function stepGridPoints({
       ? ` · ${colCount} sütun ilk turdan sabit`
       : ` · ${rowCount} adım/geçiş ilk turdan sabit`)
     : "";
+  const frameNote = frameSource === "position"
+    ? stepGridPositionFrameNote
+    : frameSource === "declared"
+      ? stepGridDeclaredFrameNote
+      : frameSource === "fallback"
+        ? stepGridFallbackFrameNote
+        : stepGridFrameNote;
   const head = useFrame
-    ? stepGridFrameNote({ widthM: frameW, lengthM: frameL })
+    ? frameNote({ widthM: frameW, lengthM: frameL })
     : STEP_GRID_NOTE;
   const sequence = sequenceMode ? ` · ${STEP_GRID_SEQUENCE_NOTE}` : "";
   return {

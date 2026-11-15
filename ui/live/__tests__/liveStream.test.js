@@ -158,6 +158,18 @@ describe("replayFileText", () => {
     expect(replayFileText({})).toBe("bilinmiyor · ölçüm noktası okunamadı");
   });
 
+  it("manyetik iz varsa künye 'konum bulunamadı' DEMEZ, adım/başı yazar", () => {
+    const text = replayFileText({
+      fileName: "cihaz.bin",
+      bytes: 2048,
+      pointCount: 0,
+      positionNote: "konum yok — çift eğim/yönelim",
+      magneticNote: "manyetik konum: 12 adım · 7,8 m · baş 57° · göreli",
+    });
+    expect(text).toContain("manyetik konum: 12 adım");
+    expect(text).not.toContain("konum yok");
+  });
+
   it("konum kaynağı reddedildiyse \"okunamadı\" DEMEZ, sebebi yazar", () => {
     // Ölçüldü (kurulu 0.4.425, 5 gerçek kayıt): dosya okunuyor, noktalar konum
     // olmadığı için düşüyor; durum satırı "okunamadı" deyince altındaki künye
@@ -351,6 +363,28 @@ describe("pointsFromRecordingBase64", () => {
     expect(out.messageCount).toBe(1);
   });
 
+  it("kayıt künyesindeki çıpa + menzil mutlak konumu üretir (metadata yolu)", () => {
+    const anchors = [
+      { id: "A", x: -2, y: 0 },
+      { id: "B", x: 2, y: 0 },
+      { id: "C", x: 0, y: 3 },
+    ];
+    const measurements = [
+      { anchorId: "A", distanceM: Math.hypot(0 - -2, 1 - 0) },
+      { anchorId: "B", distanceM: Math.hypot(0 - 2, 1 - 0) },
+      { anchorId: "C", distanceM: Math.hypot(0 - 0, 1 - 3) },
+    ];
+    const out = pointsFromRecordingBase64(recording([[0, 0, 0, 0, 0, 0]]), {
+      anchors,
+      measurements,
+    });
+    expect(out.magneticTrack?.ok).toBe(true);
+    expect(out.magneticTrack.mode).toBe("anchor-trilateration");
+    expect(out.magneticTrack.position.x).toBeCloseTo(0, 2);
+    expect(out.magneticTrack.position.y).toBeCloseTo(1, 2);
+    expect(out.magneticTrack.signals.bleAnchor).toBe(true);
+  });
+
   it("boş/eksik girdi nokta uydurmaz", () => {
     expect(pointsFromRecordingBase64("").points).toEqual([]);
     expect(pointsFromRecordingBase64(null).points).toEqual([]);
@@ -437,6 +471,13 @@ describe("oynatma: konum çifti eğim çıkarsa nokta üretilmez", () => {
     expect(out.shot.count).toBe(60);
     expect(out.series.note).toContain("|B| tek hat");
     expect(out.series.note).toContain("ölçüm sırası");
+    // KONUM YOK ≠ RADAR YOK: aynı satırlardan tarama sırası ızgarası doğar
+    // (derinlik motorunun girdisi); `points` alanı BOŞ kalır.
+    expect(out.radarPoints).toHaveLength(60);
+    expect(out.radarPoints.every((p) => Number.isFinite(p.magnetic))).toBe(true);
+    // Künyede çıpa YOK: manyetik iz kullanıldığı ve NEDEN çıpaya geçilmediği
+    // aynı sonuçta taşınır (künye `positionNote` bunu yazar).
+    expect(out.magneticTrack?.anchorFallback?.reason).toContain("çıpa/menzil yok");
     // Kısa biçim DURUM SATIRIna gider (uzun cümle künyede durur) — ikisi de
     // aynı ölçümden (`positionSource`), uydurma yok.
     expect(out.positionShort).toContain("konum yok — çift eğim/yönelim");
@@ -451,7 +492,7 @@ describe("oynatma: konum çifti eğim çıkarsa nokta üretilmez", () => {
     // İKİ EKSEN de değişir: sabit `y` koordinat değildir (kapı `stuck` der).
     const rows = [];
     for (let i = 0; i < 60; i += 1) {
-      rows.push(`1,${i * 20},${i * 5},0,40,-171,-129,-145,-83,-954,0,163`);
+      rows.push(`${i + 1},${i * 20},${i * 5},0,40,-171,-129,-145,-83,-954,0,163`);
     }
     const out = pointsFromRecordingBase64(b64(`${rows.join("\r\n")}\r\n`), {
       fieldRoles: { x_pos: "#2", y_pos: "#3", bx: "#4", by: "#5", bz: "#8" },
@@ -465,6 +506,32 @@ describe("oynatma: konum çifti eğim çıkarsa nokta üretilmez", () => {
     expect(out.shot).toBeNull();
     // Kapı açıkken kısa sebep de YOK (durum satırı "okunamadı" demez, sayı yazar).
     expect(out.positionShort).toBe("");
+  });
+
+  it("kayıt künyesindeki alan ızgaraya geçer; örnek sayısı alanı büyütmez", () => {
+    const rows = [];
+    for (let i = 0; i < 60; i += 1) {
+      rows.push(`1,${i * 20},${i * 5},0,40,-171,-129,-145,-83,-954,0,163`);
+    }
+    const options = {
+      fieldRoles: { x_pos: "#2", y_pos: "#3", bx: "#4", by: "#5", bz: "#8" },
+      unit: "cm",
+      frame: { widthM: 24, lengthM: 15 },
+    };
+    const one = pointsFromRecordingBase64(b64(`${rows.join("\r\n")}\r\n`), options);
+    const twice = pointsFromRecordingBase64(
+      b64(`${[...rows, ...rows].join("\r\n")}\r\n`),
+      options,
+    );
+    expect(one.areaSource).toBe("declared");
+    expect(one.areaFrame).toMatchObject({ widthM: 24, lengthM: 15 });
+    expect(twice.areaFrame).toMatchObject({ widthM: 24, lengthM: 15 });
+    // Nokta sayısı iki katına çıktı, alan AYNI kaldı (karekök yolu kapalı).
+    expect(twice.points.length).toBeGreaterThan(one.points.length);
+    const xs = one.points.map((p) => p.x);
+    const ys = one.points.map((p) => p.y);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(24);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(15);
   });
 });
 

@@ -13,6 +13,10 @@ const cell = (gx, gy, depth = 2) => ({ gx, gy, depth, magnetic: 10 + gx + gy });
 const trioSansB = () => [cell(0, 0), cell(2, 0)];
 
 describe("radarDepthLedger — derinlik hücreleri turdan tura korunur", () => {
+  it("ölçülmüş pencere 48 turdur (12'de 1.684 eko erken emekliydi)", () => {
+    expect(RADAR_DEPTH_RETRACT_PASSES).toBe(48);
+  });
+
   it("(a) aynı hücre yeniden ölçülünce GÜNCEL derinlikle tazelenir ve bayat işareti kalkar", () => {
     const ledger = createRadarDepthLedger();
     updateRadarDepthLedger(ledger, [cell(0, 0, 2), cell(1, 0, 3), cell(2, 0, 4)]);
@@ -29,11 +33,11 @@ describe("radarDepthLedger — derinlik hücreleri turdan tura korunur", () => {
     expect(freshB.radarLedger.misses).toBe(0);
   });
 
-  it("(b) kapsama içinde ölçülmeyen hücre 6 tura kadar KORUNUR, 7. turda düşer", () => {
+  it("(b) kapsama içinde ölçülmeyen hücre 48 tura kadar KORUNUR, 49. turda düşer", () => {
     const ledger = createRadarDepthLedger();
     updateRadarDepthLedger(ledger, [cell(0, 0), cell(1, 0, 3), cell(2, 0)]);
     let last = null;
-    // 6 eksik tur: B hâlâ bayat olarak durur.
+    // 48 eksik tur: B hâlâ bayat olarak durur.
     for (let i = 0; i < RADAR_DEPTH_RETRACT_PASSES; i += 1) {
       last = updateRadarDepthLedger(ledger, trioSansB());
     }
@@ -42,7 +46,7 @@ describe("radarDepthLedger — derinlik hücreleri turdan tura korunur", () => {
     expect(heldB.radarLedger.stale).toBe(true);
     expect(heldB.radarLedger.misses).toBe(RADAR_DEPTH_RETRACT_PASSES);
     expect(last.retracted).toBe(0);
-    // 7. eksik tur: düşer.
+    // 49. eksik tur: düşer.
     const seventh = updateRadarDepthLedger(ledger, trioSansB());
     expect(seventh.cells.some((c) => c.gx === 1 && c.gy === 0)).toBe(false);
     expect(seventh.retracted).toBe(1);
@@ -83,5 +87,15 @@ describe("radarDepthLedger — derinlik hücreleri turdan tura korunur", () => {
     resetRadarDepthLedger(ledger);
     expect(ledger.entries).toHaveLength(0);
     expect(ledger.pass).toBe(0);
+  });
+
+  it("smoothing yeni derinliği eskiye karıştırır (kareler arası sıçrama yok)", () => {
+    const ledger = createRadarDepthLedger();
+    updateRadarDepthLedger(ledger, [cell(0, 0, 10)]);
+    const next = updateRadarDepthLedger(ledger, [cell(0, 0, 20)], { smoothing: 0.35 });
+    expect(next.cells[0].depth).toBeCloseTo(13.5);
+    // smoothing 0 üretim varsayılanıdır: ölçülen değer doğrudan yazılır.
+    const direct = updateRadarDepthLedger(ledger, [cell(0, 0, 20)]);
+    expect(direct.cells[0].depth).toBe(20);
   });
 });

@@ -93,6 +93,20 @@ describe("runLiveTurn", () => {
     });
   });
 
+  it("yetkili çerçeve verilmişse AYNEN kullanılır (nokta sınırından yeniden hesaplanmaz)", () => {
+    const h = harness();
+    const thin = { widthM: 10.82, lengthM: 1.97, square: false };
+    const result = h.turn(
+      () => [point(0, 0), point(10.72, 1.87)],
+      { frame: { widthM: 10.82, lengthM: 1.97 } },
+    );
+    expect(result.frame).toEqual(thin);
+    expect(h.draw).toHaveBeenCalledWith(
+      [point(0, 0), point(10.72, 1.87)],
+      expect.objectContaining({ frame: thin, source: "measured" }),
+    );
+  });
+
   it("aynı nokta sayısıyla gelen tur sahneyi boşuna tazelemez", () => {
     const h = harness();
     h.turn(() => [point(0, 0), point(1, 1)]);

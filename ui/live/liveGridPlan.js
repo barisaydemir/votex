@@ -42,7 +42,7 @@ const LATTICE_EPS_M = 1e-9;
  * Canlı ızgara planı.
  *
  * @param {{frame?:{widthM:number,lengthM:number}|null, points?:Array,
- *   previous?:object|null}} input
+ *   previous?:object|null, originAtZero?:boolean}} input
  *   `previous`: önceki turun planı (kutu `surface.gridPlan`te durur) — hücre
  *   boyu ve taban oradan devralınır.
  * @returns {{frame:{widthM:number,lengthM:number}, gridRes:number,
@@ -50,7 +50,7 @@ const LATTICE_EPS_M = 1e-9;
  *   cellLengthM:number, resChanged:boolean, reanchored:boolean,
  *   capped:boolean}|null}
  */
-export function planLiveGrid({ frame = null, points = [], previous = null, gridRes = 0 } = {}) {
+export function planLiveGrid({ frame = null, points = [], previous = null, gridRes = 0, originAtZero = false } = {}) {
   const width = Number(frame?.widthM);
   const length = Number(frame?.lengthM);
   if (!(width > 0) || !(length > 0)) return null;
@@ -72,8 +72,11 @@ export function planLiveGrid({ frame = null, points = [], previous = null, gridR
   const prevX = Number(previous?.origin?.x);
   const prevY = Number(previous?.origin?.y);
   const fresh = !(Number.isFinite(prevX) && Number.isFinite(prevY));
-  let ox = fresh ? (bounds?.xMin ?? 0) : prevX;
-  let oy = fresh ? (bounds?.yMin ?? 0) : prevY;
+  // `originAtZero`: noktalar ZATEN 0…çerçeve yerel uzayında üretildiyse (adım
+  // ızgarası) taban 0'dır. Aksi hâlde ilk hücre merkezi (0,5 hücre) haritayı
+  // kaydırır ve 2B merkez radarın çerçeve merkezinden farklı çıkar.
+  let ox = fresh ? (originAtZero ? 0 : (bounds?.xMin ?? 0)) : prevX;
+  let oy = fresh ? (originAtZero ? 0 : (bounds?.yMin ?? 0)) : prevY;
   // TABAN KAFESE ÇAKILI: veri alt sınıra inerse TAM hücre kaydır (faz korunur).
   if (bounds) {
     if (bounds.xMin < ox - LATTICE_EPS_M) {

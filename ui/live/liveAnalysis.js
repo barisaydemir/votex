@@ -207,7 +207,7 @@ export function liveAnalysisText({
   if (!counts) return `${head} — eşiği geçen yapı yok (ölçülen alan)`;
   const span = depthSpanM(list);
   const range = span
-    ? ` · derinlik ${metres(span.min)}–${metres(span.max)} m (birim modeli)`
+    ? ` · derinlik ${metres(span.min)}–${metres(span.max)} m (kalibrasyonsuz görünür derinlik — genlik + hücre geometrisi)`
     : "";
   // Birleşik gövde varsa künye onu da söyler (`structureMerge.mergeNoteText`).
   const merged = typeof mergeNote === "string" && mergeNote.includes("birleşik:") ? ` · ${mergeNote}` : "";
@@ -410,6 +410,9 @@ export function analyzeLiveCells({
   // tazelemede yeniden bulunamasa da listede/sahnede KALIR (kural
   // `liveDetectionLedger`te; burada ikinci bir eşleştirme yazılmaz).
   ledger = null,
+  // Geri çekme penceresi (kare sayısı). Oynatma daha uzun verir; canlı
+  // varsayılanı DEĞİŞTİRMEZ.
+  ledgerRetractPasses = null,
   from = null,
   unit = null,
   scale = null,
@@ -445,7 +448,16 @@ export function analyzeLiveCells({
 
   // Yüzeyin kullandığı gösterim aralığı (aynı veri, aynı ölçek).
   const ntRange = robustDisplayRange(list.map((cell) => Number(cell.magnetic ?? cell.nT)));
-  const depth = analyzeDepth({ fusionGrid: list, gridRes: res, ntRange });
+  // KANAL GEOMETRİSİ: bir hücrenin metre karşılığı (çerçeve / ızgara).
+  // Derinlik modeli ölçeğini bundan alır; yoksa "birim" varsayılanı kullanılır.
+  const widthM = Number(resolvedFrame?.widthM);
+  const lengthM = Number(resolvedFrame?.lengthM);
+  const cellSizeM = res > 0 && widthM > 0 && lengthM > 0
+    ? ((widthM + lengthM) / 2) / res
+    : 0;
+  // CANLI/OYNATMA: yalnız anomali hücreleri derinlik alır. Arka plan (medyan
+  // civarı) 30 m'lik yapay bir "derin gövde" olarak çizilmez.
+  const depth = analyzeDepth({ fusionGrid: list, gridRes: res, ntRange, cellSizeM, anomalyOnly: true });
   const detections = buildStructureDetections({
     fusionGrid: list,
     depthResult: depth,
@@ -476,7 +488,12 @@ export function analyzeLiveCells({
   // kaybolan korunur, taranıp bulunamayan geri çekilir). Defter yoksa davranış
   // eskisi gibi ANLIK GÖRÜNTÜdür.
   const ledgerUpdate = ledger
-    ? updateDetectionLedger(ledger, ranged, { frame: resolvedFrame, gridRes: res, cells: list })
+    ? updateDetectionLedger(ledger, ranged, {
+      frame: resolvedFrame,
+      gridRes: res,
+      cells: list,
+      ...(Number.isFinite(Number(ledgerRetractPasses)) ? { retractPasses: Number(ledgerRetractPasses) } : {}),
+    })
     : null;
   const tracked = ledgerUpdate ? ledgerUpdate.detections : ranged;
   // BİRLEŞİK GÖVDE: tekrar eden EN/BOY + derinlikten (kural `structureMerge`te,

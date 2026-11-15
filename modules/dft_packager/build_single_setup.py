@@ -56,7 +56,7 @@ def _resolve_release_dir() -> Path:
 RELEASE = _resolve_release_dir()
 BUNDLE_NSIS = RELEASE / "bundle" / "nsis"
 ISS = HERE / "DFT_Suite.iss"
-PACKAGE_VERSION = "0.4.580"
+PACKAGE_VERSION = "0.4.583"
 
 # Her tauri derlemesi kendi ikili kopyasını bırakır (scripts/snapshot_app_binary.mjs):
 #   elic    → votex-elic.exe      (Votex: GÖRÜNTÜ/CSV/HİBRİT)

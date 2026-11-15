@@ -297,7 +297,16 @@ pub fn link_record_start(
     mapping_key: Option<String>,
 ) -> Result<crate::session_record::RecordStatus, String> {
     let _ = crate::session_record::stop(&state);
-    let cues = crate::session_record::RecordCues { field_roles, unit, frame, mapping_key };
+    let cues = crate::session_record::RecordCues {
+        field_roles,
+        unit,
+        frame,
+        mapping_key,
+        // Çıpalar kayıt anında panelden gelmez; saha künyesine sonradan
+        // yazılabilir ve oynatma okur.
+        anchors: None,
+        measurements: None,
+    };
     let recorder = crate::session_record::SessionRecorder::start_with(&transport, &port, baud, cues)?;
     let status = recorder.snapshot();
     {
@@ -451,6 +460,10 @@ pub struct RecordingBytes {
     pub unit: Option<String>,
     pub frame: Option<serde_json::Value>,
     pub mapping_key: Option<String>,
+    /// Kayıt künyesindeki çıpa koordinatları (varsa mutlak konum yolu).
+    pub anchors: Option<serde_json::Value>,
+    /// Çıpa menzilleri (`distanceM` veya `rssiDbm`).
+    pub measurements: Option<serde_json::Value>,
 }
 
 /// Yan künyedeki taşıma/port + çözüm izleri (okunamıyorsa `None`; uydurulmaz).
@@ -523,6 +536,8 @@ pub fn read_recording_capped(
         unit: cues.unit,
         frame: cues.frame,
         mapping_key: cues.mapping_key,
+        anchors: cues.anchors,
+        measurements: cues.measurements,
     })
 }
 
@@ -731,12 +746,14 @@ mod tests {
         let meta = crate::session_record::meta_path_for(&path);
         std::fs::write(
             &meta,
-            r#"{"transport":"serial","port":"COM5","complete":true}"#,
+            r#"{"transport":"serial","port":"COM5","complete":true,"cues":{"anchors":[{"id":"A","x":0,"y":0}],"measurements":[{"anchorId":"A","distanceM":4.2}]}}"#,
         )
         .unwrap();
         let read = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
         assert_eq!(read.transport.as_deref(), Some("serial"));
         assert_eq!(read.port.as_deref(), Some("COM5"));
+        assert_eq!(read.anchors.as_ref().unwrap()[0]["id"], "A");
+        assert_eq!(read.measurements.as_ref().unwrap()[0]["distanceM"], 4.2);
 
         // BLE künyesi: port null → None (boş dize kimlik sayılmaz).
         std::fs::write(&meta, r#"{"transport":"ble","port":null}"#).unwrap();
