@@ -81,6 +81,15 @@ describe("positionLocator — kalibre edilmiş akıştan konum", () => {
     expect(result.points).toEqual([]);
   });
 
+  it("yerinde sayan çifti konum saymaz (kapı `static`)", () => {
+    const rows = [];
+    for (let i = 0; i < 120; i += 1) rows.push([i, 1000, 1000]);
+    const result = locatePositions({ rows, names: ["t", "#2", "#3"], calibration: CAL });
+    expect(result.ok).toBe(false);
+    expect(result.evidence?.kind).toBe("static");
+    expect(result.points).toEqual([]);
+  });
+
   it("yeterli satır yoksa ölçüm yapmaz", () => {
     const result = locatePositions({ rows: walkingRows({ n: 5 }), names: ["t", "#2", "#3"], calibration: CAL });
     expect(result.ok).toBe(false);

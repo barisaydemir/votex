@@ -9,69 +9,79 @@ import {
 
 const cell = (gx, gy, depth = 2) => ({ gx, gy, depth, magnetic: 10 + gx + gy });
 
+/** Sahne: A(0,0) · B(1,0) · C(2,0) — B'yi kapsama içinde bırakır. */
+const trioSansB = () => [cell(0, 0), cell(2, 0)];
+
 describe("radarDepthLedger — derinlik hücreleri turdan tura korunur", () => {
-  it("ilk tur hücreleri ekler, aynı hücre sonraki turda ÖLÇÜLEN değerle tazelenir", () => {
+  it("(a) aynı hücre yeniden ölçülünce GÜNCEL derinlikle tazelenir ve bayat işareti kalkar", () => {
     const ledger = createRadarDepthLedger();
-    const first = updateRadarDepthLedger(ledger, [cell(0, 0, 2), cell(1, 0, 3)]);
-    expect(first.added).toBe(2);
-    expect(first.cells).toHaveLength(2);
-    expect(first.cells[0].radarLedger.stale).toBe(false);
-
-    const second = updateRadarDepthLedger(ledger, [cell(0, 0, 4)]);
-    expect(second.refreshed).toBe(1);
-    expect(second.cells.find((c) => c.gx === 0 && c.gy === 0).depth).toBe(4);
+    updateRadarDepthLedger(ledger, [cell(0, 0, 2), cell(1, 0, 3), cell(2, 0, 4)]);
+    // B ölçülmedi → bayat.
+    const stale = updateRadarDepthLedger(ledger, trioSansB());
+    const staleB = stale.cells.find((c) => c.gx === 1 && c.gy === 0);
+    expect(staleB.radarLedger.stale).toBe(true);
+    expect(staleB.depth).toBe(3);
+    // B yeniden ölçüldü → yeni derinlik yazılır, bayat işareti kalkar.
+    const fresh = updateRadarDepthLedger(ledger, [cell(0, 0, 2), cell(1, 0, 9), cell(2, 0, 4)]);
+    const freshB = fresh.cells.find((c) => c.gx === 1 && c.gy === 0);
+    expect(freshB.depth).toBe(9);
+    expect(freshB.radarLedger.stale).toBe(false);
+    expect(freshB.radarLedger.misses).toBe(0);
   });
 
-  it("taranan alan içinde ölçülmeyen hücre KORUNUR ve bayat işaretlenir", () => {
+  it("(b) kapsama içinde ölçülmeyen hücre 6 tura kadar KORUNUR, 7. turda düşer", () => {
     const ledger = createRadarDepthLedger();
-    updateRadarDepthLedger(ledger, [cell(0, 0), cell(5, 5)]);
-    const second = updateRadarDepthLedger(ledger, [cell(0, 0), cell(5, 5)]);
-    expect(second.kept).toBe(0);
-
-    // (5,5) hâlâ kapsama sınırının içinde ama ölçülmedi → eksik.
-    const third = updateRadarDepthLedger(ledger, [cell(0, 0), cell(6, 6)]);
-    const held = third.cells.find((c) => c.gx === 5 && c.gy === 5);
-    expect(held).toBeTruthy();
-    expect(held.radarLedger.stale).toBe(true);
-    expect(third.kept).toBe(1);
-  });
-
-  it(`${RADAR_DEPTH_RETRACT_PASSES} tur üst üste ölçülmeyince geri çekilir`, () => {
-    const ledger = createRadarDepthLedger();
-    updateRadarDepthLedger(ledger, [cell(0, 0), cell(2, 2)]);
+    updateRadarDepthLedger(ledger, [cell(0, 0), cell(1, 0, 3), cell(2, 0)]);
     let last = null;
+    // 6 eksik tur: B hâlâ bayat olarak durur.
     for (let i = 0; i < RADAR_DEPTH_RETRACT_PASSES; i += 1) {
-      last = updateRadarDepthLedger(ledger, [cell(0, 0), cell(3, 3)]);
+      last = updateRadarDepthLedger(ledger, trioSansB());
     }
-    expect(last.cells.some((c) => c.gx === 2 && c.gy === 2)).toBe(false);
-    expect(last.retracted).toBe(1);
+    const heldB = last.cells.find((c) => c.gx === 1 && c.gy === 0);
+    expect(heldB).toBeTruthy();
+    expect(heldB.radarLedger.stale).toBe(true);
+    expect(heldB.radarLedger.misses).toBe(RADAR_DEPTH_RETRACT_PASSES);
+    expect(last.retracted).toBe(0);
+    // 7. eksik tur: düşer.
+    const seventh = updateRadarDepthLedger(ledger, trioSansB());
+    expect(seventh.cells.some((c) => c.gx === 1 && c.gy === 0)).toBe(false);
+    expect(seventh.retracted).toBe(1);
   });
 
-  it("kapsama sınırı DIŞINDA kalan hücre eksik sayılmaz (taranmadı)", () => {
+  it("(c) taranan alan DIŞINDA kalan hücre hiçbir turda silinmez", () => {
     const ledger = createRadarDepthLedger();
     updateRadarDepthLedger(ledger, [cell(0, 0), cell(50, 50)]);
-    const second = updateRadarDepthLedger(ledger, [cell(0, 0), cell(1, 1)]);
-    const far = second.cells.find((c) => c.gx === 50 && c.gy === 50);
+    let last = null;
+    for (let i = 0; i < 12; i += 1) {
+      last = updateRadarDepthLedger(ledger, [cell(0, 0)]);
+    }
+    const far = last.cells.find((c) => c.gx === 50 && c.gy === 50);
     expect(far).toBeTruthy();
     expect(far.radarLedger.stale).toBe(false);
-    expect(second.retracted).toBe(0);
+    expect(last.retracted).toBe(0);
   });
 
-  it("boş analiz hiçbir şeyi silmez; açık sıfırlama temizler", () => {
+  it("(d) boş analiz hiçbir hücreyi silmez", () => {
     const ledger = createRadarDepthLedger();
-    updateRadarDepthLedger(ledger, [cell(0, 0)]);
-    const empty = updateRadarDepthLedger(ledger, []);
-    expect(empty.cells).toHaveLength(1);
-    expect(empty.retracted).toBe(0);
-    resetRadarDepthLedger(ledger);
-    expect(ledger.entries).toHaveLength(0);
-    expect(ledger.pass).toBe(0);
+    updateRadarDepthLedger(ledger, [cell(0, 0), cell(1, 1)]);
+    let last = null;
+    for (let i = 0; i < 10; i += 1) {
+      last = updateRadarDepthLedger(ledger, []);
+    }
+    expect(last.cells).toHaveLength(2);
+    expect(last.retracted).toBe(0);
+    expect(last.cells.every((c) => c.radarLedger.stale === false)).toBe(true);
   });
 
-  it("kimlik ızgara, yoksa metre koordinatından gelir; ikisi de yoksa izlenemez", () => {
+  it("açık sıfırlama defteri temizler; kimlik ızgara/metre koordinatından gelir", () => {
     expect(depthCellKey({ gx: 2, gy: 3 })).toBe("g:2:3");
     expect(depthCellKey({ worldX: 1.23456, worldY: 2.34567 })).toBe("w:1.235:2.346");
     expect(depthCellKey({ x: 0.5, y: 0.25 })).toBe("m:0.500:0.250");
     expect(depthCellKey({ depth: 2 })).toBe(null);
+    const ledger = createRadarDepthLedger();
+    updateRadarDepthLedger(ledger, [cell(0, 0)]);
+    resetRadarDepthLedger(ledger);
+    expect(ledger.entries).toHaveLength(0);
+    expect(ledger.pass).toBe(0);
   });
 });

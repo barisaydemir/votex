@@ -88,6 +88,22 @@ describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
     expect(cloud.count).toBe(1);
   });
 
+  it("sahnedeki y ÖLÇÜLEN derinlikten gelir (sabit/düzleştirilmiş değer yok)", () => {
+    const cloud = buildDepthCloudData({
+      depthCells: [
+        { x: 1, y: 1, depth: 0.7, magnetic: 10 },
+        { x: 2, y: 2, depth: 3.4, magnetic: 20 },
+        { x: 3, y: 3, depth: 5.6, magnetic: 30 },
+      ],
+      frame: { widthM: 4, lengthM: 4 },
+    });
+    expect(cloud.count).toBe(3);
+    expect(cloud.positions[1]).toBeCloseTo(-0.7, 6);
+    expect(cloud.positions[4]).toBeCloseTo(-3.4, 6);
+    expect(cloud.positions[7]).toBeCloseTo(-5.6, 6);
+    expect(cloud.peakDepthM).toBeCloseTo(5.6, 6);
+  });
+
   it("veri yoksa 0 nokta döner", () => {
     const cloud = buildDepthCloudData({ depthCells: [] });
     expect(cloud.count).toBe(0);

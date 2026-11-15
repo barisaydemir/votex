@@ -12,9 +12,9 @@
  *    (3 ondalık) kullanılır; ikisi de yoksa hücre izlenemez, bu tur eklenir.
  *  - Bu turda ölçülen hücre ÖLÇÜLEN değerle tazelenir (eski derinlik taşınmaz).
  *  - Bu turda ölçülmeyen hücre, ölçülen alanın SINIRI içindeyse "eksik" sayılır;
- *    `RADAR_DEPTH_RETRACT_PASSES` tur sonra düşer. Sınır dışındaki hücre
- *    taranmamıştır — eksik sayılmaz, korunur (taranmayan yerin kaybolduğunu
- *    söylemek ölçüm değil varsayım olurdu).
+ *    `RADAR_DEPTH_RETRACT_PASSES` (6) tur KORUNUR, 7. eksik turda düşer.
+ *    Sınır dışındaki hücre taranmamıştır — eksik sayılmaz, korunur
+ *    (taranmayan yerin kaybolduğunu söylemek ölçüm değil varsayım olurdu).
  *  - Boş analiz (hücre yok) HİÇBİR ŞEYİ SİLMEZ: kapsama bilinmiyordur.
  *    Sahne temizliği ayrı ve açık bir çağrıdır (`resetRadarDepthLedger`).
  *  - Korunan hücre `radarLedger.stale` ile işaretlenir; panel "kaç hücre
@@ -23,7 +23,11 @@
 
 import { LEDGER_RETRACT_PASSES } from "./liveDetectionLedger.js";
 
-/** Derinlik hücresinin kaç tur korunacağı — tespit defteriyle AYNI pencere. */
+/**
+ * Derinlik hücresinin kaç tur KORUNACAĞI. Tespit defteriyle aynı pencere (6);
+ * fark yalnız karşılaştırmadadır: 6 eksik tur korunur, 7. turda geri çekilir
+ * (operatör sözleşmesi: "6 tura kadar korunur, 7. turda düşer").
+ */
 export const RADAR_DEPTH_RETRACT_PASSES = LEDGER_RETRACT_PASSES;
 
 export function createRadarDepthLedger() {
@@ -160,7 +164,8 @@ export function updateRadarDepthLedger(ledger, cells = [], {
     if (list.length > 0 && coveredBy(entry, bounds)) {
       entry.misses = (Number(entry.misses) || 0) + 1;
     }
-    if (list.length > 0 && entry.misses >= retractAfter) {
+    // 6. eksik turda HÂLÂ korunur; 7. eksik turda düşer.
+    if (list.length > 0 && entry.misses > retractAfter) {
       retracted += 1;
       continue;
     }
@@ -183,7 +188,7 @@ export function updateRadarDepthLedger(ledger, cells = [], {
   if (kept > 0) parts.push(`${kept} derinlik hücresi önceki turdan korundu`);
   if (added > 0) parts.push(`${added} yeni`);
   if (refreshed > 0) parts.push(`${refreshed} yenilendi`);
-  if (retracted > 0) parts.push(`${retracted} geri çekildi (${retractAfter} tur ölçülmedi)`);
+  if (retracted > 0) parts.push(`${retracted} geri çekildi (${retractAfter} tur korundu, ${retractAfter + 1}. turda ölçülmedi)`);
   return {
     cells: out,
     added,
