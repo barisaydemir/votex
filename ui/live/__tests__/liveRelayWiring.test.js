@@ -39,7 +39,7 @@ describe("canlı yayın köprüsü bağlantısı", () => {
   });
 
   it("durum satırı ve menzil birimi tek kaynaktan okunur", () => {
-    expect(panel).toContain("positionNote: positionNoteNow(),");
+    expect(panel).toContain("positionNote: magneticNow || positionNoteNow(),");
     expect(panel).toContain("if (!isTauriRuntime()) return _relayReader?.unit?.() === \"m\" ? \"m\" : null;");
   });
 

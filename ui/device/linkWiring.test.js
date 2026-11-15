@@ -249,14 +249,16 @@ describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
     // 3B çerçeve satırı ve 2B harita künyesi AYNI notu okur.
     const frame = fnBody(liveSrc, "frameEl.textContent = liveFrameNoteText(", 1600);
     // Kart içi satırlar KISA biçimi okur (uzun cümle 3B görünümü sıkıştırıyordu).
-    expect(frame).toContain("positionNote: devicePositionShortNote()");
-    const plan = fnBody(liveSrc, "function renderPlanMap()", 5200);
-    expect(plan).toContain("positionNote: devicePositionShortNote()");
+    expect(frame).toContain("positionNote: magneticNow || devicePositionShortNote()");
+    const plan = fnBody(liveSrc, "function renderPlanMap()", 8000);
+    // Manyetik konum varsa künye onu yazar; yoksa konum kapısının kısa sebebi.
+    expect(plan).toContain("const mapNote = magneticActive ? magneticPositionNote(panel.magneticPosition) : devicePositionShortNote()");
+    expect(plan).toContain("positionNote: mapNote");
     // Durum satırı TAM cümleyi yazar (sayılar + gerekçe).
     const status = fnBody(liveSrc, "streamEl.textContent = replaying", 1400);
     // Konum notu TEK kaynaktan okunur: satır `positionNoteNow()`i çağırır
     // (masaüstünde `devicePositionNote`, tarayıcı/tablette köprü durumu).
-    expect(status).toContain("positionNote: positionNoteNow(),");
+    expect(status).toContain("positionNote: magneticNow || positionNoteNow(),");
     // Panel kendi sebep cümlesini yazmaz: "eğim", "sabit büyüklük" gibi
     // sözcükler yalnız `positionSource`ta geçer.
     expect(liveSrc).not.toContain("sabit büyüklüklü vektör");
@@ -352,7 +354,7 @@ describe('harita modu bağlantısı (canlı)', () => {
 
   it('metre iddiası kapalı: sebep künyede, cetvelde ölçek yok', () => {
     const mapBody = liveSrc.slice(liveSrc.indexOf('renderLivePlan({'), liveSrc.indexOf('renderLivePlan({') + 900);
-    expect(mapBody).toContain('positionNote: devicePositionShortNote()');
+    expect(mapBody).toContain('positionNote: mapNote');
     const viewSrc = read('ui', 'ui', 'livePlanView.js');
     expect(viewSrc).toContain('scaleClaim: !String(positionNote || "").trim()');
   });

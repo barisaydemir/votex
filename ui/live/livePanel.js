@@ -211,6 +211,13 @@ import {
   stopSessionRecording,
   subscribeStreamRows,
 } from "../ui/deviceLink.js";
+// AYRI KONUM MODÜLÜ: manyetik baş (#7–#9) + adım (#1–#3) → göreli konum.
+// Kalibre X/Y sayacına bağlı DEĞİL; haritaya yalnız konum olarak uygulanır.
+import {
+  applyMagneticTrackToMap,
+  createMagneticPositionTracker,
+  magneticPositionNote,
+} from "../device/magneticPosition.js";
 // KANAL SEÇİMİ: 14 baytlık ikili çerçeve büyüklük ADI taşımıyor; operatör
 // kanal→rol eşlemesini CANLI 3D'den yapar. Rol listesi `device/fieldRoles`,
 // basım `live/liveChannelSelect` — panel kural yazmaz, yalnız bağlar.
@@ -467,6 +474,12 @@ const panel = {
   lastRawParsed: null,
   /** CANLI yol: cihazdan son okunan noktalar (`liveFeed`). */
   live: emptyFeed(),
+  /** Manyetik baş + adım izleyicisi (ayrı konum modülü; kalibrasyon istemez). */
+  magneticTracker: createMagneticPositionTracker(),
+  /** Son manyetik konum anlık görüntüsü (harita bunu okur). */
+  magneticPosition: null,
+  /** Anlık görüntüyü her satırda kopyalamamak için satır sayacı. */
+  magneticRows: 0,
   /** OYNATMA yolu: yüklenmiş kayıt (null = yüklü kayıt yok; `liveRecording`). */
   recording: null,
   /** EKRAN: en son çizilen çerçeve/kaynak + hücreler + kadraj (`liveSurface`). */
@@ -890,6 +903,14 @@ function renderStatus() {
   // Sağlık AYNI ölçerden (CİHAZ BAĞLANTISI) okunur: paket hızı + sessizlik.
   if (linkEl) linkEl.textContent = liveLinkText(deviceSession.link(), deviceSession.health());
   const replaying = recordingMode(panel.recording) === LIVE_MODE_REPLAY;
+  // Manyetik konum varsa durum satırı onu yazar; yoksa eski konum kapısının
+  // sebebi kalır. İki metin aynı anda basılmaz (çelişki olmasın).
+  // Ölçülmüş X/Y konumu varsa manyetik iz onu EZMEZ; yalnız konum kapısı
+  // reddettiyse devreye girer.
+  const legacyPositionMeasured = String(positionNoteNow() || "").startsWith("konum: ölçüldü");
+  const magneticNow = panel.magneticPosition?.ok === true && !legacyPositionMeasured
+    ? magneticPositionNote(panel.magneticPosition)
+    : "";
   const streamEl = $("live-stream-status");
   // Defter özeti DURUM SATIRINDA: korunan tespit sayısı kısa yazılır ("2 tespit
   // önceki turdan"). Sayı `analyzeLiveCells.keptCount`tan, sözcük tek kaynaktan.
@@ -909,7 +930,7 @@ function renderStatus() {
         points: panel.live.points.length,
         // Konum kaynağı reddedildiyse satır SEBEBİ yazar (boş harita sessiz kalmasın).
         // Tarayıcıda (tablet) sebep KÖPRÜDEN gelir (`positionNoteNow`).
-        positionNote: positionNoteNow(),
+        positionNote: magneticNow || positionNoteNow(),
         cells: panel.scene.cells.length,
         gridRes: panel.scene.gridRes,
         fillRatio: panel.scene.stats?.fillRatio,
@@ -950,7 +971,7 @@ function renderStatus() {
       // girmediği hâlde "Çerçeve 4 × 3 m" demek çizilmiş harita varmış gibi
       // okunurdu. KISA biçim: bu satır kart içindedir (uzun cümle 3B görünümü
       // sıkıştırır); sayılar aynı ölçümden gelir.
-      positionNote: devicePositionShortNote(),
+      positionNote: magneticNow || devicePositionShortNote(),
     });
   }
   // DURGUNLUK TESTİ (tek satır): cihaz aynı noktada beklerken okumaların
@@ -1172,13 +1193,29 @@ function renderPlanMap() {
   // iz ve künye böylece TEK listeden doğar.
   const drawnPoints = Array.isArray(panel.scene?.points) ? panel.scene.points : null;
   const points = drawnPoints && drawnPoints.length > 0 ? drawnPoints : planPoints();
-  const last = points[points.length - 1] || null;
+  // MANYETİK KONUM: manyetik baş + adım izi varsa haritanın imleci/izi O olur.
+  // Çerçeve merkezine çapalanır (`applyMagneticTrackToMap`); mutlak konum değil,
+  // künye "göreli" ve adım varsayımını yazar. Yoksa eski nokta yolu korunur.
+  const magneticMap = applyMagneticTrackToMap(panel.magneticPosition, {
+    frame: panel.scene?.frame || null,
+    origin: panel.scene?.stats?.origin || null,
+  });
+  const magneticPoints = magneticMap?.ok ? magneticMap.points : null;
+  // Ölçülmüş X/Y varsa harita onu korur; manyetik iz yalnız konum reddinde
+  // haritaya girer (iki konum kaynağı aynı imleci paylaşmaz).
+  const legacyRejected = !String(positionNoteNow() || "").startsWith("konum: ölçüldü");
+  const magneticActive = legacyRejected
+    && Array.isArray(magneticPoints)
+    && magneticPoints.length > 1;
+  const mapPoints = magneticActive ? magneticPoints : points;
+  const mapNote = magneticActive ? magneticPositionNote(panel.magneticPosition) : devicePositionShortNote();
+  const last = mapPoints[mapPoints.length - 1] || null;
   renderPlanMode();
   // KONUMSUZ ÖLÇÜM (tek hat): konum kapısı reddettiyse harita çizilemez ama
   // ölçülen |B| çizilir — yatay eksen ölçüm SIRASI, konum değil. Karar
   // `liveSeries` modelinde; panel eşik kurmaz. Kutup kipi kendi okumasını
   // yaptığı için buradan önce döner (aşağıda).
-  if (panel.planMode !== PLAN_MODES.POLAR && points.length === 0) {
+  if (panel.planMode !== PLAN_MODES.POLAR && mapPoints.length === 0) {
     const series = panel.recording?.series || null;
     if (series?.ok) {
       // Oynatma sürerken hat kare kare UZAR (dilim o karenin ölçümleridir);
@@ -1266,8 +1303,12 @@ function renderPlanMap() {
     panel.scene.gridRes || 0,
     frame?.widthM, frame?.lengthM,
     origin?.x, origin?.y,
-    points.length,
+    mapPoints.length,
     last?.x, last?.y,
+    panel.magneticPosition?.steps || 0,
+    panel.magneticPosition?.headingDeg || 0,
+    panel.magneticPosition?.ok === true ? "mb" : "mb-yok",
+    mapNote,
     marks.length,
     marks[marks.length - 1]?.id || "",
     // Özet kanıtın SAYILARINI taşır: hüküm değişirse anahtar da değişir.
@@ -1288,14 +1329,15 @@ function renderPlanMap() {
     gridRes: panel.scene.gridRes,
     frame,
     origin,
-    points,
+    points: mapPoints,
     marks,
     supported,
     // Ölçülen istikamet AYNI ölçümden gelir (`liveSurface` iğnesi): 2B harita
     // açıyı hesaplamaz, haritanın kendi izdüşümüyle çizer.
     facing,
-    // Konum çifti eğim çıktıysa künye sebebi yazar (boş harita sessiz kalmasın).
-    positionNote: devicePositionShortNote(),
+    // Manyetik iz kullanılıyorsa künye "göreli + adım varsayımı" der; yoksa
+    // eski konum kapısının sebebi yazılır (boş harita sessiz kalmasın).
+    positionNote: mapNote,
   });
   if (heldPool?.ok && note) note.textContent += ` · ${poolHeldNoteText()}`;
 }
@@ -5039,6 +5081,11 @@ export function bindLivePanel({
     acceptIdentityRows(panel.identity, { row: values, names });
     // Teşhis satırı AYNI satırı okur: ham baytla karşılaştırılan şey budur.
     panel.lastRawParsed = Array.isArray(values) ? values.slice() : null;
+    // MANYETİK KONUM: her satır izleyiciye gider; görüntü 10 satırda bir
+    // kopyalanır (her satırda 4 000 nokta kopyalamak boşa iş).
+    panel.magneticRows += 1;
+    panel.magneticTracker.pushRow(values);
+    if (panel.magneticRows % 10 === 0) panel.magneticPosition = panel.magneticTracker.snapshot();
     updateChannelMonitor(panel.channelMonitor, values, Date.now());
     feedChannelFollow(values);
     renderRawFrame();
@@ -5142,6 +5189,9 @@ export function stopLivePanel() {
   // Teşhis satırı panel kapalıyken eski baytı taşımaz (yeni oturum temiz başlar).
   resetRawFrame();
   panel.lastRawParsed = null;
+  panel.magneticTracker.reset();
+  panel.magneticPosition = null;
+  panel.magneticRows = 0;
   const rawEl = $("live-frame-raw");
   if (rawEl) rawEl.textContent = rawFrameLine({ raw: "" });
   panel.recording = null;
