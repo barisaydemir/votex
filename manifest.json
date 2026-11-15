@@ -1,28 +1,27 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.577",
-  "votexVersion": "0.4.577",
+  "version": "0.4.579",
+  "votexVersion": "0.4.579",
   "vpeVersion": "",
   "releasedAt": "2026-11-15",
   "notes": [
-    "Radar tespit sınıfları ve sınıf güveni",
-    "Radar haritasında tespitler ODA/TÜNEL/METAL/BOŞLUK olarak ayrı sınıf renkleriyle çiziliyor; simetrik tespitler YAPI, eşik altı YAPI ADAYI, ölçülemeyen simetri SINIF BELİRSİZ olarak sınıf güveniyle gösteriliyor.",
-    "VOTEX 0.4.577 Windows setup üretildi."
+    "Tek kayıt paneli ve radar yapı listesi",
+    "CANLI 3D kayıt/oynatma kartları 3D Radar sekmesinde de görünüyor; radarın ayrı kayıt yükleyicisi ve kare kaydı arayüzü kaldırıldı. Oynatma başlarken kaydın tamamı analiz edilip bütün bulunan yapılar 3B'de ve sağ menüdeki listede gösteriliyor.",
+    "VOTEX 0.4.579 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "2a081a72aff6da6e89513329683b5e9ae96aaf73",
+    "gitSha": "0e512be0d185828f8fab868be80cd5254784c675",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 11,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
-      "M manifest.json",
       "M modules/dft_packager/DFT_Suite.iss",
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
@@ -30,13 +29,14 @@
       "M src-tauri/Cargo.toml",
       "M src-tauri/tauri.artemis.conf.json",
       "M src-tauri/tauri.conf.json",
-      "?? Derin_Tarama_Asistan/memory/votex_sessions/votex-20261114.jsonl"
+      "?? Derin_Tarama_Asistan/memory/votex_sessions/votex-20261114.jsonl",
+      "?? Derin_Tarama_Asistan/memory/votex_sessions/votex-20261115.jsonl"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.577",
+  "dtaVersion": "0.4.579",
   "dtaUi": {
-    "version": "0.4.577",
+    "version": "0.4.579",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

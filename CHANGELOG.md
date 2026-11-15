@@ -1,3 +1,10 @@
+## 0.4.579 — 15 Kasım 2026
+
+### Tek kayıt paneli ve radar yapı listesi
+
+- CANLI 3D kayıt/oynatma kartları 3D Radar sekmesinde de görünüyor; radarın ayrı kayıt yükleyicisi ve kare kaydı arayüzü kaldırıldı. Oynatma başlarken kaydın tamamı analiz edilip bütün bulunan yapılar 3B'de ve sağ menüdeki listede gösteriliyor.
+- VOTEX 0.4.579 Windows setup üretildi.
+
 ## 0.4.577 — 15 Kasım 2026
 
 ### Radar tespit sınıfları ve sınıf güveni
