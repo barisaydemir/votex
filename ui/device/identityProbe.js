@@ -1,5 +1,12 @@
 /**
- * identityProbe.js — BEŞ ADIMLIK KİMLİK TESTİNİN ÖLÇÜMÜ (saf + testli).
+ * identityProbe.js — KİMLİK TESTİNİN ÖLÇÜMÜ (saf + testli).
+ *
+ * GÜNCEL PROTOKOL (5 adım, cihaz SABİT kalır, kaydırma yok): duruş (15 s),
+ * mıknatıs 1 m / 2 m / 3 m (her biri 10 s), arka plan (10 s). Aşağıdaki eski
+ * ayrıntılar (çevirme, X/Y/Z mıknatıs, kaydır, ısıt) yalnız ESKİ kayıtları
+ * okuyan kod içindir; yeni koşuda o adımlar yoktur ve ölçülmez ("ölçülmedi").
+ *
+ * ESKİ AÇIKLAMA:
  *
  * Neden: cihaz 12 ham sütun gönderiyor ve firmware adları depoda YOK. Bir sütunu
  * "manyetik" ya da "konum" diye adlandırmak ancak cihaza BİLİNEN bir uyaran
@@ -52,13 +59,6 @@ export const IDENTITY_STEPS = Object.freeze([
     instruction: 'Cihazı masaya bırak — hiç oynatmadan bekle (gürültü tabanı).',
     fileAliases: Object.freeze(['duruş', 'durus', 'durgun', 'stance', 'rest', 'bekleme']),
   },
-  {
-    id: 'rotate',
-    label: '90° çevir',
-    seconds: 12,
-    instruction: 'Cihazı dikey eksende yavaşça 90° çevir, sonra geri getir (dönüş de ölçülür).',
-    fileAliases: Object.freeze(['çevir', 'cevir', 'döndür', 'dondur', 'rotate', 'turn']),
-  },
   // ── MIKNATIS: ÜÇ AYRI EKSEN ──
   // Neden bölündü: tek pencerede mıknatıs yaklaşımı bitişik 10 sütunu birlikte
   // oynatıyor (operatör ölçümü, 2026-10-29: "10 bitişik sütun tepki verdi") ve
@@ -66,88 +66,40 @@ export const IDENTITY_STEPS = Object.freeze([
   // kutup sensöre bakar; alanın O eksendeki bileşeni baskın olur — ayrım bu
   // fiziksel düzenden gelir, sayı eşiğinden değil.
   {
-    id: 'magnet_x',
-    label: 'Mıknatıs X (uzun kenar)',
-    axis: 'X',
-    seconds: 12,
-    instruction:
-      'Mıknatısı cihazın UZUN kenarı yönünden ~10 cm\'e yaklaştır (kutup sensöre baksın), '
-      + '3 s tut, uzaklaştır; iki kez tekrarla.',
-    fileAliases: Object.freeze([
-      'mıknatıs-x', 'mıknatıs_x', 'mıknatıs x', 'mıknatısx',
-      'miknatis-x', 'miknatis_x', 'magnet-x', 'magnet_x', 'magnetx', 'mag-x', 'magx',
-    ]),
+    id: 'magnet_1m',
+    label: 'Mıknatıs 1 m',
+    seconds: 10,
+    instruction: 'Cihaz hiç oynamadan dursun. Mıknatısı tam 1 m uzakta tut, 10 s bekle.',
+    fileAliases: Object.freeze(['1m', '1-m', '1_m', 'bir-metre', 'mag-1m', 'magnet-1m', 'magnet_1m']),
   },
   {
-    id: 'magnet_y',
-    label: 'Mıknatıs Y (kısa kenar)',
-    axis: 'Y',
-    seconds: 12,
-    instruction:
-      'Aynı mıknatısı KISA kenar yönünden yaklaştır (kutup sensöre baksın), 3 s tut, '
-      + 'uzaklaştır; iki kez tekrarla.',
-    fileAliases: Object.freeze([
-      'mıknatıs-y', 'mıknatıs_y', 'mıknatıs y', 'mıknatısy',
-      'miknatis-y', 'miknatis_y', 'magnet-y', 'magnet_y', 'magnety', 'mag-y', 'magy',
-    ]),
+    id: 'magnet_2m',
+    label: 'Mıknatıs 2 m',
+    seconds: 10,
+    instruction: 'Cihaz hiç oynamadan dursun. Mıknatısı tam 2 m uzakta tut, 10 s bekle.',
+    fileAliases: Object.freeze(['2m', '2-m', '2_m', 'iki-metre', 'mag-2m', 'magnet-2m', 'magnet_2m']),
   },
   {
-    id: 'magnet_z',
-    label: 'Mıknatıs Z (üstten)',
-    axis: 'Z',
-    seconds: 12,
-    instruction:
-      'Aynı mıknatısı ÜSTTEN (dikey) yaklaştır (kutup sensöre baksın), 3 s tut, uzaklaştır; '
-      + 'iki kez tekrarla.',
-    fileAliases: Object.freeze([
-      'mıknatıs-z', 'mıknatıs_z', 'mıknatıs z', 'mıknatısz',
-      'miknatis-z', 'miknatis_z', 'magnet-z', 'magnet_z', 'magnetz', 'mag-z', 'magz',
-    ]),
-  },
-  // ── KAYDIRMA: İKİ DİK YÖN ──
-  // Neden bölündü: tek yönlü kaydırmada iki konum sütunu birlikte değişiyor ve
-  // X/Y sırası ayrılamıyordu. Dik iki yönde bir sütun BİR yönde kalıcı olur,
-  // ötekinde olmaz — ekseni bu ayrım verir.
-  {
-    id: 'shift_x',
-    label: '1 m kaydır X (uzun kenar)',
-    axis: 'X',
-    seconds: 15,
-    instruction:
-      'Cihazı UZUN kenarı yönünde ~1 m sabit hızla kaydır (kaldırmadan); sonra hiç '
-      + 'oynatmadan bekle (kalıcı yer değiştirme ölçülecek).',
-    fileAliases: Object.freeze([
-      'kaydır-x', 'kaydir-x', 'kaydır_x', 'kaydir_x', 'kaydır x', 'shift-x', 'shift_x',
-      'shiftx', 'move-x', 'movex',
-    ]),
+    id: 'magnet_3m',
+    label: 'Mıknatıs 3 m',
+    seconds: 10,
+    instruction: 'Cihaz hiç oynamadan dursun. Mıknatısı tam 3 m uzakta tut, 10 s bekle.',
+    fileAliases: Object.freeze(['3m', '3-m', '3_m', 'uc-metre', 'mag-3m', 'magnet-3m', 'magnet_3m']),
   },
   {
-    id: 'shift_y',
-    label: '1 m kaydır Y (kısa kenar)',
-    axis: 'Y',
-    seconds: 15,
-    instruction:
-      'Cihazı KISA kenarı yönünde ~1 m sabit hızla kaydır (kaldırmadan); sonra hiç '
-      + 'oynatmadan bekle.',
-    fileAliases: Object.freeze([
-      'kaydır-y', 'kaydir-y', 'kaydır_y', 'kaydir_y', 'kaydır y', 'shift-y', 'shift_y',
-      'shifty', 'move-y', 'movey',
-    ]),
-  },
-  {
-    id: 'heat',
-    label: 'Isıt',
-    seconds: 20,
-    instruction: 'Sensörü elinle ya da sıcak havayla, dokunmadan ısıt.',
-    fileAliases: Object.freeze(['ısıt', 'isit', 'sıcak', 'heat', 'warm', 'termal']),
+    id: 'background',
+    label: 'Arka plan',
+    seconds: 10,
+    instruction: 'Mıknatıs yokken cihaz hiç oynamadan dursun (arka plan).',
+    fileAliases: Object.freeze(['arka-plan', 'arka_plan', 'arkaplan', 'background', 'bg']),
   },
 ]);
 
 /** Mıknatıs eksen adımları (kimlik: sıra); eksen sütun eşlemesi buradan okunur. */
-export const MAGNET_AXIS_STEPS = Object.freeze(['magnet_x', 'magnet_y', 'magnet_z']);
+export const MAGNET_AXIS_STEPS = Object.freeze([]);
 
 /** Kaydırma eksen adımları (dik iki yön). */
-export const SHIFT_AXIS_STEPS = Object.freeze(['shift_x', 'shift_y']);
+export const SHIFT_AXIS_STEPS = Object.freeze([]);
 
 /**
  * Eski 5 adımlı protokolün pencere adları. Dosyalardan ölçen betik ve eski
@@ -1017,7 +969,11 @@ export function identifyColumns({ names = [], windows = {} } = {}) {
   for (const column of columns) counts[column.identity] = (counts[column.identity] || 0) + 1;
 
   const noteBits = [];
-  const missing = steps.filter((step) => !step.available);
+  // Yalnız koşuya SEÇİLMİŞ adımlar (pencere anahtarı var) raporlanır;
+  // seçilmeyen adım eksik sayılmaz.
+  const missing = steps.filter(
+    (step) => !step.available && Object.prototype.hasOwnProperty.call(windows, step.id),
+  );
   for (const step of missing) {
     noteBits.push(
       `ölçülemeyen adım: ${step.label} (${step.samples}/${step.id === 'stance' ? PROBE_LIMITS.minStanceRows : PROBE_LIMITS.minRows} satır) — bu adımın kanıtı kullanılmadı`,

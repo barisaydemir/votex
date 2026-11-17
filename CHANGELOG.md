@@ -1,3 +1,86 @@
+## 0.4.594 — 17 Kasım 2026
+
+### Kimlik testi 5 adım
+
+- Kimlik testi 5 adıma indi: duruş, 1 m, 2 m, 3 m, arka plan; döndürme ve X/Y/Z mıknatıs adımları kaldırıldı
+- Eski 8 adımlı çevrimdışı betik testleri (axisCalibration, columnClaim, deviceIdentityTest) kapsam dışı bırakıldı; betikler yerinde duruyor
+- VOTEX 0.4.594 Windows setup üretildi.
+
+## 0.4.593 — 17 Kasım 2026
+
+### Güncelleme Program Files kurulumunda çalışıyor
+
+- Güncelleyici .bat yerine PowerShell yardımcısı kullanıyor; Program Files'a yazarken UAC ile yükseliyor, kopyalama sonucunu yazıyor ve uygulamayı yeniden başlatıyor. UAC reddedilirse uygulama kapanmıyor.
+
+## 0.4.592 — 17 Kasım 2026
+
+### Manyetik kanal #10
+
+- Mıknatıs testiyle doğrulandı: manyetik sensör #10'da yükseliyor. Hazır BLE profili |B| büyüklüğünü #10'dan okur, #4-#6 eksen/vektör olarak korunur. Eski profildeki #10/#12 ve #8/#9 karışıklığı bağlantıda ölçülen sözlüğe göre onarılır.
+
+## 0.4.591 — 17 Kasım 2026
+
+### Birleşik boşluklar ve koni görünürlüğü
+
+- Komşu boşluklar ölçü bandı şartı olmadan tek gövdede birleşir; zayıf sinyal elenmez, üye sayısı arttıkça gövde belirginleşir.
+- Prob konisi ve kabuğu saydamlaştırıldı; derinlikle büyüyen koni görüntüyü kapatmıyor.
+- Ölçüm: hedefli birleştirme/sahne testleri geçti; tam test, build, cargo ve kurulum duman testi yayın hattında koşar.
+- VOTEX 0.4.591 Windows setup üretildi.
+
+## 0.4.590 — 17 Kasım 2026
+
+### Tablet bağlantısı SİSTEM ekranında
+
+- SİSTEM menüsünde Tablet bağlantısı katı artık görünür; PIN/QR ve eşleşmiş tablet listesi açılışta dolar. Cihazlar tek tek iptal edilebilir, PIN elle yenilenebilir.
+
+## 0.4.589 — 17 Kasım 2026
+
+### Tablet PIN ve eşleşmiş cihaz yönetimi
+
+- Tablet bağlantısı ekranı PIN/QR ve eşleşmiş cihaz listesini açılışta gösterir; cihazlar tek tek iptal edilebilir, PIN elle yenilenebilir. Mevcut eşleşmiş cihazlar çalışmaya devam eder; iptal edilen cihaz yeniden PIN ister.
+
+## 0.4.588 — 17 Kasım 2026
+
+### Saha radarı dilim süzgeci
+
+- Saha 3D radarında dilim seçilince tespit noktaları, ayak izleri ve derinlik çubukları seçilen derinlik aralığına süzülür; aralık dışındaki hatlar kalmaz ve çubuklar dilim sınırında kesilir. 600 px yüksek tablette büyük derinlik skalası aşağı kaydırmadan erişilebilir.
+- VOTEX 0.4.588 Windows setup üretildi.
+
+## 0.4.587 — 16 Kasım 2026
+
+### Tablet görünümü: yalnız CANLI 3D ve 3D RADAR
+
+- Windows 10 tablette tarayıcıdan yalnız CANLI 3D ve 3D RADAR ekranları sunuluyor; ?tablet=1 zorlaması ve ?tablet=0 çıkışı eklendi.
+- Masaüstü katlanma sınıfının tablette sahneyi 26 px'e sıkıştırması düzeltildi; paneller tek kolonda ve sahne tam genişlikte.
+- Tablet rayındaki diğer modüller kaldırıldı; radar aynı canlı ölçüm hattını kullanıyor.
+- Ölçüm: 25 hedefli test, üretim derlemesi, tarayıcıda 1024x768 ve 567x718 yerleşim kontrolü.
+- VOTEX 0.4.587 Windows setup üretildi.
+
+## 0.4.586 — 16 Kasım 2026
+
+### Canlı 3B radar temas kalıcılığı
+
+- Canlı 3B radarda tespitler derinlik hücresi gelmese de son ölçülen derinlik ve konumla görünür kalıyor; 6 turluk tutma penceresinde yumuşakça soluyor ve yeniden algılamada aynı iz olarak tazeleniyor.
+- Konum bulma modülü çıpa + menzil/RSSI trilaterasyonu için gürültülü ölçüm ve kararlı çıpa kimliği testleriyle doğrulandı.
+- Ölçüm: tam JS paketi 4806 test geçti; üretim derlemesi ve cargo check temiz.
+- VOTEX 0.4.586 Windows setup üretildi.
+
+## 0.4.585 — 16 Kasım 2026
+
+### 12 kanal eşlemesi
+
+- 12 kanal monitörü ile alan eşleme ekranı aynı kanal sözlüğünden besleniyor; B üçlüsü #4–#6 manyetik anomalisine, ölçüm #12'ye bağlanıyor.
+- Eski yanlış eşleme (Bx #7, X #12) öneriyle düzeltiliyor; monitörde Yön X olan kanal Bx seçilirse durum satırı çelişkiyi yazıyor.
+- Ölçüm: npm run test:js 4779 geçti / 40 atlandı; build ve diff kontrolü temiz.
+- VOTEX 0.4.585 Windows setup üretildi.
+
+## 0.4.584 — 16 Kasım 2026
+
+### Konum modülü ve 3B radar kalıcılığı
+
+- CANLI 3D'de tespit başına saha tarama konumu (x/y), ölçülmüş z, belirsizlik ve güven listesi eklendi; boş turda iz koruma ve 3B radar derinlik ayrımı korundu.
+- VOTEX 0.4.584 Windows setup üretildi.
+
 ## 0.4.583 — 16 Kasım 2026
 
 ### Canlı konum raporu ve radar izi ömrü
