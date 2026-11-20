@@ -17,3 +17,14 @@ wheel silinir. Klasör eksikse `build_single_setup.py` **durur** (sessizce
 internete düşmez).
 
 Wheel dosyaları repoya girmez (`.gitignore`); bu README izlenir.
+
+## Çalıştırma
+
+`main.py` her zaman proje venv'i ile çalıştırılmalı:
+
+```bash
+.venv_jarvis\Scripts\python.exe main.py
+```
+
+Düz `python main.py` kullanmayın: PATH'teki `python` Python 3.14 (`C:\Python314`) ve
+pyaudio içermiyor; uygulama `ModuleNotFoundError: No module named 'pyaudio'` ile açılmaz.
