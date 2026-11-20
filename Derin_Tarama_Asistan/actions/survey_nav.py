@@ -30,6 +30,8 @@ from core.license_manager import max_corners_allowed
 BASE_DIR = Path(__file__).resolve().parent.parent
 SESSION_PATH = BASE_DIR / "memory" / "survey_session.json"
 
+SNAPSHOT_MAX_AGE_S = 60.0
+
 CORNER_POSITIONS = {
     1: (0.0, 0.0),
     2: (1.0, 0.0),
@@ -87,6 +89,16 @@ def _capture_votex_pose() -> tuple[bool, str, dict[str, Any]]:
     snapshot = last_snapshot()
     if not snapshot:
         return False, "VOTEX özeti yok — CANLI 3D > 🧠 DTA'ya özet gönderilmeli", {}
+    when = _snapshot_time(snapshot)
+    if when is None:
+        return False, "VOTEX özetinin zamanı okunamadı — köşe kaydedilmedi", {}
+    shown = when.astimezone().strftime("%H:%M:%S")
+    age_s = (datetime.now().astimezone() - when).total_seconds()
+    if age_s > SNAPSHOT_MAX_AGE_S:
+        return False, (
+            f"VOTEX özeti eski ({shown}, {age_s:.0f} sn önce) — "
+            "CANLI 3D'den güncel özet gelmeli; köşe kaydedilmedi"
+        ), {}
     pose = pose_from_snapshot(snapshot)
     return True, "ok", {
         "heading_deg": pose.heading_deg,
@@ -96,6 +108,16 @@ def _capture_votex_pose() -> tuple[bool, str, dict[str, Any]]:
         "surface_ref_ok": None,
         "note": pose.note,
     }
+
+
+def _snapshot_time(snapshot: dict[str, Any]) -> datetime | None:
+    raw = str(snapshot.get("generatedAt") or "").strip()
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone()
+    except ValueError:
+        return None
 
 
 def _capture_hud(device_profile: str | None = None) -> tuple[bool, str, dict[str, Any]]:
