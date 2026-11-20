@@ -122,4 +122,43 @@ describe("trackGrid — |B| ölçümlerini yürüyüş izine bağlar", () => {
     expect(Math.min(...out.points.map((p) => p.x))).toBeCloseTo(1, 6);
     expect(out.frame.widthM).toBeGreaterThan(Math.max(...out.points.map((p) => p.x)));
   });
+
+  describe("şerit ölçüsü (lineLengthM): iz başlangıç→bitiş mesafesi ölçülen boya ölçeklenir", () => {
+    // İz 10 × 0,65 = 6,5 m diyor; şerit 9,1 m ölçtü → ×1,4.
+    const lowRows = () => recording({ atRow: (i) => (i >= 180 && i < 220 ? row(300) : null) });
+
+    it("düşük bölge ölçeklenmiş metreye taşınır, not ölçeği yazar", () => {
+      const out = trackGridPoints({
+        rows: lowRows(), track: straightTrack(), signalOf, vectorOf, headingOf,
+        marginM: 0, corridorM: 0, lineLengthM: 9.1,
+      });
+      expect(out.ok).toBe(true);
+      expect(out.stats.lineScale).toBeCloseTo(1.4, 6);
+      expect(out.stats.lineLengthM).toBe(9.1);
+      // Ölçeksiz 3,25–4,55 m → ölçekli ≈ 4,55–6,37 m.
+      const low = out.points.filter((p) => p.magnetic < -100);
+      expect(low.length).toBeGreaterThan(0);
+      for (const p of low) {
+        expect(p.x).toBeGreaterThanOrEqual(4.2);
+        expect(p.x).toBeLessThanOrEqual(6.6);
+      }
+      expect(Math.max(...out.points.map((p) => p.x))).toBeCloseTo(9, 0);
+      expect(out.note).toContain("şerit 9.1 m");
+      expect(out.note).toContain("×1.40");
+    });
+
+    it("girilmezse ölçek 1, not şerit demez", () => {
+      const out = trackGridPoints({ rows: lowRows(), track: straightTrack(), signalOf });
+      expect(out.stats.lineScale).toBe(1);
+      expect(out.stats.lineLengthM).toBeNull();
+      expect(out.note).not.toContain("şerit");
+    });
+
+    it("akıl dışı ölçek (×4'ten büyük) uygulanmaz, sebebi notta", () => {
+      const out = trackGridPoints({ rows: lowRows(), track: straightTrack(), signalOf, lineLengthM: 40 });
+      expect(out.ok).toBe(true);
+      expect(out.stats.lineScale).toBe(1);
+      expect(out.note).toContain("şerit ölçüsü UYGULANMADI");
+    });
+  });
 });

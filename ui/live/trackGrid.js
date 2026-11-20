@@ -38,6 +38,33 @@ export const TRACK_GRID_METAL_RATIO = 0.25;
 export const TRACK_GRID_REF_MIN = 50;
 /** Izgara için asgari adım (altında harita kurulmaz). */
 export const TRACK_GRID_MIN_STEPS = 2;
+/** Şerit ölçeği sınırları: bunun dışı yanlış giriş / bozuk iz sayılır. */
+export const TRACK_GRID_LINE_SCALE_MIN = 0.25;
+export const TRACK_GRID_LINE_SCALE_MAX = 4;
+/** İz başı→sonu bunun altındaysa (yerinde dönme) şerit ölçeği uygulanmaz. */
+export const TRACK_GRID_LINE_MIN_SPAN_M = 0.5;
+
+/**
+ * ŞERİT ÖLÇEĞİ: operatörün şeritle ölçtüğü hat boyu (m) / izin başlangıç→bitiş
+ * mesafesi. Adım boyu varsayımı (~%26 hata) yerine gerçek uzunluk; düz hat
+ * yürüyüşünde uçlar şerit ölçüsüne oturur, ara noktalar orantılı kayar.
+ * @returns {{scale:number, lineLengthM:number|null, spanM:number, rejected:string}}
+ */
+export function lineScaleFor(knots, lineLengthM) {
+  const wanted = finite(lineLengthM);
+  const first = knots[0];
+  const last = knots[knots.length - 1];
+  const spanM = first && last ? Math.hypot(last.x - first.x, last.y - first.y) : 0;
+  if (wanted === null || wanted <= 0) return { scale: 1, lineLengthM: null, spanM, rejected: "" };
+  if (spanM < TRACK_GRID_LINE_MIN_SPAN_M) {
+    return { scale: 1, lineLengthM: wanted, spanM, rejected: `iz başı-sonu ${spanM.toFixed(1)} m (düz hat değil)` };
+  }
+  const scale = wanted / spanM;
+  if (scale < TRACK_GRID_LINE_SCALE_MIN || scale > TRACK_GRID_LINE_SCALE_MAX) {
+    return { scale: 1, lineLengthM: wanted, spanM, rejected: `ölçek ×${scale.toFixed(2)} akıl dışı (iz ${spanM.toFixed(1)} m)` };
+  }
+  return { scale, lineLengthM: wanted, spanM, rejected: "" };
+}
 
 function finite(value) {
   const n = Number(value);
@@ -115,12 +142,20 @@ export function trackGridPoints({
   cellM = TRACK_GRID_CELL_M,
   marginM = TRACK_GRID_MARGIN_M,
   corridorM = TRACK_GRID_CORRIDOR_M,
+  lineLengthM = null,
 } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   const empty = (reason) => ({ ok: false, points: [], metalPoints: [], reason, note: "", shortNote: "", stats: null });
   if (typeof signalOf !== "function") return empty("|B| kanalı yok");
   if (track?.ok !== true) return empty("adım izi yok");
-  const knots = trackKnots(track);
+  const rawKnots = trackKnots(track);
+  const line = lineScaleFor(rawKnots, lineLengthM);
+  const origin = rawKnots[0];
+  const knots = line.scale === 1 ? rawKnots : rawKnots.map((k) => ({
+    ...k,
+    x: origin.x + (k.x - origin.x) * line.scale,
+    y: origin.y + (k.y - origin.y) * line.scale,
+  }));
   const stepKnots = knots.filter((k) => k.step > 0);
   if (stepKnots.length < TRACK_GRID_MIN_STEPS) return empty("adım izi çok kısa (duruş kaydı)");
   const firstStepRow = stepKnots[0].row;
@@ -297,8 +332,15 @@ export function trackGridPoints({
 
   const widthM = Math.max(...placed.map((p) => p.x)) + margin;
   const lengthM = Math.max(...placed.map((p) => p.y)) + margin;
-  const uncertaintyM = finite(track?.uncertaintyM) ?? 0;
-  const pathM = finite(track?.pathM) ?? 0;
+  // Ölçek uygulandıysa yol ve belirsizlik de aynı oranda (uçlar şeritte sabit;
+  // kalan belirsizlik ara noktaların adım dağılımıdır).
+  const uncertaintyM = (finite(track?.uncertaintyM) ?? 0) * line.scale;
+  const pathM = (finite(track?.pathM) ?? 0) * line.scale;
+  const lineWord = line.lineLengthM === null
+    ? ""
+    : line.rejected
+      ? ` · şerit ölçüsü UYGULANMADI (${line.rejected})`
+      : ` · uzunluk: şerit ${line.lineLengthM} m (iz ${line.spanM.toFixed(1)} m, ×${line.scale.toFixed(2)})`;
   const refWord = {
     "start+end": "referans: baş+son duruş (kayma düzeltildi)",
     start: "referans: baştaki duruş",
@@ -317,6 +359,10 @@ export function trackGridPoints({
     steps: stepKnots.length,
     pathM,
     uncertaintyM,
+    lineLengthM: line.lineLengthM,
+    lineSpanM: Number(line.spanM.toFixed(3)),
+    lineScale: line.scale,
+    lineRejected: line.rejected,
     cells: points.length,
     measuredCells: measuredCount,
     corridorCells: corridor.length,
@@ -326,6 +372,7 @@ export function trackGridPoints({
     lengthM: Number(lengthM.toFixed(2)),
   };
   const note = `iz ızgarası — konum adım izinden (${stepKnots.length} adım · ${pathM.toFixed(1)} m · ±${uncertaintyM.toFixed(1)} m)`
+    + lineWord
     + ` · ${measuredCount} ölçülen hücre`
     + (corridor.length ? ` + ${corridor.length} koridor hücresi (±${(reach * cell).toFixed(1)} m ayak izi varsayımı)` : "")
     + ` · ${refWord}`

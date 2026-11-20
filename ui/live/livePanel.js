@@ -3906,6 +3906,23 @@ async function exportAcquisitionForHybrid() {
 }
 
 // ── oynatma ──
+/** Son yüklenen kayıt (hat boyu değişince yeniden çözmek için). */
+let lastLoadedRecording = null;
+
+/** Paneldeki şerit ölçüsü (m); boş/geçersizse `null`. */
+export function lineLengthInput() {
+  const raw = String($("live-replay-line-length")?.value ?? "").trim().replace(",", ".");
+  const n = Number(raw);
+  return raw && Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Hat boyu değişti: yüklü kayıt aynı dosyadan yeniden çözülür. */
+function reloadForLineLength() {
+  if (!lastLoadedRecording) return;
+  const { path, file } = lastLoadedRecording;
+  void loadLiveRecording(path, { file });
+}
+
 /**
  * Kaydı yükle (çöz → kaydı oluştur → bas) — düğmelerin çağırdığı fonksiyon.
  *
@@ -3923,6 +3940,8 @@ export async function loadLiveRecording(path, { file: suppliedFile = null } = {}
     // TARAYICI: dosya seçici Rust okuyucusu olmadan dosyayı doğrudan verir;
     // çözüm/çerçeve/oynatma yolu AYNI kalır (ikinci bir okuyucu yok).
     const file = suppliedFile || await panel.readRecording(target);
+    // Hat boyu kutusu değişince AYNI dosya yeniden çözülür (diskten tekrar okunmaz).
+    lastLoadedRecording = { path: target, file };
     // Eşleme ve BİRİM kaydın kendisinden çözülür, canlı bağlantıdan değil
     // (oynatma tanım gereği cihaz kapalıyken yapılır). Sütun adlarını öğrenmek
     // için ilk çözüm eşlemesiz koşar (başlıksız 12 alanlı kayıtta `#1…#12`).
@@ -3932,6 +3951,8 @@ export async function loadLiveRecording(path, { file: suppliedFile = null } = {}
       anchors: file?.anchors || null,
       measurements: file?.measurements || null,
       frame: file?.frame || null,
+      // ŞERİT ÖLÇÜSÜ: paneldeki "Hat (m)" kutusu → yoksa kayıt künyesi.
+      lineLengthM: lineLengthInput() ?? (Number(file?.lineLengthM) > 0 ? Number(file.lineLengthM) : null),
     };
     const probe = pointsFromRecordingBase64(file?.base64, positionCues);
     const mapping = recordingDeviceMapping({
@@ -5467,6 +5488,8 @@ export function bindLivePanel({
   speedInput?.addEventListener("input", onSpeed);
   speedInput?.addEventListener("change", onSpeed);
   // Kare kare ilerleme: süren oynatmayı durdurur, tek kare ilerletir/geri alır.
+  // Şerit ölçüsü (m): bırakılınca yüklü kayıt yeni boyla yeniden çözülür.
+  $("live-replay-line-length")?.addEventListener("change", reloadForLineLength);
   $("btn-live-replay-prev")?.addEventListener("click", () => stepReplay(-1));
   $("btn-live-replay-next")?.addEventListener("click", () => stepReplay(1));
   // Eş zamanlı analiz: açılınca bekleyen tazeleme hemen koşar.

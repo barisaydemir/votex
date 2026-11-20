@@ -174,6 +174,8 @@ export function pointsFromRecordingBase64(base64, {
   anchors = null,
   measurements = null,
   frame = null,
+  // Operatörün şeritle ölçtüğü hat boyu (m): iz ızgarası bu boya ölçeklenir.
+  lineLengthM = null,
 } = {}) {
   const text = String(base64 ?? "").trim();
   if (!text) {
@@ -270,6 +272,7 @@ export function pointsFromRecordingBase64(base64, {
         signalOf: (row) => legacyRowMagnitude(row, cols),
         vectorOf: (row) => legacyRowVector(row, cols),
         headingOf: headingIdx.every((i) => i >= 0) ? (row) => headingIdx.map((i) => row[i]) : null,
+        lineLengthM,
       })
       : null;
   }
