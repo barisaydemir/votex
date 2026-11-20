@@ -27,4 +27,5 @@ Wheel dosyaları repoya girmez (`.gitignore`); bu README izlenir.
 ```
 
 Düz `python main.py` kullanmayın: PATH'teki `python` Python 3.14 (`C:\Python314`) ve
-pyaudio içermiyor; uygulama `ModuleNotFoundError: No module named 'pyaudio'` ile açılmaz.
+pyaudio içermiyor. `main.py` bu durumda açıklayıcı bir mesajla çıkar (exit 1); venv yolunu
+gösterir.

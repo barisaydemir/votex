@@ -11,6 +11,30 @@ Bu yazılım Barış Aydemir / Digital Future Tech üretimidir.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_VENV_PY = _Path(__file__).resolve().parent / ".venv_jarvis" / "Scripts" / "python.exe"
+if (
+    _sys.platform == "win32"
+    and _VENV_PY.is_file()
+    and _Path(_sys.executable).resolve() != _VENV_PY.resolve()
+    and _Path(_sys.executable).resolve().parent != _VENV_PY.resolve().parent
+):
+    try:
+        import importlib.util as _ilu
+
+        _pyaudio_missing = _ilu.find_spec("pyaudio") is None
+    except Exception:
+        _pyaudio_missing = True
+    if _pyaudio_missing:
+        _sys.stderr.write(
+            "Bu uygulama proje venv'i ile çalıştırılmalı:\n"
+            f"  {_VENV_PY} main.py\n"
+            "(Düz 'python main.py' pyaudio bulunamadığı için desteklenmiyor.)\n"
+        )
+        raise SystemExit(1)
+
 import asyncio
 import datetime
 import threading
