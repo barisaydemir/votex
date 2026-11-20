@@ -64,6 +64,15 @@ describe('cihaz profili (eşleme · birim · alan ölçüsü tek depo)', () => {
     expect(deviceSrc).not.toContain('setDeviceFieldRoles(key');
   });
 
+  it('serbest tanım etiketi profilde korunur; eşleme/sütun adı değişmez', () => {
+    const persist = fnBody(deviceSrc, 'async function persistDeviceProfile(patch = {}', 1200);
+    expect(persist).toContain('roleLabels: patch.roleLabels !== undefined');
+    expect(deviceSrc).toContain('persistDeviceProfile({ roleLabels }');
+    expect(deviceSrc).toContain('target?.getAttribute?.(ROLE_LABEL_ATTR)');
+    // Etiket bir sütun/rol değildir: rol haritasına anahtar olarak yazılmaz.
+    expect(deviceSrc).not.toContain("roles[labelRole] = label");
+  });
+
   it('birim ve alan ölçüsü değişimi profili günceller', () => {
     expect(deviceSrc).toContain('persistDeviceProfile({ unit: coordUnitValue() }');
     expect(deviceSrc).toContain('fieldWidthM: xMeters, fieldLengthM: yMeters');
@@ -75,9 +84,11 @@ describe('cihaz profili (eşleme · birim · alan ölçüsü tek depo)', () => {
   });
 
   it('hazır profil ÖLÇÜLEN envanterden bir kez uygulanır', () => {
-    const body = fnBody(deviceSrc, 'function adoptBuiltinProfile()', 900);
+    const body = fnBody(deviceSrc, 'function adoptBuiltinProfile()', 1800);
     expect(body).toContain('builtinProfileFor({ arity: columns.length, columns })');
     expect(body).toContain('profileForDevice(key)');
+    // Eski profil yalnız tamamlanmaz: ölçülen monitör sözlüğüne göre onarılır.
+    expect(body).toContain('repairRolesToMonitor(columns, saved.roles)');
     expect(deviceSrc).toContain('adoptBuiltinProfile();');
   });
 });
@@ -362,12 +373,13 @@ describe('harita modu bağlantısı (canlı)', () => {
     expect(deviceSrc).not.toContain('evidence.ok !== false &&');
   });
 
-  it('metre iddiası kapalı: sebep künyede, cetvelde ölçek yok', () => {
+  it('metre gösterimi açık: künye notu cetvel metrini kapatmaz', () => {
     const mapBody = liveSrc.slice(liveSrc.indexOf('renderLivePlan({'), liveSrc.indexOf('renderLivePlan({') + 900);
     expect(mapBody).toContain('positionNote: magneticActive ? "" : mapNote');
     expect(mapBody).toContain('magneticNote: magneticActive ? mapNote : ""');
     const viewSrc = read('ui', 'ui', 'livePlanView.js');
-    expect(viewSrc).toContain('scaleClaim: !String(positionNote || magneticNote || "").trim()');
+    expect(viewSrc).toContain('planCompassText(model.compass)');
+    expect(viewSrc).not.toContain('scaleClaim');
   });
 });
 

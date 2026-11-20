@@ -1,5 +1,5 @@
 /**
- * fieldMode.js — SAHA KATMANI (K1+K2): yalnız dokunmatik + dar ekranda.
+ * fieldMode.js — SAHA/TABLET KATMANI (K1+K2): yalnız dokunmatik + dar ekranda.
  *
  * Neden ayrı modül: masaüstü arayüzü HİÇ değişmesin. Karar burada verilir ve
  * gövdeye tek bir işaret yazılır (`body[data-saha="1"]`); stillerin tamamı o
@@ -8,8 +8,10 @@
  *
  * Neden yalnız `pointer: coarse`: tablet genişliği 1366'yı aşabiliyor; birincil
  * işaretçi dokunmatikse cihaz tablet sayılır. Test/görsel ölçüm
- * için `?saha=1` (zorla aç) ve `?saha=0` (zorla kapat) vardır — üretimde
- * operatörün bunları kullanması gerekmez.
+ * için `?saha=1` (zorla aç) ve `?saha=0` (zorla kapat) vardır. Windows 10
+ * tablette tarayıcı birincil işaretçiyi `fine` bildirebiliyor; aynı kapı
+ * `?tablet=1` / `?tablet=0` ile de açılıp kapanır (üretimde operatörün bunları
+ * kullanması gerekmez, yalnız işaretçi raporu yanıltıcıysa).
  *
  * Kapsam (bilinçli, dar): yerleşim (3B ilk ekran, paneller alt şerit) + ray ve
  * masaüstüne ait başlık düğmelerinin gizlenmesi + "saha" çipi. Burada YENİ bir
@@ -26,8 +28,14 @@
  */
 export const FIELD_MEDIA = "(pointer: coarse)";
 
-/** Saha katmanında açık kalan tek modül (masaüstü sekmeleri gizlenir). */
-export const FIELD_MODULE = "live";
+/** Saha eylem çubuğu: yalnız saha katmanında görünür (HTML'de varsayılan `hidden`). */
+export const FIELD_ACTION_BAR_ID = "saha-action-bar";
+
+/** Saha/tablet katmanında açık kalan modüller (masaüstü sekmeleri gizlenir). */
+export const FIELD_MODULES = Object.freeze(["live", "radar"]);
+
+/** Açılış modülü — 3D RADAR'a geçiş ray düğmesinden yapılır. */
+export const FIELD_MODULE = FIELD_MODULES[0];
 
 /** Saha katmanında gizlenen modüller — index.html ray kimlikleriyle aynı. */
 export const FIELD_HIDDEN_MODULES = Object.freeze([
@@ -54,6 +62,11 @@ export const FIELD_CHIP_ID = "saha-chip";
  */
 export function fieldModeActive({ search = null, matchMedia = null } = {}) {
   const query = new URLSearchParams(search ?? globalThis.location?.search ?? "");
+  // Windows 10 tablet tarayıcısı `pointer: fine` bildirebilir: açık zorlama
+  // medya sorgusundan ÖNCE gelir, böylece aynı sahne iki işaretçi raporunda da açılır.
+  const tablet = query.get("tablet");
+  if (tablet === "1") return true;
+  if (tablet === "0") return false;
   const forced = query.get("saha");
   if (forced === "1") return true;
   if (forced === "0") return false;
@@ -83,6 +96,10 @@ export function applyFieldMode({ root = globalThis.document, ...options } = {}) 
     if (active) body.dataset.saha = "1";
     else delete body.dataset.saha;
   }
+  // Eylem çubuğu masaüstünde DOM'da kalır ama görünmez; görünürlük kararı
+  // gövde işaretiyle AYNI yerden verilir (ikinci bir medya sorgusu yok).
+  const actionBar = root?.getElementById?.(FIELD_ACTION_BAR_ID);
+  if (actionBar) actionBar.hidden = !active;
   return active;
 }
 

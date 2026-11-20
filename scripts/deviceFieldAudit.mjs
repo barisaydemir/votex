@@ -31,6 +31,7 @@ import {
   auditRecording,
   combinedFieldRows,
   parseRecording,
+  signatureAudits,
 } from "../ui/device/fieldSignatures.js";
 
 
@@ -59,9 +60,59 @@ export function defaultRecordingDirs() {
 
 const REPORT_DIR = resolve("reports", "cihaz-alanlari");
 
+const medianOf = (values) => {
+  const list = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (!list.length) return null;
+  return list[Math.floor((list.length - 1) / 2)];
+};
+
+/**
+ * Raporun kanıt sütunu — sınıflandırıcının kullandığı aynı audit
+ * alanlarından türetilir; burada ikinci bir karar/eşik yoktur.
+ */
+function reportEvidence(field, signature, files) {
+  const audits = signatureAudits(files);
+  if (field === 2 || field === 3) {
+    const evidence = audits.map((a) => a.position).filter(Boolean);
+    if (!evidence.length) return "çift kanıtı yok";
+    const cv = medianOf(evidence.map((e) => e.cv));
+    const walk = medianOf(evidence.map((e) => e.walk?.progress));
+    const kinds = [...new Set(evidence.map((e) => e.kind).filter(Boolean))].join("/");
+    return `çift |CV| %${fmt((cv ?? 0) * 100, 1)} · yürüyüş ilerlemesi %${fmt(
+      (walk ?? 0) * 100,
+      1,
+    )} · kapı: ${kinds || "—"}`;
+  }
+  if (field >= 4 && field <= 6) {
+    const med = medianOf(audits.map((a) => a.anomalies.magMedian));
+    const peak = Math.max(...audits.map((a) => a.anomalies.magMax).filter(Number.isFinite));
+    const ratio = med > 0 ? peak / med : null;
+    return `|B| medyan ${fmt(med, 0)} · zirve ${fmt(peak, 0)} · oran ${fmt(ratio, 1)}×`;
+  }
+  if (field >= 7 && field <= 9) {
+    const cv = medianOf(audits.map((a) => a.anomalies.triadMagnitude?.cv));
+    const cross = medianOf(
+      audits.map((a) =>
+        Math.max(...(a.anomalies.triadVsMagComponents ?? [0]).map((v) => Math.abs(v ?? 0))),
+      ),
+    );
+    return `üçlü büyüklük CV %${fmt((cv ?? 0) * 100, 1)} · #4-#6 ile ortanca en büyük |r| ${fmt(cross)}`;
+  }
+  if (field === 11) {
+    const unique = Math.max(...audits.map((a) => a.fields[10].unique));
+    return `her kayıtta ${unique} farklı değer`;
+  }
+  if (field === 12) {
+    const r2 = medianOf(audits.map((a) => a.field12PositionR2?.r2));
+    return `X/Y ile R² ${fmt(r2)} · kimlik için kontrollü kayıt gerekir`;
+  }
+  if (signature === "tanımsız") return "veri bu alanı adlandırmaya yetmiyor";
+  return "—";
+}
+
 /** Markdown için sayı biçimi (Türkçe ondalık). */
 function fmt(v, digits = 2) {
-  if (v == null || Number.isNaN(v)) return "—";
+  if (v == null || !Number.isFinite(v)) return "—";
   return String(Number.isInteger(v) ? v : Number(v).toFixed(digits)).replace(".", ",");
 }
 
@@ -103,25 +154,31 @@ export function buildMarkdown({ files, dirs, generatedAt }) {
     );
   }
   out.push("");
+  out.push("## Kanal kanıtı (sınıflandırıcıyla aynı metrikler)");
+  out.push("");
+  out.push("| Alan | İmza | Ölçülen kanıt |");
+  out.push("|---|---|---|");
+  for (const r of rows) {
+    out.push(`| #${r.field} | ${r.signature} | ${reportEvidence(r.field, r.signature, files)} |`);
+  }
+  out.push("");
   out.push("## Ne ölçüldü, ne ÖLÇÜLMEDİ");
   out.push("");
-  out.push("- **#2/#3**: hücre içi yayılım ≈ 1,3 cm, açıklığı yüzlerce cm → **konum**; profil");
-  out.push("  `votex-ble-12` bu iki alanı zaten Konum X/Y olarak eşliyor.");
-  out.push("- **#4/#5/#6**: sıfır merkezli, |B| en büyüğü ortancanın > 5 katı → **manyetik anomali**");
-  out.push("  bileşenleri (hattın bugün kullandığı tek sensör).");
-  out.push("- **#7/#8/#9**: üçlünün büyüklüğü kayıttan kayıda **neredeyse sabit** (p50 ≈ 220–251,");
-  out.push("  CV %0,5–8) ve bu değer |B46| ortancası 32 iken de 428 iken de aynı; bileşen");
-  out.push("  korelasyonu #4-#6 ile **≈ 0** (en büyük |r| 0,29) → **sabit büyüklüklü yön");
-  out.push("  vektörü** (oryantasyon/referans adayı), anomali kanalı DEĞİL. Hangi fiziksel");
-  out.push("  sensör olduğu veriden çıkmıyor; anomali hattına bu üçlüyü bağlama.");
-  out.push("- **#1**: tamsayı, ±yüzler aralığında, +1'lik adım payı %1–9 → **sayaç DEĞİL**,");
-  out.push("  mod 256/65536 sarma testi de geçmiyor → **tanımsız**.");
-  out.push("- **#10**: tamsayı, -33 086…11 864 sıçramalar; |B| türevi ve hız ile korelasyonu");
-  out.push("  ≈ 0 (|r| < 0,15), 65536 sarma testi geçmiyor → **tanımsız** (firmware gerekir).");
-  out.push("- **#11**: tüm kayıtlarda tam olarak 0 → kullanılmıyor görünüyor.");
-  out.push("- **#12**: hücre içi yayılım ≈ 2,3 cm, X/Y ile doğrusal bağlı (R² 0,38–0,93) ama");
-  out.push("  kat edilen yolla bağlı DEĞİL (|r| < 0,4) → **konum benzeri**, kimlik yok;");
-  out.push("  X/Y'nin yerine kullanma.");
+  for (const r of rows) {
+    out.push(`- **#${r.field} — ${r.signature}**: ${reportEvidence(r.field, r.signature, files)}.`);
+  }
+  out.push("");
+  out.push("## Sınır — adlandırma ve kontrollü kayıtların nedeni");
+  out.push("");
+  out.push("`#2/#3` **konum değildir**; `#7-#9` **yüzey tarama veya cihaz konumu değildir**;");
+  out.push("`#1`, `#10`, `#12` **tanımsız/kimliksiz** kalır. Hiçbir alan bu kayıtlarla");
+  out.push("\"cihaz konumu\" diye adlandırılmaz. Alan adları firmware'de tanımlıdır ve");
+  out.push("depoda belge yoktur; kimlik UYARAN altında ölçülür.");
+  out.push("");
+  out.push("Pasif kayıt bir alanın **oynadığını** gösterir, **neden** oynadığını göstermez;");
+  out.push("bu yüzden duruş, 90° çevirme, mıknatıs yaklaştırma, sabit kaydırma ve ısıtma");
+  out.push("kontrollü kayıtları gerekir. Bunlar olmadan aynı hareketi yön, konum veya");
+  out.push("gürültü de üretir — bu yüzden aşağıdaki beş uyaran ayrı ayrı kaydedilir.");
   out.push("");
   out.push("## Alanı adlandırmanın tek dürüst yolu: kimlik testi");
   out.push("");
@@ -183,16 +240,15 @@ function main(argv = process.argv.slice(2)) {
         `${fmt(r.withinCellSd).padStart(12)} ${`${fmt(r.cv, 0)}%`.padStart(6)}  ${r.signature}`,
     );
   }
-  const cross = Math.max(
-    ...files.map((f) =>
-      Math.max(...(f.audit.anomalies.triadVsMagComponents ?? [0]).map((v) => Math.abs(v ?? 0))),
+  const valid = signatureAudits(files);
+  const cross = medianOf(
+    valid.map((a) =>
+      Math.max(...(a.anomalies.triadVsMagComponents ?? [0]).map((v) => Math.abs(v ?? 0))),
     ),
   );
-  const triadCv = files
-    .map((f) => f.audit.anomalies.triadMagnitude.cv)
-    .sort((a, b) => a - b)[Math.floor(files.length / 2)];
+  const triadCv = medianOf(valid.map((a) => a.anomalies.triadMagnitude.cv));
   console.log(
-    `\n🔬 #7-#9 büyüklük CV (ortanca) ${fmt(triadCv * 100, 1)}% · #4-#6 ile en büyük |r| ${fmt(cross)} ` +
+    `\n🔬 #7-#9 büyüklük CV (ortanca) ${fmt(triadCv * 100, 1)}% · #4-#6 ile ortanca en büyük |r| ${fmt(cross)} ` +
       `→ ${cross <= TRIAD_MAX_CROSS_CORR && triadCv <= TRIAD_MAX_CV ? "anomali kanalı DEĞİL (yön vektörü)" : "anomaliyle bağlı"}`,
   );
   const posNoise = rows.filter((r) => r.signature === "konum").map((r) => r.withinCellSd);

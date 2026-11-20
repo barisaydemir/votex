@@ -1,4 +1,5 @@
 import { normaliseGuidanceBands, normaliseGuidanceSamples } from "../live/targetGuidance.js";
+import { normaliseObjectSizeOrder } from "../hybrid/objectSizeOrder.js";
 /**
  * uiMemory.js — arayüz BELLEĞİ: son seçilen sekme + sağ panel bölümlerinin
  * açık/kapalı durumu oturumlar arasında hatırlanır.
@@ -205,6 +206,11 @@ export function normalizeUiMemory(value) {
   if (Object.keys(liveFolds).length) normalized.liveFolds = liveFolds;
   const liveCards = normaliseLiveCards(source.liveCards);
   if (Object.keys(liveCards).length) normalized.liveCards = liveCards;
+  // Obje ÇİZİM SIRASI yalnız YAZILMIŞSA taşınır: eski kayıtların biçimi
+  // değişmez; kayıt yoksa okuyan varsayılana düşer (AÇIK — `objectSizeOrder`).
+  if (source.liveSizeOrder !== undefined) {
+    normalized.liveSizeOrder = normaliseObjectSizeOrder(source.liveSizeOrder);
+  }
   return normalized;
 }
 
@@ -483,6 +489,21 @@ export function rememberLiveAutoRefit(on, storage = globalThis.localStorage) {
   const current = readUiMemory(storage);
   return writeUiMemory(
     { ...current, liveAutoRefit: normaliseLiveAutoRefit(on) },
+    storage
+  );
+}
+
+/**
+ * CANLI 3D obje ÇİZİM SIRASI tercihi (`liveSizeOrder`: "size" · "off").
+ *
+ * Kayıt YOK/BOZUK → "size" (AÇIK): operatörün istediği varsayılan, büyükten
+ * küçüğe çizim. Doğrulama TEK yerde (`hybrid/objectSizeOrder`), burada ikinci
+ * bir seçenek listesi yazılmaz.
+ */
+export function rememberLiveSizeOrder(mode, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, liveSizeOrder: normaliseObjectSizeOrder(mode) },
     storage
   );
 }

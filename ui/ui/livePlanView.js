@@ -325,14 +325,10 @@ export function renderLivePlan({
   // Konum kaynağı reddedildiyse künye sebebi yazar (2B harita boş kalırken
   // "ölçüm yok" demek veriyi yok saymak olurdu).
   if (note) note.textContent = planMapText(model, { positionNote, magneticNote });
-  // Konum çifti eğim/yönelim ise harita yine çizilir (operatör "harita modu") ama
-  // CETVEL metre iddia ETMEZ: sebep `positionNote`ta, ölçek satırı "ölçek yok".
+  // OPERATÖR KARARI (2026-11-17): cetvel metre gösterir; künye notu (positionNote)
+  // metre gösterimini kapatmaz.
   if (ruler) {
-    ruler.textContent = planCompassText(model.compass, {
-      // Manyetik iz göreli/ölçek varsayımlıdır: künye ana metne taşınsa da
-      // cetvel metre iddia etmez.
-      scaleClaim: !String(positionNote || magneticNote || "").trim(),
-    });
+    ruler.textContent = planCompassText(model.compass);
   }
   if (!canvas) return model;
   const { width, height } = model.canvas || planCanvasSize(size, pad);

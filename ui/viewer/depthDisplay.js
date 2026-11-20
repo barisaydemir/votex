@@ -1,6 +1,12 @@
-/** Display only: never changes geometry, calibration or computation coordinates. */
+/**
+ * Display only: never changes geometry, calibration or computation coordinates.
+ *
+ * BİRİM SÖZCÜĞÜ de buradan gelir: `source.depthUnit === "frame"` ise derinlik
+ * çerçeve birimidir (adım ızgarası — metre ölçümü yok) ve "m" YAZILMAZ.
+ */
 export function depthDisplayContext(source = {}) {
-  if (source?.depthDisplaySource === "scene") return { scale: 1, source: "scene" };
+  const unitWord = source?.depthUnit === "frame" ? "birim" : "m";
+  if (source?.depthDisplaySource === "scene") return { scale: 1, source: "scene", unitWord };
   const sphere = source?.sphere;
   const candidate = source?.depthDisplayScale ?? source?.depth_display_scale
     ?? sphere?.scaleApplied ?? sphere?.scale_applied;
@@ -9,6 +15,7 @@ export function depthDisplayContext(source = {}) {
   return {
     scale: valid ? scale : 1,
     source: valid ? "csv_raw" : "scene",
+    unitWord,
   };
 }
 
@@ -19,7 +26,8 @@ export function depthUnitValue(value, source = {}) {
 
 export function formatDepthUnit(value, source = {}, digits = 2) {
   const unitValue = depthUnitValue(value, source);
-  return unitValue == null ? "—" : `${unitValue.toFixed(digits)} m`;
+  const { unitWord } = depthDisplayContext(source);
+  return unitValue == null ? "—" : `${unitValue.toFixed(digits)} ${unitWord}`;
 }
 
 export function depthUnitNote(source = {}) {

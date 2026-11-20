@@ -123,6 +123,13 @@ export const state = {
   voxelRadarThreshold: 0.22,
   /** Z-Derinlik kesiti başlangıç metresi (0..15) */
   voxelRadarZSlice: 0.0,
+  /**
+   * SAHA dilim aralığı (m). Masaüstü slicer davranışı için 0/0 = kapalı;
+   * saha dilim düğmesi bu aralığı shader'a verir ve kesit yalnız aradaki
+   * ölçüm hücrelerini çizer.
+   */
+  voxelRadarSliceFrom: 0.0,
+  voxelRadarSliceTo: 0.0,
   /** Nokta boyutu (1..8) */
   voxelRadarPointSize: 3.2,
   /** Opaklık (0.15..1.0) */
@@ -148,6 +155,11 @@ export const state = {
   voxelRadarFrame: null,
   // Sabit radar haritası merkezi (m): yeniden çizimlerde noktalar kaymaz.
   voxelRadarCenter: null,
+  /**
+   * CANLI 3D'de derinlik birimi: "m" yalnız konum kanıtı metreyse; adım
+   * ızgarasında "frame" (sahne derinlik cetveli "birim" yazar).
+   */
+  liveDepthUnit: "m",
   /**
    * KAYITTAN yüklendiyse dosya adı (canlı analiz gelince temizlenir).
    * Durum satırı "ölçülen" ile "kayıttan"ı ayırır — kayıt da gerçek ölçümdür,

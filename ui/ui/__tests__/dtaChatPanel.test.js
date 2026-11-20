@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   planChatTurns,
   planTargetShortcuts,
@@ -9,19 +9,30 @@ import {
   __internals,
 } from "../dtaChatPanel.js";
 
-describe("dtaChatPanel — cihaz profili varsayılanı moda bağlı", () => {
-  it("Votex (elic) derlemesi Proton ELIC ile açılır", () => {
-    expect(defaultDeviceProfileFor("elic")).toBe(DTA_DEVICE_PROFILES.PROTON_ELIC);
-  });
-
-  it("VotexArtemis derlemesi LEGACY3DMAG profiliyle açılır", () => {
-    // Yanlış profil kalırsa DTA yanlış araç setini önerir; bu yüzden moda bağlıdır.
+describe("dtaChatPanel — cihaz profili varsayılanı", () => {
+  it("her mod LEGACY3DMAG (Artemis) profiliyle açılır; ELIC çalışma zamanında yok", () => {
+    // Python tarafı yalnız Artemis profilini kabul eder; ELIC varsayılanı her
+    // açılışta "ELIC profili kaldırıldı" uyarısı üretiyordu.
+    expect(defaultDeviceProfileFor("elic")).toBe(DTA_DEVICE_PROFILES.ARTEMIS_LEGACY3DMAG);
     expect(defaultDeviceProfileFor("artemis")).toBe(DTA_DEVICE_PROFILES.ARTEMIS_LEGACY3DMAG);
+    expect(defaultDeviceProfileFor(undefined)).toBe(DTA_DEVICE_PROFILES.ARTEMIS_LEGACY3DMAG);
   });
 
-  it("bilinmeyen/eksik mod Proton ELIC'e düşer (test ortamı varsayılanı)", () => {
-    expect(defaultDeviceProfileFor(undefined)).toBe(DTA_DEVICE_PROFILES.PROTON_ELIC);
-    expect(defaultDeviceProfileFor("bilinmeyen")).toBe(DTA_DEVICE_PROFILES.PROTON_ELIC);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("açılışta kayıtlı proton_elic tercihini localStorage'dan siler", async () => {
+    // Eski kayıt kalırsa her açılışta "ELIC profili kaldırıldı" uyarısı tekrarlanır.
+    const store = new Map([["votex-dta-device-profile-v1", "proton_elic"]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    });
+    await import("../dtaChatPanel.js");
+    expect(store.has("votex-dta-device-profile-v1")).toBe(false);
   });
 });
 

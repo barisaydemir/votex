@@ -13,13 +13,92 @@
  *  - Adres sayfanın kendi ana makinesinden türetilir (tablet `http://<PC-IP>:1421`
  *    ile açtığı için köprü de aynı IP'de, 1422'de aranır).
  */
-import { RELAY_PORT, sanitiseRecord, sanitiseRow } from "../../scripts/liveRelay.mjs";
+import {
+  RELAY_PAIR_PATH,
+  RELAY_PORT,
+  RELAY_TOKEN_HEADER,
+  sanitiseRecord,
+  sanitiseRow,
+  sanitiseMag,
+} from "../../scripts/liveRelay.mjs";
 
 /** Nokta listesi bu kadar sessizlikten sonra BAYAT sayılır. */
 export const RELAY_STALE_MS = 6000;
 
 /** Yoklama aralığı: panel turu 300 ms, harita 800 ms'de bir tazelenir. */
 export const RELAY_POLL_MS = 800;
+
+/** Büyük bağlantı bandının kimlikleri — index.html + CSS aynı adları okur. */
+export const RELAY_BAND_ID = "relay-band";
+export const RELAY_BAND_MAIN_ID = "relay-band-main";
+export const RELAY_BAND_AGE_ID = "relay-band-age";
+
+export const RELAY_TOKEN_KEY = "votex.relay.pair-token";
+
+/** Tablet tarayıcısında eşleşme token'ı — localStorage yoksa boş dize. */
+export function relayToken(storage = globalThis.localStorage) {
+  try {
+    return String(storage?.getItem?.(RELAY_TOKEN_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+/** Token'ı sakla; depolama kapalıysa sessizce yut (okuma yine 401 verir). */
+export function setRelayToken(token, storage = globalThis.localStorage) {
+  try {
+    if (token) storage?.setItem?.(RELAY_TOKEN_KEY, String(token));
+    else storage?.removeItem?.(RELAY_TOKEN_KEY);
+  } catch {
+    // Gizli mod/engelli depolama: token yalnız bu okuma oturumunda kullanılır.
+  }
+}
+
+/** URL'deki `?pair=123456` kodunu oku (QR ile açılan sayfa). */
+export function relayPairingCodeFromUrl(locationLike = globalThis.location) {
+  try {
+    const search = String(locationLike?.search || "");
+    const params = new URLSearchParams(search);
+    const code = String(params.get("pair") || params.get("pin") || "").trim();
+    return /^\d{6}$/.test(code) ? code : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * PIN'i köprüye gönder, dönen token'ı sakla. Kayıt/okuma bundan sonra yetkili.
+ */
+export async function pairRelay(pin, {
+  baseUrl = relayBaseUrl(),
+  fetchImpl = globalThis.fetch,
+  storage = globalThis.localStorage,
+} = {}) {
+  const code = String(pin || "").trim();
+  if (!/^\d{6}$/.test(code)) return { ok: false, reason: "6 haneli PIN girin" };
+  if (!baseUrl) return { ok: false, reason: "köprü adresi yok" };
+  if (typeof fetchImpl !== "function") return { ok: false, reason: "fetch yok" };
+  try {
+    const res = await fetchImpl(`${baseUrl}${RELAY_PAIR_PATH}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: code }),
+    });
+    let json = null;
+    try {
+      json = await res?.json?.();
+    } catch {
+      json = null;
+    }
+    if (!res || res.ok !== true || !json?.token) {
+      return { ok: false, reason: String(json?.reason || `HTTP ${res?.status ?? "?"}`) };
+    }
+    setRelayToken(json.token, storage);
+    return { ok: true, token: String(json.token) };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+}
 
 /** Köprü tabanı: sayfanın ana makinesi + köprü portu (yol yok). */
 export function relayBaseUrl(locationLike = globalThis.location) {
@@ -61,7 +140,8 @@ function finite(value) {
  */
 export function relaySnapshotFromJson(payload) {
   const empty = {
-    ok: false, reason: "yayın boş", points: [], unit: null, positionNote: "", at: null, row: null, record: null,
+    ok: false, reason: "yayın boş", points: [], unit: null, positionNote: "", at: null,
+    receivedAt: null, ageMs: null, revision: null, row: null, record: null,
   };
   if (!payload || typeof payload !== "object") return empty;
   const points = [];
@@ -70,7 +150,8 @@ export function relaySnapshotFromJson(payload) {
     const y = finite(item?.y);
     const magnetic = finite(item?.magnetic);
     if (x === null || y === null || magnetic === null) continue;
-    points.push({ x, y, magnetic });
+    const mag = sanitiseMag(item?.mag);
+    points.push({ x, y, magnetic, ...(mag ? { mag } : {}) });
   }
   if (points.length === 0) {
     return { ...empty, reason: "yayında ölçüm noktası yok", at: finite(payload.at) };
@@ -82,11 +163,91 @@ export function relaySnapshotFromJson(payload) {
     unit: payload.unit === "m" ? "m" : null,
     positionNote: String(payload.positionNote || "").slice(0, 300),
     at: finite(payload.at),
+    // YAŞ: `ageMs` köprünün KENDİ saatinde hesapladığı yaştır (saat kaymasından
+    // etkilenmez); `receivedAt`/`revision` aynı yayının tekrar mı yoksa yeni mi
+    // olduğunu anlamak için taşınır. Eski köprü bunları göndermezse `at` yedeği
+    // kullanılır.
+    receivedAt: finite(payload.receivedAt),
+    ageMs: finite(payload.ageMs),
+    revision: finite(payload.revision),
     // TEŞHİS SATIRI + KAYIT KÜNYESİ: masaüstünün çözdüğü satır ve kendi kayıt
     // durumu. Tablet bunları kendi hesabına çevirmez, aynen uygular.
     row: sanitiseRow(payload.row),
     record: sanitiseRecord(payload.record),
   };
+}
+
+/**
+ * GERÇEK YAŞ — son yayının ALINDIĞI andan bu ana kadar geçen süre.
+ *
+ * `ageMs` sunucunun ilk gördüğü andaki yaştır; her başarılı yoklamada sıfırlanmaz.
+ * Sunucudan yaş gelmezse yerel ilk görme anı (`at`) kullanılır; eski köprüyle
+ * uyumluluk içindir, yeni köprü her zaman `ageMs` gönderir.
+ *
+ * @param {{snapshot?:object|null, at?:number|null, ageMs?:number|null}} state
+ * @param {{now?:number}} [options]
+ * @returns {number|null} milisaniye; hiç zaman yoksa `null`
+ */
+export function relaySnapshotAge(state, { now = Date.now() } = {}) {
+  const base = finite(state?.ageMs);
+  const at = finite(state?.at);
+  if (base !== null) {
+    return Math.max(0, base + (at === null ? 0 : Math.max(0, Number(now) - at)));
+  }
+  return at === null ? null : Math.max(0, Number(now) - at);
+}
+
+/** Yaşı okunur biçime çevirir (tam saniye; dakika üstü ayrı yazılır). */
+export function relayAgeText(ms) {
+  const total = Math.max(0, Math.round(Number(ms) / 1000));
+  if (total < 60) return `${total} sn`;
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return seconds ? `${minutes} dk ${seconds} sn` : `${minutes} dk`;
+}
+
+/**
+ * BÜYÜK BAĞLANTI BANDI modeli — tabletin tek bakışta okuduğu hüküm.
+ *
+ * Renkler `tone` ile verilir (`ok|stale|off|wait`); metinler burada tek yerde
+ * kurulur, panel yalnız basar. Tazelik eşiği `RELAY_STALE_MS`tir.
+ *
+ * @param {object|null} state okuyucunun `state`i
+ * @returns {{visible:boolean, tone:string, text:string, ageText:string}}
+ */
+export function relayBandModel(state, { now = Date.now(), staleMs = RELAY_STALE_MS } = {}) {
+  if (!state) return { visible: false, tone: "wait", text: "", ageText: "" };
+  if (state.needsPairing) {
+    return { visible: true, tone: "off", text: "EŞLEŞTİR", ageText: "masaüstündeki PIN / QR ile" };
+  }
+  if (!state.snapshot && Number(state.polls) === 0) {
+    return { visible: true, tone: "wait", text: "KÖPRÜ ARANIYOR", ageText: "" };
+  }
+  const age = relaySnapshotAge(state, { now });
+  const ageText = age === null ? "" : `son ölçüm ${relayAgeText(age)} önce`;
+  if (state.answered === false) {
+    return {
+      visible: true,
+      tone: "off",
+      text: "KÖPRÜ YOK",
+      ageText: ageText || String(state.error || "masaüstü uygulaması kapalı"),
+    };
+  }
+  if (!state.snapshot?.ok) {
+    return {
+      visible: true,
+      tone: "off",
+      text: "YAYIN YOK",
+      ageText: String(state.error || "masaüstü yayını bekleniyor"),
+    };
+  }
+  if (age === null) {
+    return { visible: true, tone: "wait", text: "KÖPRÜ ARANIYOR", ageText: "" };
+  }
+  if (age <= staleMs) {
+    return { visible: true, tone: "ok", text: "CANLI", ageText };
+  }
+  return { visible: true, tone: "stale", text: "VERİ ESKİ", ageText };
 }
 
 /**
@@ -96,6 +257,9 @@ export function relaySnapshotFromJson(payload) {
  * varsa sebebi yazar, böylece boş harita sessiz kalmaz.
  */
 export function relayNoteText(state, { now = Date.now(), staleMs = RELAY_STALE_MS } = {}) {
+  if (state?.needsPairing) {
+    return "tablet yayını kilitli — masaüstünde SİSTEM → Tablet bağlantısı'ndaki 6 haneli PIN ile eşleştirin";
+  }
   const snapshot = state?.snapshot || null;
   if (!snapshot?.ok) {
     const error = String(state?.error || "").trim();
@@ -109,9 +273,10 @@ export function relayNoteText(state, { now = Date.now(), staleMs = RELAY_STALE_M
     const hint = relayAddressHint(state?.host || "");
     return hint ? `${main} · ${hint}` : main;
   }
-  const age = Number(now) - Number(state?.at ?? now);
+  const age = relaySnapshotAge(state, { now });
+  if (age === null) return "tablet yayını durdu — ölçüm zamanı okunamadı";
   if (!(age <= staleMs)) {
-    return `tablet yayını durdu — son ölçüm ${Math.round(age / 1000)} sn önce`;
+    return `tablet yayını durdu — son ölçüm ${relayAgeText(age)} önce`;
   }
   return "";
 }
@@ -133,8 +298,20 @@ export function createRelayReader({
   // `baseUrl`/`host` DURUMDA taşınır: tanı satırı "hangi adresi denedim" diyebilsin.
   // `answered`: köprü HTTP olarak YANIT VERDİ mi? Boş yayın (200 + nokta yok) ile
   // ağ hatası AYNI cümleye düşmemeli — "yanıt vermedi" demek yanlış olurdu.
-  const state = { snapshot: null, error: "", answered: false, at: null, polls: 0, baseUrl, host };
+  // `at` yerel İLK GÖRME anı, `ageMs` o anki SUNUCU yaşıdır. Aynı yayın tekrar
+  // yoklandığında ikisi de KORUNUR; böylece eski snapshot her istekte
+  // "yeni" sayılmaz (0.4.588 tazelik hatasının kökü buydu).
+  const state = {
+    snapshot: null, error: "", answered: false, at: null, ageMs: null,
+    snapshotKey: "", polls: 0, baseUrl, host,
+    token: relayToken(), needsPairing: false,
+  };
   let timer = null;
+
+  /** Geçerli yayının gerçek yaşı; hiç yayın yoksa `null`. */
+  function ageNow() {
+    return relaySnapshotAge(state, { now: now() });
+  }
 
   async function poll() {
     if (!baseUrl) {
@@ -145,20 +322,50 @@ export function createRelayReader({
       state.error = "fetch yok";
       return false;
     }
+    // Deneme sayısı HATA durumunda da artar: ilk başarısız yoklamadan sonra
+    // bant "KÖPRÜ ARANIYOR"da kalmaz, "KÖPRÜ YOK" hükmüne geçer.
+    state.polls += 1;
     try {
-      const res = await fetchImpl(`${baseUrl}/snapshot`, { cache: "no-store" });
+      const headers = state.token ? { [RELAY_TOKEN_HEADER]: state.token } : {};
+      const res = await fetchImpl(`${baseUrl}/snapshot`, { cache: "no-store", headers });
+      if (res?.status === 401) {
+        state.answered = true;
+        state.needsPairing = true;
+        state.snapshot = null;
+        state.snapshotKey = "";
+        state.at = null;
+        state.ageMs = null;
+        state.error = "eşleşme gerekli";
+        return false;
+      }
       if (!res || res.ok !== true) throw new Error(`HTTP ${res?.status ?? "?"}`);
       const json = await res.json();
       const snapshot = relaySnapshotFromJson(json);
-      state.polls += 1;
       state.answered = true;
       if (!snapshot.ok) {
+        // Köprü AÇIKÇA boş yayın döndürdü: eski haritayı canlıymış gibi tutma.
+        state.snapshot = null;
+        state.snapshotKey = "";
+        state.at = null;
+        state.ageMs = null;
         state.error = snapshot.reason;
         return false;
       }
+      const key = [snapshot.revision, snapshot.receivedAt, snapshot.at]
+        .filter((value) => value !== null && value !== undefined && value !== "")
+        .join("|");
+      if (key !== state.snapshotKey) {
+        state.snapshotKey = key;
+        state.at = now();
+        state.ageMs = snapshot.ageMs !== null
+          ? snapshot.ageMs
+          : (snapshot.receivedAt !== null && snapshot.at !== null
+            ? Math.max(0, snapshot.receivedAt - snapshot.at)
+            : null);
+      }
       state.snapshot = snapshot;
-      state.at = now();
       state.error = "";
+      state.needsPairing = false;
       return true;
     } catch (error) {
       state.answered = false;
@@ -190,16 +397,16 @@ export function createRelayReader({
   /** Taze noktalar; bayatsa BOŞ dizi (donmuş harita "canlı" sanılmasın). */
   function readPoints() {
     if (!state.snapshot?.ok) return [];
-    const age = now() - Number(state.at ?? 0);
-    if (!(age <= staleMs)) return [];
+    const age = ageNow();
+    if (age === null || !(age <= staleMs)) return [];
     return state.snapshot.points;
   }
 
   /** Menzil birimi: yayın `m` diyorsa metre, değilse `null` (adım ızgarası). */
   function unit() {
     if (!state.snapshot?.ok) return null;
-    const age = now() - Number(state.at ?? 0);
-    return age <= staleMs ? state.snapshot.unit : null;
+    const age = ageNow();
+    return age !== null && age <= staleMs ? state.snapshot.unit : null;
   }
 
   /**
@@ -210,25 +417,40 @@ export function createRelayReader({
    */
   function row() {
     if (!state.snapshot?.ok) return null;
-    const age = now() - Number(state.at ?? 0);
-    return age <= staleMs ? state.snapshot.row : null;
+    const age = ageNow();
+    return age !== null && age <= staleMs ? state.snapshot.row : null;
   }
 
   /** Masaüstünün kayıt künyesi — bayatsa `null` (tablet "kayıt açık" uydurmaz). */
   function record() {
     if (!state.snapshot?.ok) return null;
-    const age = now() - Number(state.at ?? 0);
-    return age <= staleMs ? state.snapshot.record : null;
+    const age = ageNow();
+    return age !== null && age <= staleMs ? state.snapshot.record : null;
   }
 
   return {
     poll,
     start,
     stop,
+    setToken(token) {
+      state.token = String(token || "").trim();
+    },
+    async pair(pin) {
+      const result = await pairRelay(pin, { baseUrl });
+      if (result.ok) {
+        state.token = result.token;
+        state.needsPairing = false;
+        state.error = "";
+        state.polls = 0;
+        await poll();
+      }
+      return result;
+    },
     readPoints,
     unit,
     row,
     record,
+    ageMs: ageNow,
     note: () => relayNoteText(state, { now: now(), staleMs }),
     state,
   };

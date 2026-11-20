@@ -23,6 +23,7 @@
 import * as THREE from "three";
 import {
   SURFACE_PALETTE_GREEN,
+  createLowFieldOverlay,
   createMagneticSurface,
   robustDisplayRange,
 } from "../hybrid/gridRender.js";
@@ -50,6 +51,8 @@ import {
   setProbeBeamDepth,
 } from "./probeRadarView.js";
 import { LIVE_LEADERS_NAME, buildStructureLeaders } from "./structureLeader.js";
+import { depthCueFor, depthRangeOf } from "./liveDepthCue.js";
+import { sortByFootprintDesc } from "../hybrid/objectSizeOrder.js";
 
 export { VIRTUAL_PROBE_NAME, RADAR_DISK_NAME, PROBE_VIEW_MODES };
 
@@ -57,6 +60,11 @@ export { VIRTUAL_PROBE_NAME, RADAR_DISK_NAME, PROBE_VIEW_MODES };
 export const LIVE_SCENE_NAME = "liveScene";
 /** Manyetik yüzeyin adı. */
 export const LIVE_SURFACE_NAME = "liveMagneticSurface";
+/** Radar kipinde görünen mavi düşük-alan (boşluk) katmanının adı. */
+export const LIVE_LOW_FIELD_NAME = "liveLowFieldOverlay";
+/** bx/by/bz vektör değişiminden çıkan boşluk KENARI çizgileri. */
+export const LIVE_VECTOR_EDGES_NAME = "liveVectorEdges";
+export const LIVE_VECTOR_GAPS_NAME = "liveVectorGaps";
 /** Güncel konum işaretinin adı. */
 export const LIVE_LAST_MARK_NAME = "liveLastPoint";
 /** Analiz gövdelerinin grubu (🔎 Analiz'in çıktısı). */
@@ -82,8 +90,13 @@ const STRUCTURE_LABEL_COLOR = "#e8f4ff";
 const BODY_EMISSIVE = 0.35;
 const BODY_OPACITY = 0.55;
 /** Birleşik gövde çerçevesi: tek tespitlerin arasında kaybolmasın. */
-const MERGED_EDGE_COLOR = 0x35f0ff;
-const MERGED_BODY_OPACITY = 0.32;
+const MERGED_EDGE_COLOR = 0x1f5eff;
+const MERGED_BODY_OPACITY = 0.4;
+/** Üye sayısı arttıkça birleşik gövde belirginleşir (2 → 0, 6+ → 1). */
+function mergedEmphasis(memberCount) {
+  const count = Math.max(1, Math.floor(Number(memberCount) || 1));
+  return Math.max(0, Math.min(1, (count - 1) / 4));
+}
 /** Seçili gövdenin payı: parlama + saydamlık ARTAR (taban değeri gövde kurucusu yazar). */
 const BODY_HIGHLIGHT_EMISSIVE = 0.85;
 const BODY_HIGHLIGHT_OPACITY = 0.35;
@@ -261,6 +274,10 @@ export function updateLiveScene(scene, {
   markY = 0,
   lowThreshold = null,
   lowColor = null,
+  edgeSegments = [],
+  // bx/by/bz ile birleşen boşluk grupları (`vectorEdgeGaps`): her grup mavi
+  // dış çerçeve olarak çizilir. Boşsa footprint birleşimi (fallback) aynen kalır.
+  vectorGaps = [],
   facing = null,
   // null = klasik ızgara modu (mevcut testler için geriye dönük uyumluluk);
   // PROBE_VIEW_MODES.PROBE_RADAR = sanal prob + zemin radar (panel geçirir).
@@ -364,7 +381,123 @@ export function updateLiveScene(scene, {
     surface.name = LIVE_SURFACE_NAME;
     group.add(surface);
   }
+  // RADAR KİPİ: manyetik yüzey kurulmaz, ama ÖLÇÜLEN DÜŞÜK ALAN (boşluk)
+  // mavi kalmalıdır — operatör "boşluk çizilmiyor" diyordu. Ayrı katman
+  // yalnız eşiğin altındaki hücreleri kaplar; eşik/renk yüzeyle AYNI
+  // kaynaktan (`liveSurface.lowField` + `LOW_FIELD_RGB`) gelir.
+  const oldLowField = group.getObjectByName(LIVE_LOW_FIELD_NAME);
+  if (oldLowField) {
+    group.remove(oldLowField);
+    disposeObject(oldLowField);
+  }
+  if (isRadarMode && list.length > 0) {
+    const lowField = createLowFieldOverlay(list, resolved, res, {
+      lowThreshold,
+      lowColor,
+    });
+    if (lowField) {
+      lowField.name = LIVE_LOW_FIELD_NAME;
+      group.add(lowField);
+    }
+  }
 
+  // BOŞLUK KENARI: düşük |B| değil, bx/by/bz vektörünün komşu hücreler arası
+  // değişiminden gelen kesim çizgileri. Segmentler hücre uzayındadır (0..1);
+  // çerçeveyle metreye çevrilir. Vektör yoksa dizi boştur → katman kurulmaz.
+  const oldEdges = group.getObjectByName(LIVE_VECTOR_EDGES_NAME);
+  if (oldEdges) {
+    group.remove(oldEdges);
+    disposeObject(oldEdges);
+  }
+  if (Array.isArray(edgeSegments) && edgeSegments.length > 0) {
+    const points = [];
+    for (const segment of edgeSegments) {
+      const x1 = Number(segment?.x1);
+      const y1 = Number(segment?.y1);
+      const x2 = Number(segment?.x2);
+      const y2 = Number(segment?.y2);
+      if (![x1, y1, x2, y2].every(Number.isFinite)) continue;
+      points.push(
+        new THREE.Vector3((x1 - 0.5) * resolved.widthM, 0.035, (y1 - 0.5) * resolved.lengthM),
+        new THREE.Vector3((x2 - 0.5) * resolved.widthM, 0.035, (y2 - 0.5) * resolved.lengthM),
+      );
+    }
+    if (points.length > 0) {
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      const material = new THREE.LineBasicMaterial({
+        color: 0x1f5eff,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        // KENAR KATMANI YÜZEYİN ÜSTÜNDE: manyetik yüzeyin tepe noktaları
+        // 0,035 m'lik düz çizgiyi gölgeliyordu (katman sırası). Derinlik testi
+        // kapalı + yüksek renderOrder → kenar her zaman görünür.
+        depthTest: false,
+      });
+      const lines = new THREE.LineSegments(geometry, material);
+      lines.name = LIVE_VECTOR_EDGES_NAME;
+      lines.renderOrder = 12;
+      lines.userData = { votexLayer: "hybrid", live: true, voidEdges: true };
+      group.add(lines);
+    }
+  }
+
+  // VEKTÖR BOŞLUK GRUPLARI: her grup (x, z merkez; widthM × lengthM) bir mavi
+  // dikdörtgen. Sahne uzayı merkezli olduğu için x − W/2, z − L/2 (kenarlarla aynı).
+  // Kutular gövde çizimine de verilir: içinde kalan footprint birleşimi çerçevesi
+  // çizilmez (yalnız vektör grubu gösterilir).
+  const oldGaps = group.getObjectByName(LIVE_VECTOR_GAPS_NAME);
+  if (oldGaps) {
+    group.remove(oldGaps);
+    disposeObject(oldGaps);
+  }
+  const gapBoxes = [];
+  for (const gap of Array.isArray(vectorGaps) ? vectorGaps : []) {
+    const gx = Number(gap?.x);
+    const gz = Number(gap?.z);
+    const w = Number(gap?.widthM);
+    const l = Number(gap?.lengthM);
+    if (![gx, gz, w, l].every(Number.isFinite) || !(w > 0) || !(l > 0)) continue;
+    gapBoxes.push({
+      x0: gx - resolved.widthM / 2 - w / 2,
+      x1: gx - resolved.widthM / 2 + w / 2,
+      z0: gz - resolved.lengthM / 2 - l / 2,
+      z1: gz - resolved.lengthM / 2 + l / 2,
+    });
+  }
+  if (gapBoxes.length > 0) {
+    const gapGroup = new THREE.Group();
+    gapGroup.name = LIVE_VECTOR_GAPS_NAME;
+    gapGroup.userData = { votexLayer: "hybrid", live: true, vectorGaps: true };
+    for (const box of gapBoxes) {
+      const width = box.x1 - box.x0;
+      const length = box.z1 - box.z0;
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, length),
+        new THREE.MeshBasicMaterial({
+          color: 0x1f5eff,
+          transparent: true,
+          opacity: 0.18,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      );
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set((box.x0 + box.x1) / 2, 0.03, (box.z0 + box.z1) / 2);
+      plane.renderOrder = 11;
+      const outline = new THREE.LineSegments(
+        new THREE.EdgesGeometry(plane.geometry),
+        new THREE.LineBasicMaterial({ color: 0x1f5eff, transparent: true, opacity: 0.95, depthTest: false }),
+      );
+      outline.rotation.x = -Math.PI / 2;
+      outline.position.copy(plane.position);
+      outline.position.y = 0.035;
+      outline.renderOrder = 12;
+      gapGroup.add(plane, outline);
+    }
+    group.add(gapGroup);
+  }
+  group.userData.vectorGapBoxes = gapBoxes;
   const mark = group.getObjectByName(LIVE_LAST_MARK_NAME);
   const markY3D = Number(markY) || 0;
   const markPoint = Number.isFinite(Number(lastCell?.x)) && Number.isFinite(Number(lastCell?.y))
@@ -841,6 +974,10 @@ export function showLiveStructures(scene, detections = [], {
   origin = null,
   // "ÜZERİNE İNŞA" hayalet önerileri: tespit DEĞİL, ayrı grup (`liveBuildUp`).
   buildUp = [],
+  // ÇİZİM SIRASI (operatör seçimi, varsayılan AÇIK): büyük → orta → küçük.
+  // Ölçü DEĞİŞMEZ; yalnız gövdelerin kurulma sırası ve `renderOrder`ı bu
+  // sırayla yazılır (büyük önce çizilir, küçük üstte kalır).
+  sizeOrder = false,
 } = {}) {
   const host = liveSceneGroup(scene);
   if (!host) return { group: null, bodies: 0, labels: 0 };
@@ -854,22 +991,36 @@ export function showLiveStructures(scene, detections = [], {
   // gitti"). `frame`/`origin` yalnız etiket ölçeği ve teşhis satırı içindir.
   const toScene = (mx, mz) => ({ x: Number(mx) || 0, z: Number(mz) || 0 });
   const list = (Array.isArray(detections) ? detections : []).filter((d) => d && typeof d === "object");
+  const bySize = (items) => (sizeOrder === true ? sortByFootprintDesc(items) : items);
+  const ordered = bySize(list);
+  // DERİNLİK ARALIĞI yalnız ÖLÇÜLMÜŞ derinliklerden; ipucu kararı TEK yerde
+  // (`liveDepthCue`) — burada ikinci bir renk/opaklık kuralı yazılmaz.
+  const depthRange = depthRangeOf(list);
   const group = new THREE.Group();
   group.name = LIVE_STRUCTURES_NAME;
   group.userData.votexLayer = "hybrid";
-  list.forEach((det, index) => {
+  group.userData.depthRange = depthRange;
+  ordered.forEach((det, index) => {
     // Renk TEK kuraldan: ölçülen kutupluluk varsa o (negatif MAVİ / pozitif
     // KIRMIZI), yoksa tür rengi (`detectionBodyColor`).
     const color = detectionBodyColor(det);
     // Defterde korunan tespit SOLUK çizilir (ölçü aynı, kanıt yaşı farklı).
     const stale = det.ledger?.stale === true;
     const fade = stale ? staleFadeFactor(det) : 1;
+    // DERİNLİK: ayak izi DEĞİŞMEZ; yakın/uzak opaklık + bağ rengiyle okunur.
+    const cue = depthCueFor(det, depthRange);
+    // İZ OLGUNLUĞI: tentative iz daha saydam, confirmed iz tam parlak. Yaş/güven
+    // render'a buradan taşınır (ikinci bir güven kuralı yok).
+    const confidence = Number(det.tracking?.confidence);
+    const maturity = Number.isFinite(confidence)
+      ? 0.55 + 0.45 * Math.max(0, Math.min(1, confidence))
+      : 1;
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
-      emissiveIntensity: BODY_EMISSIVE * (stale ? STALE_BODY_STYLE.emissive : 1),
+      emissiveIntensity: BODY_EMISSIVE * (stale ? STALE_BODY_STYLE.emissive : 1) * maturity,
       transparent: true,
-      opacity: BODY_OPACITY * fade,
+      opacity: BODY_OPACITY * fade * cue.opacity * maturity,
     });
     const mesh = buildStructureMesh({
       shape: det.shape || "unknown",
@@ -888,8 +1039,10 @@ export function showLiveStructures(scene, detections = [], {
     mesh.name = `${LIVE_STRUCTURES_NAME}-${index + 1}`;
     const at = toScene(det.x, det.z);
     mesh.position.set(at.x, Number(det.y) || 0, at.z);
+    // Sıra çizim sırasıdır: büyük gövde düşük `renderOrder`, küçük gövde üstte.
+    if (sizeOrder === true) mesh.renderOrder = index;
     // Satır ↔ gövde bağı kaynak tespitle kurulur (kopya nesne değil).
-    mesh.userData = { structure: det, live: true, highlighted: false, stale };
+    mesh.userData = { structure: det, live: true, highlighted: false, stale, depthCue: cue };
     recordBaseStyle(mesh);
     group.add(mesh);
   });
@@ -898,7 +1051,8 @@ export function showLiveStructures(scene, detections = [], {
   // Gövde daha saydam ve camgöbeği kenarlıdır: tek tespitlerle karışmaz.
   // GİRİŞ ADAYI yalnız ölçülmüşse işaretlenir (`entrance`), uydurma işaret yok.
   const mergedBodies = (Array.isArray(bodies) ? bodies : []).filter((body) => body && body.merged === true);
-  mergedBodies.forEach((body, index) => {
+  const mergedOrdered = bySize(mergedBodies);
+  mergedOrdered.forEach((body, index) => {
     const color = detectionBodyColor({ type: "void", sign: -1 });
     // Gövdenin TAMAMI defterde korunan üyelerden ibaretse (hiçbiri bu turda
     // yeniden bulunmadıysa) gövde de soluk çizilir — üye listesi tek kaynak.
@@ -908,12 +1062,23 @@ export function showLiveStructures(scene, detections = [], {
     const staleFade = staleBody
       ? Math.min(...body.members.map((i) => staleFadeFactor(detections[i])))
       : 1;
+    const bodyCue = depthCueFor(body, depthRange);
+    // TEKRAR ARTTIKÇA BELİRGİNLEŞ: her yeni üye parlama ve dolgunluğu artırır;
+    // böylece "buldukça çizim belirginleşir" (uydurma ölçü eklenmez).
+    const emphasis = mergedEmphasis(body.memberCount);
+    // Üyelerin iz güveni de parlaklığa girer: tarama tekrarladıkça gövde oturur.
+    const memberConfidences = (Array.isArray(body.members) ? body.members : [])
+      .map((i) => Number(detections[i]?.tracking?.confidence))
+      .filter((value) => Number.isFinite(value));
+    const maturity = memberConfidences.length
+      ? 0.55 + 0.45 * Math.max(0, Math.min(1, memberConfidences.reduce((sum, value) => sum + value, 0) / memberConfidences.length))
+      : 1;
     const material = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
-      emissiveIntensity: BODY_EMISSIVE * 0.6,
+      emissiveIntensity: BODY_EMISSIVE * (0.6 + 0.6 * emphasis) * maturity,
       transparent: true,
-      opacity: MERGED_BODY_OPACITY * staleFade,
+      opacity: (MERGED_BODY_OPACITY + 0.22 * emphasis) * staleFade * bodyCue.opacity * maturity,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -930,6 +1095,12 @@ export function showLiveStructures(scene, detections = [], {
     });
     mesh.name = `${LIVE_STRUCTURES_NAME}-merged-${index + 1}`;
     const bodyAt = toScene(body.x, body.z);
+    // Vektör boşluk kutusunun İÇİNDEKİ gövdenin footprint çerçevesi çizilmez:
+    // o grup zaten mavi vektör çerçevesiyle gösterilir. Kutu yoksa (vektör
+    // eksik) eski footprint yolu aynen kalır.
+    const vectorBoxes = Array.isArray(host.userData?.vectorGapBoxes) ? host.userData.vectorGapBoxes : [];
+    const insideVectorGap = vectorBoxes.some((box) => bodyAt.x >= box.x0 && bodyAt.x <= box.x1
+      && bodyAt.z >= box.z0 && bodyAt.z <= box.z1);
     mesh.position.set(bodyAt.x, Number(body.y) || 0, bodyAt.z);
     // 3B GÖRSEL ÇERÇEVESİ: birleşik gövde camgöbeği kenar çizgisiyle çizilir.
     // Üyelerin arasında görünmez kalmasın diye kenar ayrı çizgi nesnesidir
@@ -940,19 +1111,27 @@ export function showLiveStructures(scene, detections = [], {
         new THREE.LineBasicMaterial({
           color: MERGED_EDGE_COLOR,
           transparent: true,
-          opacity: staleBody ? 0.45 : 0.95,
+          opacity: staleBody ? 0.45 : 0.85 + 0.15 * emphasis,
         }),
       );
       edges.name = `${mesh.name}-edge`;
       edges.userData = { mergedEdge: true, live: true };
-      mesh.add(edges);
+      if (!insideVectorGap) mesh.add(edges);
     } catch (error) {
       console.warn("[live] birleşik gövde çerçevesi çizilemedi:", error);
     }
     // Seçim kimliği ÜYENİN kendisidir: liste satırı tespit indeksiyle seçer
     // (`livePanel.applySelection`) — gövdeye ikinci bir kimlik şeması yazma.
     const firstMember = Array.isArray(body.members) ? detections[body.members[0]] : null;
-    mesh.userData = { structure: firstMember ?? body, body, merged: true, live: true, highlighted: false, stale: staleBody };
+    mesh.userData = {
+      structure: firstMember ?? body,
+      body,
+      merged: true,
+      live: true,
+      highlighted: false,
+      stale: staleBody,
+      depthCue: bodyCue,
+    };
     recordBaseStyle(mesh);
     group.add(mesh);
     if (body.entrance && Number.isFinite(Number(body.entrance.x))) {
@@ -989,11 +1168,15 @@ export function showLiveStructures(scene, detections = [], {
   // seçim vurgusu değişmez, temizlik `clearLiveStructures`ta birlikte koşar.
   // Bağ çizgileri gövdeyle AYNI sahne uzayında başlar (kopya: kimlik
   // `userData.structure`ta durur, çizgi yalnız konum taşır).
-  const leaderList = list.map((det) => {
+  const leaderList = ordered.map((det) => {
     const at = toScene(det.x, det.z);
-    return { ...det, x: at.x, z: at.z };
+    return { ...det, x: at.x, z: at.z, depthCue: depthCueFor(det, depthRange) };
   });
-  const leaders = buildStructureLeaders(leaderList, { colorFor: detectionBodyColor });
+  // Bağ çizgisi/halka DERİNLİK RAMPASINI taşır (yakın camgöbeği → uzak mor);
+  // ölçülmemiş derinlikte `colorFor` eski tür rengine döner.
+  const leaders = buildStructureLeaders(leaderList, {
+    colorFor: (det) => det.depthCue?.color ?? detectionBodyColor(det),
+  });
   host.add(leaders);
   // HAYALET ÖNERİ: gövdelerin sayısına/sayacına GİRMEZ; ayrı grupta kesikli çizilir.
   showBuildUpProposals(scene, buildUp);

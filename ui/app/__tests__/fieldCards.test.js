@@ -114,8 +114,23 @@ describe("CSS — şerit görünür alana sabit, kartlar dokunulabilir", () => {
     expect(fold).toMatch(/position: fixed;/);
     expect(fold).toMatch(/left: 0;/);
     expect(fold).toMatch(/right: 0;/);
-    expect(fold).toMatch(/bottom: 0;/);
+    expect(fold).toMatch(/bottom: calc\(var\(--saha-action-h\)/);
     expect(fold).toMatch(/z-index: 60;/);
+  });
+
+  it("kayıt eylem çubuğu sabit ve tespit şeridinin altında", () => {
+    expect(html).toContain('id="saha-action-bar"');
+    expect(html).toContain('id="saha-record-actions"');
+    expect(html).toContain('id="saha-record-status"');
+    const bar = ruleFor('body[data-saha="1"] #saha-action-bar:not([hidden])');
+    expect(bar).toMatch(/position: fixed;/);
+    expect(bar).toMatch(/bottom: 0;/);
+    expect(bar).toMatch(/z-index: 80;/);
+    expect(ruleFor('body[data-saha="1"]')).toMatch(/--saha-action-h:\s*3\.6rem;/);
+    // Düğmeler kopyalanmaz: aynı düğümler saha modunda çubuğa taşınır.
+    expect(panel).toContain("mountFieldRecordControls");
+    expect(panel).toContain('$("saha-record-actions")');
+    expect(panel).toContain("button.parentElement !== bar");
   });
 
   it("panel bulanıklığı kapanır — `position: fixed` için containing block", () => {

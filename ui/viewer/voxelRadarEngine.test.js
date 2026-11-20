@@ -233,6 +233,8 @@ describe("voxelRadarEngine", () => {
     updateVoxelRadarUniforms({
       threshold: 0.45,
       zSlice: 3.5,
+      sliceFrom: 3.5,
+      sliceTo: 6.2,
       pointSize: 5.0,
       opacity: 0.6,
       renderMode: VOXEL_MODES.VOLUMETRIC,
@@ -244,12 +246,16 @@ describe("voxelRadarEngine", () => {
 
     expect(u.uThreshold.value).toBe(0.45);
     expect(u.uZSlice.value).toBe(3.5);
+    expect(u.uSliceFrom.value).toBe(3.5);
+    expect(u.uSliceTo.value).toBe(6.2);
     expect(u.uPointSize.value).toBe(5.0);
     expect(u.uOpacity.value).toBe(0.6);
     expect(u.uMode.value).toBe(1.0); // volumetric
 
     expect(state.voxelRadarThreshold).toBe(0.45);
     expect(state.voxelRadarZSlice).toBe(3.5);
+    expect(state.voxelRadarSliceFrom).toBe(3.5);
+    expect(state.voxelRadarSliceTo).toBe(6.2);
     expect(state.voxelRadarMode).toBe(VOXEL_MODES.VOLUMETRIC);
   });
 });

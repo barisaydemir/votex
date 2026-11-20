@@ -107,8 +107,13 @@ export function overlapArea(a, b) {
   return dx > 0 && dz > 0 ? dx * dz : 0;
 }
 
-/** Satırın ayak izi bu turda TARANDI mı? (en az bir hücre kutusunun içinde) */
-function coveredThisPass(detection, { cells = [], frame = null, stepM = 0 } = {}) {
+/**
+ * Satırın ayak izi bu turda TARANDI mı? (en az bir hücre kutusunun içinde)
+ *
+ * İz katmanı AYNI kapsama kuralını okur (`liveDetectionTrack`) — ikinci bir
+ * "taranmadı" tanımı yazılmaz.
+ */
+export function detectionCoveredThisPass(detection, { cells = [], frame = null, stepM = 0 } = {}) {
   const box = detectionBoxOf(detection);
   if (!box || !frame) return null;
   const pad = Math.max(0, Number(stepM) || 0);
@@ -195,7 +200,7 @@ export function updateDetectionLedger(ledger, detections = [], {
       survivors.push(entry);
       continue;
     }
-    const covered = coveredThisPass(entry.detection, { cells, frame, stepM: stepM ?? 0 });
+    const covered = detectionCoveredThisPass(entry.detection, { cells, frame, stepM: stepM ?? 0 });
     // Taranmadıysa (ya da kapsama okunamadıysa) eksik SAYILMAZ: satır korunur.
     if (covered === true) entry.misses = (Number(entry.misses) || 0) + 1;
     if (covered === true && entry.misses >= retractAfter) {

@@ -130,6 +130,8 @@ describe("modül sahiplik kaydı — tek kaynak", () => {
       }
     }
     expect(moduleFoldGroups().legacy).toEqual(["legacy-fold"]);
+    // Tablet bağlantısı HTML'de var; SİSTEM listesinden düşerse kat gizlenir.
+    expect(moduleFoldGroups().sys).toContain("tablet-fold");
     expect(moduleFoldGroups().bilinmeyen).toBeUndefined();
   });
 

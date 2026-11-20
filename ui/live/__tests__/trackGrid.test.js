@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { positionAtRow, trackGridPoints, trackKnots } from "../trackGrid.js";
+
+/** Doğu yönünde düz yürüyüş izi: başlangıç + her `rowsPerStep` satırda bir adım. */
+function straightTrack({ steps = 10, firstRow = 100, rowsPerStep = 20, stepM = 0.65 } = {}) {
+  const points = [{ x: 0, y: 0, step: 0, headingDeg: null }];
+  for (let s = 1; s <= steps; s += 1) {
+    points.push({ x: s * stepM, y: 0, step: s, row: firstRow + (s - 1) * rowsPerStep, headingDeg: 90 });
+  }
+  return { ok: true, points, pathM: steps * stepM, uncertaintyM: 1.5 };
+}
+
+/** Satır: [b, mx, my, mz, hx, hy, hz]. */
+const signalOf = (r) => r[0];
+const vectorOf = (r) => [r[1], r[2], r[3]];
+const headingOf = (r) => [r[4], r[5], r[6]];
+const row = (b, { motion = 0, heading = 245 } = {}) => [b, motion, 0, 0, 0, -heading, 0];
+
+/**
+ * 400 satır: 0–99 baştaki duruş (sağlam zemin), 100–299 yürüyüş,
+ * 300–399 sondaki duruş. `atRow` ile istenen satırlara değer verilir.
+ */
+function recording({ base = 500, atRow = () => null, drift = 0 } = {}) {
+  const rows = [];
+  for (let i = 0; i < 400; i += 1) {
+    const custom = atRow(i);
+    rows.push(custom ?? row(base + drift * (i / 399)));
+  }
+  return rows;
+}
+
+describe("trackGrid — |B| ölçümlerini yürüyüş izine bağlar", () => {
+  it("düğümler: başlangıç satır 0, adımlar kendi satırında; ara satır doğrusal", () => {
+    const knots = trackKnots(straightTrack({ steps: 2 }));
+    expect(knots.map((k) => k.row)).toEqual([0, 100, 120]);
+    expect(positionAtRow(knots, 110).x).toBeCloseTo(0.975, 6);
+    expect(positionAtRow(knots, 5000).x).toBeCloseTo(1.3, 6);
+  });
+
+  it("iz yoksa ya da çok kısaysa ızgara kurmaz, sebebi söyler", () => {
+    expect(trackGridPoints({ rows: recording(), track: null, signalOf }).reason).toContain("adım izi yok");
+    const out = trackGridPoints({ rows: recording(), track: straightTrack({ steps: 1 }), signalOf });
+    expect(out.ok).toBe(false);
+    expect(out.reason).toContain("kısa");
+  });
+
+  it("düşük bölge izin DOĞRU metresine düşer, referansa göre negatif çıkar", () => {
+    // 180–219 satırları = adım 5 (satır 180) – adım 7 (satır 220) ≈ x 3,25–4,55 m.
+    const rows = recording({ atRow: (i) => (i >= 180 && i < 220 ? row(300) : null) });
+    const out = trackGridPoints({
+      rows, track: straightTrack(), signalOf, vectorOf, headingOf, marginM: 0, corridorM: 0,
+    });
+    expect(out.ok).toBe(true);
+    expect(out.stats.referenceSource).toBe("start+end");
+    const low = out.points.filter((p) => p.magnetic < -100);
+    expect(low.length).toBeGreaterThan(0);
+    for (const p of low) {
+      expect(p.x).toBeGreaterThanOrEqual(3.0);
+      expect(p.x).toBeLessThanOrEqual(4.6);
+    }
+    // Sağlam zemin hücreleri referansla aynı → ~0.
+    const start = out.points.find((p) => p.x === 0);
+    expect(Math.abs(start.magnetic)).toBeLessThan(1);
+    expect(out.note).toContain("iz ızgarası");
+    expect(out.note).toContain("±1.5 m");
+  });
+
+  it("taban kayması baş+son duruşla düzeltilir (kayma boşluk sanılmaz)", () => {
+    const rows = recording({ drift: -400 });
+    const out = trackGridPoints({ rows, track: straightTrack(), signalOf, vectorOf, headingOf });
+    expect(out.ok).toBe(true);
+    for (const p of out.points) expect(Math.abs(p.magnetic)).toBeLessThan(60);
+  });
+
+  it("dönme anındaki okumalar (#4–#6 sıçraması) haritaya girmez", () => {
+    const rows = recording({ atRow: (i) => (i >= 200 && i < 210 ? row(-5000, { motion: 600 }) : null) });
+    const out = trackGridPoints({ rows, track: straightTrack(), signalOf, vectorOf, headingOf });
+    expect(out.stats.motionDropped).toBe(10);
+    for (const p of out.points) expect(p.magnetic).toBeGreaterThan(-100);
+    expect(out.note).toContain("10 dönme okuması atıldı");
+  });
+
+  it("pusula sapması = metal: o okumalar boşluk değerine karışmaz", () => {
+    // Çelik yakını: |B| düşüyor AMA pusula büyüklüğü %40 artıyor.
+    const rows = recording({ atRow: (i) => (i >= 240 && i < 300 ? row(-4000, { heading: 345 }) : null) });
+    const out = trackGridPoints({ rows, track: straightTrack(), signalOf, vectorOf, headingOf });
+    expect(out.ok).toBe(true);
+    expect(out.stats.metalCount).toBe(60);
+    expect(out.metalPoints.length).toBeGreaterThan(0);
+    for (const p of out.points) expect(p.magnetic).toBeGreaterThan(-100);
+    expect(out.note).toContain("metal");
+  });
+
+  it("referans duruşu yoksa kayıt medyanına düşer ve bunu yazar", () => {
+    const rows = recording().slice(100, 300);
+    const track = straightTrack({ firstRow: 0 });
+    const out = trackGridPoints({ rows, track, signalOf });
+    expect(out.ok).toBe(true);
+    expect(out.stats.referenceSource).toBe("median");
+    expect(out.note).toContain("referans duruşu YOK");
+  });
+
+  it("koridor: düz hattın iki yanı ±1 m doldurulur, düzenli 0,5 m kafeste", () => {
+    const rows = recording({ atRow: (i) => (i >= 180 && i < 220 ? row(300) : null) });
+    const out = trackGridPoints({ rows, track: straightTrack(), signalOf, vectorOf, headingOf });
+    expect(out.stats.corridorCells).toBeGreaterThan(0);
+    const ys = [...new Set(out.points.map((p) => p.y))].sort((a, b) => a - b);
+    expect(ys.length).toBe(5); // hat + iki yanda 2'şer hücre
+    for (const p of out.points) {
+      expect(((p.x - 1) / 0.5) % 1).toBeCloseTo(0, 6);
+    }
+    // Düşük bölge koridorda da düşük kalır (yan hücreler ölçülen hücreden beslenir).
+    const filledLow = out.points.filter((p) => p.filled && p.magnetic < -100);
+    expect(filledLow.length).toBeGreaterThan(0);
+    expect(out.note).toContain("koridor");
+  });
+
+  it("noktalar satır damgalı ve ilk ziyaret sırasında; kenar payından başlar", () => {
+    const out = trackGridPoints({ rows: recording(), track: straightTrack(), signalOf, marginM: 1 });
+    const rowsOf = out.points.map((p) => p.row);
+    expect([...rowsOf].sort((a, b) => a - b)).toEqual(rowsOf);
+    expect(Math.min(...out.points.map((p) => p.x))).toBeCloseTo(1, 6);
+    expect(out.frame.widthM).toBeGreaterThan(Math.max(...out.points.map((p) => p.x)));
+  });
+});

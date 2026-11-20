@@ -262,12 +262,25 @@ describe("structureMeshes — orantı ölçülen kalır", () => {
     expect(jar.y).toBeGreaterThan(0.4);
   });
 
-  it("oda-mezar duvarlı hacim (dolu kutu değil)", () => {
+  it("oda-mezar duvarlı hacim (dolu kutu değil) ve ÇAPADA ORTALI", () => {
     const room = buildStructureMesh({ shape: "tombRoom", widthM: 3.2, lengthM: 2.8, material: material() });
     const size = bboxOf(room);
     expect(size.x).toBeCloseTo(3.2, 2);
     expect(size.z).toBeCloseTo(2.8, 2);
     expect(room.children.length).toBe(5); // 4 duvar + taban
+    // Çapa gövdenin MERKEZİ: tamamı çapanın altında kalmaz (aşağı sarkma yok).
+    const box = new THREE.Box3().setFromObject(room);
+    expect(Math.abs((box.min.y + box.max.y) / 2)).toBeLessThan(0.02);
+    expect(box.min.y).toBeCloseTo(-box.max.y, 2);
+  });
+
+  it("tünel/oda yüksekliği ÖLÇÜLEN kısa kenara bağlı (1 m tünel 2 m yüksek değil)", () => {
+    // Ölçülen en/boy DEĞİŞMEZ; yalnız gösterim yüksekliği kısa kenarın 1,5 katı.
+    expect(nominalHeightFor("tunnel", { widthM: 1, lengthM: 6 }).heightM).toBeCloseTo(1.5, 6);
+    expect(nominalHeightFor("tombRoom", { widthM: 0.8, lengthM: 3 }).heightM).toBeCloseTo(1.2, 6);
+    // Gerçek mimari ölçüde tür yüksekliği korunur.
+    expect(nominalHeightFor("tunnel", { widthM: 2.4, lengthM: 6 }).heightM).toBeCloseTo(2, 6);
+    expect(nominalHeightFor("tombRoom", { widthM: 3.2, lengthM: 2.8 }).heightM).toBeCloseTo(1.8, 6);
   });
 
   it("tünel D-KEMER olarak çizilir (silindir değil) ve boyu ölçülen", () => {
@@ -295,6 +308,26 @@ describe("structureMeshes — orantı ölçülen kalır", () => {
     const frame = tunnelFrame({ widthM: 2, lengthM: 7 });
     expect(frame.fromSegment).toBe(false);
     expect(frame.len).toBeCloseTo(7, 6);
+  });
+
+  it("küçük ayak izli metal sütun değil: yükseklik kısa kenarla sınırlı", () => {
+    // Canlı ızgarada 1–2 hücrelik tespitler: 0,1 × 0,3 m. Eski 0,3 m taban
+    // gövdeyi 3 kat dikey çiziyordu; yeni kural en fazla 1,5 × kısa kenar.
+    expect(nominalHeightFor("metal", { widthM: 0.1, lengthM: 0.3 }).heightM).toBeCloseTo(0.15, 6);
+    const small = bboxOf(buildStructureMesh({
+      shape: "metal", widthM: 0.1, lengthM: 0.3, material: material(),
+    }));
+    expect(small.x).toBeCloseTo(0.1, 6);
+    expect(small.z).toBeCloseTo(0.3, 6);
+    expect(small.y).toBeCloseTo(0.15, 6);
+    expect(small.y).toBeLessThanOrEqual(0.2);
+    // Ölçülen ayak izi korunur; büyük gövde eski oranında kalır.
+    const large = bboxOf(buildStructureMesh({
+      shape: "metal", widthM: 2, lengthM: 1.2, material: material(),
+    }));
+    expect(large.x).toBeCloseTo(2, 2);
+    expect(large.z).toBeCloseTo(1.2, 2);
+    expect(large.y).toBeCloseTo(1.2, 2);
   });
 
   it("metal gövdesi sınıfa göre ayrışır (değerli kompakt, oksitlenmiş haleli)", () => {
@@ -374,6 +407,10 @@ describe("structureMeshes — orantı ölçülen kalır", () => {
     const hostedGroup = new THREE.Group();
     drawStructures(hostedGroup, [detection({ independent: false })], 30);
     expect(hostedGroup.children).toHaveLength(2); // gövde + sürekli halka
+  });
+
+  it("bilinmeyen tür de küçük ayak izinde yassı kalır (sütun değil)", () => {
+    expect(nominalHeightFor("unknown", { widthM: 0.1, lengthM: 0.3 }).heightM).toBeCloseTo(0.15, 6);
   });
 
   it("bilinmeyen tür ölçülen kutu kalır (büyütülmez)", () => {

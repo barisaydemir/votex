@@ -183,7 +183,10 @@ pub fn clean_field_roles(
     // `b_mag`: tek kanallı |B| (üç eksen yerine tek büyüklük gönderen cihaz).
     // Liste `ui/device/fieldRoles.js` ile AYNI olmak zorunda — biri eksik kalırsa
     // panelde seçilen rol kaydedilirken "Bilinmeyen alan rolü" hatası verir.
-    const ALLOWED: [&str; 8] = ["x_pos", "y_pos", "bx", "by", "bz", "b_mag", "value", "z_pos"];
+    const ALLOWED: [&str; 16] = [
+        "x_pos", "y_pos", "bx", "by", "bz", "b_mag", "value", "z_pos",
+        "raw", "tilt_x", "tilt_y", "heading_x", "heading_y", "heading_z", "lidar", "constant",
+    ];
     let mut clean = std::collections::HashMap::new();
     for (role, field) in roles {
         if !ALLOWED.contains(&role.as_str()) {
@@ -194,6 +197,32 @@ pub fn clean_field_roles(
             continue;
         }
         clean.insert(role, field.to_string());
+    }
+    Ok(clean)
+}
+
+/// TANIM rolü serbest etiketlerini doğrular.
+///
+/// Yalnız `canonical: null` roller etiket taşır (`raw` · `tilt_x` … `constant`).
+/// Etiket SÜTUN ADI DEĞİLDİR: veri hattına yazılmaz, yalnız operatörün okuduğu
+/// addır. Boş etiket atılır; bilinmeyen/veri hattı rolü REDDEDİLİR.
+pub fn clean_role_labels(
+    labels: std::collections::HashMap<String, String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    const ALLOWED: [&str; 8] = [
+        "raw", "tilt_x", "tilt_y", "heading_x", "heading_y", "heading_z", "lidar", "constant",
+    ];
+    const MAX_CHARS: usize = 48;
+    let mut clean = std::collections::HashMap::new();
+    for (role, label) in labels {
+        if !ALLOWED.contains(&role.as_str()) {
+            return Err(format!("Etiket taşıyamayan alan rolü: {role}"));
+        }
+        let label = label.trim();
+        if label.is_empty() {
+            continue;
+        }
+        clean.insert(role, label.chars().take(MAX_CHARS).collect());
     }
     Ok(clean)
 }
@@ -233,6 +262,7 @@ pub fn clean_device_profile(
     Ok(crate::app_settings::DeviceProfile {
         label: profile.label.trim().to_string(),
         roles: clean_field_roles(profile.roles)?,
+        role_labels: clean_role_labels(profile.role_labels)?,
         unit,
         field_width_m: profile
             .field_width_m
@@ -248,6 +278,7 @@ pub fn clean_device_profile(
 pub fn device_profile_is_empty(profile: &crate::app_settings::DeviceProfile) -> bool {
     profile.label.is_empty()
         && profile.roles.is_empty()
+        && profile.role_labels.is_empty()
         && profile.unit.is_empty()
         && profile.field_width_m.is_none()
         && profile.field_length_m.is_none()
@@ -659,6 +690,25 @@ mod tests {
     }
 
     #[test]
+    fn tanim_rolleri_ve_serbest_etiket_kabul_edilir() {
+        let roles = clean_field_roles(map(&[("raw", "#1"), ("lidar", "#10"), ("tilt_x", "#2")]))
+            .expect("tanım rolleri kabul edilmeli");
+        assert_eq!(roles.get("raw").map(String::as_str), Some("#1"));
+        assert_eq!(roles.get("lidar").map(String::as_str), Some("#10"));
+
+        let labels = clean_role_labels(map(&[("raw", "  Sağ alt sensör  "), ("constant", "")]))
+            .expect("serbest etiket kabul edilmeli");
+        assert_eq!(labels.get("raw").map(String::as_str), Some("Sağ alt sensör"));
+        assert!(!labels.contains_key("constant"), "boş etiket yazılmaz");
+    }
+
+    #[test]
+    fn veri_hatti_rolune_etiket_yazilamaz() {
+        let err = clean_role_labels(map(&[("bx", "Manyetik")])).unwrap_err();
+        assert!(err.contains("Etiket taşıyamayan"), "{err}");
+    }
+
+    #[test]
     fn bos_esleme_gecerlidir_kaydi_siler() {
         assert!(clean_field_roles(HashMap::new()).unwrap().is_empty());
         assert!(clean_field_roles(map(&[("bx", "  ")])).unwrap().is_empty());
@@ -668,6 +718,7 @@ mod tests {
         crate::app_settings::DeviceProfile {
             label: "  Votex 12 kanallı  ".to_string(),
             roles: map(fields),
+            role_labels: HashMap::new(),
             unit: unit.to_string(),
             field_width_m: w,
             field_length_m: l,
@@ -677,18 +728,28 @@ mod tests {
 
     #[test]
     fn profil_dogrulanir_ve_kirpilir() {
-        let clean = clean_device_profile(profile(
+        let mut input = profile(
             &[("x_pos", " #2 "), ("y_pos", "#3"), ("bx", "#4"), ("by", "#5"), ("bz", "#6")],
             " CM ",
             Some(4.0),
             Some(3.0),
-        ))
+        );
+        input.role_labels = map(&[("raw", " Ham kanal ")]);
+        let clean = clean_device_profile(input)
         .expect("geçerli profil kabul edilmeli");
         assert_eq!(clean.label, "Votex 12 kanallı");
         assert_eq!(clean.unit, "cm");
         assert_eq!(clean.roles.get("x_pos").map(String::as_str), Some("#2"));
+        assert_eq!(clean.role_labels.get("raw").map(String::as_str), Some("Ham kanal"));
         assert_eq!(clean.field_width_m, Some(4.0));
         assert_eq!(clean.field_length_m, Some(3.0));
+        // Panel profili JSON olarak kaydedip yeniden yükler: camelCase alan
+        // adı (`roleLabels`) ve serbest etiket korunmalı.
+        let json = serde_json::to_string(&clean).expect("profil JSON'a yazılmalı");
+        assert!(json.contains("\"roleLabels\""), "{json}");
+        let loaded: crate::app_settings::DeviceProfile =
+            serde_json::from_str(&json).expect("profil JSON'dan okunmalı");
+        assert_eq!(loaded.role_labels.get("raw").map(String::as_str), Some("Ham kanal"));
     }
 
     #[test]
@@ -715,6 +776,9 @@ mod tests {
     fn bos_profil_kaydi_siler() {
         let empty = crate::app_settings::DeviceProfile::default();
         assert!(device_profile_is_empty(&empty));
+        let mut labels_only = crate::app_settings::DeviceProfile::default();
+        labels_only.role_labels = map(&[("raw", "Özel kanal")]);
+        assert!(!device_profile_is_empty(&labels_only), "etiket tek başına da kayıttır");
         assert!(!device_profile_is_empty(&profile(&[("bx", "#4")], "", None, None)));
     }
 

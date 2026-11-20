@@ -7,6 +7,7 @@ import {
   isRoleMapComplete,
   missingRoleIds,
   normaliseFieldRoles,
+  normaliseRoleLabels,
   resolveFieldColumn,
   roleLabel,
   rolesAssignmentText,
@@ -53,9 +54,42 @@ describe('eşleme doğrulama', () => {
       'Manyetik |B| (tek kanal)',
       'Ölçüm değeri',
       'Konum Z',
+      'Ham / Genel kanal',
+      'Eğim X',
+      'Eğim Y',
+      'Yön X',
+      'Yön Y',
+      'Yön Z',
+      'Lidar / Ham sensör',
+      'Sabit / Rezerve',
     ]);
     expect(roleLabel('bz')).toBe('Manyetik Bz');
+    expect(roleLabel('raw')).toBe('Ham / Genel kanal');
     expect(roleLabel('yok')).toBe('yok');
+  });
+
+  it('serbest etiket yalnız tanım rollerinde tutulur; veri hattına yazılmaz', () => {
+    const labels = normaliseRoleLabels({
+      raw: '  Sağ alt sensör  ',
+      tilt_x: 'Eğim özel',
+      bx: 'bu etiket değil',
+      tuhaf: 'x',
+      lidar: '   ',
+    });
+    expect(labels).toEqual({ raw: 'Sağ alt sensör', tilt_x: 'Eğim özel' });
+    // Etiket rol eşlemesini DEĞİŞTİRMEZ.
+    const { roles } = normaliseFieldRoles({ bx: '#4', raw: '#1' });
+    expect(roles).toEqual({ bx: '#4', raw: '#1' });
+    expect(roles).not.toHaveProperty('raw_label');
+  });
+
+  it('tanım rolü veri hattı rolüyle aynı kanalı paylaşabilir; iki veri rolü paylaşamaz', () => {
+    const shared = normaliseFieldRoles({ x_pos: '#2', tilt_x: '#2', tilt_y: '#3' });
+    expect(shared.problems).toEqual([]);
+    expect(shared.roles).toMatchObject({ x_pos: '#2', tilt_x: '#2', tilt_y: '#3' });
+    const clash = normaliseFieldRoles({ bx: '#4', by: '#4' });
+    expect(clash.roles).toEqual({ bx: '#4' });
+    expect(clash.problems[0].reason).toContain('aynı alan');
   });
 });
 
@@ -109,6 +143,19 @@ describe('sütuna uygulama', () => {
     expect(out.columns).toEqual(['x', 'y', 'z']);
     expect(out.missing.map((m) => m.role)).toEqual(['x_pos', 'y_pos', 'bx', 'by', 'bz']);
   });
+
+  it('tanım rolleri yalnız doğrulanır; sütun adını değiştirmez', () => {
+    const fields = Array.from({ length: 12 }, (_, i) => `#${i + 1}`);
+    const out = applyFieldRoles(fields, {
+      ...FULL, x_pos: '#2', y_pos: '#3', bx: '#4', by: '#5', bz: '#6',
+      tilt_x: '#2', heading_x: '#7', lidar: '#10', constant: '#11',
+    });
+    expect(out.ok).toBe(true);
+    expect(out.columns[1]).toBe('x_coords');
+    expect(out.columns[6]).toBe('#7');
+    expect(out.columns[9]).toBe('#10');
+    expect(out.columns[10]).toBe('#11');
+  });
 });
 
 describe('akışla uyum ve metinler', () => {
@@ -120,7 +167,7 @@ describe('akışla uyum ve metinler', () => {
 
   it('durum metni eksik ve kayan alanı adıyla yazar', () => {
     const partial = rolesStatusText({ roles: { bx: 'x', by: 'y' }, inventoryNames: ['x', 'y'] });
-    expect(partial).toContain('2/8 rol eşlendi');
+    expect(partial).toContain(`2/${FIELD_ROLES.length} rol eşlendi`);
     expect(partial).toContain('eksik: Konum X, Konum Y, Manyetik Bz');
     expect(partial).not.toContain('akışta yok');
 
@@ -137,6 +184,11 @@ describe('akışla uyum ve metinler', () => {
       'Konum X ← px · Konum Y ← py · Manyetik Bx ← x · Manyetik By ← y · Manyetik Bz ← z'
     );
     expect(rolesAssignmentText({})).toBe('');
+    expect(rolesAssignmentText({ raw: '#1' }, { raw: 'Sağ alt sensör' })).toBe(
+      'Sağ alt sensör ← #1'
+    );
+    // Veride olmayan özel kanal: yalnız etiket, sütun adı yok.
+    expect(rolesAssignmentText({}, { raw: 'Özel kanal' })).toBe('Özel kanal (etiket)');
   });
 
   it('cihaz anahtarı taşıma + ad; ad yoksa boş (kaydedilmez)', () => {

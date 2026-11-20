@@ -835,3 +835,75 @@ export function createMagneticSurface(
   };
   return mesh;
 }
+
+/**
+ * Yalnız DÜŞÜK ALAN hücrelerini kaplayan düz mavi katman.
+ *
+ * Neden ayrı: CANLI 3D'nin varsayılan görünümü "3B Prob & Radar"dır ve o
+ * kipte manyetik yüzey hiç kurulmaz (`liveScene.updateLiveScene`). Mavi
+ * düşük-alan boyaması yüzeyin İÇİNDE olduğu için radar görünümünde boşluklar
+ * görünmüyordu. Bu katman yüzeyden bağımsızdır: eşiğin altındaki her hücrenin
+ * ayak izi kadar mavi dörtgen çizer; eşik/renk YİNE çağırandan gelir (ikinci
+ * bir ölçek yazılmaz).
+ *
+ * @param {Array} cells — seyrek grid ({gx,gy,magnetic|nT})
+ * @param {number|{widthM?:number, lengthM?:number}} [frameLike=30]
+ * @param {number} [gridRes=0]
+ * @param {{lowThreshold?:number|null, lowColor?:Array<number>|null, liftM?:number}} [options]
+ * @returns {THREE.Mesh|null} düşük hücre yoksa `null` (uydurma katman yok)
+ */
+export function createLowFieldOverlay(
+  cells = [],
+  frameLike = 30,
+  gridRes = 0,
+  { lowThreshold = null, lowColor = null, liftM = 0.14 } = {},
+) {
+  const limit = Number.isFinite(Number(lowThreshold)) && lowThreshold !== null
+    ? Number(lowThreshold)
+    : null;
+  const rgb = Array.isArray(lowColor) && lowColor.length === 3 ? lowColor : null;
+  if (limit === null || rgb === null) return null;
+  const { res, values, filled } = densifyGrid(cells, gridRes);
+  const { widthM, lengthM } = normaliseFrame(frameLike, { fallbackM: 30 });
+  const halfW = widthM / 2;
+  const halfL = lengthM / 2;
+  const stepW = widthM / res;
+  const stepL = lengthM / res;
+  const positions = [];
+  const indices = [];
+  const lift = Number.isFinite(Number(liftM)) ? Number(liftM) : 0.14;
+  let lowCells = 0;
+  for (let iy = 0; iy < res; iy += 1) {
+    for (let ix = 0; ix < res; ix += 1) {
+      const i = iy * res + ix;
+      if (filled[i] !== 1 || !(Number(values[i]) <= limit)) continue;
+      const x0 = -halfW + ix * stepW;
+      const x1 = x0 + stepW;
+      const z0 = -halfL + iy * stepL;
+      const z1 = z0 + stepL;
+      const base = positions.length / 3;
+      positions.push(
+        x0, lift, z0,
+        x1, lift, z0,
+        x1, lift, z1,
+        x0, lift, z1,
+      );
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      lowCells += 1;
+    }
+  }
+  if (!lowCells) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  const mat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(rgb[0], rgb[1], rgb[2]),
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.userData.lowFieldOverlay = { cells: lowCells, threshold: limit, res };
+  return mesh;
+}

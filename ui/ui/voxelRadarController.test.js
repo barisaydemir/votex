@@ -9,6 +9,7 @@ import {
   radarDataPose,
   radarDepthRange,
   radarFitPose,
+  resetRadarFieldSlice,
   syncVoxelRadarDepth,
   syncVoxelRadarPosition,
   syncVoxelRadarUi,
@@ -19,17 +20,27 @@ import {
   addVoxelRadar,
   isVoxelRadarActive,
   removeVoxelRadar,
+  VOXEL_ANOMALY_NAME,
+  VOXEL_ANOMALY_OUTLINE_NAME,
   VOXEL_MODES,
+  VOXEL_POINTS_NAME,
   VOXEL_POSITION_TRACK_NAME,
 } from "../viewer/voxelRadarEngine.js";
+import {
+  TRACK_RETRACT_PASSES,
+  createDetectionTracker,
+  updateDetectionTracker,
+} from "../live/liveDetectionTrack.js";
 import { bindLegacyVisualizationToggles } from "./legacyVisualizationController.js";
 
 function makeMockElement(id = "") {
   const listeners = new Map();
   const classes = new Set();
   const attrs = new Map();
+  const children = [];
+  let html = "";
 
-  return {
+  const el = {
     id,
     dataset: {},
     style: {},
@@ -61,6 +72,14 @@ function makeMockElement(id = "") {
     appendChild: function (child) {
       if (child) child.parentElement = this;
     },
+    querySelectorAll: (selector) => (
+      selector === ".radar-depth-band"
+        ? children.filter((child) => child.classList.contains("radar-depth-band"))
+        : []
+    ),
+    closest: (selector) => (
+      selector === ".radar-depth-band" && classes.has("radar-depth-band") ? el : null
+    ),
     click: function () {
       const list = listeners.get("click") || [];
       list.forEach((fn) => fn({ target: this }));
@@ -70,6 +89,35 @@ function makeMockElement(id = "") {
       list.forEach((fn) => fn({ target: this, ...event }));
     },
   };
+
+  // `syncRadarFieldControls` düğmeleri innerHTML ile basar. Test DOM'u gerçek
+  // tarayıcı gibi davransın diye yalnız üretimdeki `.radar-depth-band`
+  // düğmelerini ayrıştırır; böylece tıklama olayı GERÇEK düğüm hedefiyle koşar.
+  Object.defineProperty(el, "innerHTML", {
+    get: () => html,
+    set: (value) => {
+      html = String(value ?? "");
+      children.length = 0;
+      for (const match of html.matchAll(/<button\b([^>]*)>/g)) {
+        const attrsText = match[1];
+        if (!/class="[^"]*radar-depth-band[^"]*"/.test(attrsText)) continue;
+        const child = makeMockElement(`radar-depth-band-${children.length}`);
+        child.classList.add("radar-depth-band");
+        const data = {};
+        for (const dataMatch of attrsText.matchAll(/data-([a-z-]+)="([^"]*)"/g)) {
+          data[dataMatch[1].replace(/-([a-z])/g, (_, ch) => ch.toUpperCase())] = dataMatch[2];
+        }
+        child.dataset = data;
+        const pressed = /aria-pressed="([^"]*)"/.exec(attrsText)?.[1];
+        if (pressed !== undefined) child.setAttribute("aria-pressed", pressed);
+        // Tarayıcıdaki gibi tıklama, olayı üstteki bağlayıcı kapsayıcıya taşır.
+        child.click = () => el.dispatchEvent({ type: "click", target: child });
+        children.push(child);
+      }
+    },
+  });
+
+  return el;
 }
 
 describe("voxelRadarController", () => {
@@ -94,7 +142,9 @@ describe("voxelRadarController", () => {
     };
     state.voxelRadarVisible = false;
 
+    const body = makeMockElement("body");
     vi.stubGlobal("document", {
+      body,
       getElementById: (id) => elements[id] || null,
     });
 
@@ -126,6 +176,13 @@ describe("voxelRadarController", () => {
       "cam-voxel-side": makeMockElement("cam-voxel-side"),
       "radar-layer-toggle": makeMockElement("radar-layer-toggle"),
       "radar-status": makeMockElement("radar-status"),
+      "radar-panel": makeMockElement("radar-panel"),
+      "radar-field-controls": makeMockElement("radar-field-controls"),
+      "radar-field-focus": makeMockElement("radar-field-focus"),
+      "radar-field-slice-status": makeMockElement("radar-field-slice-status"),
+      "radar-depth-scale-range": makeMockElement("radar-depth-scale-range"),
+      "radar-depth-scale-bands": makeMockElement("radar-depth-scale-bands"),
+      "radar-depth-all": makeMockElement("radar-depth-all"),
       "placeholder": makeMockElement("placeholder"),
       "viewer": makeMockElement("viewer"),
     };
@@ -140,6 +197,9 @@ describe("voxelRadarController", () => {
 
   afterEach(() => {
     removeVoxelRadar();
+    const body = globalThis.document?.body;
+    if (body?.dataset) delete body.dataset.saha;
+    resetRadarFieldSlice({ get });
     state.scene = null;
   });
 
@@ -199,6 +259,125 @@ describe("voxelRadarController", () => {
     expect(isVoxelRadarActive()).toBe(false);
     expect(elements["stage-voxel-radar-hud"].hidden).toBe(true);
     expect(elements["radar-layer-toggle"].textContent).toBe("Katmanı aç");
+  });
+
+  it("saha dilim düğmesi tıklaması shader aralığını kurar, odak sınıfını yönetir", () => {
+    const body = globalThis.document.body;
+    body.dataset.saha = "1";
+    state.voxelRadarSource = "live";
+    state.voxelRadarFrame = null;
+    state.voxelRadarDepthCells = [
+      { x: 0.4, y: 0.4, depth: 0.7, magnetic: 10 },
+      { x: 0.8, y: 0.7, depth: 1.2, magnetic: 20 },
+      { x: 1.2, y: 1.0, depth: 2.0, magnetic: 30 },
+      { x: 1.6, y: 1.3, depth: 3.4, magnetic: 40 },
+    ];
+    state.voxelRadarAnomalies = [];
+    state.voxelRadarMode = VOXEL_MODES.POINTCLOUD;
+    state.voxelRadarZSlice = 0;
+    state.voxelRadarSliceFrom = 0;
+    state.voxelRadarSliceTo = 0;
+
+    bindVoxelRadarControls({ get });
+    elements["radar-layer-toggle"].click();
+
+    const panel = elements["radar-panel"];
+    const controls = elements["radar-field-controls"];
+    const bandsEl = elements["radar-depth-scale-bands"];
+    expect(controls.hidden).toBe(false);
+    expect(panel.classList.contains("radar-focus")).toBe(true);
+    expect(body.classList.contains("radar-field-focus")).toBe(true);
+
+    const bands = bandsEl.querySelectorAll(".radar-depth-band");
+    expect(bands.length).toBeGreaterThan(1);
+    const band = bands[0];
+    const fromM = Number(band.dataset.from);
+    const toM = Number(band.dataset.to);
+    expect(fromM).toBeCloseTo(0.7, 6);
+    expect(toM).toBeGreaterThan(fromM);
+
+    // GERÇEK tıklama yolu: düğme tıklanır, olay kapsayıcıya yükselir.
+    band.click();
+
+    const points = state.scene.getObjectByName(VOXEL_POINTS_NAME);
+    const uniforms = points.material.uniforms;
+    expect(uniforms.uMode.value).toBe(2); // slicer
+    expect(uniforms.uSliceFrom.value).toBeCloseTo(fromM, 6);
+    expect(uniforms.uSliceTo.value).toBeCloseTo(toM, 6);
+    expect(state.voxelRadarMode).toBe(VOXEL_MODES.SLICER);
+    expect(state.voxelRadarSliceFrom).toBeCloseTo(fromM, 6);
+    expect(state.voxelRadarSliceTo).toBeCloseTo(toM, 6);
+    expect(band.getAttribute("aria-pressed")).toBe("true");
+    expect(elements["radar-field-slice-status"].textContent).toBe(
+      `dilim: ${fromM.toFixed(1)}–${toM.toFixed(1)} m`,
+    );
+
+    // Odak sınıfı düğmeyle kalkar ve geri gelir; masaüstü sınıfı yok.
+    elements["radar-field-focus"].click();
+    expect(panel.classList.contains("radar-focus")).toBe(false);
+    expect(body.classList.contains("radar-field-focus")).toBe(false);
+    expect(elements["radar-field-focus"].getAttribute("aria-pressed")).toBe("false");
+    elements["radar-field-focus"].click();
+    expect(panel.classList.contains("radar-focus")).toBe(true);
+    expect(body.classList.contains("radar-field-focus")).toBe(true);
+    expect(elements["radar-field-focus"].getAttribute("aria-pressed")).toBe("true");
+
+    // "Tüm derinlik" aralığı ve slicer modunu birlikte sıfırlar.
+    elements["radar-depth-all"].click();
+    expect(uniforms.uMode.value).toBe(0);
+    expect(uniforms.uSliceFrom.value).toBe(0);
+    expect(uniforms.uSliceTo.value).toBe(0);
+    expect(state.voxelRadarMode).toBe(VOXEL_MODES.POINTCLOUD);
+    expect(elements["radar-field-slice-status"].textContent).toBe("dilim: tüm derinlik");
+  });
+
+  it("saha dilimi ayak izi ve derinlik çubuklarını da seçilen aralığa süzer", () => {
+    const body = globalThis.document.body;
+    body.dataset.saha = "1";
+    state.voxelRadarSource = "live";
+    state.voxelRadarFrame = { widthM: 6, lengthM: 4 };
+    state.voxelRadarDepthCells = [
+      { x: 0.4, y: 0.4, depth: 0.7, magnetic: 10 },
+      { x: 0.8, y: 0.7, depth: 1.0, magnetic: 20 },
+      { x: 1.2, y: 1.0, depth: 3.0, magnetic: 30 },
+      { x: 1.6, y: 1.3, depth: 3.4, magnetic: 40 },
+    ];
+    state.voxelRadarAnomalies = [
+      { type: "metal", x: 0, y: -1, z: 0, widthM: 1, lengthM: 1, depth: 1, depthKnown: true },
+      { type: "metal", x: 1, y: -3, z: 0, widthM: 1, lengthM: 1, depth: 3, depthKnown: true },
+    ];
+    state.voxelRadarMode = VOXEL_MODES.POINTCLOUD;
+    state.voxelRadarZSlice = 0;
+    state.voxelRadarSliceFrom = 0;
+    state.voxelRadarSliceTo = 0;
+
+    bindVoxelRadarControls({ get });
+    elements["radar-layer-toggle"].click();
+
+    const outlinePositions = () => {
+      const mesh = state.scene.getObjectByName(VOXEL_ANOMALY_OUTLINE_NAME);
+      return mesh?.geometry?.attributes?.position?.count ?? 0;
+    };
+    // İki tespit × 10 köşe = 20.
+    expect(outlinePositions()).toBe(20);
+
+    const bands = elements["radar-depth-scale-bands"].querySelectorAll(".radar-depth-band");
+    const first = bands[0];
+    expect(Number(first.dataset.from)).toBeCloseTo(0.7, 6);
+    expect(Number(first.dataset.to)).toBeLessThan(3);
+    first.click();
+
+    // Seçilen dilimde yalnız 1 m'lik tespit kalır: ayak izi + çubuk 10 köşe.
+    expect(outlinePositions()).toBe(10);
+    expect(state.scene.getObjectByName(VOXEL_ANOMALY_NAME).geometry.attributes.position.count).toBe(1);
+
+    // "Tüm derinlik": aralık kalkar, iki ayak izi geri gelir.
+    elements["radar-depth-all"].click();
+    expect(outlinePositions()).toBe(20);
+
+    state.voxelRadarAnomalies = [];
+    state.voxelRadarDepthCells = [];
+    state.voxelRadarFrame = null;
   });
 
   it("legacy görselleştirme kurulumu katman düğmesini ikinci kez bağlamaz", () => {
@@ -319,7 +498,165 @@ describe("syncVoxelRadarDepth — derinlik hücreleri kaybolmaz", () => {
     expect(state.voxelRadarCenter).toEqual({ xM: 5.41, yM: 0.985 });
     syncVoxelRadarDepth(null);
   });
+
+  it("manyetik anomali hücresi 48 tur korunur; tek karelik yokluk düşürmez, kalıcı kayıpta 49. turda düşer", () => {
+    state.voxelRadarSource = "live";
+    const analysis = (cells) => ({
+      depth: { depthGrid: cells },
+      detections: [],
+      frame: { widthM: 4, lengthM: 4 },
+    });
+    const anomaly = { gx: 1, gy: 0, depth: 4.2, magnetic: 180 };
+    // Ölçülen anomali + kapsama sınırını taşıyan iki komşu hücre.
+    syncVoxelRadarDepth(analysis([{ gx: 0, gy: 0, depth: 1 }, anomaly, { gx: 2, gy: 0, depth: 2 }]), { reset: true });
+    expect(state.voxelRadarDepthCells.some((cell) => cell.gx === 1 && cell.gy === 0 && cell.depth === 4.2)).toBe(true);
+
+    // 48 tur: anomali hücresi ÖLÇÜLMEDİ ama kapsama içinde; derinlik korunur.
+    for (let i = 0; i < 48; i += 1) {
+      syncVoxelRadarDepth(analysis([{ gx: 0, gy: 0, depth: 1 }, { gx: 2, gy: 0, depth: 2 }]));
+    }
+    const held = state.voxelRadarDepthCells.find((cell) => cell.gx === 1 && cell.gy === 0);
+    expect(held).toBeTruthy();
+    expect(held.depth).toBe(4.2);
+    expect(held.radarLedger.stale).toBe(true);
+    expect(held.radarLedger.misses).toBe(48);
+    expect(state.voxelRadarStaleCount).toBe(1);
+
+    // 49. eksik tur: gerçek/kalıcı kayıp sayılır ve hücre düşer.
+    syncVoxelRadarDepth(analysis([{ gx: 0, gy: 0, depth: 1 }, { gx: 2, gy: 0, depth: 2 }]));
+    expect(state.voxelRadarDepthCells.some((cell) => cell.gx === 1 && cell.gy === 0)).toBe(false);
+
+    // Yeniden ölçülürse TAZE hücre olarak döner (eski derinlik taşınmaz).
+    syncVoxelRadarDepth(analysis([{ gx: 0, gy: 0, depth: 1 }, { gx: 1, gy: 0, depth: 6.5 }, { gx: 2, gy: 0, depth: 2 }]));
+    const fresh = state.voxelRadarDepthCells.find((cell) => cell.gx === 1 && cell.gy === 0);
+    expect(fresh.depth).toBe(6.5);
+    expect(fresh.radarLedger.stale).toBe(false);
+    syncVoxelRadarDepth(null);
+  });
 });
+describe("syncVoxelRadarDepth — temas kalıcılığı", () => {
+  beforeEach(() => {
+    state.scene = new THREE.Scene();
+    state.camera = new THREE.PerspectiveCamera();
+    state.controls = { target: new THREE.Vector3(), update: () => false };
+    state.voxelRadarVisible = false;
+  });
+
+  afterEach(() => {
+    removeVoxelRadar();
+    state.scene = null;
+  });
+
+  const FRAME = { widthM: 10, lengthM: 10 };
+  const GRID = 40;
+  const detAt = () => ({
+    type: "metal",
+    sign: 1,
+    x: 0,
+    z: 0,
+    y: -2.7,
+    widthM: 2,
+    lengthM: 1,
+    depth: 2.7,
+    depthKnown: true,
+    magnetic: 900,
+  });
+  // Temasın kutusunu kapsayan hücreler: eksik turda `misses` artar (taranmamış
+  // alan eksik sayılmaz — bu yüzden kapsama açıkça verilir).
+  const cellsAt = (mx, mz, count = 9) => {
+    const out = [];
+    for (let i = 0; i < count; i += 1) {
+      out.push({
+        x: 0.5 + (mx + ((i % 3) - 1) * 0.25) / FRAME.widthM,
+        y: 0.5 + (mz + (Math.floor(i / 3) - 1) * 0.25) / FRAME.lengthM,
+      });
+    }
+    return out;
+  };
+
+  it("ölçüm kesilince son derinlikle görünür kalır, solar, pencere içinde aynı işareti tazeler", () => {
+    state.voxelRadarSource = "live";
+    state.voxelRadarDepthCells = [];
+    state.voxelRadarAnomalies = [];
+    addVoxelRadar({ source: "live", depthCells: [], anomalies: [], frame: FRAME });
+    const tracker = createDetectionTracker();
+    const step = (detections, cells = cellsAt(0, 0)) => {
+      const out = updateDetectionTracker(tracker, detections, { frame: FRAME, gridRes: GRID, cells });
+      syncVoxelRadarDepth({ depth: { depthGrid: [] }, detections: out.detections, frame: FRAME });
+      const mesh = state.scene.getObjectByName(VOXEL_ANOMALY_NAME);
+      return { out, mesh };
+    };
+
+    // 1-2. turlar: temas ölçüldü, iz onaylandı; radar işareti son derinlikte.
+    step([detAt()]);
+    const confirmed = step([detAt()]);
+    const id = confirmed.out.detections[0].tracking.id;
+    let anomaly = state.voxelRadarAnomalies[0];
+    expect(anomaly.depth).toBe(2.7);
+    expect(anomaly.depthKnown).toBe(true);
+    expect(anomaly.tracking.id).toBe(id);
+    expect(confirmed.mesh.geometry.attributes.position.count).toBe(1);
+    expect(confirmed.mesh.geometry.attributes.position.array[1]).toBeCloseTo(-2.7, 6);
+
+    // 3. tur: temas bulundu ama derinlik hücresi gelmedi (nötr 5 m). İz son
+    // ÖLÇÜLEN derinliği korur; radar işareti anında kaybolmaz, çoğalmaz.
+    const noDepth = { ...detAt(), depth: 5, y: -5, depthKnown: false };
+    const heldDepth = step([noDepth]);
+    anomaly = state.voxelRadarAnomalies[0];
+    expect(state.voxelRadarAnomalies).toHaveLength(1);
+    expect(anomaly.tracking.id).toBe(id);
+    expect(anomaly.depth).toBe(2.7);
+    expect(anomaly.depthKnown).toBe(true);
+    expect(heldDepth.mesh.geometry.attributes.position.count).toBe(1);
+    expect(heldDepth.mesh.geometry.attributes.position.array[1]).toBeCloseTo(-2.7, 6);
+
+    // 4. tur: temas hiç ölçülmedi. Son konum/derinlik korunur, işaret SOLAR.
+    const missing = step([]);
+    anomaly = state.voxelRadarAnomalies[0];
+    expect(missing.out.detections[0].tracking.misses).toBe(1);
+    expect(state.voxelRadarAnomalies).toHaveLength(1);
+    expect(anomaly.tracking.id).toBe(id);
+    expect(anomaly.depth).toBe(2.7);
+    expect(missing.mesh.geometry.attributes.position.count).toBe(1);
+    const faded = missing.mesh.geometry.attributes.aFade.array[0];
+    expect(faded).toBeGreaterThan(0);
+    expect(faded).toBeLessThan(1);
+
+    // 5. tur: pencere içinde yeniden algılama AYNI işareti tazeler (yeni hayalet yok).
+    const refreshedDet = { ...detAt(), depth: 2.9, y: -2.9 };
+    const refreshed = step([refreshedDet]);
+    anomaly = state.voxelRadarAnomalies[0];
+    expect(state.voxelRadarAnomalies).toHaveLength(1);
+    expect(anomaly.tracking.id).toBe(id);
+    expect(anomaly.tracking.misses).toBe(0);
+    // İz konumu/derinliği yumuşatır (TRACK_SMOOTHING): 2,7 → 2,9 ölçümü 2,79 olur.
+    expect(anomaly.depth).toBeCloseTo(2.79, 6);
+    expect(refreshed.mesh.geometry.attributes.aFade.array[0]).toBe(1);
+    expect(refreshed.mesh.geometry.attributes.position.count).toBe(1);
+
+    // 6. Tutma penceresi: 5 eksik turda görünür ve kademeli solar; 6. eksik
+    // turda tek işaret kalkar (yeni bir hayalet bırakmaz).
+    let fades = [];
+    for (let miss = 1; miss < TRACK_RETRACT_PASSES; miss += 1) {
+      const out = step([]);
+      expect(state.voxelRadarAnomalies).toHaveLength(1);
+      expect(state.voxelRadarAnomalies[0].tracking.id).toBe(id);
+      expect(state.voxelRadarAnomalies[0].depth).toBeCloseTo(2.79, 6);
+      fades.push(out.mesh.geometry.attributes.aFade.array[0]);
+    }
+    expect(fades[0]).toBeLessThan(1);
+    fades.slice(1).forEach((value, i) => expect(value).toBeLessThan(fades[i]));
+    expect(fades.at(-1)).toBeGreaterThan(0);
+
+    const gone = step([]);
+    expect(gone.out.dropped).toBe(1);
+    expect(state.voxelRadarAnomalies).toHaveLength(0);
+    expect(state.scene.getObjectByName(VOXEL_ANOMALY_NAME)).toBeFalsy();
+
+    syncVoxelRadarDepth(null);
+  });
+});
+
 describe("syncVoxelRadarPosition — konum izi 3B sahnede kalır", () => {
   it("iz state'e yazılır, katman aktifken yalnız konum grubu kurulur; null temizler", () => {
     state.scene = new THREE.Scene();
@@ -414,5 +751,10 @@ describe("radarDataPose — derinlik algısı ölçülen veriye oturur", () => {
   it("derinlik aralığı ölçülemeyen hücreleri yazmaz", () => {
     expect(radarDepthRange([{ depth: 0 }, { depth: null }, { depth: "x" }])).toBeNull();
     expect(radarDepthRange([{ depth: 2 }]).text).toBe("derinlik 2.0–2.0 m");
+  });
+
+  it("adım ızgarasında derinlik aralığı \"birim\" yazar (metre iddiası yok)", () => {
+    expect(radarDepthRange([{ depth: 2 }, { depth: 6.5 }], "frame").text).toBe("derinlik 2.0–6.5 birim");
+    expect(radarDepthRange([{ depth: 2 }], "m").text).toBe("derinlik 2.0–2.0 m");
   });
 });

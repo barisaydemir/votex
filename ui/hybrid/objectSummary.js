@@ -32,6 +32,7 @@
  */
 
 import { MAX_OBJECT_SPAN_M } from "./structureTiers.js";
+import { sortByFootprintDesc } from "./objectSizeOrder.js";
 import { DETECTION_CLASS_WORDS } from "./detectionClass.js";
 import { SHAPE_LABELS, classifyObjectShape } from "./objectShape.js";
 import { metalSignatureFromMorphology } from "./metalSignature.js";
@@ -784,6 +785,9 @@ export function objectRow(det = {}, index = 0) {
     mergedFusionCount: num(det.mergedFusionCount) ?? 0,
     // Derinlik yalnız ölçülmüşse (depthKnown) gösterilir.
     depthM: det.depthKnown === true && depth !== null ? depth : null,
+    // DERİNLİK BİRİMİ: "m" yalnız konum kanıtı metre ise (`liveAnalysis` yazar).
+    // Adım ızgarasında hücre tarama sırasıdır; "m" yazmak ölçü uydurmaktır.
+    depthUnit: normaliseDepthUnit(det.depthUnit),
     confidencePct: valueMeasured && confidence !== null
       ? Math.round(Math.max(0, Math.min(1, confidence)) * 100)
       : null,
@@ -842,9 +846,9 @@ export function objectRow(det = {}, index = 0) {
  * @param {{limit?: number|null}} [options]
  * @returns {{rows:Array, total:number, hidden:number}}
  */
-export function objectRows(detections = [], { limit = null, bodies = [] } = {}) {
+export function objectRows(detections = [], { limit = null, bodies = [], sizeOrder = false } = {}) {
   const list = (Array.isArray(detections) ? detections : []).filter((d) => d && typeof d === "object");
-  const all = list.map((d, i) => objectRow(d, i)).sort((a, b) => {
+  const strengthSorted = list.map((d, i) => objectRow(d, i)).sort((a, b) => {
     // 1) Güç kademesi: güçlü → orta → zayıf (zayıf her koşulda sonda).
     if (b.strengthRank !== a.strengthRank) return b.strengthRank - a.strengthRank;
     // 2) Güven yüzdesi, 3) z-skor; eşitlikte sıra korunur (kararlı sıralama).
@@ -853,12 +857,22 @@ export function objectRows(detections = [], { limit = null, bodies = [] } = {}) 
     if (cb !== ca) return cb - ca;
     return (b.zScore || 0) - (a.zScore || 0);
   });
+  // ÇİZİM SIRASI (operatör seçimi, varsayılan AÇIK): büyük → orta → küçük.
+  // Ölçülen ayak izi alanı (`objectSizeOrder`, TEK kural) üstte; güç kademesi
+  // eşitlik bozucu olarak KALIR (kararlı sıralama). Kapalıyken `all` bugünkü
+  // güç sırasıdır — bu bayrak ikinci bir sıralama kuralı yazmaz.
+  // Ölçüye göre sıra TEK kuraldan; kapalıyken liste olduğu gibi kalır.
+  const bySize = (items) => (sizeOrder === true ? sortByFootprintDesc(items) : items);
+  const all = bySize(strengthSorted);
   const max = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.floor(Number(limit)) : all.length;
   // BİRLEŞİK GÖVDELER: gövde satırı üstte, üyeleri GİRİNTİLİ altında. Numara
   // burada üretilir ("1", "1.1") — panel kendi numaralamasını yazmaz, üyeler
   // tür sayımına girmez (`formatObjectCounts`).
   const groups = (Array.isArray(bodies) ? bodies : [])
     .filter((body) => body && Array.isArray(body.members) && body.members.length);
+  // Birleşik gövdeler de aynı sıra kuralına girer (gövde kutusu = birlikte
+  // çizilen birim); üyeler kendi gövdelerinin altında kalır.
+  const orderedGroups = bySize(groups);
   if (!groups.length) {
     const plain = all.slice(0, max);
     return { rows: plain, total: all.length, hidden: Math.max(0, all.length - max) };
@@ -866,7 +880,7 @@ export function objectRows(detections = [], { limit = null, bodies = [] } = {}) 
   const byIndex = new Map(all.map((row) => [row.index, row]));
   const consumed = new Set();
   const out = [];
-  groups.forEach((body, gi) => {
+  orderedGroups.forEach((body, gi) => {
     const bodyRow = objectRow({ ...body, parentBody: false }, body.members[0] ?? 0);
     bodyRow.merged = true;
     bodyRow.memberCount = num(body.memberCount) ?? body.members.length;
@@ -883,7 +897,7 @@ export function objectRows(detections = [], { limit = null, bodies = [] } = {}) 
       out.push(row);
     });
   });
-  let nextNumber = groups.length + 1;
+  let nextNumber = orderedGroups.length + 1;
   for (const row of all) {
     if (consumed.has(row.index)) continue;
     row.depth = 0;
@@ -963,10 +977,37 @@ export function formatObjectSize(row = {}) {
   return `${fmt1(w)} × ${fmt1(l)} m`;
 }
 
+/**
+ * Derinlik metninin BİRİM SÖZCÜĞÜ — tek kaynak.
+ *
+ * "m" yalnız derinlik gerçekten metre ise yazılır. Adım ızgarasında hücre =
+ * tarama sırasıdır (`positionUnit: "frame"`); o yolda aynı sayı "birim"dir.
+ * @param {string|null|undefined} unit — "m" | "frame"
+ */
+export function depthUnitWord(unit) {
+  return unit === "frame" ? "birim" : "m";
+}
+
+/**
+ * Bilinmeyen/boş birim → "m" (ölçülü kaynakların varsayılanı); "frame" korunur.
+ * @param {string|null|undefined} unit
+ */
+export function normaliseDepthUnit(unit) {
+  return unit === "frame" ? "frame" : "m";
+}
+
+/**
+ * KONUM biriminden derinlik birimi — tek kural: metre yalnız konum metre ise.
+ * @param {string|null|undefined} positionUnit — "m" | "frame" | null
+ */
+export function depthUnitFromPosition(positionUnit) {
+  return positionUnit === "m" ? "m" : "frame";
+}
+
 /** Obje derinliği metni: "2.6 m derinlik" · ölçüm yoksa "derinlik belirsiz". */
 export function formatObjectDepth(row = {}) {
   const d = num(row.depthM);
-  return d === null ? "derinlik belirsiz" : `${fmt1(d)} m derinlik`;
+  return d === null ? "derinlik belirsiz" : `${fmt1(d)} ${depthUnitWord(row.depthUnit)} derinlik`;
 }
 
 /**
@@ -988,7 +1029,7 @@ export function objectSceneLabel(det = {}) {
   const label = row.type === "tunnel" && support && support.ok !== true
     ? TUNNEL_CANDIDATE_LABEL
     : (row.independent ? INDEPENDENT_METAL_LABEL : row.label);
-  const depthText = row.depthM === null ? "" : ` · ${fmt1(row.depthM)} m`;
+  const depthText = row.depthM === null ? "" : ` · ${fmt1(row.depthM)} ${depthUnitWord(row.depthUnit)}`;
   return { ok: true, text: `${label}${depthText}`, label, depthM: row.depthM };
 }
 

@@ -17,6 +17,10 @@
 
 import { FIELD_ROLES, normaliseFieldRoles, rolesStatusText } from "../device/fieldRoles.js";
 
+/** Seçicide gösterilen roller: xyz konum + manyetik B + eğim (diğerleri panelde yok). */
+const SHOWN_ROLE_IDS = Object.freeze(["x_pos", "y_pos", "bx", "by", "bz", "b_mag", "tilt_x", "tilt_y"]);
+import { channelOptionText } from "../device/channelRoles.js";
+
 /** Paneldeki yuva kimlikleri (markup aynı adları taşır). */
 export const LIVE_CHANNEL_IDS = Object.freeze({
   rows: "live-channel-rows",
@@ -31,8 +35,7 @@ export const LIVE_CHANNEL_ATTR = "data-live-role";
 export const LIVE_CHANNEL_NONE = "— kullanma —";
 
 /** Not satırı — TEK metin kaynağı (panel kendi cümlesini kurmaz). */
-export const LIVE_CHANNEL_NOTE =
-  "seçtiğin kanal eksen/sinyal kabul edilir; konum ya da metal ölçüldü iddiası değildir";
+export const LIVE_CHANNEL_NOTE = "seçim tek seferlik kaydedilir";
 
 /**
  * Seçim değişikliğini yeni eşlemeye çevirir (saf).
@@ -98,7 +101,7 @@ export function renderLiveChannelSelect(doc, state = {}) {
       rowsEl.textContent = "kanal seçimi için önce akıştan satır gelmeli (cihaz bağlı, veri akıyor)";
     } else {
       rowsEl.textContent = "";
-      for (const role of FIELD_ROLES) {
+      for (const role of FIELD_ROLES.filter((r) => SHOWN_ROLE_IDS.includes(r.id))) {
         const label = doc.createElement("label");
         label.className = "bt-role-row";
 
@@ -119,7 +122,8 @@ export function renderLiveChannelSelect(doc, state = {}) {
         for (const name of fields) {
           const option = doc.createElement("option");
           option.value = name;
-          option.textContent = name;
+          // Monitörle AYNI sözlük: kanalın ne taşıdığı seçenekte yazar.
+          option.textContent = channelOptionText(name);
           select.appendChild(option);
         }
         const saved = clean[role.id];

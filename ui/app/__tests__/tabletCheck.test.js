@@ -16,7 +16,14 @@ import {
   TABLET_CHECK_BUTTON_ID,
   TABLET_CHECK_NOTE_ID,
   TABLET_FIREWALL_HINT,
+  TABLET_PAIRING_DEVICES_ID,
+  TABLET_PAIRING_NOTE_ID,
+  TABLET_PAIRING_PIN_ID,
+  TABLET_PAIRING_REFRESH_BUTTON_ID,
+  TABLET_PAIRING_REFRESH_URL,
+  TABLET_PAIRING_REVOKE_URL,
   bindTabletCheck,
+  renderTabletPairingDevices,
   tabletCheckLines,
   tabletCheckShortNote,
   tabletCheckText,
@@ -41,12 +48,16 @@ function fakeNode() {
   return {
     dataset: {},
     textContent: "",
+    innerHTML: "",
     disabled: false,
     addEventListener(type, fn) {
       (listeners[type] ||= []).push(fn);
     },
     async click() {
       for (const fn of listeners.click || []) await fn();
+    },
+    async emit(type, event) {
+      for (const fn of listeners[type] || []) await fn(event);
     },
   };
 }
@@ -125,6 +136,109 @@ describe("tabletCheckText / tabletCheckShortNote", () => {
     expect(note).toContain("köprü 1422 kapalı");
     expect(note).toContain("duvar kuralı yok");
     expect(tabletCheckShortNote(report({ firewall: "unknown" }))).toContain("ölçülemedi");
+  });
+});
+
+describe("eşleşmiş tabletler — liste, iptal, PIN yenileme", () => {
+  const noLan = () => report({ lanIp: null, tabletUrl: null });
+
+  it("ekran bağlanınca PIN'i kendiliğinden gösterir", async () => {
+    const pin = fakeNode();
+    const note = fakeNode();
+    const devices = fakeNode();
+    const root = fakeRoot({
+      [TABLET_CHECK_BUTTON_ID]: fakeNode(),
+      [TABLET_CHECK_NOTE_ID]: fakeNode(),
+      [TABLET_PAIRING_PIN_ID]: pin,
+      [TABLET_PAIRING_NOTE_ID]: note,
+      [TABLET_PAIRING_DEVICES_ID]: devices,
+    });
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, pin: "123456", paired: 0, devices: [] }),
+    }));
+    bindTabletCheck({ root, getReport: async () => noLan(), isDesktop: () => true, notify: () => {}, fetchImpl });
+    await vi.waitFor(() => expect(pin.textContent).toBe("PIN: 123456"));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(note.textContent).toContain("yalnız PIN: 123456");
+  });
+
+  it("listeyi etiket + iptal kimliğiyle basar; token sızdırmaz", () => {
+    const devices = fakeNode();
+    const root = fakeRoot({ [TABLET_PAIRING_DEVICES_ID]: devices });
+    renderTabletPairingDevices(root, [
+      { id: "dev-1-abc", label: "Tablet 1", createdAt: 1_700_000_000_000 },
+      { id: "dev-2-def", label: "Tablet 2", createdAt: 0 },
+    ]);
+    expect(devices.innerHTML).toContain("Tablet 1");
+    expect(devices.innerHTML).toContain("Tablet 2");
+    expect(devices.innerHTML).toContain('data-pairing-revoke="dev-1-abc"');
+    expect(devices.innerHTML).toContain('data-pairing-revoke="dev-2-def"');
+    expect(devices.innerHTML).not.toMatch(/token/i);
+  });
+
+  it("PIN yenile düğmesi loopback yenileme ucunu çağırır ve cihazları korur", async () => {
+    const refresh = fakeNode();
+    const pin = fakeNode();
+    const note = fakeNode();
+    const devices = fakeNode();
+    const root = fakeRoot({
+      [TABLET_CHECK_BUTTON_ID]: fakeNode(),
+      [TABLET_CHECK_NOTE_ID]: fakeNode(),
+      [TABLET_PAIRING_REFRESH_BUTTON_ID]: refresh,
+      [TABLET_PAIRING_PIN_ID]: pin,
+      [TABLET_PAIRING_NOTE_ID]: note,
+      [TABLET_PAIRING_DEVICES_ID]: devices,
+    });
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        pin: "654321",
+        paired: 1,
+        devices: [{ id: "dev-1-abc", label: "Tablet 1", createdAt: 0 }],
+      }),
+    }));
+    bindTabletCheck({ root, getReport: async () => noLan(), isDesktop: () => true, notify: () => {}, fetchImpl });
+    await refresh.click();
+    expect(fetchImpl).toHaveBeenCalledWith(TABLET_PAIRING_REFRESH_URL, expect.objectContaining({ method: "POST" }));
+    expect(pin.textContent).toBe("PIN: 654321");
+    expect(devices.innerHTML).toContain("Tablet 1");
+    expect(note.textContent).toContain("eşleşmiş cihazlar çalışmaya devam ediyor");
+    expect(refresh.disabled).toBe(false);
+  });
+
+  it("İptal düğmesi yalnız o cihazın kimliğini gönderir", async () => {
+    const devices = fakeNode();
+    const note = fakeNode();
+    const root = fakeRoot({
+      [TABLET_CHECK_BUTTON_ID]: fakeNode(),
+      [TABLET_CHECK_NOTE_ID]: fakeNode(),
+      [TABLET_PAIRING_NOTE_ID]: note,
+      [TABLET_PAIRING_DEVICES_ID]: devices,
+    });
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        pin: "123456",
+        paired: 0,
+        devices: [],
+        revoked: "dev-1-abc",
+      }),
+    }));
+    bindTabletCheck({ root, getReport: async () => noLan(), isDesktop: () => true, notify: () => {}, fetchImpl });
+    const revoke = { dataset: { pairingRevoke: "dev-1-abc" }, disabled: false };
+    await devices.emit("click", { target: { closest: () => revoke } });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      TABLET_PAIRING_REVOKE_URL,
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ id: "dev-1-abc" }) }),
+    );
+    expect(note.textContent).toContain("Cihaz iptal edildi");
+    expect(devices.innerHTML).toContain("Eşleşmiş cihaz yok");
   });
 });
 

@@ -77,6 +77,12 @@ export function buildStructureLeaders(detections = [], { colorFor = null } = {})
     const color = typeof colorFor === "function"
       ? (colorFor(det) ?? LEADER_DEFAULT_COLOR)
       : LEADER_DEFAULT_COLOR;
+    // DERİNLİK RAMPASI: yakın bağ belirgin, uzak bağ silik. Ölçülmemiş
+    // derinlikte `stemOpacity` yoktur → sabit varsayılan kullanılır.
+    const cueOpacity = Number(det?.depthCue?.stemOpacity);
+    const stemOpacity = Number.isFinite(cueOpacity)
+      ? Math.max(0, Math.min(1, cueOpacity))
+      : LEADER_LINE_OPACITY;
 
     // 1. Yüzeyden yapıya inen çizgi.
     const lineGeo = new THREE.BufferGeometry().setFromPoints([
@@ -88,7 +94,7 @@ export function buildStructureLeaders(detections = [], { colorFor = null } = {})
       new THREE.LineBasicMaterial({
         color,
         transparent: true,
-        opacity: LEADER_LINE_OPACITY,
+        opacity: stemOpacity,
         depthWrite: false,
       }),
     );
@@ -102,7 +108,7 @@ export function buildStructureLeaders(detections = [], { colorFor = null } = {})
       new THREE.MeshBasicMaterial({
         color,
         transparent: true,
-        opacity: LEADER_RING_OPACITY,
+        opacity: Math.min(LEADER_RING_OPACITY, stemOpacity + 0.08),
         side: THREE.DoubleSide,
         depthWrite: false,
       }),

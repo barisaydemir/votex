@@ -31,6 +31,14 @@ import {
  * gelir (ikinci bir sözlük yok) ve derinlik YALNIZ ölçülmüşse yazılır.
  */
 describe("objectSceneLabel", () => {
+  it("birim İDDİASI kaynağa bağlı: adım ızgarasında \"birim\", metrede \"m\"", () => {
+    // Konum metresi kanıtlanmamışsa aynı sayı metre gibi yazılmaz (ölçü aynı).
+    const frame = objectSceneLabel({ type: "metal", depth: 6.1, depthKnown: true, depthUnit: "frame", widthM: 1, lengthM: 4 });
+    expect(frame.text).toBe("METAL · 6.1 birim");
+    const measured = objectSceneLabel({ type: "metal", depth: 6.1, depthKnown: true, widthM: 1, lengthM: 4 });
+    expect(measured.text).toBe("METAL · 6.1 m");
+  });
+
   it("tür + ÖLÇÜLEN derinlik yazar", () => {
     const label = objectSceneLabel({ type: "chamber", depth: 2.6, depthKnown: true, widthM: 2.4, lengthM: 2.0 });
     expect(label.ok).toBe(true);
@@ -77,6 +85,8 @@ describe("objectSummary — operatör obje satırları", () => {
     expect(row.label).toBe("ODA");
     expect(formatObjectSize(row)).toBe("4.2 × 3.1 m");
     expect(formatObjectDepth(row)).toBe("2.6 m derinlik");
+    // Aynı satır çerçeve biriminde: sayı DEĞİŞMEZ, yalnız birim sözcüğü.
+    expect(formatObjectDepth({ ...row, depthUnit: "frame" })).toBe("2.6 birim derinlik");
     // Şekil ölçü bandından okunur: 4.2 × 3.1 m oda-mezardır (uydurma yok).
     expect(row.shape).toBe("tombRoom");
     expect(formatObjectRow(row, 1)).toBe(

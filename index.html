@@ -2,7 +2,7 @@
 <html lang="tr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Votex — Tactical Command</title>
     <!-- LOGO: WebP (512 px, ~42 kB). PNG sürümü 1,5 MB'tı ve her açılışta
          iniyordu; sayfa artık WebP'yi kullanır (Chromium/WebView2 destekler). -->
@@ -260,7 +260,7 @@
         <!-- SAHA ÇİPİ: yalnız dokunmatik + dar ekranda görünür (CSS + `ui/app/fieldMode.js`).
              Masaüstünde `display:none` — yerleşimi etkilemez; "hangi sekmeler açık"
              sorusunu ölü düğme göstermeden yanıtlar. -->
-        <span id="saha-chip" title="Bu ekran saha (dokunmatik) görünümü: yalnız CANLI 3D açık — GÖRÜNTÜ/CSV/HİBRİT/ARAÇLAR/SİSTEM masaüstünde">SAHA · CANLI 3D</span>
+        <span id="saha-chip" title="Bu ekran tablet/tarayıcı görünümü: yalnız CANLI 3D ve 3D RADAR açık — GÖRÜNTÜ/CSV/HİBRİT/ARAÇLAR/SİSTEM masaüstünde">TABLET · CANLI 3D / 3D RADAR</span>
         <div class="heartbeat-box" id="heartbeat-box" title="Sistem nabzı">          <span class="hb-dot" aria-hidden="true"></span>
           <canvas id="heartbeat-canvas" width="96" height="26" aria-hidden="true"></canvas>
           <span class="hb-label" id="heartbeat-label">HAZIR</span>
@@ -655,6 +655,19 @@
                 <button type="button" id="btn-tablet-check" class="mil compact" title="Sayfa (1421) ve köprü (1422) portlarını gerçek bağlantıyla dener, güvenlik duvarı kuralını sorar">📶 Tablet bağlantısını denetle</button>
               </div>
               <pre class="hint compact mono" id="tablet-check-note" aria-live="polite"></pre>
+              <!-- Eşleştirme: tablet köprüye PIN/QR ile bağlanır; PIN ve QR
+                   yalnız bu masaüstü panelinde gösterilir (köprü /pairing ucu
+                   yalnız geri döngüye açıktır). -->
+              <div class="tablet-pairing" id="tablet-pairing">
+                <div class="btn-row">
+                  <button type="button" id="btn-tablet-pairing" class="mil compact" title="Tablet için 6 haneli PIN ve QR üret">🔐 PIN / QR göster</button>
+                  <button type="button" id="btn-tablet-pair-refresh" class="mil compact" title="Yeni PIN üret; eşleşmiş cihazlar çalışmaya devam eder">⟳ PIN'i yenile</button>
+                </div>
+                <div id="tablet-pairing-pin" class="tablet-pairing-pin" aria-live="polite">PIN: —</div>
+                <div id="tablet-pairing-qr" class="tablet-pairing-qr" aria-label="Tablet eşleştirme QR kodu"></div>
+                <div id="tablet-pairing-devices" class="tablet-pairing-devices" aria-live="polite">Eşleşmiş tablet listesi yükleniyor…</div>
+                <pre class="hint compact mono" id="tablet-pairing-note" aria-live="polite"></pre>
+              </div>
             </div>
           </details>
 
@@ -909,6 +922,7 @@
                       <option value="raw">ham birim · doğrulanmadı</option>
                     </select>
                     <span class="legacy-input-help">cihazın gönderdiği birim</span>
+                    <span id="bt-coord-unit-per-m" class="legacy-input-help"></span>
                   </label>
                   <div id="bt-conversion" class="hint compact mono bt-conversion" hidden></div>
                   <label class="legacy-input-row">
@@ -947,7 +961,7 @@
                   <details class="dta-settings-fold" id="bt-roles-fold" style="margin-top:0.35rem;">
                     <summary>
                       <span class="panel-tag">EŞLE</span>
-                      <span>Alan eşleme · konum / manyetik</span>
+                      <span>Alan eşleme · kanal tanımları</span>
                     </summary>
                     <div class="dta-settings">
                       <div id="bt-roles-device" class="hint compact mono">profil: —</div>
@@ -1742,17 +1756,7 @@
                 </summary>
                 <div class="dta-settings">
                   <div id="live-channel-rows"></div>
-                  <div id="live-channel-note" class="hint compact"></div>
                   <div id="live-channel-status" class="hint compact"></div>
-                  <!-- KİMLİK İZLEME: pencere başına kanal sınıfı ÖLÇÜLÜR (konum /
-                       sinyal / sabit). "Otomatik izle" kapalıyken yalnız yazılır,
-                       eşleme DEĞİŞMEZ; açıkken öneri 3 pencere üst üste aynıysa
-                       tek yazma yolundan (`deviceLink.saveDeviceFieldRoles`) gider. -->
-                  <div id="live-channel-follow" class="hint compact"></div>
-                  <label class="bt-role-row" style="gap:0.35rem;align-items:center;margin-top:0.15rem;">
-                    <input type="checkbox" id="live-channel-follow-auto" />
-                    <span style="font-size:0.62rem;color:var(--muted);">Kanal kimliğini otomatik izle (3 pencerede aynıysa eşlemeyi günceller)</span>
-                  </label>
                 </div>
               </details>
 
@@ -1856,6 +1860,24 @@
                 <div id="live-channel-grid" class="live-channel-grid"></div>
               </div>
 
+              <!-- 🧭 KONUM MODÜLÜ: ayrı ekran. Girdiler paylaşılan kanal sözlüğünden
+                   çözülür (#1–#3 ivme, #4–#6 B, #7–#9 yön, #12 sayaç); eşleme
+                   yok/çelişkili ise "konum hesaplanamıyor" + eksik girdi yazılır.
+                   Metinler `ui/konum/channelPosition.js`ten; panel cümle kurmaz. -->
+              <div class="live-monitor-card" id="device-position-card" style="margin-top:0.4rem;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.35rem;">
+                  <div style="font-size:0.68rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:0.3rem;">
+                    <span>🧭 Konum Modülü</span>
+                    <span id="device-position-state" style="font-size:0.56rem;color:var(--muted);font-weight:normal;">bekliyor</span>
+                  </div>
+                  <button type="button" id="btn-device-position-reset" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Konum izini sıfırla — yeni başlangıç (0,0)">⌫ İzi sıfırla</button>
+                </div>
+                <div id="device-position-note" style="font-size:0.62rem;color:var(--text);">konum hesaplanamıyor — kanal eşlemesi bekleniyor</div>
+                <div id="device-position-coords" style="font-size:0.7rem;color:var(--accent,#7fd4ff);margin-top:0.15rem;">—</div>
+                <div id="device-position-meta" class="hint compact" style="margin-top:0.15rem;">kanal eşlemesi bekleniyor</div>
+                <div id="device-position-signals" class="hint compact" style="margin-top:0.1rem;">—</div>
+              </div>
+
               <!-- ÇERÇEVE + YERLEŞİM AYNI SATIRDA (kart yüksekliği artmasın):
                    çerçeve cümlesi `liveStream.liveFrameNoteText`ten (kendi ölçülmüş
                    129 karakter / 2 satır bütçesi DEĞİŞMEDİ — ek ona eklenmez),
@@ -1894,6 +1916,14 @@
                   </select>
                 </div>
                 <div id="live-analysis-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;"></div>
+                <!-- KONUM TAHMİNİ: iz kimliği/yaşı + analiz çerçevesindeki x/z
+                     geçmişinden çerçeveye göreli konum + belirsizlik. Cümle
+                     `live/livePositionEstimate.livePositionSummaryText`ten; panel
+                     kendi koordinat/belirsizlik hesabını yazmaz. -->
+                <div id="live-position-note" style="font-size:0.58rem;color:#8fd8c8;margin-top:0.15rem;"></div>
+                <!-- TESPİT BAŞINA KONUM: özetin altında her izin x/y · z · belirsizlik
+                     · güven satırı. Biçim `livePositionEstimate.livePositionRowText`ten. -->
+                <div id="live-position-list" hidden style="margin-top:0.15rem;max-height:7.5rem;overflow:auto;border-left:1px solid rgba(143,216,200,0.35);padding-left:0.35rem;"></div>
                 <!-- "ÜZERİNE İNŞA": üç köşeden dördüncü köşe YALNIZ hayalet öneri.
                      Tespit değildir; listeye/sayaca/rapora girmez. -->
                 <div id="live-build-up-note" hidden style="font-size:0.58rem;color:#7fe7ff;margin-top:0.15rem;" title="Üç köşesi ölçülmüş boşluğun dördüncü köşesi dikdörtgen varsayımıyla hayalet çizildi; ölçüm değildir"></div>
@@ -2010,6 +2040,12 @@
                   <button type="button" id="btn-live-record-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kaydı kapat (.meta.json künyesi yazılır)">⏹ Durdur</button>
                 </div>
                 <div id="live-record-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kayıt yok</div>
+                <!-- Kanal #10 mıknatıs testi: yalnızca #10'un ham değişimi; birim yok. -->
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-ch10-start" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kanal #10 için baz çizgisi + mıknatıs adımlarını başlat">🧲 Kanal 10 mıknatıs testi</button>
+                  <button type="button" id="btn-live-ch10-cancel" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Testi iptal et">✕ İptal</button>
+                </div>
+                <div id="live-ch10-test-text" style="font-size:0.6rem;color:var(--text);margin-top:0.2rem;white-space:pre-wrap;" hidden></div>
                 <!-- Klasör satırı + açma düğmesi: yol Rust'tan gelir; klasör henüz
                      yoksa/tarayıcı derlemesindeyse düğme pasif (boş klasör açılmaz). -->
                 <div style="display:flex;gap:0.35rem;align-items:flex-start;margin-top:0.2rem;">
@@ -2086,6 +2122,24 @@
             </summary>
             <div class="dta-settings" id="radar-panel">
               <div id="radar-status" style="font-size:0.62rem;color:var(--muted);">Ölçüm bekleniyor…</div>
+              <!-- SAHA: büyük derinlik skalası + tek dokunuş dilim + odak modu.
+                   Masaüstünde gizli; bantlar ÖLÇÜLEN derinlik hücrelerinden
+                   üretilir (`voxelRadarController.radarFieldDepthBands`). -->
+              <div id="radar-field-controls" class="radar-field-controls" hidden>
+                <div class="radar-field-toolbar">
+                  <button type="button" id="radar-field-focus" class="mil compact" aria-pressed="false" title="Canlıya özgü kontrolleri gizle, derinlik skalasına odaklan">◱ Odak</button>
+                  <span id="radar-field-slice-status" class="radar-field-slice-status" aria-live="polite">dilim: tüm derinlik</span>
+                </div>
+                <div id="radar-depth-scale" class="radar-depth-scale" role="group" aria-label="Derinlik dilimi seç">
+                  <div class="radar-depth-scale-head">
+                    <span>DERİNLİK</span>
+                    <span id="radar-depth-scale-range">Ölçülen derinlik yok</span>
+                  </div>
+                  <div class="radar-depth-scale-track" aria-hidden="true"></div>
+                  <div id="radar-depth-scale-bands" class="radar-depth-scale-bands"></div>
+                  <button type="button" id="radar-depth-all" class="radar-depth-all" aria-pressed="true" title="Dilim filtresini kaldır, tüm ölçülen derinlikleri göster">Tüm derinlik</button>
+                </div>
+              </div>
               <div style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;">⏺ Kayıt / ▶ oynatma tek panelde: CANLI 3D kayıt-oynatma kartları bu sekmede de görünür; oynatma kaydın tamamını analiz edip bütün bulunan yapıları çizer.</div>
               <!-- RENK AÇIKLAMASI: haritanın okunuşu. Sınıf renkleri TEK paletten
                    (`hybrid/structureMeshes.STRUCTURE_COLORS`) gelir ve `radar-legend-*
@@ -2669,6 +2723,14 @@
               <button type="button" id="view-camera-3d" class="mil compact" title="Perspektif görünüm">3D</button>
             </div>
           </div>
+          <!-- BÜYÜK BAĞLANTI BANDI (tablet/saha): köprü canlı mı, veri kaç saniyelik?
+               Metin/renk `relayClient.relayBandModel`ten gelir; panel yalnız basar.
+               Varsayılan gizli; saha katmanında `renderRelayBand` açar. -->
+          <div class="relay-band" id="relay-band" role="status" aria-live="polite" aria-atomic="true" hidden>
+            <span class="relay-band-dot" aria-hidden="true"></span>
+            <span class="relay-band-main" id="relay-band-main">KÖPRÜ ARANIYOR</span>
+            <span class="relay-band-age" id="relay-band-age"></span>
+          </div>
           <!-- K4 (saha): seçili tespitin kerteriz + menzil şeridi, 3B'nin üstünde.
                Metin panelden gelir (`livePanel` → `fieldBearing`, tespitin
                `range.text`i); ok açısı yalnız veri çerçevesindeki kerterizdir —
@@ -3138,6 +3200,24 @@
                 <span id="saha-cards-hint" aria-hidden="true">dokun → odak</span>
               </summary>
               <div class="dta-settings">
+                <!-- ÇİZİM SIRASI (operatör isteği, varsayılan AÇIK): bulunan objeler
+                     önce büyük, sonra orta, sonra küçük çizilir/listelenir. Sıra
+                     ÖLÇÜLEN ayak izi alanından türer (`hybrid/objectSizeOrder`);
+                     ölçü değişmez. Kapalı seçenek eski güç kademesi sırasıdır.
+                     Seçim `uiMemory.liveSizeOrder`ta oturumlar arası taşınır. -->
+                <div role="radiogroup" aria-label="Obje çizim sırası"
+                     style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;font-size:0.6rem;color:var(--muted);margin-bottom:0.25rem;"
+                     title="Büyükten küçüğe sıra ölçülen ayak izi alanından okunur; ölçü değişmez.">
+                  <span style="color:var(--text);font-weight:600;">Sıra</span>
+                  <label style="display:flex;align-items:center;gap:0.2rem;cursor:pointer;">
+                    <input type="radio" name="live-size-order" id="live-size-order-size" value="size" checked />
+                    Boyuta göre (büyük → orta → küçük)
+                  </label>
+                  <label style="display:flex;align-items:center;gap:0.2rem;cursor:pointer;">
+                    <input type="radio" name="live-size-order" id="live-size-order-off" value="off" />
+                    Kapalı (güce göre)
+                  </label>
+                </div>
                 <ol id="live-structure-list" role="listbox" aria-multiselectable="true" aria-label="Analiz edilen objeler (ok tuşları gezinir, Enter seçer, Shift aralık, Ctrl ekler/çıkarır)"></ol>
                 <!-- HEDEF MENZİLİ: "bana 12,4 m · 37°" — referans probun SON ölçüm
                      noktasıdır; cümle `liveAnalysis.liveRangeNoteText`ten gelir. -->
@@ -3260,6 +3340,35 @@
           </div><!-- /#intel-live -->
         </section>
       </main>
+      <!-- SAHA EYLEM ÇUBUĞU: kayıt başlat/durdur düğmeleri sahada buraya taşınır
+           (`livePanel.mountFieldRecordControls`); masaüstünde panelde kalır ve
+           bu çubuk `hidden`dır. Sabit konum: operatör kayıt için sahneyi/paneli kaydırmaz. -->
+      <div class="saha-action-bar" id="saha-action-bar" role="toolbar" aria-label="Saha kayıt eylemleri" hidden>
+        <span class="saha-action-kicker">KAYIT</span>
+        <div class="saha-action-buttons" id="saha-record-actions"></div>
+        <!-- TABLET EKRANI: uyanık tutma + uygulama tam ekranı + yatay kilit.
+             Native API reddedilirse CSS kaplaması (`saha-immersive`) devreye girer;
+             3B sahnenin ayrı tam ekranı değişmez. -->
+        <div class="saha-display-actions" id="saha-display-actions" role="group" aria-label="Tablet ekran">
+          <button type="button" id="btn-saha-awake" class="mil compact" aria-pressed="false" title="Tarayıcı uykuya geçmesin (Screen Wake Lock)">☀ Ekranı aç</button>
+          <button type="button" id="btn-saha-fullscreen" class="mil compact" aria-pressed="false" title="Tablet görünümünü tam ekran ve yatay aç">⛶ Tam ekran</button>
+        </div>
+        <span class="saha-display-status" id="saha-display-status" aria-live="polite">ekran uyanık tutulmuyor</span>
+        <span class="saha-action-status" id="saha-record-status">kayıt yok</span>
+      </div>
+      <!-- TABLET EŞLEŞTİRME KAPISI: köprü 401 döndürdüğünde açılır; PIN
+           masaüstünde gösterilir. QR ile açılan `?pair=` adresi aynı yolu koşar. -->
+      <div class="relay-pair-gate" id="relay-pair-gate" hidden>
+        <div class="relay-pair-card" role="dialog" aria-modal="true" aria-labelledby="relay-pair-title">
+          <h3 id="relay-pair-title">Tablet eşleştirme</h3>
+          <p>Masaüstünde <strong>SİSTEM → Tablet bağlantısı</strong> panelindeki 6 haneli PIN'i girin veya QR'ı okutun. Eşleşmeden ölçüm ve kayıt komutları kapalıdır.</p>
+          <form id="relay-pair-form" class="relay-pair-form">
+            <input id="relay-pair-pin" class="relay-pair-input" type="text" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" aria-label="6 haneli eşleştirme PIN'i" />
+            <button type="submit" id="btn-relay-pair" class="mil accent">Eşleştir</button>
+          </form>
+          <div id="relay-pair-note" class="relay-pair-note" role="status" aria-live="polite"></div>
+        </div>
+      </div>
       <div class="dft-stamp" aria-hidden="true">
         <span class="dft-stamp-name">Barış Aydemir</span>
         <span class="dft-stamp-sep">·</span>

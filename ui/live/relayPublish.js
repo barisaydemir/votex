@@ -4,8 +4,9 @@
  * Neden: tablet aynı ağdaki tarayıcıda çalışıyor ve tarayıcıda BLE/`invoke` yok.
  * "Tablette aynı şeyi görmek" için masaüstünün ZATEN çözdüğü ölçüm noktaları
  * köprüye yazılır (`scripts/liveRelay.mjs`): ham bayt değil, çözülmüş nokta
- * (`x`, `y`, `magnetic`). Böylece tablette ikinci bir çözücü/alan eşlemesi
- * doğmaz; masaüstü ile tablet AYNI noktalardan aynı motoru koşar.
+ * (`x`, `y`, `magnetic` + varsa `mag:[bx,by,bz]`). Vektör, tabletin boşluk
+ * kenarını aynı kuralla çizmesi için taşınır; böylece tablette ikinci bir
+ * çözücü/alan eşlemesi doğmaz.
  *
  * Dürüstlük kapıları:
  *  - Ölçüm yoksa YAYIN YOK: boş liste göndermek tablette "harita boş" gibi
@@ -21,6 +22,7 @@ import {
   RELAY_PORT,
   sanitiseRecord,
   sanitiseRow,
+  sanitiseMag,
 } from "../../scripts/liveRelay.mjs";
 
 // Nokta sınırı TEK kaynaktan (`scripts/liveRelay.mjs`); test ve çağıran aynı
@@ -62,7 +64,8 @@ export function relayPayload({
     const y = finite(item?.y);
     const magnetic = finite(item?.magnetic);
     if (x === null || y === null || magnetic === null) continue;
-    list.push({ x, y, magnetic });
+    const mag = sanitiseMag(item?.mag);
+    list.push({ x, y, magnetic, ...(mag ? { mag } : {}) });
   }
   if (list.length === 0) return null;
   return {

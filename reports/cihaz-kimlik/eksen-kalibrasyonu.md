@@ -1,7 +1,7 @@
 # Eksen baskınlık eşiği — ölçümle kalibrasyon
 
-Tarih: 2026-10-30 17:25:46
-Kaynak: `panel bandı (1,05× … 2,11×)`
+Tarih: 2026-11-18 16:09:44
+Kaynak: `C:/Users/cpbar/AppData/Roaming/Votex/identity/kimlik-pencereleri-20261118-160731-243.json`
 
 ## Ne ölçülüyor
 
@@ -10,18 +10,18 @@ sorusuna dayanır. İki sayı ölçülür: **kendi** (kazanan sütun / öteki ek
 **sızma** (aynı eksende ikinci sıradaki sütunun aynı oranı). Eşik ikisinin ARASINA düşmelidir
 (`sızma < eşik ≤ kendi`); bant boşsa veri ayrımı desteklemiyordur ve eşik yazılmaz.
 
-## Panel bandı
+## Ölçülen eksenler
 
-- bant: sızma 1,05× … kazanan 2,11×
-- kaynak: canlı panelin `kalibrasyon: bant … → öneri …` satırı (ham pencere dosyası bu makinede yok)
+- bant: sızma —× … kazanan —×
+- ölçülen pencere: 0 eksen
 
 ## Karar
 
-- öneri: **1,49×** (bant 1,05× (sızma) … 2,11× (kazanan) → geometrik orta)
-- koddaki değer: 1,28×
-- yazım: eşik 1,28× → 1,49×
+- **eşik önerilmedi**: ölçülen eksen yok — eşik önerisi için en az bir eksen penceresi gerekir
+- koddaki değer: 1,49×
 
-Eşik koda yazıldı; `ui/device/identityProbe.js` → `PROBE_LIMITS.magnetAxisDominance`.
+
+Kodda değişiklik yok — gerekçe bir üstteki satırda.
 
 ### Sınır
 

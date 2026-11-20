@@ -42,6 +42,7 @@ import { applyLiveFraming, liveFraming, updateLiveScene } from "./liveScene.js";
 import { lastMeasurementPoint } from "./liveStream.js";
 import { directionForViewAngle } from "./liveViewAngle.js";
 import { headingIndicator } from "./heading.js";
+import { vectorEdgeSegments } from "../hybrid/vectorEdges.js";
 
 /** Eşitlik payı: pencere ancak GERÇEKTEN büyüdüğünde kadraj tazelenir. */
 const FRAME_GROWTH_EPS_M = 1e-6;
@@ -369,6 +370,11 @@ export function drawSurface({
   });
   surface.cells = grid.cells;
   surface.stats = grid.stats;
+  // BOŞLUK KENARI = bx/by/bz vektörünün komşu hücreler arası değişimi.
+  // Düşük |B| değeri boşluk sayılmaz; vektör yoksa kenar üretilmez.
+  const vectorEdges = vectorEdgeSegments(grid.cells, { gridRes: grid.gridRes, frame: drawnFrame });
+  // Bağlı kenar grupları (`vectorEdges.gaps`) = boşluk adayları; metre boyutu çerçeveden.
+  surface.vectorEdges = vectorEdges;
   // ÖLÇÜLEN DÜŞÜK ALAN: eşik tek kaynaktan (`lowField`, düşük tohumlamasının
   // sağlam ölçeği) gelir; yüzey bu eşiğin altındaki hücreleri mavi tarar.
   // Nesne iddiası DEĞİLDİR — liste/3B gövde üretmez, yalnız alanı gösterir.
@@ -422,6 +428,8 @@ export function drawSurface({
     lastCell: markCell(lastPoint, grid.stats, drawnFrame),
     lowThreshold: surface.lowField?.threshold ?? null,
     lowColor: LOW_FIELD_RGB,
+    edgeSegments: vectorEdges.segments,
+    vectorGaps: vectorEdges.gaps,
     facing,
     viewMode: viewMode || surface.viewMode || undefined,
     probeOrientation,

@@ -1053,7 +1053,7 @@ export function probeSummaryText(result) {
  * Eşleme ADAYI — karar değil: kimliği ölçülmüş sütunlardan hangisi hangi role
  * benzeyebilir.
  *
- * Eksen ayrımı ÖLÇÜLDÜYSE aday ekseniyle yazılır (`Konum X ← #10 · Konum Y ← #12`,
+ * Eksen ayrımı ÖLÇÜLDÜYSE aday ekseniyle yazılır (`Konum X ← #2 · Konum Y ← #1`,
  * `Manyetik Bx/By/Bz ← #1 / #2 / #3`); ayrılmadıysa metin bunu söyler — "sıra
  * ayrılmaz" cümlesi artık yalnız kanıt yokken çıkar.
  */

@@ -44,7 +44,7 @@ describe("kimlik testi gizli ama açılabilir", () => {
   });
 
   it("başlık metni korunur (kart kaybolmadı, yalnız katlandı)", () => {
-    expect(html).toContain("🧪 Kimlik testi (8 adım)");
+    expect(html).toContain("🧪 Kimlik testi (5 adım)");
   });
 });
 

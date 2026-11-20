@@ -284,6 +284,9 @@ function renderDepthFocus(range) {
   const key = `${range}:${Math.round(railPx)}:${compact ? "n" : "w"}:${_focus.min}:${_focus.max}:${_focus.ticks.join(",")}`;
   if (key === _focusKey) return;
   _focusKey = key;
+  // DERİNLİK CETVELİ BİRİMİ: canlı analiz "m" demediyse etiket de "m" demez
+  // (adım ızgarası = çerçeve birimi). Ölçek/geometri değişmez.
+  const depthSource = { ...(state.surfaceState || {}), depthUnit: state.liveDepthUnit };
   const pct = (depthM) => Math.min(100, Math.max(0, (depthM / range) * 100));
   const top = pct(_focus.min);
   const bottom = pct(_focus.max);
@@ -298,7 +301,7 @@ function renderDepthFocus(range) {
     const labels = _focus.tickLabels || [];
     ticksEl.innerHTML = clusters.map((cluster) => {
       const depthText = labels.some((depth) => cluster.ticks.includes(depth))
-        ? formatDepthUnit(cluster.depth, state.surfaceState, 1)
+        ? formatDepthUnit(cluster.depth, depthSource, 1)
         : "";
       // Küme etiketi iki ölçülen sayıyı yazar: kaç AYRI derinlik (×N) ve o
       // derinliklerde kaç GÖVDE var. Uydurma derinlik/sayı yok. Dar tuvalde
@@ -307,14 +310,14 @@ function renderDepthFocus(range) {
       const label = text ? `<b>${text}</b>` : "";
       const cls = cluster.count > 1 ? "stage-focus-tick clustered" : "stage-focus-tick";
       const title = cluster.count > 1 || cluster.bodies > 1
-        ? `${cluster.count} ayrı derinlik · ${cluster.bodies} gövde · ${formatDepthUnit(cluster.depth, state.surfaceState, 1)}`
+        ? `${cluster.count} ayrı derinlik · ${cluster.bodies} gövde · ${formatDepthUnit(cluster.depth, depthSource, 1)}`
         : "";
       return `<span class="${cls}" data-cluster="${cluster.count}" data-bodies="${cluster.bodies}"${title ? ` title="${title}"` : ""} style="top:${pct(cluster.depth)}%"><i></i>${label}</span>`;
     }).join("");
   }
   const caption = $("stage-focus-caption");
   if (caption) {
-    const span = `${formatDepthUnit(_focus.min, state.surfaceState, 1)}–${formatDepthUnit(_focus.max, state.surfaceState, 1)}`;
+    const span = `${formatDepthUnit(_focus.min, depthSource, 1)}–${formatDepthUnit(_focus.max, depthSource, 1)}`;
     caption.textContent = `${_focus.ticks.length} gövde · ${span}`;
     caption.style.top = `${top}%`;
   }

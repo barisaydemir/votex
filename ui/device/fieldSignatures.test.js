@@ -124,6 +124,38 @@ describe("measureStreamSignatures — ölçülen imzalar", () => {
     expect(byName(result, "#12").signature).toBe("konum benzeri (kimlik yok)");
   });
 
+  it("dönen #2/#3 çiftini konum saymaz (canlı harita kapısıyla aynı)", () => {
+    const rnd = lcg(9191);
+    const rotating = [];
+    for (let c = 0; c < 40; c += 1) {
+      const theta = (c / 40) * Math.PI * 2;
+      for (let k = 0; k < 4; k += 1) {
+        const jitter = () => Math.round((rnd() - 0.5) * 2);
+        rotating.push([
+          Math.round((rnd() - 0.5) * 600),
+          Math.round(1000 + 300 * Math.cos(theta)) + jitter(),
+          Math.round(1000 + 300 * Math.sin(theta)) + jitter(),
+          Math.round(5 + (rnd() - 0.5) * 80),
+          Math.round(5 + (rnd() - 0.5) * 80),
+          Math.round(5 + (rnd() - 0.5) * 80),
+          Math.round(230 * Math.cos(theta) + (rnd() - 0.5) * 16),
+          Math.round(230 * Math.sin(theta) + (rnd() - 0.5) * 16),
+          Math.round((rnd() - 0.5) * 16),
+          Math.round((rnd() - 0.5) * 2000),
+          0,
+          Math.round((rnd() - 0.5) * 100),
+        ]);
+      }
+    }
+    const out = measureStreamSignatures({ names: names12, rows: rotating });
+    expect(out.measured).toBe(true);
+    expect(byName(out, "#2").signature).toBe("dönen çift (konum değil)");
+    expect(byName(out, "#3").signature).toBe("dönen çift (konum değil)");
+    for (const name of ["#7", "#8", "#9"]) {
+      expect(byName(out, name).signature).toBe("sabit büyüklüklü yön vektörü");
+    }
+  });
+
   it("her alanın notu ölçülen sayı taşır (imza sözcüğü tekrarlanmaz)", () => {
     expect(byName(result, "#2").note).toContain("hücre içi yayılım");
     expect(byName(result, "#4").note).toContain("|B|");
@@ -134,7 +166,7 @@ describe("measureStreamSignatures — ölçülen imzalar", () => {
 
 describe("sözcükler tek kaynakta", () => {
   it("her imza için okunur etiket var", () => {
-    for (const key of ["konum", "manyetik (anomali)", "sabit büyüklüklü yön vektörü", "tanımsız"]) {
+    for (const key of ["konum", "dönen çift (konum değil)", "manyetik (anomali)", "sabit büyüklüklü yön vektörü", "tanımsız"]) {
       expect(SIGNATURE_LABELS[key]).toBeTruthy();
       expect(signatureLabel(key)).toBe(SIGNATURE_LABELS[key]);
     }

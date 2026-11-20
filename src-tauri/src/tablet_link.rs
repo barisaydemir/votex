@@ -21,6 +21,8 @@
 //! hariç), süreç çalıştırmaz, ağdan gelen komut yalnız sabit listeyi kuyruğa
 //! yazar; ölçüm yazması geri döngü kapısındadır.
 
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::io::Write;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -48,14 +50,215 @@ pub const RELAY_MAX_COMMANDS: usize = 16;
 /// Ağdan kabul edilen komut eylemleri — SABİT liste (`record.start`/`record.stop`).
 pub const RELAY_ACTIONS: [&str; 2] = ["record.start", "record.stop"];
 
-/// Köprünün tuttuğu tek anlık görüntü + komut kuyruğu.
+/// Eşleştirme sınırları — JS köprüsüyle AYNI (`tabletLinkContract` kilitler).
+pub const PAIRING_PIN_LENGTH: usize = 6;
+pub const PAIRING_MAX_ATTEMPTS: usize = 5;
+pub const PAIRING_LOCK_MS: u64 = 60_000;
+pub const PAIRING_MAX_TOKENS: usize = 8;
+pub const PAIRING_TOKEN_BYTES: usize = 32;
+pub const RELAY_TOKEN_HEADER: &str = "x-votex-pair";
+
+/// Eşleştirme durumu: masaüstünde gösterilen PIN + eşleşmiş cihaz token'ları.
+/// Token'lar yalnız bellek içindedir; süreç yeniden başlayınca yeniden eşleşme
+/// gerekir (diske yazılmaz).
+struct PairedDevice {
+    id: String,
+    token: String,
+    label: String,
+    created_at: u64,
+}
+
+pub struct Pairing {
+    pin: String,
+    devices: Vec<PairedDevice>,
+    next_device: u64,
+    failures: Vec<u64>,
+    locked_until: u64,
+    created_at: u64,
+}
+
+fn random_bytes(length: usize) -> Vec<u8> {
+    let mut out = vec![0u8; length];
+    if getrandom::getrandom(&mut out).is_ok() {
+        return out;
+    }
+    // OS entropisi okunamazsa süreç çökmez; RandomState (işletim sistemi
+    // tohumu) ile yine tahmin edilmesi zor bir yedek üretilir.
+    let state = RandomState::new();
+    for (i, byte) in out.iter_mut().enumerate() {
+        let mut hasher = state.build_hasher();
+        hasher.write_usize(i);
+        hasher.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+        );
+        *byte = hasher.finish() as u8;
+    }
+    out
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn new_pin() -> String {
+    let bytes = random_bytes(4);
+    let value = ((bytes[0] as u64) << 24)
+        + ((bytes[1] as u64) << 16)
+        + ((bytes[2] as u64) << 8)
+        + bytes[3] as u64;
+    format!("{:06}", value % 1_000_000)
+}
+
+fn new_pairing_token() -> String {
+    hex(&random_bytes(PAIRING_TOKEN_BYTES))
+}
+
+impl Pairing {
+    fn new(now: u64) -> Self {
+        Self {
+            pin: new_pin(),
+            devices: Vec::new(),
+            next_device: 1,
+            failures: Vec::new(),
+            locked_until: 0,
+            created_at: now,
+        }
+    }
+
+    fn token_valid(&self, token: Option<&str>) -> bool {
+        let Some(token) = token.map(str::trim).filter(|t| !t.is_empty()) else {
+            return false;
+        };
+        let mut matched = false;
+        for device in &self.devices {
+            let known = &device.token;
+            if known.len() != token.len() {
+                continue;
+            }
+            let mut diff = 0u8;
+            for (a, b) in known.bytes().zip(token.bytes()) {
+                diff |= a ^ b;
+            }
+            if diff == 0 {
+                matched = true;
+            }
+        }
+        matched
+    }
+
+    fn pair_with_pin(&mut self, pin: &str, now: u64) -> Result<String, (u16, String)> {
+        self.failures
+            .retain(|stamp| now.saturating_sub(*stamp) < PAIRING_LOCK_MS);
+        if self.locked_until > now {
+            let seconds = (self.locked_until - now + 999) / 1000;
+            return Err((
+                429,
+                format!("çok fazla hatalı deneme — {seconds} sn sonra tekrar deneyin"),
+            ));
+        }
+        if pin.trim() != self.pin {
+            self.failures.push(now);
+            if self.failures.len() >= PAIRING_MAX_ATTEMPTS {
+                self.locked_until = now + PAIRING_LOCK_MS;
+                self.failures.clear();
+                return Err((
+                    429,
+                    "çok fazla hatalı deneme — 60 sn sonra tekrar deneyin".to_string(),
+                ));
+            }
+            return Err((401, "PIN yanlış".to_string()));
+        }
+        let token = new_pairing_token();
+        let sequence = self.next_device.max(1);
+        self.next_device = sequence + 1;
+        self.devices.push(PairedDevice {
+            id: format!("dev-{sequence}-{now:x}"),
+            token: token.clone(),
+            label: format!("Tablet {sequence}"),
+            created_at: now,
+        });
+        if self.devices.len() > PAIRING_MAX_TOKENS {
+            let drop = self.devices.len() - PAIRING_MAX_TOKENS;
+            self.devices.drain(0..drop);
+        }
+        self.failures.clear();
+        Ok(token)
+    }
+
+    /// PIN'i elle yenile; mevcut cihaz token'ları AYNEN kalır.
+    fn refresh_pin(&mut self) -> String {
+        let previous = self.pin.clone();
+        let mut next = new_pin();
+        // Aynı PIN'i "yenilendi" diye göstermeyelim; çakışmada sınırlı yeniden üret.
+        for _ in 0..8 {
+            if next != previous {
+                break;
+            }
+            next = new_pin();
+        }
+        if next == previous {
+            let value = previous.parse::<u32>().unwrap_or(0);
+            next = format!("{:06}", (value + 1) % 1_000_000);
+        }
+        self.pin = next;
+        self.failures.clear();
+        self.locked_until = 0;
+        self.pin.clone()
+    }
+
+    /// Tek cihazı iptal et; diğer token'lar çalışmaya devam eder.
+    fn revoke_device(&mut self, id: &str) -> bool {
+        let before = self.devices.len();
+        self.devices.retain(|device| device.id != id);
+        self.devices.len() < before
+    }
+}
+
+/// `/pairing` yanıtı — token ASLA dışarı çıkmaz; yalnız iptal kimliği/etiket.
+fn pairing_info_value(pairing: &Pairing, now: u64) -> Value {
+    let devices: Vec<Value> = pairing
+        .devices
+        .iter()
+        .map(|device| {
+            json!({
+                "id": device.id.clone(),
+                "label": device.label.clone(),
+                "createdAt": device.created_at,
+            })
+        })
+        .collect();
+    json!({
+        "pin": pairing.pin.clone(),
+        "pinLength": PAIRING_PIN_LENGTH,
+        "paired": devices.len(),
+        "maxPaired": PAIRING_MAX_TOKENS,
+        "locked": pairing.locked_until > now,
+        "devices": devices,
+    })
+}
+
+/// Köprünün tuttuğu tek anlık görüntü + komut kuyruğu + eşleştirme token'ları.
 ///
 /// Sunucu burada YALNIZ veri tutar: hiçbir istek dosya okumaz, süreç çalıştırmaz.
-#[derive(Default)]
 pub struct RelayStore {
     snapshot: Mutex<Option<Value>>,
     commands: Mutex<Vec<Value>>,
     published: AtomicU64,
+    pairing: Mutex<Pairing>,
+}
+
+impl Default for RelayStore {
+    fn default() -> Self {
+        Self {
+            snapshot: Mutex::new(None),
+            commands: Mutex::new(Vec::new()),
+            published: AtomicU64::new(0),
+            pairing: Mutex::new(Pairing::new(now_ms())),
+        }
+    }
 }
 
 /// Süreç ömrü boyunca tek köprü deposu (uygulama açılışında kurulur).
@@ -189,13 +392,174 @@ pub fn relay_response(
     loopback: bool,
     now: u64,
 ) -> (u16, String) {
+    relay_response_with_token(store, method, path, body, loopback, now, None)
+}
+
+/// Token başlığıyla birlikte köprü kararı. Ağdan `/snapshot` ve `/command`
+/// yalnız eşleşmiş cihazlara açıktır; geri döngü muaftır.
+pub fn relay_response_with_token(
+    store: &RelayStore,
+    method: &str,
+    path: &str,
+    body: &str,
+    loopback: bool,
+    now: u64,
+    token: Option<&str>,
+) -> (u16, String) {
     let method = method.trim().to_ascii_uppercase();
     let path = path.split('?').next().unwrap_or("/");
     if method == "OPTIONS" {
         return (204, String::new());
     }
+    let pairing_ok = loopback
+        || store
+            .pairing
+            .lock()
+            .map(|guard| guard.token_valid(token))
+            .unwrap_or(false);
+    let pairing_denied = || {
+        (
+            401,
+            json!({
+                "ok": false,
+                "reason": "eşleşme gerekli — masaüstündeki PIN ile eşleştirin",
+                "pairingRequired": true,
+            })
+            .to_string(),
+        )
+    };
     match (method.as_str(), path) {
+        ("GET", "/pairing") => {
+            if !loopback {
+                return (
+                    403,
+                    json!({ "ok": false, "reason": "eşleştirme bilgisi yalnız masaüstünden okunur" })
+                        .to_string(),
+                );
+            }
+            match store.pairing.lock() {
+                Ok(pairing) => {
+                    let mut info = pairing_info_value(&pairing, now);
+                    info["ok"] = Value::Bool(true);
+                    (200, info.to_string())
+                }
+                Err(_) => (
+                    500,
+                    json!({ "ok": false, "reason": "eşleştirme kilidi" }).to_string(),
+                ),
+            }
+        }
+        ("POST", "/pairing/refresh") => {
+            if !loopback {
+                return (
+                    403,
+                    json!({ "ok": false, "reason": "eşleştirme yönetimi yalnız masaüstünden yapılır" })
+                        .to_string(),
+                );
+            }
+            match store.pairing.lock() {
+                Ok(mut pairing) => {
+                    pairing.refresh_pin();
+                    let mut info = pairing_info_value(&pairing, now);
+                    info["ok"] = Value::Bool(true);
+                    (200, info.to_string())
+                }
+                Err(_) => (
+                    500,
+                    json!({ "ok": false, "reason": "eşleştirme kilidi" }).to_string(),
+                ),
+            }
+        }
+        ("POST", "/pairing/revoke") => {
+            if !loopback {
+                return (
+                    403,
+                    json!({ "ok": false, "reason": "eşleştirme yönetimi yalnız masaüstünden yapılır" })
+                        .to_string(),
+                );
+            }
+            let parsed: Value = match serde_json::from_str(body) {
+                Ok(v) => v,
+                Err(_) => {
+                    return (
+                        400,
+                        json!({ "ok": false, "reason": "gövde JSON değil" }).to_string(),
+                    )
+                }
+            };
+            let id = parsed
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if id.is_empty() {
+                return (
+                    422,
+                    json!({ "ok": false, "reason": "cihaz kimliği yok" }).to_string(),
+                );
+            }
+            match store.pairing.lock() {
+                Ok(mut pairing) => {
+                    if !pairing.revoke_device(&id) {
+                        return (
+                            404,
+                            json!({ "ok": false, "reason": "cihaz bulunamadı" }).to_string(),
+                        );
+                    }
+                    let mut info = pairing_info_value(&pairing, now);
+                    info["ok"] = Value::Bool(true);
+                    info["revoked"] = Value::String(id);
+                    (200, info.to_string())
+                }
+                Err(_) => (
+                    500,
+                    json!({ "ok": false, "reason": "eşleştirme kilidi" }).to_string(),
+                ),
+            }
+        }
+        ("POST", "/pair") => {
+            let parsed: Value = match serde_json::from_str(body) {
+                Ok(v) => v,
+                Err(_) => {
+                    return (
+                        400,
+                        json!({ "ok": false, "reason": "gövde JSON değil" }).to_string(),
+                    )
+                }
+            };
+            let pin = parsed
+                .get("pin")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let mut guard = match store.pairing.lock() {
+                Ok(guard) => guard,
+                Err(_) => {
+                    return (
+                        500,
+                        json!({ "ok": false, "reason": "eşleştirme kilidi" }).to_string(),
+                    )
+                }
+            };
+            match guard.pair_with_pin(&pin, now) {
+                Ok(token) => {
+                    let paired = guard.devices.len();
+                    (
+                        200,
+                        json!({ "ok": true, "token": token, "paired": paired }).to_string(),
+                    )
+                }
+                Err((status, reason)) => {
+                    (status, json!({ "ok": false, "reason": reason }).to_string())
+                }
+            }
+        }
         ("GET", "/snapshot") => {
+            if !pairing_ok {
+                return pairing_denied();
+            }
             let snapshot = store
                 .snapshot
                 .lock()
@@ -252,6 +616,9 @@ pub fn relay_response(
             }
         }
         ("POST", "/command") => {
+            if !pairing_ok {
+                return pairing_denied();
+            }
             let parsed: Value = match serde_json::from_str(body) {
                 Ok(v) => v,
                 Err(_) => {
@@ -461,6 +828,24 @@ pub fn relay_page_path(path: &str) -> bool {
     matches!(p, "/votex-logo.webp" | "/votex-logo.png" | "/favicon.ico")
 }
 
+/// İstek başlıklarından `X-Votex-Pair` token'ı (büyük/küçük harf duyarsız).
+fn token_from_request(raw: &str) -> Option<String> {
+    let head = raw
+        .split_once("\r\n\r\n")
+        .or_else(|| raw.split_once("\n\n"))
+        .map(|(head, _)| head)
+        .unwrap_or(raw);
+    head.lines().skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        if key.trim().eq_ignore_ascii_case(RELAY_TOKEN_HEADER) {
+            let token = value.trim();
+            (!token.is_empty()).then(|| token.to_string())
+        } else {
+            None
+        }
+    })
+}
+
 fn handle_relay(app: &AppHandle, mut stream: TcpStream) -> Result<(), String> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let loopback = stream
@@ -483,6 +868,7 @@ fn handle_relay(app: &AppHandle, mut stream: TcpStream) -> Result<(), String> {
     }
     let raw = String::from_utf8_lossy(&buf);
     let (method, path, body) = http::parse_http(&raw)?;
+    let token = token_from_request(&raw);
     // SAYFA önce: tablet eski adresi açınca JSON değil arayüz görür.
     if (method.eq_ignore_ascii_case("GET") || method.eq_ignore_ascii_case("HEAD"))
         && relay_page_path(&path)
@@ -490,7 +876,15 @@ fn handle_relay(app: &AppHandle, mut stream: TcpStream) -> Result<(), String> {
         let (status, bytes, mime) = asset_response(app, &path);
         return write_bytes(&mut stream, status, &bytes, &mime);
     }
-    let (status, payload) = relay_response(store(), &method, &path, body, loopback, now_ms());
+    let (status, payload) = relay_response_with_token(
+        store(),
+        &method,
+        &path,
+        body,
+        loopback,
+        now_ms(),
+        token.as_deref(),
+    );
     http::write_response(&mut stream, status, &payload)
 }
 
@@ -684,7 +1078,7 @@ mod tests {
         );
         assert_eq!(status, 200);
         assert!(body.contains("\"points\":2"), "bozuk nokta atılmalı: {body}");
-        let (status, body) = relay_response(&store, "GET", "/snapshot", "", false, 100);
+        let (status, body) = relay_response(&store, "GET", "/snapshot", "", true, 100);
         assert_eq!(status, 200);
         let parsed: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(parsed["points"].as_array().unwrap().len(), 2);
@@ -708,7 +1102,7 @@ mod tests {
         let (status, body) = relay_response(&store, "POST", "/publish", &snapshot_body(json!([])), true, 2);
         assert_eq!(status, 422);
         assert!(body.contains("ölçüm noktası yok"));
-        let (_, after) = relay_response(&store, "GET", "/snapshot", "", false, 3);
+        let (_, after) = relay_response(&store, "GET", "/snapshot", "", true, 3);
         assert!(after.contains("\"x\":0.0"), "önceki yayın korunmalı: {after}");
     }
 
@@ -724,7 +1118,7 @@ mod tests {
             relay_response(&store, "POST", "/publish", &snapshot_body(json!(many)), true, 2);
         assert_eq!(status, 200);
         assert!(body.contains("\"dropped\":5"), "en yeniler tutulmalı: {body}");
-        let (_, snap) = relay_response(&store, "GET", "/snapshot", "", false, 3);
+        let (_, snap) = relay_response(&store, "GET", "/snapshot", "", true, 3);
         let parsed: Value = serde_json::from_str(&snap).unwrap();
         assert_eq!(parsed["points"].as_array().unwrap().len(), RELAY_MAX_POINTS);
     }
@@ -737,12 +1131,37 @@ mod tests {
             "POST",
             "/command",
             "{\"action\":\"record.erase\"}",
-            false,
+            true,
             1,
         );
         assert_eq!(status, 422);
+        // Eşleşmemiş ağ cihazı kayıt komutu bırakamaz.
         let (status, _) =
             relay_response(&store, "POST", "/command", "{\"action\":\"record.start\"}", false, 2);
+        assert_eq!(status, 401);
+        // PIN ile eşleşen cihaz token'ıyla bırakabilir.
+        let pin = store.pairing.lock().unwrap().pin.clone();
+        let (_, pair_body) = relay_response(
+            &store,
+            "POST",
+            "/pair",
+            &json!({ "pin": pin }).to_string(),
+            false,
+            2,
+        );
+        let token = serde_json::from_str::<Value>(&pair_body).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let (status, _) = relay_response_with_token(
+            &store,
+            "POST",
+            "/command",
+            "{\"action\":\"record.start\"}",
+            false,
+            2,
+            Some(&token),
+        );
         assert_eq!(status, 200);
         let (status, body) = relay_response(&store, "GET", "/commands", "", false, 3);
         assert_eq!(status, 403, "ağdan kuyruk okunamaz: {body}");
@@ -762,7 +1181,7 @@ mod tests {
                 "POST",
                 "/command",
                 "{\"action\":\"record.stop\"}",
-                false,
+                true,
                 i as u64,
             );
             assert_eq!(status, 200);
@@ -793,9 +1212,169 @@ mod tests {
         let store = RelayStore::default();
         assert_eq!(relay_response(&store, "OPTIONS", "/publish", "", false, 0).0, 204);
         assert_eq!(relay_response(&store, "GET", "/yok", "", true, 0).0, 404);
-        let (status, body) = relay_response(&store, "GET", "/snapshot", "", false, 0);
+        let (status, body) = relay_response(&store, "GET", "/snapshot", "", true, 0);
         assert_eq!(status, 200);
         assert!(body.contains("\"empty\":true"), "yayın yokken dürüst boş gövde");
+    }
+
+    #[test]
+    fn pairing_pin_protects_snapshot_and_commands() {
+        let store = RelayStore::default();
+        // Eşleşmemiş ağ cihazı ne ölçüm okur ne komut bırakır.
+        assert_eq!(relay_response(&store, "GET", "/snapshot", "", false, 1).0, 401);
+        assert_eq!(
+            relay_response(&store, "POST", "/command", "{\"action\":\"record.start\"}", false, 2).0,
+            401
+        );
+        // Eşleştirme bilgisi yalnız geri döngüde; LAN'a sızmaz.
+        assert_eq!(relay_response(&store, "GET", "/pairing", "", false, 3).0, 403);
+        let (status, body) = relay_response(&store, "GET", "/pairing", "", true, 3);
+        assert_eq!(status, 200);
+        let pin = serde_json::from_str::<Value>(&body).unwrap()["pin"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        // Yanlış PIN 401; doğru PIN token verir.
+        let wrong = if pin == "000000" { "111111" } else { "000000" };
+        let (status, _) = relay_response(
+            &store,
+            "POST",
+            "/pair",
+            &json!({ "pin": wrong }).to_string(),
+            false,
+            4,
+        );
+        assert_eq!(status, 401);
+        let (status, body) = relay_response(
+            &store,
+            "POST",
+            "/pair",
+            &json!({ "pin": pin }).to_string(),
+            false,
+            5,
+        );
+        assert_eq!(status, 200);
+        let token = serde_json::from_str::<Value>(&body).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            relay_response_with_token(&store, "GET", "/snapshot", "", false, 6, Some(&token)).0,
+            200
+        );
+        assert_eq!(
+            relay_response_with_token(&store, "GET", "/snapshot", "", false, 6, Some("yanlis")).0,
+            401
+        );
+    }
+
+    #[test]
+    fn pairing_refresh_keeps_devices_and_revoke_drops_one() {
+        let store = RelayStore::default();
+        let pin = store.pairing.lock().unwrap().pin.clone();
+        let pair = |now: u64| {
+            let (status, body) = relay_response(
+                &store,
+                "POST",
+                "/pair",
+                &json!({ "pin": pin }).to_string(),
+                false,
+                now,
+            );
+            assert_eq!(status, 200);
+            serde_json::from_str::<Value>(&body).unwrap()["token"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        let first = pair(10);
+        let second = pair(11);
+        let (_, list) = relay_response(&store, "GET", "/pairing", "", true, 12);
+        let before = serde_json::from_str::<Value>(&list).unwrap();
+        let ids: Vec<String> = before["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|device| device["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert_eq!(before["devices"][0]["label"], "Tablet 1");
+        assert!(!list.contains(&first), "token yanıtta sızmamalı");
+
+        let (status, body) = relay_response(&store, "POST", "/pairing/refresh", "", true, 20);
+        assert_eq!(status, 200);
+        let refreshed = serde_json::from_str::<Value>(&body).unwrap();
+        assert_ne!(refreshed["pin"], before["pin"]);
+        assert_eq!(refreshed["devices"], before["devices"]);
+        // PIN yenileme eski cihazları düşürmez.
+        assert_eq!(
+            relay_response_with_token(&store, "GET", "/snapshot", "", false, 21, Some(&first)).0,
+            200
+        );
+        assert_eq!(
+            relay_response_with_token(&store, "GET", "/snapshot", "", false, 21, Some(&second)).0,
+            200
+        );
+
+        let revoke_body = json!({ "id": ids[0] }).to_string();
+        let (status, body) = relay_response(&store, "POST", "/pairing/revoke", &revoke_body, true, 22);
+        assert_eq!(status, 200);
+        let after = serde_json::from_str::<Value>(&body).unwrap();
+        assert_eq!(after["devices"].as_array().unwrap().len(), 1);
+        assert_eq!(after["devices"][0]["id"], ids[1]);
+        // İptal edilen yeniden PIN ister; diğeri çalışmaya devam eder.
+        assert_eq!(
+            relay_response_with_token(&store, "GET", "/snapshot", "", false, 23, Some(&first)).0,
+            401
+        );
+        assert_eq!(
+            relay_response_with_token(&store, "GET", "/snapshot", "", false, 23, Some(&second)).0,
+            200
+        );
+        // Yönetim uçları LAN'a kapalıdır.
+        assert_eq!(relay_response(&store, "POST", "/pairing/refresh", "", false, 24).0, 403);
+        assert_eq!(
+            relay_response(&store, "POST", "/pairing/revoke", &revoke_body, false, 24).0,
+            403
+        );
+    }
+
+    #[test]
+    fn pairing_locks_after_five_wrong_pins() {
+        let store = RelayStore::default();
+        let pin = store.pairing.lock().unwrap().pin.clone();
+        let wrong = if pin == "000000" { "111111" } else { "000000" };
+        let body_wrong = json!({ "pin": wrong }).to_string();
+        for i in 0..(PAIRING_MAX_ATTEMPTS - 1) {
+            let (status, _) = relay_response(
+                &store,
+                "POST",
+                "/pair",
+                &body_wrong,
+                false,
+                i as u64,
+            );
+            assert_eq!(status, 401);
+        }
+        let (status, body) = relay_response(
+            &store,
+            "POST",
+            "/pair",
+            &body_wrong,
+            false,
+            (PAIRING_MAX_ATTEMPTS - 1) as u64,
+        );
+        assert_eq!(status, 429);
+        assert!(body.contains("60 sn"));
+        let (status, _) = relay_response(
+            &store,
+            "POST",
+            "/pair",
+            &body_wrong,
+            false,
+            10,
+        );
+        assert_eq!(status, 429);
     }
 
     #[test]

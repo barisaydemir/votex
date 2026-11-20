@@ -30,7 +30,7 @@ Tarih: 2026-10-29 · Cihaz: RB-I M-2 IF · seri 0706221 · V0.1
 | #7 | **3 eksenli vektör** | \|v\| p50 ≈ 225, CV **%0,5–8** (kayıttan kayıda neredeyse sabit) | aday: 0,1 µT · mg · ham LSB |
 | #8 | 3 eksenli vektör | aynı üçlü | aynı |
 | #9 | 3 eksenli vektör | aynı üçlü | aynı |
-| #10 | tanımsız | −33 086…11 864 sıçrama; \|B\| ve hızla \|r\|<0,15 | — |
+| #10 | Mıknatısa tepki veriyor (operatör gözlemi, kayıtla doğrulanmadı) | −33 086…11 864 sıçrama; \|B\| ve hızla \|r\|<0,15 | — |
 | #11 | **kullanılmıyor** | tüm kayıtlarda tam 0 | — |
 | #12 | konum benzeri, kimliksiz | X/Y ile R² 0,38–0,93 ama yol ile \|r\|<0,4 | — |
 

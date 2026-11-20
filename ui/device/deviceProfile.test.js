@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildLegacyJsonFromMessages, collectLegacyRows, createBtJsonAssembler } from './btStream.js';
 import { applyFieldRoles } from './fieldRoles.js';
+import { MONITOR_ROLE_PRESET } from './channelRoles.js';
 import {
   BUILTIN_DEVICE_PROFILES,
   PROFILE_LABEL_MAX,
@@ -10,6 +11,7 @@ import {
   profileFieldText,
   profileStatusText,
   recordingDeviceMapping,
+  repairDefinitionRoles,
 } from './deviceProfile.js';
 
 const HEADERLESS_12 = Array.from({ length: 12 }, (_, i) => `#${i + 1}`);
@@ -18,7 +20,9 @@ describe('hazır 12 kanallı profil (ölçülen akış)', () => {
   it('başlıksız #1…#12 akışında onaylanmış eşlemeyi verir', () => {
     const p = builtinProfileFor({ arity: 12, columns: HEADERLESS_12 });
     expect(p).not.toBeNull();
-    expect(p.roles).toEqual({ x_pos: '#2', y_pos: '#3', bx: '#4', by: '#5', bz: '#6' });
+    expect(p.roles).toEqual({ ...MONITOR_ROLE_PRESET });
+    expect(p.roles.raw).toBe('#1');
+    expect(p.roleLabels.raw).toBe('Ham / Genel');
     expect(p.unit).toBe('cm');
     expect(p.fieldWidthM).toBe(4);
     expect(p.fieldLengthM).toBe(3);
@@ -43,6 +47,18 @@ describe('hazır 12 kanallı profil (ölçülen akış)', () => {
   it('hazır profil listesi doğrulanmış tek kayıttır', () => {
     expect(BUILTIN_DEVICE_PROFILES).toHaveLength(1);
     expect(BUILTIN_DEVICE_PROFILES[0].match.arity).toBe(12);
+  });
+
+  it('#10 manyetik |B| rolü taşır; #12 veri hattına bağlanmaz; diğer kanallar tanım taşır', () => {
+    const p = builtinProfileFor({ arity: 12, columns: HEADERLESS_12 });
+    const covered = new Set(Object.values(p.roles));
+    expect(p.roles.b_mag).toBe('#10');
+    expect(p.roles.value).toBeUndefined();
+    expect(covered.has('#12')).toBe(false);
+    for (const field of HEADERLESS_12.filter((f) => f !== '#12')) {
+      expect(covered.has(field)).toBe(true);
+    }
+    expect(p.roles.raw).toBe('#1');
   });
 
   it('UÇTAN UCA: gerçek 12 kanallı akış profil ile analize hazır belgeye dönüşür', () => {
@@ -116,11 +132,48 @@ describe('profil doğrulama', () => {
     expect(deviceProfileIsEmpty({ label: 'Votex' })).toBe(false);
     expect(deviceProfileIsEmpty({ roles: { bx: '#4' } })).toBe(false);
     expect(deviceProfileIsEmpty({ fieldWidthM: 0 })).toBe(true);
+    expect(deviceProfileIsEmpty({ roleLabels: { raw: 'Özel kanal' } })).toBe(false);
+  });
+
+  it('serbest etiket profilde korunur; veri hattı rollerini değiştirmez', () => {
+    const p = normaliseDeviceProfile({
+      roles: { x_pos: '#2', y_pos: '#3', bx: '#4', by: '#5', bz: '#6' },
+      roleLabels: { raw: '  Sağ alt sensör  ', bx: 'bu etiket değil' },
+    });
+    expect(p.roleLabels).toEqual({ raw: 'Sağ alt sensör' });
+    expect(p.roles).toEqual({ x_pos: '#2', y_pos: '#3', bx: '#4', by: '#5', bz: '#6' });
+  });
+
+  it('serbest etiket kaydedilip yeniden yüklenince korunur (JSON round-trip)', () => {
+    const saved = normaliseDeviceProfile({
+      roles: { raw: '#1' },
+      roleLabels: { raw: 'Sağ alt sensör' },
+    });
+    const loaded = normaliseDeviceProfile(JSON.parse(JSON.stringify(saved)));
+    expect(loaded.roles).toEqual({ raw: '#1' });
+    expect(loaded.roleLabels).toEqual({ raw: 'Sağ alt sensör' });
+  });
+
+  it('eski profili yalnız eksik TANIM rolleriyle tamamlar (veri hattı korunur)', () => {
+    const old = normaliseDeviceProfile({
+      label: 'Eski profil',
+      roles: { x_pos: '#2', y_pos: '#3', bx: '#4', by: '#5', bz: '#6', value: '#12' },
+      unit: 'cm',
+    });
+    const repaired = repairDefinitionRoles(old, { arity: 12, columns: HEADERLESS_12 });
+    expect(repaired.added).toEqual(['raw', 'tilt_x', 'tilt_y', 'heading_x', 'heading_y', 'heading_z', 'constant']);
+    expect(repaired.profile.roles.raw).toBe('#1');
+    expect(repaired.profile.roles.x_pos).toBe('#2');
+    expect(repaired.profile.roles.bx).toBe('#4');
+    expect(repaired.profile.roleLabels.raw).toBe('Ham / Genel');
+    // Başlıklı akışta sıra iddiası yok: hiçbir tanım eklenmez.
+    const noEvidence = repairDefinitionRoles(old, { arity: 12, columns: ['a','b','c','d','e','f','g','h','i','j','k','l'] });
+    expect(noEvidence.added).toEqual([]);
   });
 });
 
 describe('kayıt için eşleme + birim (oynatma cihaz kapalıyken)', () => {
-  const FULL = { x_pos: '#2', y_pos: '#3', bx: '#4', by: '#5', bz: '#6' };
+  const FULL = { ...MONITOR_ROLE_PRESET };
 
   it('başlıksız 12 kanallı kayıtta ÖLÇÜLEN hazır profili uygular (rol + birim)', () => {
     const out = recordingDeviceMapping({ transport: 'ble', columns: HEADERLESS_12 });
@@ -277,6 +330,16 @@ describe('profil durum metni', () => {
     expect(text).toContain('Konum X ← #2');
     expect(text).toContain('birim cm');
     expect(text).toContain('4 × 3 m');
+  });
+
+  it('özel etiketi özet satırında yazar', () => {
+    const text = profileStatusText({
+      ...profile,
+      roles: { ...profile.roles, raw: '#1' },
+      roleLabels: { raw: 'Sağ alt sensör', tilt_x: 'Eğim özel' },
+    });
+    expect(text).toContain('Sağ alt sensör ← #1');
+    expect(text).toContain('Eğim özel (etiket)');
   });
 
   it('profil yokken cihaz anahtarını söyler, uydurma eşleme yazmaz', () => {

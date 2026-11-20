@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   LIVE_CHANNEL_ATTR,
   LIVE_CHANNEL_IDS,
+  LIVE_CHANNEL_NONE,
   LIVE_CHANNEL_NOTE,
   channelRowsKey,
   nextRoles,
   renderLiveChannelSelect,
 } from '../liveChannelSelect.js';
-import { FIELD_ROLES } from '../../device/fieldRoles.js';
 
 /** Küçük DOM taklidi — yalnız bu görünümün kullandığı API. */
 function makeDoc() {
@@ -58,11 +58,38 @@ describe('canlı kanal seçicisi', () => {
       deviceKey: 'ble:GLOBAL 3D',
     });
     const rows = doc.getElementById(LIVE_CHANNEL_IDS.rows);
-    expect(rowLabels(rows)).toEqual(FIELD_ROLES.map((r) => r.label));
+    expect(rowLabels(rows)).toEqual([
+      'Konum X',
+      'Konum Y',
+      'Manyetik Bx',
+      'Manyetik By',
+      'Manyetik Bz',
+      'Manyetik |B| (tek kanal)',
+      'Eğim X',
+      'Eğim Y',
+    ]);
     const xSel = rowSelect(rows, 'x_pos');
     expect(xSel.value).toBe('K1');
     expect(xSel.children.map((o) => o.value)).toEqual(['', 'adim', 'zaman', 'K1', 'K2', 'A1', 'A2']);
     expect(rowSelect(rows, 'b_mag').value).toBe('A1');
+  });
+
+  it('başlıksız kanallar monitördeki adıyla listelenir', () => {
+    const doc = makeDoc();
+    renderLiveChannelSelect(doc, {
+      fields: ['#4', '#7', '#12'],
+      roles: { bx: '#7' },
+      deviceKey: 'ble:PROTON',
+    });
+    const rows = doc.getElementById(LIVE_CHANNEL_IDS.rows);
+    const sel = rowSelect(rows, 'bx');
+    expect(sel.children.map((o) => o.textContent)).toEqual([
+      LIVE_CHANNEL_NONE,
+      '#4 · Manyetik Bx',
+      '#7 · Yön X',
+      '#12 · Ham #12',
+    ]);
+    expect(doc.getElementById(LIVE_CHANNEL_IDS.status).textContent).toContain('Yön X');
   });
 
   it('kayıtlı ama akışta olmayan kanal seçimi kaybolmaz', () => {
@@ -88,6 +115,7 @@ describe('canlı kanal seçicisi', () => {
     renderLiveChannelSelect(doc, { fields: ['K1', 'K2'], roles: {} });
     expect(doc.getElementById(LIVE_CHANNEL_IDS.status).textContent).toContain('eşleme yok');
     expect(doc.getElementById(LIVE_CHANNEL_IDS.note).textContent).toBe(LIVE_CHANNEL_NOTE);
+    expect(LIVE_CHANNEL_NOTE).toBe('seçim tek seferlik kaydedilir');
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FIELD_ROLES } from '../../device/fieldRoles.js';
 import {
   NO_ROLE_OPTION,
+  ROLE_LABEL_ATTR,
   ROLE_SELECT_ATTR,
   ROLES_VIEW_IDS,
   SIGNATURE_ROW_ATTR,
@@ -72,6 +73,23 @@ describe('alan eşleme görünümü', () => {
     expect(slots[ROLES_VIEW_IDS.device].textContent).toBe('profil: serial:COM5');
   });
 
+  it('başlıksız kanallar monitördeki adıyla listelenir', () => {
+    const { doc, slots } = setup();
+    renderRolesView(doc, {
+      deviceKey: 'ble:PROTON',
+      roles: { bx: '#7' },
+      inventoryNames: ['#4', '#7'],
+    });
+    const select = slots[ROLES_VIEW_IDS.rows].children[2].children[1]; // Manyetik Bx
+    expect(select.children.map((o) => o.textContent)).toEqual([
+      NO_ROLE_OPTION,
+      '#4 · Manyetik Bx',
+      '#7 · Yön X',
+    ]);
+    // Monitörde Yön X olan kanal Bx seçili: durum satırı çelişkiyi söyler.
+    expect(slots[ROLES_VIEW_IDS.status].textContent).toContain('Yön X');
+  });
+
   it('kayıtlı eşlemeyi seçili ve doğru rolde gösterir', () => {
     const { doc, slots } = setup();
     renderRolesView(doc, {
@@ -105,8 +123,27 @@ describe('alan eşleme görünümü', () => {
     const { doc, slots } = setup();
     renderRolesView(doc, { deviceKey: 'ble:HB-1', roles: { bx: 'x' }, inventoryNames: ['x'] });
     const text = slots[ROLES_VIEW_IDS.status].textContent;
-    expect(text).toContain('1/8 rol eşlendi');
+    expect(text).toContain(`1/${FIELD_ROLES.length} rol eşlendi`);
     expect(text).toContain('eksik: Konum X');
+  });
+
+  it('tanım rollerinde serbest etiket girdisi basar; kayıtlı etiketi korur', () => {
+    const { doc, slots } = setup();
+    renderRolesView(doc, {
+      deviceKey: 'ble:PROTON',
+      roles: { raw: '#1' },
+      roleLabels: { raw: 'Sağ alt sensör', bx: 'bu etiket değil' },
+      inventoryNames: ['#1'],
+    });
+    const rows = slots[ROLES_VIEW_IDS.rows].children;
+    const rawIndex = FIELD_ROLES.findIndex((r) => r.id === 'raw');
+    const rawRow = rows[rawIndex];
+    const input = rawRow.children.find((c) => c.getAttribute(ROLE_LABEL_ATTR) === 'raw');
+    expect(input).toBeTruthy();
+    expect(input.value).toBe('Sağ alt sensör');
+    // Veri hattı rolü etiket girdisi ALMAZ.
+    const bxIndex = FIELD_ROLES.findIndex((r) => r.id === 'bx');
+    expect(rows[bxIndex].children.some((c) => c.getAttribute(ROLE_LABEL_ATTR))).toBe(false);
   });
 
   it('cihaz kimliği yoksa bunu söyler (sessiz kayıt yok)', () => {

@@ -211,9 +211,9 @@ describe("positionDrawPolicy — harita modu", () => {
     expect(policy.shortNote).toContain("konum yok — çift eğim/yönelim");
   });
 
-  it("reddedilen çift METRE İDDİA ETMEZ (cetvel ölçek yok der)", () => {
+  it("reddedilen çift da METRE gösterir (operatör kararı 2026-11-17: engel kaldırıldı)", () => {
     const policy = positionDrawPolicy(positionPairEvidence(rotatingPair()));
-    expect(policy.scaleClaim).toBe(false);
+    expect(policy.scaleClaim).toBe(true);
   });
 
   it("ölçülen konumda ölçek iddiası serbest, nota gerek yok", () => {

@@ -1,3 +1,43 @@
+## 0.4.600 — 19 Kasım 2026
+
+### Canlı 3D kanal ve analiz iyileştirmeleri
+
+- Canlı 3D analiz ritmi 1 s / 2,5 s / 5 s arasından seçilebilir; varsayılan 2,5 s.
+- Tek kanallı manyetik sinyal (|B|) kanal seçiminde eşlenebilir; adım ızgarası |B| değerini kullanır.
+- Analiz ızgarası hücre boyunu metre cinsinden sabitler; sıra ızgarası sütun sayısı ilk turdan sabit kalır, tespitler her turda yer değiştirmez.
+
+## 0.4.599 — 19 Kasım 2026
+
+### Güncelleme uygulanınca eski Votex kapanmıyordu
+
+- Güncelleme sonrası uygulama pencere kapanmadığı için kendini kapatmıyor, yardımcı app_running hatasıyla vazgeçiyordu. Artık yeniden başlatma gerektiğinde uygulama Rust tarafından kapatılıyor.
+
+## 0.4.598 — 19 Kasım 2026
+
+### CANLI 3D kanal seçimi sadeleşti
+
+- Otomatik kanal takibi kaldırıldı; kanal seçimi tek seferlik kaydedilir. Seçici 8 rolle sadeleşti (Konum X/Y, Manyetik Bx/By/Bz, Manyetik |B|, Eğim X/Y). Ham veri dökümünde ve Kanal #10 görünümünde değerler 4 haneye tamamlandı (yalnız ekran; kayıt dosyası ham kalır).
+
+## 0.4.597 — 19 Kasım 2026
+
+### CANLI 3D kanal seçimi sadeleşti
+
+- Otomatik kanal takibi kaldırıldı; kanal seçimi tek seferlik kaydedilir. Seçici 8 rolle sadeleşti (Konum X/Y, Manyetik Bx/By/Bz, Manyetik |B|, Eğim X/Y). Ham veri dökümünde ve Kanal #10 görünümünde değerler 4 haneye tamamlandı (yalnız ekran; kayıt dosyası ham kalır).
+
+## 0.4.596 — 19 Kasım 2026
+
+### Kanal 10 mıknatıs testi
+
+- CANLI 3D kayıt kartına Kanal 10 mıknatıs testi eklendi: 10 sn taban, 5 sn mıknatıs penceresi, yalnızca ham sayı özeti
+- Yalnızca Kanal #10 (index 9) ham değişimini ölçer; birim uydurmaz
+
+## 0.4.595 — 19 Kasım 2026
+
+### Kanal 10 mıknatıs testi
+
+- CANLI 3D kayıt kartına Kanal 10 mıknatıs testi eklendi: 10 sn taban, 5 sn mıknatıs penceresi, yalnızca ham sayı özeti
+- Yalnızca Kanal #10 (index 9) ham değişimini ölçer; birim uydurmaz
+
 ## 0.4.594 — 17 Kasım 2026
 
 ### Kimlik testi 5 adım

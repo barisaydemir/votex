@@ -29,10 +29,12 @@ import {
 import { positionSourceShortText, positionSourceText } from "../device/positionSource.js";
 import { localizeRows } from "../konum/localizer.js";
 import { findStepColumn, stepGridPoints } from "./stepGrid.js";
+import { trackGridPoints } from "./trackGrid.js";
 import { resolveAreaFrame } from "./positionFrame.js";
 import { magSeries } from "./liveSeries.js";
 import { shotSummary } from "./shotCard.js";
 import { applyFieldRoles } from "../device/fieldRoles.js";
+import { legacyRowVector } from "../device/btStream.js";
 import { createDeviceRowAssembler } from "../device/deviceRowAssembler.js";
 import { formatRecordBytes } from "../device/sessionRecord.js";
 
@@ -248,18 +250,48 @@ export function pointsFromRecordingBase64(base64, {
   // (`null`) ızgara eski karekök kuralına düşer, metinde ölçü iddia edilmez.
   // ALAN: kayıt künyesindeki gerçek beyan → konum izi → sabit görünüm.
   // Karekök/örnek sayısı alanı BÜYÜTMEZ.
-  const area = resolveAreaFrame({ track: magneticTrack, declared: frame });
+  let area = resolveAreaFrame({ track: magneticTrack, declared: frame });
+  let radarNote = "";
+  let trackGrid = null;
   if (evidence?.ok === false && rows.length >= 4) {
+    const cols = resolveLegacyFieldColumns(shown);
+    // ÖNCE YÜRÜYÜŞ İZİ (`trackGrid`): adım izi varsa her |B| okuması izin X/Y'sine
+    // satır numarasıyla oturur; dönme anları ve pusula sapması (metal) ayıklanır,
+    // fark sağlam zemin referansına göredir. İz yoksa (duruş kaydı) eski sıra
+    // ızgarasına düşülür.
+    const headingIdx = ["heading_x", "heading_y", "heading_z"].map((role, i) => {
+      const name = roles?.[role] || `#${7 + i}`;
+      return columns.indexOf(name);
+    });
+    trackGrid = cols && magneticTrack?.ok === true
+      ? trackGridPoints({
+        rows,
+        track: magneticTrack,
+        signalOf: (row) => legacyRowMagnitude(row, cols),
+        vectorOf: (row) => legacyRowVector(row, cols),
+        headingOf: headingIdx.every((i) => i >= 0) ? (row) => headingIdx.map((i) => row[i]) : null,
+      })
+      : null;
+  }
+  if (trackGrid?.ok) {
+    radarPoints = trackGrid.points;
+    radarNote = trackGrid.note;
+    if (!frame) area = { frame: trackGrid.frame, source: "position" };
+  } else if (evidence?.ok === false && rows.length >= 4) {
     const cols = resolveLegacyFieldColumns(shown);
     const grid = stepGridPoints({
       rows,
       stepIndex: findStepColumn(rows),
       signalOf: cols ? (row) => legacyRowMagnitude(row, cols) : null,
+      vectorOf: cols ? (row) => legacyRowVector(row, cols) : null,
       valueIndex: -1,
       frame: area.frame,
       frameSource: area.source,
     });
-    if (grid.ok) radarPoints = grid.points;
+    if (grid.ok) {
+      radarPoints = grid.points;
+      radarNote = grid.note;
+    }
   }
   let shot = null;
   if (evidence?.ok === false && probe?.cols && Array.isArray(probe?.converted?.rows)) {
@@ -283,6 +315,11 @@ export function pointsFromRecordingBase64(base64, {
     positionShort,
     series,
     radarPoints,
+    // Radar listesinin nereden geldiği (iz ızgarası / sıra ızgarası) — künye.
+    radarNote,
+    // İz ızgarasında metal etkisindeki hücreler (boşluk adayı DEĞİL).
+    metalPoints: trackGrid?.ok ? trackGrid.metalPoints : [],
+    trackGridStats: trackGrid?.ok ? trackGrid.stats : null,
     magneticTrack,
     // Yetkili alan: panel/oynatma aynı sayıyı kullanır (ikinci hesap yok).
     areaFrame: area.frame,

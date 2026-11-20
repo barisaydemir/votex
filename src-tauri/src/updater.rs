@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -681,6 +682,202 @@ fn stage_build_meta(stage: &Path, source: Option<&SourceInfo>) -> std::io::Resul
     )
 }
 
+/// Güncelleme yardımcısının koşacağı yollar (saf veri — test edilebilir).
+struct HelperSpec<'a> {
+    stage_votex: &'a Path,
+    dest_votex: &'a Path,
+    stage_meta: &'a Path,
+    dest_meta: &'a Path,
+    stage_vpe: &'a Path,
+    dest_vpe: &'a Path,
+    dta: Option<&'a DtaApply>,
+    result: &'a Path,
+    started: &'a Path,
+    app_pid: u32,
+    wait_for_exit: bool,
+    launch: bool,
+    version: &'a str,
+    nsis_dest: &'a str,
+}
+
+const HELPER_TEMPLATE: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
+$stageVotex = '@@STAGE_VOTEX@@'
+$destVotex = '@@DEST_VOTEX@@'
+$stageMeta = '@@STAGE_META@@'
+$destMeta = '@@DEST_META@@'
+$stageVpe = '@@STAGE_VPE@@'
+$destVpe = '@@DEST_VPE@@'
+$dtaStage = '@@DTA_STAGE@@'
+$dtaDest = '@@DTA_DEST@@'
+$nsisDest = '@@NSIS_DEST@@'
+$result = '@@RESULT@@'
+$started = '@@STARTED@@'
+$appPid = @@APP_PID@@
+$waitForExit = @@WAIT_FOR_EXIT@@
+$launch = @@LAUNCH@@
+$version = '@@VERSION@@'
+
+function Copy-Retry([string]$src, [string]$dst) {
+  for ($i = 0; $i -lt 40; $i++) {
+    try {
+      Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop
+      return $true
+    } catch {
+      Start-Sleep -Milliseconds 500
+    }
+  }
+  return $false
+}
+
+function Copy-Tree-Retry([string]$src, [string]$dst) {
+  for ($i = 0; $i -lt 20; $i++) {
+    try {
+      if (-not (Test-Path -LiteralPath $dst)) { New-Item -ItemType Directory -Path $dst -Force | Out-Null }
+      Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force -ErrorAction Stop
+      return $true
+    } catch {
+      Start-Sleep -Milliseconds 700
+    }
+  }
+  return $false
+}
+
+Set-Content -LiteralPath $started -Value 'started' -Encoding ascii -Force
+
+$appExited = $true
+if ($waitForExit -eq 1) {
+  $appExited = $false
+  $deadline = (Get-Date).AddSeconds(120)
+  while ((Get-Date) -lt $deadline) {
+    if (-not (Get-Process -Id $appPid -ErrorAction SilentlyContinue)) { $appExited = $true; break }
+    Start-Sleep -Milliseconds 250
+  }
+  if ($appExited) { Start-Sleep -Milliseconds 800 }
+}
+
+$err = ''
+$vpeOk = 0
+$dtaOk = 0
+$bytes = 0
+if (-not (Test-Path -LiteralPath $stageVotex -PathType Leaf)) { $err = 'stage_missing' }
+elseif (Test-Path -LiteralPath $destVotex -PathType Container) { $err = 'target_dir' }
+elseif ((Get-Item -LiteralPath $stageVotex).Length -le 0) { $err = 'empty_votex' }
+elseif (-not $appExited) { $err = 'app_running' }
+elseif (-not (Copy-Retry $stageVotex $destVotex)) { $err = 'copy_votex' }
+else {
+  $srcBytes = (Get-Item -LiteralPath $stageVotex).Length
+  $bytes = (Get-Item -LiteralPath $destVotex).Length
+  if ($bytes -ne $srcBytes) { $err = 'size_votex' }
+  elseif ((Test-Path -LiteralPath $stageMeta -PathType Leaf) -and -not (Copy-Retry $stageMeta $destMeta)) { $err = 'copy_meta' }
+  elseif (Test-Path -LiteralPath $stageVpe -PathType Leaf) {
+    if (Copy-Retry $stageVpe $destVpe) { $vpeOk = 1 } else { $err = 'copy_vpe' }
+  }
+  if ($err -eq '' -and $dtaStage -ne '' -and $dtaDest -ne '') {
+    if (Copy-Tree-Retry $dtaStage $dtaDest) { $dtaOk = 1 } else { $err = 'copy_dta' }
+  }
+  if ($err -eq '' -and $nsisDest -ne '') {
+    Copy-Item -LiteralPath $stageVotex -Destination $nsisDest -Force -ErrorAction SilentlyContinue | Out-Null
+  }
+}
+
+$obj = [ordered]@{ ok = ($err -eq ''); code = 0; version = $version; votexBytes = $bytes; vpe = $vpeOk; dta = $dtaOk }
+if ($err -ne '') { $obj.code = 1; $obj.error = $err }
+($obj | ConvertTo-Json -Compress) | Set-Content -LiteralPath $result -Encoding ascii -Force
+
+function Start-App([string]$exe) {
+  if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return }
+  $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  if ($isAdmin) {
+    # Yükseltilmiş yardımcı uygulamayı da yönetici olarak açardı; kabuk
+    # (explorer) üzerinden başlatıp normal kullanıcı yetkisine döndürüyoruz.
+    Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $exe + '"') | Out-Null
+  } else {
+    Start-Process -FilePath $exe -WorkingDirectory (Split-Path -LiteralPath $exe -Parent) | Out-Null
+  }
+}
+
+if ($launch -eq 1 -and $appExited) {
+  Start-App $destVotex
+  Start-App $destVpe
+}
+"#;
+
+/// PowerShell tek tırnaklı dize: yalnız `'` ikiye katlanır.
+fn ps_lit(text: &str) -> String {
+    text.replace('\'', "''")
+}
+
+fn update_helper_script(spec: HelperSpec<'_>) -> String {
+    let (dta_stage, dta_dest) = match spec.dta {
+        Some(d) => (
+            d.stage.to_string_lossy().into_owned(),
+            d.dest.to_string_lossy().into_owned(),
+        ),
+        None => (String::new(), String::new()),
+    };
+    HELPER_TEMPLATE
+        .replace("@@STAGE_VOTEX@@", &ps_lit(&spec.stage_votex.to_string_lossy()))
+        .replace("@@DEST_VOTEX@@", &ps_lit(&spec.dest_votex.to_string_lossy()))
+        .replace("@@STAGE_META@@", &ps_lit(&spec.stage_meta.to_string_lossy()))
+        .replace("@@DEST_META@@", &ps_lit(&spec.dest_meta.to_string_lossy()))
+        .replace("@@STAGE_VPE@@", &ps_lit(&spec.stage_vpe.to_string_lossy()))
+        .replace("@@DEST_VPE@@", &ps_lit(&spec.dest_vpe.to_string_lossy()))
+        .replace("@@DTA_STAGE@@", &ps_lit(&dta_stage))
+        .replace("@@DTA_DEST@@", &ps_lit(&dta_dest))
+        .replace("@@NSIS_DEST@@", &ps_lit(spec.nsis_dest))
+        .replace("@@RESULT@@", &ps_lit(&spec.result.to_string_lossy()))
+        .replace("@@STARTED@@", &ps_lit(&spec.started.to_string_lossy()))
+        .replace("@@APP_PID@@", &spec.app_pid.to_string())
+        .replace("@@WAIT_FOR_EXIT@@", if spec.wait_for_exit { "1" } else { "0" })
+        .replace("@@LAUNCH@@", if spec.launch { "1" } else { "0" })
+        .replace("@@VERSION@@", &ps_lit(spec.version))
+}
+
+/// Klasör yazılabiliyor mu? Program Files gibi korumalı yerlerde kopyalama
+/// yönetici izni ister — güncelleme bunu ÖNCEDEN bilir ve UAC ister.
+fn dir_writable(dir: &Path) -> bool {
+    let probe = dir.join(format!(".votex_write_probe_{}", std::process::id()));
+    match fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+        Ok(_) => {
+            let _ = fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// UAC sarmalayıcısı: yükseltilmiş yardımcıyı AppInfo başlatır. Argüman satırı
+/// TEK dize olarak verilir (Start-Process bir diziyi tırnaksız birleştirir ve
+/// boşluklu yolları bozar).
+fn elevation_wrapper(helper: &Path) -> String {
+    format!(
+        "$helper = '{helper}'\n$args = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"' + $helper + '\"'\nStart-Process -FilePath 'powershell.exe' -ArgumentList $args -Verb RunAs -WindowStyle Hidden\n",
+        helper = ps_lit(&helper.to_string_lossy())
+    )
+}
+
+/// Yardımcıyı penceresiz başlatır. `DETACHED_PROCESS` KULLANILMAZ: konsolsuz
+/// PowerShell hiçbir şey yazmadan çıkıyor (ölçüldü); `CREATE_NO_WINDOW` hem
+/// pencere açmaz hem de ebeveyn kapandıktan sonra sürer.
+fn launch_update_helper(ps1: &Path) -> Result<std::process::Child, String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut cmd = Command::new("powershell.exe");
+        cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File"]);
+        cmd.arg(ps1);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.spawn()
+            .map_err(|e| format!("Güncelleyici başlatılamadı: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = ps1;
+        Err("Güncelleme yalnız Windows'ta uygulanır".into())
+    }
+}
+
 fn apply_update_inner(
     package_dir: Option<&str>,
     target_dir: Option<&Path>,
@@ -694,6 +891,10 @@ fn apply_update_inner(
         find_package_dir().ok_or_else(|| "Güncelleme paketi bulunamadı".to_string())?
     };
     let m = read_manifest(&dir)?;
+    // Yardımcı betik AYRI bir süreçte koşar: göreli yollar onun çalışma
+    // klasörüne göre çözülürdü. Bu yüzden hedefler MUTLAK yola çevrilir.
+    let target_abs = target_dir.map(|t| fs::canonicalize(t).unwrap_or_else(|_| t.to_path_buf()));
+    let target_dir = target_abs.as_deref();
     let isolated = target_dir.is_some();
 
     let votex_src = {
@@ -765,47 +966,31 @@ fn apply_update_inner(
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
 
-    // Ayrıca NSIS yolu varsa
-    let nsis = std::env::var_os("LOCALAPPDATA")
+    // Ayrıca NSIS yolu varsa (eski `%LOCALAPPDATA%\Votex` kurulumu).
+    let nsis_dest = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
-        .map(|b| b.join("Votex").join("votex.exe"));
+        .map(|b| b.join("Votex").join("votex.exe"))
+        .filter(|p| !isolated && !crate::app_identity::is_artemis() && p.parent().map(|d| d.is_dir()).unwrap_or(false))
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
 
-    // .bat uygulama kapandıktan sonra çalışır: yalnız KENDİ sürecini kapatır;
-    // Artemis kurulumu Votex.exe'ye (diğer program) dokunmaz.
-    let (taskkill_app, taskkill_app_lower) = if isolated {
-        (
-            "rem izole postflight: calisan uygulama kapatilmaz",
-            "rem izole postflight: VotexProb kapatilmaz",
-        )
-    } else if crate::app_identity::is_artemis() {
-        (
-            "taskkill /IM VotexArtemis.exe /F >nul 2>&1",
-            "rem Artemis: Votex.exe (diger program) kapatilmaz",
-        )
-    } else {
-        (
-            "taskkill /IM Votex.exe /F >nul 2>&1",
-            "taskkill /IM votex.exe /F >nul 2>&1",
-        )
-    };
-
-    let bat = stage.join("apply_update.bat");
-    // Kalıcı sonuç: batch kopyalama bittikten sonra bunu yazar. Postflight
-    // yalnız hedef hash'ini beklemek zorunda kalmaz; kopyalama hatası da
-    // (kilitli hedef, boş dosya, eksik VPE) burada görünür.
+    // Güncelleme yardımcısı: .bat yerine PowerShell çalıştırılır.
+    //
+    //  • Yollar `-LiteralPath` ile kullanılır: tırnak, boşluk ve uzun ad
+    //    sorun çıkarmaz (eski bat `\\?\` önekli yolları cmd'nin `copy`
+    //    komutuna veriyordu).
+    //  • Hedef klasör yazılamıyorsa (Program Files) yardımcı UAC ile
+    //    YÜKSELTİLİR. Yükseltilmiş süreci AppInfo başlattığı için uygulama
+    //    kapansa da kopyalamayı bitirir.
+    //  • Uygulamayı isimle öldürmek yerine KENDİ PID'imiz beklenir: başka bir
+    //    kurulumdaki Votex.exe'ye dokunulmaz.
     let result = stage.join("apply_update.result.json");
+    let started = stage.join("apply_update.started.txt");
     let _ = fs::remove_file(&result);
-    // DTA kopyası uygulama kapandıktan sonra koşar; dosya kilitliyse (DTA hâlâ
-    // açık) 6 kez denenir. Başarısızlık TÜM güncellemeyi `copy_dta` ile
-    // düşürür: "uygulama yenilendi, arayüz eski kaldı" sessizce geçmesin.
-    let dta_copy = match dta.as_ref() {
-        Some(d) => format!(
-            "set \"DTA_OK=0\"\nif not exist \"{stage}\\ui.py\" goto :dta_done\nif not exist \"{dest}\\ui.py\" goto :dta_done\nset \"DTA_TRY=0\"\n:copy_dta\nxcopy /E /Y /I /Q \"{stage}\\*\" \"{dest}\" >nul\nif not errorlevel 1 (set \"DTA_OK=1\" & goto :dta_done)\nset /a DTA_TRY+=1\nif %DTA_TRY% GEQ 6 (set \"COPY_ERROR=copy_dta\" & goto :finish)\ntimeout /t 2 /nobreak >nul\ngoto :copy_dta\n:dta_done",
-            stage = d.stage.display(),
-            dest = d.dest.display()
-        ),
-        None => "set \"DTA_OK=0\"\nrem DTA yuku yok — arayuz guncellenmedi".to_string(),
-    };
+    let _ = fs::remove_file(&started);
+    let ps1 = stage.join("apply_update.ps1");
+    let stage_meta = stage.join("build_meta.json");
+    let dest_meta = dest_votex.with_file_name("build_meta.json");
     let dta_note = match dta.as_ref() {
         Some(d) => match d.from.as_deref() {
             Some(f) => format!(" · DTA arayüzü {f} → {}", d.to),
@@ -813,122 +998,58 @@ fn apply_update_inner(
         },
         None => String::new(),
     };
-    let bat_body = format!(
-        r#"@echo off
-setlocal EnableExtensions
-set "RESULT={result}"
-set "COPY_ERROR="
-set "VPE_COPIED=0"
-set "SRC_V=0"
-set "DST_V=0"
-echo VOTEX guncelleme uygulanıyor...
-timeout /t 2 /nobreak >nul
-{taskkill_app}
-{taskkill_app_lower}
-taskkill /IM VotexProb.exe /F >nul 2>&1
-timeout /t 1 /nobreak >nul
-if exist "{dest_v}\*" (set "COPY_ERROR=target_dir" & goto :finish)
-for %%A in ("{stage_v}") do set "SRC_V=%%~zA"
-if "%SRC_V%"=="0" (set "COPY_ERROR=empty_votex" & goto :finish)
-copy /y "{stage_v}" "{dest_v}" >nul
-if errorlevel 1 (set "COPY_ERROR=copy_votex" & goto :finish)
-for %%A in ("{dest_v}") do set "DST_V=%%~zA"
-if not "%DST_V%"=="%SRC_V%" (set "COPY_ERROR=size_votex" & goto :finish)
-if not exist "{stage_m}" goto :meta_done
-copy /y "{stage_m}" "{dest_m}" >nul
-:meta_done
-if not exist "{stage_p}" goto :vpe_done
-for %%A in ("{stage_p}") do set "SRC_P=%%~zA"
-if "%SRC_P%"=="0" (set "COPY_ERROR=empty_vpe" & goto :finish)
-copy /y "{stage_p}" "{dest_p}" >nul
-if errorlevel 1 (set "COPY_ERROR=copy_vpe" & goto :finish)
-for %%A in ("{dest_p}") do set "DST_P=%%~zA"
-if not "%DST_P%"=="%SRC_P%" (set "COPY_ERROR=size_vpe" & goto :finish)
-set "VPE_COPIED=1"
-:vpe_done
-{dta_copy}
-{nsis_copy}
-:finish
-if not "%COPY_ERROR%"=="" goto :failed
->"%RESULT%" echo {{"ok":true,"code":0,"version":"{ver}","votexBytes":%DST_V%,"vpe":%VPE_COPIED%,"dta":%DTA_OK%}}
-echo [OK] Surum {ver}
-{start_lines}
-endlocal
-exit /b 0
-:failed
->"%RESULT%" echo {{"ok":false,"code":1,"version":"{ver}","votexBytes":%DST_V%,"vpe":%VPE_COPIED%,"dta":%DTA_OK%,"error":"%COPY_ERROR%"}}
-echo [FAIL] Surum {ver} · %COPY_ERROR%
-{failure_lines}
-endlocal
-exit /b 1
-"#,
-        result = result.display(),
-        stage_v = stage_votex.display(),
-        dest_v = dest_votex.display(),
-        stage_p = stage_vpe.display(),
-        dest_p = dest_vpe.display(),
-        stage_m = stage.join("build_meta.json").display(),
-        dest_m = dest_votex.with_file_name("build_meta.json").display(),
-        ver = m.version,
-        taskkill_app = taskkill_app,
-        taskkill_app_lower = taskkill_app_lower,
-        dta_copy = dta_copy,
-        start_lines = if launch {
-            format!("start \"\" \"{0}\"\nif exist \"{1}\" start \"\" \"{1}\"", dest_votex.display(), dest_vpe.display())
-        } else {
-            "rem izole postflight: yeni uygulama baslatilmaz".to_string()
-        },
-        // Kopyalama hatasında uygulama kapalı kalmasın: eski binary yerinde
-        // duruyorsa yeniden açılır (hedef klasörse Explorer açma).
-        failure_lines = if launch {
-            format!(
-                "if exist \"{0}\" if not exist \"{0}\\*\" start \"\" \"{0}\"",
-                dest_votex.display()
-            )
-        } else {
-            "rem izole postflight: hata sonrasi uygulama baslatilmaz".to_string()
-        },
-        // Artemis hiçbir yere Votex.exe yazmaz (NSIS yolu diger programa aittir).
-        nsis_copy = if isolated || crate::app_identity::is_artemis() {
-            String::new()
-        } else {
-            nsis
-            .as_ref()
-            .map(|p| {
-                if p.parent().map(|d| d.is_dir()).unwrap_or(false) {
-                    format!(
-                        "if exist \"{0}\" copy /y \"{1}\" \"{0}\" >nul\nif exist \"{2}\" copy /y \"{1}\" \"{2}\" >nul",
-                        p.display(),
-                        stage_votex.display(),
-                        p.with_file_name("Votex.exe").display()
-                    )
-                } else {
-                    String::new()
-                }
-            })
-            .unwrap_or_default()
-        }
-    );
-    fs::write(&bat, bat_body).map_err(|e| e.to_string())?;
+    let ps1_body = update_helper_script(HelperSpec {
+        stage_votex: &stage_votex,
+        dest_votex: &dest_votex,
+        stage_meta: &stage_meta,
+        dest_meta: &dest_meta,
+        stage_vpe: &stage_vpe,
+        dest_vpe: &dest_vpe,
+        dta: dta.as_ref(),
+        result: &result,
+        started: &started,
+        app_pid: std::process::id(),
+        wait_for_exit: launch && !isolated,
+        launch,
+        version: &m.version,
+        nsis_dest: &nsis_dest,
+    });
+    fs::write(&ps1, ps1_body).map_err(|e| format!("güncelleyici yazılamadı: {e}"))?;
 
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        Command::new("cmd")
-            .args(["/C", &bat.to_string_lossy()])
-            .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
-            .spawn()
-            .map_err(|e| format!("Güncelleyici başlatılamadı: {e}"))?;
+    // Program Files gibi korumalı klasörlerde kopyalama yönetici izni ister.
+    let elevate = !dir_writable(dest_votex.parent().unwrap_or_else(|| Path::new(".")));
+    let launcher = if elevate {
+        let wrapper = stage.join("apply_update.elevate.ps1");
+        fs::write(&wrapper, elevation_wrapper(&ps1))
+            .map_err(|e| format!("yönetici başlatıcısı yazılamadı: {e}"))?;
+        wrapper
+    } else {
+        ps1.clone()
+    };
+    let mut child = launch_update_helper(&launcher)?;
+    // Yardımcı hazır olduğunu işaretler. İşaret gelmeden uygulama KAPATILMAZ:
+    // UAC reddedilirse operatör boş ekranla kalmaz, hatayı görür.
+    let deadline = Instant::now() + Duration::from_secs(180);
+    let mut ready = started.is_file();
+    while !ready && Instant::now() < deadline {
+        // Yükseltilmiş modda başlatıcı (UAC sonrası) hemen çıkar; asıl yardımcı
+        // ayrı süreçtir. Bu yüzden işaret gelene kadar deadline'a kadar bekle.
+        if !elevate {
+            if let Ok(Some(_)) = child.try_wait() {
+                std::thread::sleep(Duration::from_millis(500));
+                ready = started.is_file();
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(150));
+        ready = started.is_file();
     }
-    #[cfg(not(windows))]
-    {
-        Command::new("sh")
-            .arg("-c")
-            .arg(format!("sleep 2; cp '{}' '{}'", stage_votex.display(), dest_votex.display()))
-            .spawn()
-            .map_err(|e| e.to_string())?;
+    if !ready {
+        return Err(if elevate {
+            "Yönetici izni (UAC) verilmedi — güncelleme uygulanmadı".to_string()
+        } else {
+            "Güncelleme yardımcısı başlatılamadı — güncelleme uygulanmadı".to_string()
+        });
     }
 
     // Ayarlara paket yolunu yaz (izole postflight gerçek ayarlara dokunmaz).
@@ -946,7 +1067,11 @@ exit /b 1
             current_version,
             m.version,
             dta_note,
-            if launch { " — VOTEX kapanacak" } else { " (izole)" }
+            match (launch, elevate) {
+                (false, _) => " (izole)".to_string(),
+                (true, true) => " — yönetici izni onaylandı, VOTEX yeniden başlayacak".to_string(),
+                (true, false) => " — VOTEX yeniden başlayacak".to_string(),
+            }
         ),
         restart_required: launch,
     })
@@ -1090,6 +1215,82 @@ mod tests {
         assert!(!st.dta_update_available);
         assert_eq!(st.dta_skip_reason.as_deref(), Some("devCopy"));
         assert!(st.dta_current_version.is_none());
+    }
+
+    #[test]
+    fn helper_script_carries_paths_and_escapes_quotes() {
+        // Program Files'ta kopyalama yönetici izni ister: yardımcı betik hedefi
+        // `-LiteralPath` ile kullanmalı, tek tırnaklı dizeyi bozmamalı.
+        let dta = DtaApply {
+            stage: PathBuf::from(r"C:\Users\a\stage\dta"),
+            dest: PathBuf::from(r"C:\DTA\ui"),
+            from: None,
+            to: "0.4.600".into(),
+            files: 2,
+        };
+        let script = update_helper_script(HelperSpec {
+            stage_votex: Path::new(r"C:\stage\Votex.exe"),
+            dest_votex: Path::new(r"C:\Program Files\VOTEX\Votex.exe"),
+            stage_meta: Path::new(r"C:\stage\build_meta.json"),
+            dest_meta: Path::new(r"C:\Program Files\VOTEX\build_meta.json"),
+            stage_vpe: Path::new(r"C:\stage\VotexProb.exe"),
+            dest_vpe: Path::new(r"C:\Users\a\Programs\VotexProb\VotexProb.exe"),
+            dta: Some(&dta),
+            result: Path::new(r"C:\stage\apply_update.result.json"),
+            started: Path::new(r"C:\stage\apply_update.started.txt"),
+            app_pid: 4242,
+            wait_for_exit: true,
+            launch: true,
+            version: "0.4.600",
+            nsis_dest: "",
+        });
+        assert!(script.contains(r"$destVotex = 'C:\Program Files\VOTEX\Votex.exe'"));
+        assert!(script.contains("$dtaStage = 'C:\\Users\\a\\stage\\dta'"));
+        assert!(script.contains("$appPid = 4242"));
+        assert!(script.contains("$waitForExit = 1"));
+        assert!(script.contains("$launch = 1"));
+        assert!(script.contains("Copy-Item -LiteralPath"));
+        assert!(script.contains("ConvertTo-Json"));
+        // Kaçırılmamış bir `'` betiği bozardı: tüm yer tutucular doldurulmuş olmalı.
+        assert!(!script.contains("@@"));
+
+        let quoted = update_helper_script(HelperSpec {
+            stage_votex: Path::new(r"C:\o'brien\Votex.exe"),
+            dest_votex: Path::new(r"C:\d\Votex.exe"),
+            stage_meta: Path::new(r"C:\stage\build_meta.json"),
+            dest_meta: Path::new(r"C:\d\build_meta.json"),
+            stage_vpe: Path::new(r"C:\stage\VotexProb.exe"),
+            dest_vpe: Path::new(r"C:\d\VotexProb.exe"),
+            dta: None,
+            result: Path::new(r"C:\stage\apply_update.result.json"),
+            started: Path::new(r"C:\stage\apply_update.started.txt"),
+            app_pid: 1,
+            wait_for_exit: false,
+            launch: false,
+            version: "0.4.600",
+            nsis_dest: "",
+        });
+        assert!(quoted.contains(r"$stageVotex = 'C:\o''brien\Votex.exe'"));
+        assert!(quoted.contains("$dtaStage = ''"));
+        assert!(quoted.contains("$waitForExit = 0"));
+    }
+
+    #[test]
+    fn elevation_wrapper_passes_the_helper_path_as_one_quoted_argument() {
+        let text = elevation_wrapper(Path::new(
+            r"C:\Program Files\VOTEX\update_staging\apply_update.ps1",
+        ));
+        assert!(text.contains(
+            r"$helper = 'C:\Program Files\VOTEX\update_staging\apply_update.ps1'"
+        ));
+        // Start-Process bir DİZİYİ tırnaksız birleştirir: argüman satırı tek
+        // dize olmalı, boşluklu yol ancak böyle doğru geçer.
+        assert!(text.contains(
+            r#"$args = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $helper + '"'"#
+        ));
+        assert!(text.contains("-Verb RunAs"));
+        assert!(elevation_wrapper(Path::new(r"C:\o'brien\x.ps1"))
+            .contains(r"$helper = 'C:\o''brien\x.ps1'"));
     }
 
     #[test]

@@ -12,6 +12,7 @@ import {
   RELAY_STALE_MS,
   createRelayReader,
   relayAddressHint,
+  relayBandModel,
   relayBaseUrl,
   relayNoteText,
   relaySnapshotFromJson,
@@ -80,6 +81,19 @@ describe("relaySnapshotFromJson", () => {
   it("birim yalnız 'm' ise metre", () => {
     expect(relaySnapshotFromJson(json([{ x: 1, y: 1, magnetic: 1 }], { unit: null })).unit).toBe(null);
   });
+
+  it("sunucunun yaşını ve revizyonunu taşır", () => {
+    const out = relaySnapshotFromJson(json([{ x: 1, y: 2, magnetic: 3 }], {
+      at: 1000,
+      receivedAt: 1500,
+      ageMs: 500,
+      revision: 7,
+    }));
+    expect(out.at).toBe(1000);
+    expect(out.receivedAt).toBe(1500);
+    expect(out.ageMs).toBe(500);
+    expect(out.revision).toBe(7);
+  });
 });
 
 describe("relayNoteText", () => {
@@ -98,6 +112,28 @@ describe("relayNoteText", () => {
   it("yayın yokken hatayı/sebebi yazar", () => {
     expect(relayNoteText({ snapshot: null, error: "" }, { now: 0 })).toContain("köprü kapalı");
     expect(relayNoteText({ snapshot: null, error: "HTTP 502" }, { now: 0 })).toContain("HTTP 502");
+  });
+});
+
+describe("relayBandModel — büyük bağlantı bandı", () => {
+  it("taze yayında CANLI, bayat yayında VERİ ESKİ der", () => {
+    const state = { answered: true, snapshot: { ok: true }, at: 1000, ageMs: 0, polls: 1 };
+    expect(relayBandModel(state, { now: 4000, staleMs: RELAY_STALE_MS })).toMatchObject({
+      visible: true, tone: "ok", text: "CANLI",
+    });
+    expect(relayBandModel(state, { now: 4000, staleMs: RELAY_STALE_MS }).ageText).toBe("son ölçüm 3 sn önce");
+    expect(relayBandModel(state, { now: 1000 + RELAY_STALE_MS + 3000, staleMs: RELAY_STALE_MS })).toMatchObject({
+      visible: true, tone: "stale", text: "VERİ ESKİ", ageText: "son ölçüm 9 sn önce",
+    });
+  });
+
+  it("köprü yok / yayın yok / ilk yoklama ayrı hüküm verir", () => {
+    expect(relayBandModel({ answered: false, error: "ECONNREFUSED", polls: 2 }, { now: 0 }))
+      .toMatchObject({ tone: "off", text: "KÖPRÜ YOK" });
+    expect(relayBandModel({ answered: true, snapshot: null, error: "yayın boş", polls: 2 }, { now: 0 }))
+      .toMatchObject({ tone: "off", text: "YAYIN YOK" });
+    expect(relayBandModel({ answered: false, polls: 0 }, { now: 0 }))
+      .toMatchObject({ tone: "wait", text: "KÖPRÜ ARANIYOR" });
   });
 });
 
@@ -124,6 +160,48 @@ describe("createRelayReader", () => {
     expect(reader.readPoints()).toEqual([]);
     expect(reader.unit()).toBe(null);
     expect(reader.note()).toContain("yayını durdu");
+  });
+
+  it("aynı eski snapshot her yoklamada tazelenmez; yaş sunucudan büyür", async () => {
+    let now = 1000;
+    const response = {
+      at: 1000, receivedAt: 2000, ageMs: 1000, revision: 5,
+      unit: "m", points: [{ x: 1, y: 2, magnetic: 30 }],
+    };
+    const reader = createRelayReader({
+      baseUrl: "http://pc:1422",
+      now: () => now,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => response }),
+    });
+    await reader.poll();
+    expect(reader.ageMs()).toBe(1000);
+    now = 3000;
+    await reader.poll();
+    expect(reader.ageMs()).toBe(3000);
+    now = 1000 + RELAY_STALE_MS + 3000;
+    expect(reader.readPoints()).toEqual([]);
+    expect(reader.note()).toContain("yayını durdu");
+  });
+
+  it("yeni revizyon yaşı sıfırlar (yeni ölçüm yine canlıdır)", async () => {
+    let now = 1000;
+    const response = {
+      at: 1000, receivedAt: 2000, ageMs: 1000, revision: 5,
+      unit: "m", points: [{ x: 1, y: 2, magnetic: 30 }],
+    };
+    const reader = createRelayReader({
+      baseUrl: "http://pc:1422",
+      now: () => now,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => response }),
+    });
+    await reader.poll();
+    now = 1000 + RELAY_STALE_MS + 2000;
+    response.revision = 6;
+    response.receivedAt = now;
+    response.ageMs = 0;
+    await reader.poll();
+    expect(reader.ageMs()).toBe(0);
+    expect(reader.readPoints()).toHaveLength(1);
   });
 
   it("köprü yoksa nokta uydurmaz, sebebi durumda tutar", async () => {

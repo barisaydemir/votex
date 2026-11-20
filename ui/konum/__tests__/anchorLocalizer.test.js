@@ -137,6 +137,38 @@ describe("localizeFromAnchors — sentetik geometri", () => {
     expect(second.uncertaintyM).toBe(first.uncertaintyM);
   });
 
+  it("sabit gürültülü menzillerde konum sapmaz; belirsizlik sıfıra inmez", () => {
+    // Deterministik gürültü: rastgelelik yok, aynı girdi aynı sonucu verir.
+    const offsets = [0.15, -0.2, 0.1, -0.15];
+    const noisy = ANCHORS.slice(0, 4).map((anchor, i) => ({
+      anchorId: anchor.id,
+      distanceM: range(anchor) + offsets[i],
+      sigmaM: 0.25,
+    }));
+    const fix = localizeFromAnchors({ anchors: ANCHORS.slice(0, 4), measurements: noisy });
+    expect(fix.ok).toBe(true);
+    expect(Math.hypot(fix.position.x - TARGET.x, fix.position.y - TARGET.y)).toBeLessThan(0.5);
+    expect(fix.uncertaintyM).toBeGreaterThan(0);
+    expect(fix.confidence.label).not.toBe(ANCHOR_CONFIDENCE.NONE);
+  });
+
+  it("çıpa kimliği kararlıdır: aynı çıpanın ikinci ölçümü yeni çıpa sayılmaz", () => {
+    const good = measurementsFor(ANCHORS.slice(0, 3));
+    const fix = localizeFromAnchors({
+      anchors: ANCHORS.slice(0, 3),
+      measurements: [...good, { anchorId: "A", distanceM: 999 }],
+    });
+    expect(fix.ok).toBe(true);
+    expect(fix.position.x).toBeCloseTo(TARGET.x, 2);
+    expect(fix.position.y).toBeCloseTo(TARGET.y, 2);
+    // Kimlik anahtarı `anchorId`dir: ikinci A ölçümü yeni çıpa açmaz, reddedilir.
+    expect(fix.usedAnchors).toHaveLength(3);
+    expect(fix.usedAnchors.filter((anchor) => anchor.id === "A")).toHaveLength(1);
+    expect(fix.rejectedAnchors.some((anchor) => (
+      anchor.id === "A" && String(anchor.reason).includes("ikinci ölçüm")
+    ))).toBe(true);
+  });
+
   it("beş çıpa güveni yükseltir; çıpa yoksa güven NONE", () => {
     const many = localizeFromAnchors({ anchors: ANCHORS, measurements: measurementsFor() });
     expect(many.confidence.label).toBe(ANCHOR_CONFIDENCE.HIGH);

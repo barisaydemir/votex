@@ -49,7 +49,7 @@ const roles = (value) => {
  * @param {string} [input.generatedAt] ISO zamanı (panel verir)
  * @param {object} [input.link] {text,stream,signal,mode}
  * @param {object} [input.scene] {mode,angle,autoRefit,pointCount,cells,gridRes,source,hasContent,frame}
- * @param {object} [input.channels] {roles,followText,followAuto}
+ * @param {object} [input.channels] {roles}
  * @param {object} [input.acquisition] {record,frame,replay,replaySpeed}
  * @param {object} [input.analysis] {ran,rows,detections,keptCount,auto,intervalMs,text,rangeNote,guidanceNote,noiseNote}
  * @param {Array} [input.passes]
@@ -104,8 +104,6 @@ export function buildLiveState({
     },
     channels: {
       roles: roles(channels?.roles),
-      followText: text(channels?.followText, 160),
-      followAuto: channels?.followAuto === true,
     },
     acquisition: {
       record: text(acquisition?.record, 160),

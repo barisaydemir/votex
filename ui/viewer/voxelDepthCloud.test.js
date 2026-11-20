@@ -7,6 +7,7 @@ import {
   buildAnomalyOutlines,
   buildAnomalyPoints,
   buildDepthCloudData,
+  filterAnomaliesByDepthRange,
   depthBandLegendText,
   depthCellsFromAnalysis,
   depthColor,
@@ -148,6 +149,29 @@ describe("voxelDepthCloud — gerçek ölçümden noktasal derinlik", () => {
     expect(outlines.positions[27]).toBeCloseTo(2);
     expect(outlines.positions[28]).toBeCloseTo(0);
     expect(outlines.positions[29]).toBeCloseTo(3);
+  });
+
+  it("saha dilimi yalnız aralıktaki tespitleri bırakır; ayak izi/çubuk da süzülür", () => {
+    const list = [
+      { type: "metal", x: 0, y: -1, z: 0, widthM: 1, lengthM: 1, depth: 1, depthKnown: true },
+      { type: "metal", x: 1, y: -3, z: 0, widthM: 1, lengthM: 1, depth: 3, depthKnown: true },
+      // Derinliği ölçülemeyen tespit süzgeçte de çizimde de yok.
+      { type: "metal", x: 2, y: -5, z: 0, widthM: 1, lengthM: 1, depthKnown: false },
+    ];
+    const shallow = filterAnomaliesByDepthRange(list, { fromM: 0.8, toM: 1.2 });
+    expect(shallow).toHaveLength(1);
+    expect(shallow[0].depth).toBe(1);
+    expect(buildAnomalyOutlines(shallow).count).toBe(1);
+    expect(buildAnomalyOutlines(shallow).positions).toHaveLength(10 * 3);
+    // Çubuk seçilen dilimin dışına taşmaz: üst uç yüzey (0) değil -fromM.
+    const clipped = buildAnomalyOutlines(shallow, { fromM: 0.8, toM: 1.2 });
+    expect(clipped.positions).toHaveLength(10 * 3);
+    expect(clipped.positions[28]).toBeCloseTo(-0.8, 6);
+    // Sınırlar dahil (şader ile aynı): 1 m ve 3 m seçilen aralıkta kalır.
+    expect(filterAnomaliesByDepthRange(list, { fromM: 1, toM: 3 })).toHaveLength(2);
+    // Aralık yok/ters: süzgeç kapalı, yalnız derinliği ölçülenler çizilir.
+    expect(filterAnomaliesByDepthRange(list, null)).toHaveLength(2);
+    expect(filterAnomaliesByDepthRange(list, { fromM: 0, toM: 0 })).toHaveLength(2);
   });
 
   it("sınıf rengi tek paletten gelir; ODA/TÜNEL ayrı, aday kesikli çizilir", () => {

@@ -1,7 +1,7 @@
 {
   "name": "votex",
   "private": true,
-  "version": "0.4.594",
+  "version": "0.4.600",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -56,6 +56,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2",
     "posthog-js": "1.444.0",
+    "qrcode-generator": "^2.0.4",
     "three": "^0.185.1"
   },
   "devDependencies": {

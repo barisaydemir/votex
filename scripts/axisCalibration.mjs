@@ -197,7 +197,7 @@ export function buildReport({ calibration, applied, source, generatedAt }) {
       "",
       `**${calibration.reason}**`,
       "",
-      "Eşik değiştirilmedi. Doğru sıra: canlı panelde **Kimlik testi (8 adım)** koş → **💾 Adım kayıtları**",
+      "Eşik değiştirilmedi. Doğru sıra: canlı panelde **Kimlik testi (5 adım)** koş → **💾 Adım kayıtları**",
       "ile pencereleri yaz → `node scripts/axisCalibration.mjs --windows <dosya> --apply`.",
       "",
     );

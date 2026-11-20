@@ -19,7 +19,7 @@ describe("buildLiveState", () => {
         hasContent: true,
         frame: { widthM: 10.5, lengthM: 8, measured: true },
       },
-      channels: { roles: { K1: "position_x" }, followText: "hazır", followAuto: false },
+      channels: { roles: { K1: "position_x" } },
       acquisition: { record: "kayıt açık", frame: "3 kare", replay: "yok", replaySpeed: 2 },
       analysis: {
         ran: true,

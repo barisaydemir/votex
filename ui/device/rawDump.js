@@ -209,6 +209,31 @@ export const RAW_DUMP_VIEW_TAIL_CHARS = 12000;
 export const RAW_DUMP_VIEW_TAIL_LINES = 400;
 
 /**
+ * Ekran için sayı gösterimi: işaretsiz değerler 4 haneye sıfırla tamamlanır
+ * (`559` → `0559`); negatif değerde işaretten sonraki hane 4'e tamamlanır
+ * (`-45` → `-0045`). 5 haneli değerler olduğu gibi kalır (padStart kesmez).
+ * Yalnız EKRAN içindir: kayıt dosyası ve kaydetme metni bunu kullanmaz.
+ * @param {number|string} value
+ * @returns {string}
+ */
+export function padDisplayValue(value) {
+  const text = String(value);
+  const m = /^(-?)(\d+)$/.exec(text);
+  if (!m) return text;
+  return m[1] + m[2].padStart(4, '0');
+}
+
+/**
+ * Ham metindeki tam sayı alanlarını ekran için tamamlar.
+ * Ondalıklı (`12.5`) ve harf içeren parçalar olduğu gibi kalır.
+ * @param {string} text
+ * @returns {string}
+ */
+export function padDisplayText(text) {
+  return String(text ?? '').replace(/(?<![\d.])-?\d+(?![\d.])/g, (token) => padDisplayValue(token));
+}
+
+/**
  * Görünüm metni (satırlar) — panel yalnız bunu basar.
  *
  * Görünüm SON parçayı gösterir (canlı akışta güncel baytlar okunur); tamponun
@@ -228,13 +253,19 @@ export function rawDumpView(view = {}, options = {}) {
     const hidden = lines.length - keep;
     return [`… önceki ${hidden} satır görünümde yok (Kaydet tamamını yazar)`, ...lines.slice(lines.length - keep)].join('\n');
   }
-  const text = String(view.text ?? '');
+  const text = padDisplayText(String(view.text ?? ''));
   const keep = Math.max(1, Math.floor(Number(options.tailChars) || RAW_DUMP_VIEW_TAIL_CHARS));
   if (text.length <= keep) return text;
   return `… önceki ${text.length - keep} karakter görünümde yok (Kaydet tamamını yazar)\n${text.slice(text.length - keep)}`;
 }
 
-/** Kaydetme metni: başlık + mevcut görünüm (boşsa uydurma satır yazılmaz). */
+/**
+ * Kaydetme metni: başlık + TAM ham veri. Ekran tamamlaması ve görünüm kırpması
+ * burada yoktur; dosya tampondaki baytların metnini birebir taşır.
+ */
 export function rawDumpSaveText(view = {}, fields = {}) {
-  return [rawDumpHeader(fields), rawDumpView(view)].filter((part) => part && part.length).join('\n');
+  const body = view.mode === RAW_DUMP_MODES.HEX
+    ? (view.hexLines || []).join('\n')
+    : String(view.text ?? '');
+  return [rawDumpHeader(fields), body].filter((part) => part && part.length).join('\n');
 }

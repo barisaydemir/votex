@@ -281,6 +281,44 @@ export function anomalyClassRgb(det = {}) {
 }
 
 /**
+ * Tespitin ÖLÇÜLEN derinliği (m) — ayak izi/çubuk ve dilim süzgeci aynı
+ * kuralı okur. `depth` yoksa sahne `y` ekseninden okunur; ölçülemeyen
+ * (depthKnown=false, negatif/sıfır) tespit `null` döner.
+ *
+ * @param {object} det
+ * @returns {number|null}
+ */
+export function anomalyDepthM(det) {
+  if (!det || det.depthKnown === false) return null;
+  const raw = Number(det.depth);
+  const depth = Number.isFinite(raw) ? raw : -coord(det.y);
+  if (!Number.isFinite(depth) || depth <= 0) return null;
+  return depth;
+}
+
+/**
+ * Saha dilimi için tespitleri derinlik aralığına süz — TEK kural.
+ *
+ * Aralık yoksa yalnız derinliği ölçülmüş tespitler döner (çizim yolu aynı).
+ * Sınırlar shader ile aynı: `from <= depth <= to`.
+ *
+ * @param {Array} detections
+ * @param {{fromM?:number,toM?:number}|null} range
+ * @returns {Array}
+ */
+export function filterAnomaliesByDepthRange(detections = [], range = null) {
+  const list = (Array.isArray(detections) ? detections : [])
+    .filter((det) => det && det.depthKnown !== false);
+  const fromM = Number(range?.fromM);
+  const toM = Number(range?.toM);
+  if (!Number.isFinite(fromM) || !Number.isFinite(toM) || toM <= fromM) return list;
+  return list.filter((det) => {
+    const depth = anomalyDepthM(det);
+    return depth !== null && depth >= fromM && depth <= toM;
+  });
+}
+
+/**
  * Tespitlerin ÖLÇÜLEN ayak izini yere iz düşümü + derinlik çubuğu olarak kur.
  *
  * Nokta işareti tek başına "ne kadar büyük / ne kadar derinde" demiyordu:
@@ -294,16 +332,23 @@ export function anomalyClassRgb(det = {}) {
  *   · SINIF BELİRSİZ (simetri ölçülemedi) → kutu YOK (yalnız nokta + "?")
  *
  * @param {Array} detections
+ * @param {{fromM?:number,toM?:number}|null} [range] — saha dilimi; verilirse
+ *   dikey çubuk aralığın dışına TAŞMAZ (üst ucu `-fromM`de biter).
  * @returns {{count:number, positions:Float32Array, colors:Float32Array}}
  */
-export function buildAnomalyOutlines(detections = []) {
+export function buildAnomalyOutlines(detections = [], range = null) {
+  const rangeFromM = Number(range?.fromM);
+  const rangeToM = Number(range?.toM);
+  const slice = Number.isFinite(rangeFromM) && Number.isFinite(rangeToM) && rangeToM > rangeFromM
+    ? { fromM: rangeFromM }
+    : null;
   const list = (Array.isArray(detections) ? detections : []).filter((det) => det && det.depthKnown !== false);
   const placed = [];
   for (const det of list) {
     const x = coord(det.x);
     const z = coord(det.z);
-    const depth = Number.isFinite(Number(det.depth)) ? Number(det.depth) : -coord(det.y);
-    if (x === null || z === null || !Number.isFinite(depth) || depth <= 0) continue;
+    const depth = anomalyDepthM(det);
+    if (x === null || z === null || depth === null) continue;
     const widthM = Math.max(ANOMALY_MIN_FOOTPRINT_M, Number(det.widthM) || 0);
     const lengthM = Math.max(ANOMALY_MIN_FOOTPRINT_M, Number(det.lengthM) || 0);
     const claim = detectionClaim(det);
@@ -357,7 +402,12 @@ export function buildAnomalyOutlines(detections = []) {
     } else {
       for (const [a, c] of edges) pushSegment(a, c);
     }
-    pushSegment([p.x, y, p.z], [p.x, 0, p.z]);
+    // Saha diliminde çubuk yalnız aralığın içinde kalır; üst uç yüzeye değil
+    // dilimin sığ sınırına iner (aralık dışında hat bırakılmaz).
+    const barTopY = slice ? Math.min(0, -slice.fromM) : 0;
+    if (Math.abs(barTopY - y) > 1e-6) {
+      pushSegment([p.x, y, p.z], [p.x, barTopY, p.z]);
+    }
   }
 
   const positions = new Float32Array(vertices.length * 3);

@@ -18,12 +18,15 @@
  */
 
 import {
+  FIELD_ROLES,
   applyFieldRoles,
   fieldRoleKey,
   isRoleMapComplete,
   normaliseFieldRoles,
+  normaliseRoleLabels,
   rolesAssignmentText,
 } from './fieldRoles.js';
+import { MONITOR_ROLE_PRESET } from './channelRoles.js';
 
 /** Profilde saklanabilen koordinat birimleri (`deviceUnits` bilinen değerleri). */
 export const PROFILE_UNITS = Object.freeze(['m', 'cm', 'mm', 'raw']);
@@ -55,7 +58,21 @@ export const BUILTIN_DEVICE_PROFILES = Object.freeze([
     label: 'Votex 12 kanallı BLE',
     /** Eşleşme kanıtı: başlıksız akışın alan sayısı. */
     match: Object.freeze({ arity: 12 }),
-    roles: Object.freeze({ x_pos: '#2', y_pos: '#3', bx: '#4', by: '#5', bz: '#6' }),
+    // 12 kanalın TAMAMI tanımlı gelir: veri hattı rolleri + eğim/yön/lidar/sabit
+    // tanım rolleri. Tanım rolleri sütun adını değiştirmez; eşleme ekranında
+    // #7–#11 "tanımsız" kalmasın diye hazır profilden gelir.
+    roles: Object.freeze({ ...MONITOR_ROLE_PRESET }),
+    // Tanım rollerinin varsayılan serbest etiketleri. Operatör bunları
+    // değiştirebilir; değişiklik profilde `roleLabels` olarak korunur.
+    roleLabels: Object.freeze({
+      raw: 'Ham / Genel',
+      tilt_x: 'Eğim X',
+      tilt_y: 'Eğim Y',
+      heading_x: 'Yön X',
+      heading_y: 'Yön Y',
+      heading_z: 'Yön Z',
+      constant: 'Sabit / Rezerve',
+    }),
     unit: 'cm',
     fieldWidthM: 4,
     fieldLengthM: 3,
@@ -85,6 +102,7 @@ export function normaliseDeviceProfile(input) {
   return {
     label: String(src.label ?? '').trim().slice(0, PROFILE_LABEL_MAX),
     roles: normaliseFieldRoles(src.roles).roles,
+    roleLabels: normaliseRoleLabels(src.roleLabels),
     unit: cleanUnit(src.unit),
     fieldWidthM: positiveOrNull(src.fieldWidthM),
     fieldLengthM: positiveOrNull(src.fieldLengthM),
@@ -98,6 +116,7 @@ export function deviceProfileIsEmpty(profile) {
   return (
     !p.label &&
     Object.keys(p.roles).length === 0 &&
+    Object.keys(p.roleLabels).length === 0 &&
     !p.unit &&
     p.fieldWidthM === null &&
     p.fieldLengthM === null
@@ -131,10 +150,45 @@ export function builtinProfileFor({ arity = 0, columns = [] } = {}) {
   return normaliseDeviceProfile({
     label: preset.label,
     roles,
+    roleLabels: preset.roleLabels,
     unit: preset.unit,
     fieldWidthM: preset.fieldWidthM,
     fieldLengthM: preset.fieldLengthM,
   });
+}
+
+/**
+ * KAYITLI profili hazır 12 kanal tanımıyla tamamlar.
+ *
+ * Neden: eski profiller #1/#7–#11 tanım rollerini taşımıyordu ve eşleme
+ * ekranında "tanımsız" kalıyordu. Yalnız EKSİK TANIM rollerini ekler; veri
+ * hattı rolleri (x/y/B/value) ve operatörün kendi etiketleri DEĞİŞMEZ.
+ * Kanıt yoksa (akış başlıksız 12 kanal değilse) hiçbir şey eklenmez.
+ *
+ * @returns {{profile:object, added:string[]}}
+ */
+export function repairDefinitionRoles(profile, inventory = {}) {
+  const p = normaliseDeviceProfile(profile);
+  const builtin = builtinProfileFor(inventory);
+  if (!builtin) return { profile: p, added: [] };
+  const roles = { ...p.roles };
+  const roleLabels = { ...p.roleLabels };
+  const added = [];
+  for (const role of FIELD_ROLES) {
+    if (role.canonical !== null) continue;
+    if (roles[role.id] || !builtin.roles[role.id]) continue;
+    roles[role.id] = builtin.roles[role.id];
+    added.push(role.id);
+    if (!roleLabels[role.id] && builtin.roleLabels[role.id]) {
+      roleLabels[role.id] = builtin.roleLabels[role.id];
+    }
+  }
+  return {
+    profile: added.length
+      ? normaliseDeviceProfile({ ...p, roles, roleLabels })
+      : p,
+    added,
+  };
 }
 
 /**
@@ -191,7 +245,6 @@ export function recordingDeviceMapping({
     if (!names.length) return true;
     return !!applyFieldRoles(names, roles)?.ok;
   };
-
   // 0. KAYIT KÜNYESİ (0.4.531): kayıt anında kullanılan eşleme. En güçlü kanıt —
   // kaydı çözen eşlemenin ta kendisi; yalnız sütunlara UYUYORSA kullanılır.
   if (fits(recordedRoles)) {
@@ -300,7 +353,7 @@ export function profileFieldText(profile) {
 export function profileSummaryText(profile) {
   const p = normaliseDeviceProfile(profile);
   const bits = [p.label || '(adsız)'];
-  const roles = rolesAssignmentText(p.roles);
+  const roles = rolesAssignmentText(p.roles, p.roleLabels);
   if (roles) bits.push(roles);
   bits.push(p.unit ? `birim ${p.unit}` : PROFILE_NO_UNIT_TEXT);
   bits.push(profileFieldText(p));
@@ -316,7 +369,11 @@ export function profileSummaryText(profile) {
 export function profileStatusText(profile, { deviceKey = '' } = {}) {
   const p = normaliseDeviceProfile(profile);
   const hasProfile =
-    !!p.label || Object.keys(p.roles).length > 0 || !!p.unit || p.fieldWidthM !== null;
+    !!p.label ||
+    Object.keys(p.roles).length > 0 ||
+    Object.keys(p.roleLabels).length > 0 ||
+    !!p.unit ||
+    p.fieldWidthM !== null;
   if (!hasProfile) {
     return deviceKey
       ? `profil yok — ${deviceKey} için eşleme elle yapılır`

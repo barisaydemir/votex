@@ -71,6 +71,34 @@ function syntheticRows({ repeats = 4, cellCm = 5 } = {}) {
 const syntheticFiles = (opts) => [1, 2, 3].map(() => ({ audit: auditRecording(syntheticRows(opts)) }));
 const sig = (files, field) => combinedFieldRows(files).find((r) => r.field === field).signature;
 
+/** Dönen #2/#3 çifti: sabit büyüklük, sıfır yürüyüş ilerlemesi. */
+function rotatingRows() {
+  const rnd = lcg(9191);
+  const rows = [];
+  for (let c = 0; c < 40; c += 1) {
+    const theta = (c / 40) * Math.PI * 2;
+    const spike = c === 7 ? 5000 : 0;
+    for (let k = 0; k < 4; k += 1) {
+      const jitter = () => Math.round((rnd() - 0.5) * 2);
+      rows.push([
+        Math.round((rnd() - 0.5) * 600),
+        Math.round(1000 + 300 * Math.cos(theta)) + jitter(),
+        Math.round(1000 + 300 * Math.sin(theta)) + jitter(),
+        Math.round(5 + (rnd() - 0.5) * 80) + spike,
+        Math.round(5 + (rnd() - 0.5) * 80),
+        Math.round(5 + (rnd() - 0.5) * 80),
+        Math.round(230 * Math.cos(theta) + (rnd() - 0.5) * 16),
+        Math.round(230 * Math.sin(theta) + (rnd() - 0.5) * 16),
+        Math.round((rnd() - 0.5) * 16),
+        Math.round((rnd() - 0.5) * 2000),
+        0,
+        Math.round((rnd() - 0.5) * 100),
+      ]);
+    }
+  }
+  return rows;
+}
+
 describe("parseRecording", () => {
   it("12 alanlı satırları alır, bozuk satırı sayar", () => {
     const text = ["1,2,3,4,5,6,7,8,9,10,11,12", "1,2,3", "1,2,3,4,5,6,7,8,9,10,11,abc", "", "2,3,4,5,6,7,8,9,10,11,12,13"].join("\n");
@@ -126,6 +154,16 @@ describe("alan imzaları — ad yalnız ölçümden gelir", () => {
     const files = [{ audit: auditRecording(rows) }];
     expect(sig(files, 7)).not.toBe("sabit büyüklüklü yön vektörü");
   });
+
+  it("kısa/boş ve azınlık aykırı kayıt ortak imzayı bozmaz", () => {
+    const files = syntheticFiles();
+    // Aynı kayıtların #7-#9'u #4-#6 kopyası olan iki aykırı oturum.
+    const anomalous = syntheticRows().map((r) => [...r.slice(0, 6), r[3], r[4], r[5], r[9], r[10], r[11]]);
+    files.push({ audit: auditRecording(anomalous) }, { audit: auditRecording(anomalous) });
+    files.push({ audit: auditRecording([]) });
+    for (const field of [7, 8, 9]) expect(sig(files, field)).toBe("sabit büyüklüklü yön vektörü");
+    expect(sig(files, 11)).toBe("sabit");
+  });
 });
 
 describe("yardımcı ölçüler", () => {
@@ -169,5 +207,20 @@ describe("rapor", () => {
     expect(md).toContain("sabit büyüklüklü yön vektörü");
     expect(md).toContain("konum benzeri (kimlik yok)");
     expect(md).toMatch(/\| #11 \| 0…0 \|[^|]*\|[^|]*\| sabit \|/);
+  });
+
+  it("her rapor satırı sınıflandırıcı çıktısıyla birebir (dönen #2/#3 dahil)", () => {
+    const rotating = [{ name: "donen.bin", bytes: 1, bad: 0, audit: auditRecording(rotatingRows()) }];
+    const md = buildMarkdown({ files: rotating, dirs: ["/test"], generatedAt: "2026-01-01 00:00:00" });
+    const combined = combinedFieldRows(rotating);
+    for (const row of combined) {
+      const line = md.split("\n").find((l) => l.startsWith(`| #${row.field} |`));
+      expect(line, `#${row.field} rapor satırı`).toBeTruthy();
+      expect(line).toContain(`| ${row.signature} |`);
+    }
+    expect(combined.find((r) => r.field === 2).signature).toBe("dönen çift (konum değil)");
+    expect(combined.find((r) => r.field === 3).signature).toBe("dönen çift (konum değil)");
+    expect(md).toContain("| #2 | dönen çift (konum değil) |");
+    expect(md).not.toContain("`votex-ble-12` bu iki alanı zaten Konum X/Y");
   });
 });

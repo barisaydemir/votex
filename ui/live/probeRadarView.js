@@ -45,9 +45,17 @@ export const PROBE_BEAM_MIN_DEPTH_M = 0.6;
 export const PROBE_BEAM_MAX_DEPTH_M = 30.0;
 export const PROBE_BEAM_RADIAL_SEGMENTS = 24;
 export const PROBE_BEAM_HEIGHT_SEGMENTS = 8;
-/** Izgara çizgileri ve şeffaf kabuk saydamlığı (altı görünsün). */
-export const PROBE_BEAM_GRID_OPACITY = 0.28;
-export const PROBE_BEAM_SHELL_OPACITY = 0.055;
+/**
+ * Izgara çizgileri ve şeffaf kabuk saydamlığı.
+ *
+ * Operatör: koni derinlikle büyürken görüntüyü kapatıyordu. Koni artık ÇOK
+ * soluk bir hacim işaretidir; altındaki yüzey/gövdeler her açıdan okunur.
+ */
+export const PROBE_BEAM_GRID_OPACITY = 0.12;
+export const PROBE_BEAM_SHELL_OPACITY = 0.018;
+/** Uyarı/orta ve güçlü anomali huzmesi de görüntüyü kapatmayacak kadar soluk. */
+export const PROBE_BEAM_ATTENTION_OPACITY = 0.18;
+export const PROBE_BEAM_ALERT_OPACITY = 0.26;
 
 /** Renk paleti */
 const COLOR_NORMAL = 0x3edc8c;      // Yeşil/Cyan (Normal zemin / arka plan)
@@ -290,10 +298,10 @@ export function updateVirtualProbe(group, {
 
   if (mag >= 300) {
     colorHex = COLOR_ANOMALY; // Şiddetli metal anomali (kırmızı)
-    beamOpacity = 0.65;
+    beamOpacity = PROBE_BEAM_ALERT_OPACITY;
   } else if (mag >= 100) {
     colorHex = COLOR_ATTENTION; // Orta anomali (sarı/altın)
-    beamOpacity = 0.45;
+    beamOpacity = PROBE_BEAM_ATTENTION_OPACITY;
   }
 
   const led = group.getObjectByName("probeLed");

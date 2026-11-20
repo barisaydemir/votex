@@ -8,6 +8,7 @@ import {
   PROBE_BEAM_MAX_DEPTH_M,
   PROBE_BEAM_MIN_DEPTH_M,
   PROBE_BEAM_SHELL_OPACITY,
+  PROBE_BEAM_ALERT_OPACITY,
   createVirtualProbeGroup,
   updateVirtualProbe,
   createRadarDiskGroup,
@@ -61,10 +62,12 @@ describe("probeRadarView", () => {
     updateVirtualProbe(probe, { gravity: [-1040, 0, 0] });
     expect(headDirection().x).toBeCloseTo(-1, 5);
 
-    // Renk duruştan bağımsız: şiddetli manyetik anomali kırmızı + kalın huzme.
+    // Renk duruştan bağımsız: şiddetli manyetik anomali kırmızı + SOLUK huzme
+    // (koni görüntüyü kapatmasın diye üst sınır hâlâ yarının altında).
     updateVirtualProbe(probe, { gravity: [0, 0, 1040], magneticNorm: 450 });
     expect(led.material.color.getHex()).toBe(0xff5c35);
-    expect(beam.material.opacity).toBe(0.65);
+    expect(beam.material.opacity).toBe(PROBE_BEAM_ALERT_OPACITY);
+    expect(beam.material.opacity).toBeLessThan(0.3);
   });
 
   it("yerçekimi sahneye TEK eşlemeyle çevrilir; ölçüm yoksa duruş uydurulmaz", () => {

@@ -30,7 +30,10 @@ describe("menzil/yön bağlantısı", () => {
 
   it("referans probun SON ölçüm noktasıdır (ikinci konum kaynağı yok)", () => {
     expect(panel).toContain("from: lastMeasurementPoint(panel.scene.points)");
-    expect(panel).toContain("unit: probeRangeUnit()");
+    // Birim tek kez okunur; konum kestirimi ve menzil aynı değeri kullanır.
+    expect(panel).toContain("const positionUnit = probeRangeUnit()");
+    expect(panel).toContain("unit: positionUnit");
+    expect(panel).not.toContain("unit: probeRangeUnit()");
   });
 
   it("birim kararı tek yerde: konum kapısı reddettiyse metre iddiası yok", () => {

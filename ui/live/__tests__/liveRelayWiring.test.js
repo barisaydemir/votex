@@ -17,6 +17,8 @@ const panel = read("../livePanel.js");
 const publish = read("../relayPublish.js");
 const client = read("../relayClient.js");
 const server = read("../../../scripts/liveRelay.mjs");
+const html = read("../../../index.html");
+const css = read("../../styles.css");
 const pkg = JSON.parse(read("../../../package.json"));
 
 describe("canlı yayın köprüsü bağlantısı", () => {
@@ -51,7 +53,21 @@ describe("canlı yayın köprüsü bağlantısı", () => {
 
   it("okuyucu bayat yayında nokta döndürmez (donmuş harita canlı sanılmaz)", () => {
     expect(client).toContain("RELAY_STALE_MS");
-    expect(client).toContain("if (!(age <= staleMs)) return [];");
+    expect(client).toContain("if (age === null || !(age <= staleMs)) return [];");
+    // Yaş sunucunun `ageMs`inden + yerel geçen süreden; her yoklamada sıfırlanmaz.
+    expect(client).toContain("if (key !== state.snapshotKey) {");
+    expect(client).toContain("state.ageMs = snapshot.ageMs !== null");
+  });
+
+  it("büyük bağlantı bandı saha katmanında, metni tek kaynaktan", () => {
+    expect(html).toContain('id="relay-band"');
+    expect(html).toContain('id="relay-band-main"');
+    expect(html).toContain('id="relay-band-age"');
+    expect(panel).toContain("function renderRelayBand()");
+    expect(panel).toContain("relayBandModel(_relayReader.state");
+    expect(panel).toContain("renderRelayBand();");
+    expect(css).toContain('body[data-saha="1"] #relay-band:not([hidden])');
+    expect(css).toContain('body[data-saha="1"] #relay-band[data-state="stale"]');
   });
 
   it("köprü: yazma yalnız geri döngüden, okuma salt-okunur", () => {

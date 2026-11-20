@@ -9,7 +9,6 @@ import {
   axisNumber,
   recommendAxisGate,
 } from "./axisDominance.js";
-import { identifyColumns } from "./identityProbe.js";
 
 /** Tepki nesnesi — yalnız ölçümün okuduğu alanlar. */
 const hit = (peakZ, extra = {}) => ({ available: true, peakZ, retainedZ: 0, keepRatio: 0.05, excursions: 2, ...extra });
@@ -192,74 +191,5 @@ describe("axisCalibrationText — ölçülen bant ve öneri", () => {
     const text = axisCalibrationText(axisBand(table, { threshold: 1 }), { current: 1.25 });
     expect(text).toContain("desteklemiyor");
     expect(text).not.toContain("öneri");
-  });
-});
-
-// ── UÇTAN UCA: pencereler → identifyColumns → ölçülen eksen satırı ──
-
-const jit = (i, amp, seed) => Math.sin((i + 1) * (1.91 + seed * 0.37)) * amp;
-
-/** 6 sütunlu satır; `spike` verilen sütunlara z sıçraması ekler. */
-function row(i, { spikes = {}, posX = 100 } = {}) {
-  const base = [i, posX, 200, 10 + jit(i, 1, 1), 10 + jit(i, 1, 2), 10 + jit(i, 1, 3), -100, -120, -80, 900, 0, 100];
-  for (const [col, amp] of Object.entries(spikes)) {
-    const phase = i % 20;
-    const on = phase < 6 ? amp : 0;
-    base[Number(col)] += on + jit(i, 1, Number(col));
-  }
-  return base;
-}
-
-const rowsOf = (n, opts) => Array.from({ length: n }, (_, i) => row(i, opts));
-
-describe("identifyColumns — eksen ölçümü panel satırına taşınır", () => {
-  it("üç eksen ayrışınca `axisGateText` ÖLÇÜLEN oranı ve eşiği yazar", () => {
-    const result = identifyColumns({
-      names: ["#1", "#2", "#3", "#4", "#5", "#6"],
-      windows: {
-        stance: rowsOf(60),
-        magnet_x: rowsOf(60, { spikes: { 3: 400 } }),
-        magnet_y: rowsOf(60, { spikes: { 4: 400 } }),
-        magnet_z: rowsOf(60, { spikes: { 5: 400 } }),
-      },
-    });
-    expect(result.measured).toBe(true);
-    expect(result.axisGateText).toContain("X ");
-    expect(result.axisGateText).toContain("Y ");
-    expect(result.axisGateText).toContain("Z ");
-    expect(result.axisBand?.axes?.length).toBe(3);
-    expect(result.axisCalibrationText).toContain("kalibrasyon:");
-  });
-
-  it("mıknatıs bir sütun KÜMESİNİ oynatıyorsa not ne yapılacağını da yazar", () => {
-    const result = identifyColumns({
-      names: ["#1", "#2", "#3", "#4", "#5", "#6"],
-      windows: {
-        stance: rowsOf(60),
-        magnet_x: rowsOf(60, { spikes: { 2: 400, 3: 380, 4: 360, 5: 340 } }),
-        magnet_y: rowsOf(60, { spikes: { 2: 380, 3: 360, 4: 340, 5: 320 } }),
-        magnet_z: rowsOf(60, { spikes: { 2: 360, 3: 340, 4: 320, 5: 300 } }),
-      },
-    });
-    expect(result.measured).toBe(true);
-    expect(result.noteText).toContain("bitişik sütun tepki verdi");
-    expect(result.noteText).toContain("TEK yönden ve daha uzaktan");
-  });
-
-  it("eksen ayrışmazsa sebep ÖLÇÜLEN oranları taşır (sayı yine gelir)", () => {
-    const same = { spikes: { 3: 400 } };
-    const result = identifyColumns({
-      names: ["#1", "#2", "#3", "#4", "#5", "#6"],
-      windows: {
-        stance: rowsOf(60),
-        magnet_x: rowsOf(60, same),
-        magnet_y: rowsOf(60, same),
-        magnet_z: rowsOf(60, same),
-      },
-    });
-    expect(result.measured).toBe(true);
-    expect(result.noteText).toContain("mıknatıs eksenleri ayrışmadı");
-    expect(result.noteText).toContain("ölçülen eksen baskınlığı");
-    expect(result.axisGateText).toContain("✗");
   });
 });

@@ -36,20 +36,20 @@ export const DTA_DEVICE_PROFILES = Object.freeze({
 });
 
 /**
- * Moda göre varsayılan cihaz profili (saf): VotexArtemis derlemesi saha işini
- * hep LEGACY3DMAG profiliyle konuşur — cihaz profili yanlış kalırsa DTA yanlış
- * araç setini önerir. Kullanıcı elle seçtiyse kayıtlı tercih kazanır.
+ * Moda göre varsayılan cihaz profili (saf): DTA yalnız LEGACY3DMAG (Artemis)
+ * profilini çalıştırır — Proton ELIC ürün çalışma zamanından kaldırıldı ve
+ * Python tarafı onu reddeder. Kullanıcı elle seçtiyse kayıtlı tercih kazanır.
  */
-export function defaultDeviceProfileFor(mode) {
-  return isArtemisMode(mode)
-    ? DTA_DEVICE_PROFILES.ARTEMIS_LEGACY3DMAG
-    : DTA_DEVICE_PROFILES.PROTON_ELIC;
+export function defaultDeviceProfileFor() {
+  return DTA_DEVICE_PROFILES.ARTEMIS_LEGACY3DMAG;
 }
 
 let selectedDeviceProfile = (() => {
   const fallback = defaultDeviceProfileFor();
   try {
     const stored = localStorage.getItem(DEVICE_PROFILE_STORAGE_KEY);
+    // Eski kayıtlı ELIC tercihi çalışma zamanında yok; kalırsa uyarı tekrarlanır.
+    if (stored === "proton_elic") localStorage.removeItem(DEVICE_PROFILE_STORAGE_KEY);
     return Object.values(DTA_DEVICE_PROFILES).includes(stored) ? stored : fallback;
   } catch {
     return fallback;

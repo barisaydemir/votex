@@ -134,10 +134,20 @@ export function extractCompleteJsonValues(buffer) {
 export function createBtJsonAssembler() {
   let decoder = new TextDecoder("utf-8");
   let buffer = "";
+  // APPEND-ONLY depo: satırlar hiçbir zaman silinmez/kırpılmaz. `arrivedAt`
+  // her satırın geliş zamanını (ms) tutar; kuyruk yaşı ve artımlı analiz bunu okur.
   let values = [];
+  let arrivedAt = [];
+  // Her `reset` yeni bir nesil açar: artımlı tüketiciler eski imleci atar.
+  let generation = 0;
   let byteCount = 0;
   let droppedCount = 0;
   let pointCount = 0;
+
+  function append(value) {
+    values.push(value);
+    arrivedAt.push(Date.now());
+  }
 
   /**
    * Tamponun başındaki TAM metin satırlarını çerçeveye çevirir.
@@ -163,11 +173,11 @@ export function createBtJsonAssembler() {
       }
       // Sütun adı satırı: `collectLegacyRows` bunları başlık olarak kullanır.
       if (frame.kind === "columns") {
-        values.push(frame.names);
+        append(frame.names);
         frames.push(frame.names);
         continue;
       }
-      values.push(frame.values);
+      append(frame.values);
       pointCount += 1;
       frames.push(frame.values);
     }
@@ -187,7 +197,7 @@ export function createBtJsonAssembler() {
       droppedCount += r.dropped;
       if (r.values.length) {
         pointCount += r.values.filter(isPointMessage).length;
-        values.push(...r.values);
+        for (const v of r.values) append(v);
         frames.push(...r.values);
       }
     }
@@ -230,7 +240,7 @@ export function createBtJsonAssembler() {
         const frame = classifyStreamLine(tail);
         if (frame.kind === "row" || frame.kind === "columns") {
           const value = frame.kind === "row" ? frame.values : frame.names;
-          values.push(value);
+          append(value);
           if (frame.kind === "row") pointCount += 1;
           extracted.push(value);
         } else if (frame.kind === "json") {
@@ -244,8 +254,25 @@ export function createBtJsonAssembler() {
       buffer = "";
       return extracted;
     },
+    /** Tüm satırların KOPYASI (eski tüketiciler için). Sıcak yol `length`/`valuesFrom` kullanır. */
     values() {
       return values.slice();
+    },
+    /** Depodaki satır sayısı (salt okunur, kopyasız). */
+    length() {
+      return values.length;
+    },
+    /** `start` indeksinden itibaren satırların kopyası — yalnız YENİ satırlar taşınır. */
+    valuesFrom(start) {
+      return values.slice(Math.max(0, start | 0));
+    },
+    /** Satırın geliş zamanı (ms), yoksa null. */
+    arrivedAtOf(index) {
+      return index >= 0 && index < arrivedAt.length ? arrivedAt[index] : null;
+    },
+    /** Nesil: `reset` her çağrıldığında artar; eski artımlı imleç geçersizdir. */
+    generation() {
+      return generation;
     },
     stats() {
       return {
@@ -260,6 +287,8 @@ export function createBtJsonAssembler() {
       decoder = new TextDecoder("utf-8");
       buffer = "";
       values = [];
+      arrivedAt = [];
+      generation += 1;
       byteCount = 0;
       droppedCount = 0;
       pointCount = 0;
@@ -399,9 +428,20 @@ export function resolveLegacyFieldColumns(columns) {
     if (xm === bMag || ym === bMag) return null;
     const zm = find(POS_Z_ALIASES);
     if (zm >= 0 && (zm === xm || zm === ym || zm === bMag)) return null;
-    // `bx/by/bz` tek kanala işaret eder (aşağıdaki tüketiciler `bMag` bayrağını
-    // okuyup hypot YERİNE tek değeri kullanır). İvme üçlüsü bu yolda yok.
-    return { bx: bMag, by: bMag, bz: bMag, bMag, xm, ym, zm, acc: null };
+    // |B| eşlenen tek kanaldan ÖLÇÜLÜR. Ayrıca bx/by/bz eksenleri de
+    // eşlenmişse vektör KORUNUR (canlı vektör kenarları için); büyüklük yine
+    // `bMag` sütunundan gelir — eksenlerden hypot ile ikinci kez hesaplanmaz.
+    const bx = find(B_X_ALIASES);
+    const by = find(B_Y_ALIASES);
+    const bz = find(B_Z_ALIASES);
+    const used = new Set([bMag, xm, ym, zm >= 0 ? zm : -1]);
+    const axes = bx >= 0 && by >= 0 && bz >= 0
+      && new Set([bx, by, bz]).size === 3
+      && ![bx, by, bz].some((index) => used.has(index));
+    // Eksen yoksa tüketiciler `bMag` bayrağını okuyup tek değeri kullanır.
+    return axes
+      ? { bx, by, bz, bMag, xm, ym, zm, acc: null }
+      : { bx: bMag, by: bMag, bz: bMag, bMag, xm, ym, zm, acc: null };
   }
   const hasB = find(B_X_ALIASES) >= 0;
   // İVMEÖLÇER İSTEĞE BAĞLIDIR: baş (yönelim) için yerçekimi referansı gerekir.
@@ -443,6 +483,22 @@ export function resolveLegacyFieldColumns(columns) {
  * Manyetik değer analizdeki `magnitude()` ile aynı: |B| = hypot(bx, by, bz).
  *
  * @returns {{x:number,y:number,magnetic:number}|null} konum yoksa null
+ */
+export function legacyRowVector(row, cols) {
+  if (!cols || !Array.isArray(row)) return null;
+  // Tek kanallı akışta vektör YOKTUR: üç eksen aynı |B| sütununa işaret eder.
+  // Eksenler AYRICA eşlenmişse (bx/by/bz farklı sütunlar) vektör korunur.
+  if (Number(cols.bMag) >= 0
+    && cols.bx === cols.bMag && cols.by === cols.bMag && cols.bz === cols.bMag) return null;
+  const bx = cellNumber(row[cols.bx]);
+  const by = cellNumber(row[cols.by]);
+  const bz = cellNumber(row[cols.bz]);
+  if (bx == null || by == null || bz == null) return null;
+  return [bx, by, bz];
+}
+
+/**
+ * Legacy satırının |B| büyüklüğü — TEK formül.
  */
 export function legacyRowMagnitude(row, cols) {
   if (!cols || !Array.isArray(row)) return null;
@@ -490,8 +546,10 @@ export function legacyRowToMeterPoint(row, cols) {
     magnetic,
     // Manyetik üçlü KORUNUR (baş/yönelim girdisi); |B| yukarıda tek formülden.
     // Tek kanallı akışta üçlü YOKTUR: yalnız ölçülen tek değer taşınır (kalan
-    // iki eksen `null` — sıfır yazmak "ölçüldü" gibi okunurdu).
+    // iki eksen `null` — sıfır yazmak "ölçüldü" gibi okunurdu). Eksenler
+    // ayrıca eşlenmişse gerçek üçlü taşınır; |B| yine eşlenen b_mag'dan gelir.
     mag: Number(cols.bMag) >= 0
+      && cols.bx === cols.bMag && cols.by === cols.bMag && cols.bz === cols.bMag
       ? [cellNumber(row[cols.bMag]), null, null]
       : [
         cellNumber(row[cols.bx]),
@@ -524,7 +582,7 @@ export function legacyRowsToMagSeries(columns, rows, options = {}) {
 }
 
 /**
- * CİHAZ EKSENLERİ: lidar/ham (#10) + sayaç/tarama (#12) — ÖLÇÜLEN ham dizi.
+ * CİHAZ EKSENLERİ: #10 (anlamı kanıtlanmamış) + sayaç/tarama (#12) — ÖLÇÜLEN ham dizi.
  *
  * Konum kapısı reddettiğinde (#2/#3 = eğim) harita çizilmez ama bu iki kanal
  * hâlâ ölçüdür: aday havuzun eksenleri buradan kurulur. Sütun adı `#N`
@@ -606,8 +664,8 @@ export function legacyPositionEvidence(columns, rows, options = {}) {
  * yapılacağı çağırana aittir:
  *   - HİBRİT/DİK yolu kapıyı DİNLER (yanlış konumdan yapı üretmek daha pahalı),
  *   - CANLI ekran noktaları çizer (`allowUnmeasuredPosition: true`) çünkü nokta
- *     üretmemek ölçümü tamamen görünmez yapıyordu — ama metre iddiası taşımaz
- *     (`positionDrawPolicy.scaleClaim = false`).
+ *     üretmemek ölçümü tamamen görünmez yapıyordu; metre gösterimi açıktır
+ *     (`positionDrawPolicy.scaleClaim = true`, 2026-11-17 operatör kararı).
  *
  * Bayrağı varsayılan AÇIK yapma: sessizce "her veri konumdur" demek olurdu.
  */
@@ -655,24 +713,71 @@ export function createLiveHeatAccumulator(options = {}) {
   const fieldRoles = options.fieldRoles && typeof options.fieldRoles === "object" ? options.fieldRoles : null;
   let cachedCount = -1;
   let cachedPoints = [];
+  // Artımlı yol için: sütun düzeni ve birim sabitlenmiş olmalı.
+  let frozen = null; // { columns: string[] } — ilk tam hesapta kaydedilir
+  let cachedGen = null;
+  const mapOpts = () => ({
+    unit: options.unit,
+    // Canlı ısı haritası da "harita modu"nda çizer (aynı bayrak, ikinci
+    // kural yok) — konum reddi künyede yazılır, çizim sessizce silinmez.
+    allowUnmeasuredPosition: options.allowUnmeasuredPosition === true,
+  });
+  const isNumericRow = (v) => Array.isArray(v) && v.length > 0
+    && v.every((c) => typeof c === "number" || c == null || c === "");
   return {
-    update(values) {
-      const list = Array.isArray(values) ? values : [];
-      if (list.length === cachedCount) return cachedPoints;
-      const { columns, rows } = collectLegacyRows(list);
+    /**
+     * @param {Array|{length:()=>number, valuesFrom:(i:number)=>Array}} source
+     *   dizi ya da `createBtJsonAssembler` görünümü (kopya almadan okur)
+     */
+    update(source) {
+      const isView = !!source && typeof source.valuesFrom === "function";
+      const total = isView ? source.length() : Array.isArray(source) ? source.length : 0;
+      // Akış sıfırlandıysa (generation değişti) önceki önbellek geçersizdir.
+      const gen = isView && typeof source.generation === "function" ? source.generation() : null;
+      if (gen !== cachedGen) {
+        cachedGen = gen;
+        cachedCount = -1;
+        frozen = null;
+      }
+      if (total === cachedCount) return cachedPoints;
+      const fromIndex = (start) => (isView ? source.valuesFrom(start) : (Array.isArray(source) ? source.slice(start) : []));
+      // ARTIMLI YOL: yalnız YENİ satırlar işlenir. Koşul: önceki tam hesap
+      // sonrası sütun düzeni değişmedi (yeni başlık/belge yok), yeni öğeler
+      // sayısal satır, ve konum kapısı satır-yerel (canlı mod). Bu durumda
+      // satır başına dönüşüm, tam yeniden hesapla aynı noktaları üretir.
+      if (frozen && total > cachedCount && cachedCount >= 0
+        && options.allowUnmeasuredPosition === true) {
+        const newer = fromIndex(cachedCount);
+        const tail = newer.every(isNumericRow) ? collectLegacyRows(newer) : null;
+        if (tail && tail.rows.length && tail.columns.length <= frozen.columns.length) {
+          const padded = tail.rows.map((row) => frozen.columns.map((_, i) => row[i] ?? null));
+          cachedPoints = cachedPoints.concat(
+            legacyRowsToHeatPoints(frozen.mappedColumns, padded, mapOpts()),
+          );
+          cachedCount = total;
+          return cachedPoints;
+        }
+        // Koşul sağlanmadı (sayısal olmayan satır ya da yeni sütun): satır
+        // atlanmasın diye tam yeniden hesaba düş.
+        frozen = null;
+      }
+      const { columns, rows } = collectLegacyRows(fromIndex(0));
       const mapped = fieldRoles ? applyFieldRoles(columns, fieldRoles) : null;
-      cachedPoints = legacyRowsToHeatPoints(mapped?.ok ? mapped.columns : columns, rows, {
-        unit: options.unit,
-        // Canlı ısı haritası da "harita modu"nda çizer (aynı bayrak, ikinci
-        // kural yok) — konum reddi künyede yazılır, çizim sessizce silinmez.
-        allowUnmeasuredPosition: options.allowUnmeasuredPosition === true,
-      });
-      cachedCount = list.length;
+      const mappedColumns = mapped?.ok ? mapped.columns : columns;
+      cachedPoints = legacyRowsToHeatPoints(mappedColumns, rows, mapOpts());
+      frozen = { columns, mappedColumns };
+      cachedCount = total;
       return cachedPoints;
+    },
+    /** Analizin son işlediği satır sayısı (kuyruk derinliği = toplam − bu). */
+    processedCount() {
+      return Math.max(0, cachedCount);
     },
     reset() {
       cachedCount = -1;
       cachedPoints = [];
+      frozen = null;
+      cachedGen = null;
     },
   };
 }

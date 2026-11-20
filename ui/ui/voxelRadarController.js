@@ -32,7 +32,15 @@ import {
   VOXEL_MODES,
 } from "../viewer/voxelRadarEngine.js";
 import { depthBandLegendText, depthCellsFromAnalysis, frameExtent, measuredExtent } from "../viewer/voxelDepthCloud.js";
+// Derinlik birimi sözcüğü TEK kaynak ("m" yalnız metre kanıtı varsa).
+import { depthUnitWord, normaliseDepthUnit } from "../hybrid/objectSummary.js";
 import { createRadarDepthLedger, resetRadarDepthLedger, updateRadarDepthLedger } from "../live/radarDepthLedger.js";
+import { fieldModeOn } from "../app/fieldMode.js";
+import {
+  radarFieldDepthBands,
+  radarFieldFocusLabel,
+  radarFieldSliceLabel,
+} from "./radarField.js";
 
 let _hudInterval = null;
 let _relayRowsTimer = null;
@@ -42,6 +50,27 @@ let _lastFpsTime = performance.now();
 let _fps = null;
 let _selectedAnomaly = null;
 let _selectionBound = false;
+/** Saha odak modu: ilk saha açılışında açık, düğmeyle kapanır. */
+let _fieldFocus = true;
+let _fieldFocusInitialized = false;
+/** Seçili saha dilimi; `null` = tüm derinlik. */
+let _fieldSlice = null;
+
+const MODE_BUTTONS = Object.freeze([
+  { id: "btn-voxel-mode-pointcloud", mode: VOXEL_MODES.POINTCLOUD },
+  { id: "btn-voxel-mode-volumetric", mode: VOXEL_MODES.VOLUMETRIC },
+  { id: "btn-voxel-mode-slicer", mode: VOXEL_MODES.SLICER },
+]);
+
+/** Mod düğmelerinin aktifliği TEK yerden yazılır (masaüstü + saha). */
+function syncModeButtons(mode, get) {
+  for (const { id, mode: buttonMode } of MODE_BUTTONS) {
+    const el = get(id);
+    if (!el) continue;
+    el.classList.toggle("active", buttonMode === mode);
+    el.classList.toggle("accent", buttonMode === mode);
+  }
+}
 
 /**
  * GERÇEK FPS: renderer'ın kendi kare sayacından (`info.render.frame`) ölçülür.
@@ -96,6 +125,8 @@ function addOptions(extra = {}) {
     center: _centerM,
     threshold: state.voxelRadarThreshold,
     zSlice: state.voxelRadarZSlice,
+    sliceFrom: state.voxelRadarSliceFrom,
+    sliceTo: state.voxelRadarSliceTo,
     pointSize: state.voxelRadarPointSize,
     opacity: state.voxelRadarOpacity,
     renderMode: state.voxelRadarMode,
@@ -129,9 +160,11 @@ export function voxelRadarSourceStatus() {
   const anomalyNote = counts ? ` · ${counts}${lostNote}` : "";
   // YETKİLİ ÇERÇEVE: 3B/2B ile aynı sayı. Hücre yayılımı + pay YAZILMAZ.
   const extent = frameExtent(state.voxelRadarFrame);
-  const depthNote = depthRangeText(state.voxelRadarDepthCells || []);
+  const unit = normaliseDepthUnit(state.voxelRadarDepthUnit);
+  const depthNote = depthRangeText(state.voxelRadarDepthCells || [], unit);
+  // "1 m" de bir birim iddiasıdır: adım ızgarasında hücre tarama sırasıdır.
   const scaleNote = extent
-    ? ` · ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · ızgara 1 m${depthNote ? ` · ${depthNote}` : ""}`
+    ? ` · ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} ${depthUnitWord(unit)} · ızgara 1 ${depthUnitWord(unit)}${depthNote ? ` · ${depthNote}` : ""}`
     : "";
   return label
     ? `Kayıttan: ${label} · ${count} derinlik hücresi${staleNote} · noktasal 3B harita${anomalyNote}${scaleNote}`
@@ -215,6 +248,128 @@ export function syncVoxelRadarUi(get = (id) => document.getElementById(id)) {
       placeholder.style.display = "";
     }
   }
+
+  // SAHA derinlik skalası + odak modu: masaüstünde gizli, karar tek yerde.
+  syncRadarFieldControls(get);
+}
+
+/**
+ * SAHA katmanı: büyük derinlik skalasını ölçülen hücrelerden bas.
+ *
+ * Yalnız saha modu + radar katmanı açıkken görünür. Bant düğmeleri tek
+ * dokunuşla dilim seçer; aynı bant tekrar seçildiğinde yeniden kurulmaz.
+ */
+export function syncRadarFieldControls(get = (id) => document.getElementById(id)) {
+  const controls = get("radar-field-controls");
+  const panel = get("radar-panel");
+  const field = fieldModeOn();
+  const visible = field && isVoxelRadarActive();
+
+  const body = globalThis.document?.body;
+  if (!field) {
+    _fieldFocusInitialized = false;
+    _fieldFocus = true;
+    panel?.classList.remove("radar-focus");
+    body?.classList.remove("radar-field-focus");
+  }
+  if (controls) controls.hidden = !visible;
+  if (!visible) {
+    body?.classList.remove("radar-field-focus");
+    return false;
+  }
+
+  if (!_fieldFocusInitialized) {
+    _fieldFocusInitialized = true;
+    _fieldFocus = true;
+  }
+  panel?.classList.toggle("radar-focus", _fieldFocus);
+  // Odak yalnız radar sekmesinde: canlıya özgü INTEL yüzeyi de gizlenir.
+  body?.classList.toggle("radar-field-focus", _fieldFocus);
+
+  const focusBtn = get("radar-field-focus");
+  if (focusBtn) {
+    focusBtn.textContent = radarFieldFocusLabel(_fieldFocus);
+    focusBtn.setAttribute?.("aria-pressed", _fieldFocus ? "true" : "false");
+  }
+  const statusEl = get("radar-field-slice-status");
+  const unitWord = depthUnitWord(normaliseDepthUnit(state.voxelRadarDepthUnit));
+  if (statusEl) statusEl.textContent = radarFieldSliceLabel(_fieldSlice, unitWord);
+
+  const model = radarFieldDepthBands(state.voxelRadarDepthCells || [], { unitWord });
+  const rangeEl = get("radar-depth-scale-range");
+  if (rangeEl) rangeEl.textContent = model.rangeLabel;
+
+  const bandsEl = get("radar-depth-scale-bands");
+  const signature = model.visible
+    ? model.bands.map((band) => `${band.fromM}-${band.toM}:${band.count}`).join("|")
+    : "empty";
+  if (bandsEl && bandsEl.dataset.fieldSignature !== signature) {
+    bandsEl.dataset.fieldSignature = signature;
+    if (!model.visible) {
+      bandsEl.innerHTML = '<div class="radar-depth-empty">Ölçülen derinlik yok — dilim seçilemez.</div>';
+    } else {
+      bandsEl.innerHTML = model.bands.map((band, index) => `<button type="button" class="radar-depth-band" data-index="${index}" data-from="${band.fromM}" data-to="${band.toM}" aria-pressed="false" title="${band.title}"><span class="radar-depth-band-label">${band.label}</span><small>${band.count} hücre</small></button>`).join("");
+    }
+    bandsEl.style?.setProperty?.("--bands", String(Math.max(1, model.bands.length)));
+  }
+  if (bandsEl?.querySelectorAll) {
+    for (const button of bandsEl.querySelectorAll(".radar-depth-band")) {
+      const fromM = Number(button.dataset?.from);
+      const active = !!_fieldSlice && Math.abs(Number(_fieldSlice.fromM) - fromM) < 1e-6;
+      button.setAttribute?.("aria-pressed", active ? "true" : "false");
+      button.classList.toggle("active", active);
+    }
+  }
+
+  const allBtn = get("radar-depth-all");
+  if (allBtn) {
+    const allActive = !_fieldSlice && state.voxelRadarMode !== VOXEL_MODES.SLICER;
+    allBtn.setAttribute?.("aria-pressed", allActive ? "true" : "false");
+    allBtn.classList.toggle("active", allActive);
+    allBtn.disabled = !model.visible && !_fieldSlice;
+  }
+  return true;
+}
+
+/** Tek dokunuş: saha dilimini shader'a uygula ve slicer moduna geç. */
+export function applyRadarFieldSlice(band, { get = (id) => document.getElementById(id), setStatus = () => {} } = {}) {
+  const fromM = Number(band?.fromM);
+  const toM = Number(band?.toM);
+  if (!Number.isFinite(fromM) || !Number.isFinite(toM) || toM <= fromM) return false;
+  _fieldSlice = { fromM, toM };
+  updateVoxelRadarUniforms({
+    renderMode: VOXEL_MODES.SLICER,
+    zSlice: fromM,
+    sliceFrom: fromM,
+    sliceTo: toM,
+  });
+  syncModeButtons(VOXEL_MODES.SLICER, get);
+  const slider = get("slider-voxel-zslice");
+  if (slider) slider.value = String(fromM);
+  const value = get("val-voxel-zslice");
+  if (value) value.textContent = `${fromM.toFixed(1)}–${toM.toFixed(1)} m`;
+  syncRadarFieldControls(get);
+  setStatus(`Radar dilimi ${fromM.toFixed(1)}–${toM.toFixed(1)} m · ${Number(band.count) || 0} hücre`);
+  return true;
+}
+
+/** “Tüm derinlik”: dilim filtresini ve slicer modunu kaldır. */
+export function resetRadarFieldSlice({ get = (id) => document.getElementById(id), setStatus = () => {} } = {}) {
+  _fieldSlice = null;
+  updateVoxelRadarUniforms({
+    renderMode: VOXEL_MODES.POINTCLOUD,
+    zSlice: 0,
+    sliceFrom: 0,
+    sliceTo: 0,
+  });
+  syncModeButtons(VOXEL_MODES.POINTCLOUD, get);
+  const slider = get("slider-voxel-zslice");
+  if (slider) slider.value = "0";
+  const value = get("val-voxel-zslice");
+  if (value) value.textContent = "0.0 m - 15.0 m";
+  syncRadarFieldControls(get);
+  setStatus("Radar: tüm derinlik");
+  return true;
 }
 
 /**
@@ -237,25 +392,28 @@ export function radarFitPose({ widthM, lengthM, peakDepthM } = {}) {
 }
 
 /**
- * Derinlik aralığı (m) — radar durum satırı için TEK hesap.
+ * Derinlik aralığı — radar durum satırı için TEK hesap.
  *
  * Ölçülemeyen/negatif derinlik yazılmaz; hücre yoksa `null` (uydurma aralık yok).
+ * BİRİM: "m" yalnız derinlik metre ise; adım ızgarasında `unit = "frame"`
+ * geçilir ve metin "birim" der (hücre tarama sırasıdır — ölçü uydurulmaz).
  *
  * @param {Array} cells
+ * @param {string} [unit] — "m" | "frame"
  * @returns {{min:number, max:number, text:string}|null}
  */
-export function radarDepthRange(cells = []) {
+export function radarDepthRange(cells = [], unit = "m") {
   const values = (Array.isArray(cells) ? cells : [])
     .map((cell) => Number(cell?.depth))
     .filter((depth) => Number.isFinite(depth) && depth > 0);
   if (!values.length) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);
-  return { min, max, text: `derinlik ${min.toFixed(1)}–${max.toFixed(1)} m` };
+  return { min, max, text: `derinlik ${min.toFixed(1)}–${max.toFixed(1)} ${depthUnitWord(unit)}` };
 }
 
-function depthRangeText(cells) {
-  return radarDepthRange(cells)?.text || "";
+function depthRangeText(cells, unit = "m") {
+  return radarDepthRange(cells, unit)?.text || "";
 }
 
 /**
@@ -268,7 +426,7 @@ function depthRangeText(cells) {
  * @param {{widthM?:number, lengthM?:number}|null} frame
  * @returns {{pose:object, extent:object, peakDepthM:number, range:object}|null}
  */
-export function radarDataPose(cells = [], frame = null) {
+export function radarDataPose(cells = [], frame = null, unit = "m") {
   // Kadraj da HUD/3B ile aynı çerçeveyi okur; hücre seyrekliği ölçüyü büyütmez.
   const extent = frameExtent(frame)
     || measuredExtent(Array.isArray(cells) ? cells : [], frame);
@@ -279,21 +437,22 @@ export function radarDataPose(cells = [], frame = null) {
     pose: radarFitPose({ widthM: extent.widthM, lengthM: extent.lengthM, peakDepthM }),
     extent,
     peakDepthM,
-    range: radarDepthRange(cells),
+    unit: depthUnitWord(unit),
+    range: radarDepthRange(cells, unit),
   };
 }
 
 /** Ölçülen veriye tek seferlik kamera uyumu (otomatik kadraj değil, düğme). */
 function fitRadarToData(get = (id) => document.getElementById(id)) {
-  const fit = radarDataPose(state.voxelRadarDepthCells || [], state.voxelRadarFrame);
+  const fit = radarDataPose(state.voxelRadarDepthCells || [], state.voxelRadarFrame, state.voxelRadarDepthUnit);
   if (!fit || !state.camera) return false;
-  const { pose, extent, peakDepthM, range } = fit;
+  const { pose, extent, peakDepthM, range, unit } = fit;
   state.camera.position.set(...pose.position);
   state.controls?.target?.set?.(...pose.target);
   state.camera.lookAt(...pose.target);
   state.controls?.update?.();
   invalidate();
-  const note = `Kadraj: ölçülen ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · tepe derinlik ${peakDepthM.toFixed(1)} m${range ? ` · ${range.text}` : ""}`;
+  const note = `Kadraj: ölçülen ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · tepe derinlik ${peakDepthM.toFixed(1)} ${unit}${range ? ` · ${range.text}` : ""}`;
   get("radar-legend-depth-bands")?.setAttribute("title", note);
   return true;
 }
@@ -340,6 +499,16 @@ export function syncVoxelRadarDepth(analysis, { reset = false, smoothing = 0, re
     _centerM = null;
     state.voxelRadarDepthCells = [];
     state.voxelRadarStaleCount = 0;
+    state.voxelRadarDepthUnit = "m";
+    // Veri bitti: saha dilimi de biter (boş haritada "dilim" iddiası kalmaz).
+    if (_fieldSlice) {
+      _fieldSlice = null;
+      state.voxelRadarSliceFrom = 0;
+      state.voxelRadarSliceTo = 0;
+      if (isVoxelRadarActive() && state.voxelRadarMode === VOXEL_MODES.SLICER) {
+        updateVoxelRadarUniforms({ renderMode: VOXEL_MODES.POINTCLOUD, sliceFrom: 0, sliceTo: 0, zSlice: 0 });
+      }
+    }
   } else {
     // DERİNLİK KAYBOLMAZ: bu turda ölçülmeyen hücre, taranan alanın içindeyse
     // `RADAR_DEPTH_RETRACT_PASSES` (ölçülmüş 48) tur korunur (`radarDepthLedger` tek kural).
@@ -349,6 +518,9 @@ export function syncVoxelRadarDepth(analysis, { reset = false, smoothing = 0, re
     });
     state.voxelRadarDepthCells = tracked.cells;
     state.voxelRadarStaleCount = tracked.kept;
+    // BİRİM: analiz "m" demediyse radar da "m" yazmaz (adım ızgarası =
+    // çerçeve birimi). Karar analizden okunur, radar kendi birimini uydurmaz.
+    state.voxelRadarDepthUnit = normaliseDepthUnit(analysis.depthUnit);
   }
   const cells = state.voxelRadarDepthCells || [];
   // Tespitler haritaya renkli işaret olarak girer; derinliği ölçülemeyen
@@ -438,8 +610,20 @@ export function openVoxelRadarPanel(get = (id) => document.getElementById(id)) {
 
 /** Sekmeden çıkış: katmanı kaldır (sahne temiz kalır). */
 export function closeVoxelRadarPanel(get = (id) => document.getElementById(id)) {
+  const hadFieldSlice = !!_fieldSlice;
   removeVoxelRadar();
   clearRadarSelection(get);
+  // SAHA geçici görünümü sekmeyle birlikte biter; masaüstü ayarları kalmaz.
+  _fieldSlice = null;
+  _fieldFocus = true;
+  _fieldFocusInitialized = false;
+  state.voxelRadarSliceFrom = 0;
+  state.voxelRadarSliceTo = 0;
+  if (hadFieldSlice) {
+    state.voxelRadarMode = VOXEL_MODES.POINTCLOUD;
+    state.voxelRadarZSlice = 0;
+  }
+  get("radar-panel")?.classList.remove("radar-focus");
   if (_relayRowsTimer) {
     clearInterval(_relayRowsTimer);
     _relayRowsTimer = null;
@@ -549,24 +733,13 @@ export function bindVoxelRadarControls({ get = (id) => document.getElementById(i
   });
 
   // 2. Görselleştirme Mod Butonları
-  const modeBtns = [
-    { id: "btn-voxel-mode-pointcloud", mode: VOXEL_MODES.POINTCLOUD },
-    { id: "btn-voxel-mode-volumetric", mode: VOXEL_MODES.VOLUMETRIC },
-    { id: "btn-voxel-mode-slicer", mode: VOXEL_MODES.SLICER },
-  ];
-
-  modeBtns.forEach(({ id, mode }) => {
+  MODE_BUTTONS.forEach(({ id, mode }) => {
     get(id)?.addEventListener("click", () => {
-      modeBtns.forEach((b) => {
-        const el = get(b.id);
-        if (el) {
-          el.classList.remove("active", "accent");
-        }
-      });
-      const activeEl = get(id);
-      if (activeEl) activeEl.classList.add("active", "accent");
-
-      updateVoxelRadarUniforms({ renderMode: mode });
+      // Masaüstü mod seçimi saha dilim aralığını devralmaz.
+      _fieldSlice = null;
+      updateVoxelRadarUniforms({ renderMode: mode, sliceFrom: 0, sliceTo: 0 });
+      syncModeButtons(mode, get);
+      syncRadarFieldControls(get);
       setStatus(`3B Görünüm modu: ${mode}`);
     });
   });
@@ -585,7 +758,10 @@ export function bindVoxelRadarControls({ get = (id) => document.getElementById(i
   sliderZSlice?.addEventListener("input", (e) => {
     const val = parseFloat(e.target.value);
     if (valZSlice) valZSlice.textContent = `${val.toFixed(1)} m - 15.0 m`;
-    updateVoxelRadarUniforms({ zSlice: val });
+    // Operatör kaydırıcıyı elle oynattıysa saha bant seçimi bırakılır.
+    _fieldSlice = null;
+    updateVoxelRadarUniforms({ zSlice: val, sliceFrom: 0, sliceTo: 0 });
+    syncRadarFieldControls(get);
   });
 
   const sliderSize = get("slider-voxel-size");
@@ -678,4 +854,32 @@ export function bindVoxelRadarControls({ get = (id) => document.getElementById(i
       invalidate();
     }
   });
+
+  // 9. SAHA: büyük derinlik skalası + tek dokunuş dilim + odak modu.
+  get("radar-field-focus")?.addEventListener("click", () => {
+    _fieldFocus = !_fieldFocus;
+    syncRadarFieldControls(get);
+    setStatus(_fieldFocus ? "Radar odak modu: canlı kontroller gizli" : "Radar odak modu kapalı");
+  });
+  get("radar-depth-all")?.addEventListener("click", () => {
+    resetRadarFieldSlice({ get, setStatus });
+  });
+  const fieldBands = get("radar-depth-scale-bands");
+  if (fieldBands && fieldBands.dataset.fieldBound !== "1") {
+    fieldBands.dataset.fieldBound = "1";
+    fieldBands.addEventListener("click", (event) => {
+      const button = event.target?.closest?.(".radar-depth-band");
+      if (!button) return;
+      const fromM = Number(button.dataset?.from);
+      const toM = Number(button.dataset?.to);
+      const band = radarFieldDepthBands(state.voxelRadarDepthCells || [], {
+        unitWord: depthUnitWord(normaliseDepthUnit(state.voxelRadarDepthUnit)),
+      }).bands
+        .find((item) => Math.abs(item.fromM - fromM) < 1e-6 && Math.abs(item.toM - toM) < 1e-6);
+      if (band) applyRadarFieldSlice(band, { get, setStatus });
+    });
+  }
+
+  // İlk bağlamada saha görünümünü kur (masaüstünde görünmez).
+  syncRadarFieldControls(get);
 }

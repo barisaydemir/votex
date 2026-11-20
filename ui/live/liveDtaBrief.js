@@ -15,7 +15,7 @@
 
 // Satır metni PANELLE AYNI üreticiden gelir (`formatObjectRow`): DTA'nın okuduğu
 // cümle, operatörün listede gördüğü cümledir — ikinci bir biçim yazılmaz.
-import { formatObjectRow } from "../hybrid/objectSummary.js";
+import { formatObjectRow, normaliseDepthUnit } from "../hybrid/objectSummary.js";
 
 export const LIVE_DTA_BRIEF_SCHEMA = "votex_live3d";
 export const LIVE_DTA_BRIEF_VERSION = 1;
@@ -153,6 +153,9 @@ export function buildLiveDtaBrief({
       widthM: round(row?.widthM ?? row?.width_m, 2),
       lengthM: round(row?.lengthM ?? row?.length_m, 2),
       depthM: depth,
+      // BİRİM: adım ızgarasında sayı "m" değildir; DTA satır metnini zaten
+      // "birim" diye okur, yapısal alan da birimi taşır.
+      depthUnit: normaliseDepthUnit(row?.depthUnit),
       depthKnown: row?.depthKnown === true || depth !== null,
       // KADEME KANITI: uygulamanın kendi eşiğinden gelen kod + skor + güven.
       // DTA sabit z bandı uydurmaz; "onaylı/aday/gürültü" bu alanlardan okunur.
@@ -221,6 +224,7 @@ export function buildLiveDtaBrief({
         minArea: numberOf(analysis?.sensitivityParams?.minArea, null),
         lowSeedZ: round(analysis?.sensitivityParams?.lowSeedZ, 3),
       },
+      depthUnit: normaliseDepthUnit(analysis?.depthUnit),
       keptCount: numberOf(analysis?.keptCount, 0),
       claimedArea: numberOf(analysis?.claimedArea, 0),
       text: text(analysis?.text || "", 160),

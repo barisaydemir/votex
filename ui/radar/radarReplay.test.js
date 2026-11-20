@@ -3,10 +3,10 @@ import { radarDepthFromPoints, radarDepthFromRecording } from "./radarReplay.js"
 
 /**
  * Cihazın GERÇEK kayıt biçimi: başlıksız 12 alanlı CSV satırı (ham bayt).
- * `#2/#3` konum (cm), `#4–#6` manyetik üçlü — canlı sütun düzeni.
+ * `#2/#3` konum (cm), `#4–#6` eksenler (|B| bunlardan), `#10` mıknatıs tepkisi (kanıtsız) — canlı sütun düzeni.
  */
 function csvRow(t, xCm, yCm, magnitude = 100) {
-  return [t, xCm, yCm, magnitude, magnitude * 0.5, magnitude * 0.25, -100, -120, -80, -900, 0, 100 + t];
+  return [t, xCm, yCm, magnitude * 0.5, magnitude * 0.25, 0, -100, -120, -80, magnitude, 0, 100 + t];
 }
 
 /** Sıralı tarama: satır satır serpentin ızgara (konum kapısı geçsin). */

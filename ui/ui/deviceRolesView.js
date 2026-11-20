@@ -12,10 +12,12 @@
 import {
   FIELD_ROLES,
   normaliseFieldRoles,
+  normaliseRoleLabels,
   rolesStatusText,
 } from '../device/fieldRoles.js';
 import { profileSummaryText } from '../device/deviceProfile.js';
 import { NO_SIGNATURE_TEXT } from '../device/fieldSignatures.js';
+import { channelOptionText } from '../device/channelRoles.js';
 import { CONFIDENCE_WORDS, suggestionButtonText } from '../device/fieldRoleSuggest.js';
 
 /** Paneldeki yuva kimlikleri (markup aynı sabiti okur). */
@@ -91,6 +93,9 @@ export function renderFieldSignatures(doc, signatures = null) {
 /** Seçicide rol kimliğini taşıyan öznitelik (panel delegasyonu bunu okur). */
 export const ROLE_SELECT_ATTR = 'data-role';
 
+/** Serbest etiket girdisinde rol kimliğini taşıyan öznitelik. */
+export const ROLE_LABEL_ATTR = 'data-role-label';
+
 /** Eşleme yokken seçeneğin yazısı. */
 export const NO_ROLE_OPTION = '— yok —';
 
@@ -99,14 +104,16 @@ export const NO_ROLE_OPTION = '— yok —';
  *
  * @param {Document} doc
  * @param {{deviceKey?:string, profile?:object|null, roles?:Record<string,string>,
+ *   roleLabels?:Record<string,string>,
  *   inventoryNames?:string[], signatures?:object|null,
  *   suggestion?:ReturnType<import('../device/fieldRoleSuggest.js').suggestFieldRoles>}} [state]
  */
 export function renderRolesView(doc, state = {}) {
   if (!doc || typeof doc.getElementById !== 'function') return;
-  const { deviceKey = '', profile = null, roles = {}, inventoryNames = [], signatures = null, suggestion = null } = state;
+  const { deviceKey = '', profile = null, roles = {}, roleLabels = {}, inventoryNames = [], signatures = null, suggestion = null } = state;
   renderFieldSignatures(doc, signatures);
   const clean = normaliseFieldRoles(roles).roles;
+  const labels = normaliseRoleLabels(roleLabels);
   const suggestedByRole = new Map(
     (Array.isArray(suggestion?.rows) ? suggestion.rows : []).map((row) => [row.role, row]),
   );
@@ -155,7 +162,9 @@ export function renderRolesView(doc, state = {}) {
       for (const name of names) {
         const option = doc.createElement('option');
         option.value = name;
-        option.textContent = name;
+        // Monitörle AYNI sözlük: `#4 · Manyetik Bx`, `#7 · Yön X`. Operatör
+        // seçtiği kanalın ne olduğunu burada görür (ikinci ad listesi yok).
+        option.textContent = channelOptionText(name);
         select.appendChild(option);
       }
       const saved = clean[role.id];
@@ -176,6 +185,21 @@ export function renderRolesView(doc, state = {}) {
 
       label.appendChild(caption);
       label.appendChild(select);
+      // TANIM ROLÜ: serbest etiket. METİN YALNIZ ETİKETTİR — sütun adına,
+      // eşlemeye ya da veri hattına yazılmaz. Seçim boş olsa da etiket
+      // saklanır; operatör veride olmayan özel kanalı adlandırabilir.
+      if (role.canonical === null) {
+        const labelInput = doc.createElement('input');
+        labelInput.type = 'text';
+        labelInput.className = 'bt-role-label-input legacy-input';
+        labelInput.placeholder = 'özel kanal etiketi (isteğe bağlı)';
+        labelInput.value = labels[role.id] || '';
+        if (typeof labelInput.setAttribute === 'function') {
+          labelInput.setAttribute(ROLE_LABEL_ATTR, role.id);
+          labelInput.setAttribute('aria-label', `${role.label} için serbest kanal etiketi`);
+        }
+        label.appendChild(labelInput);
+      }
       // Satır ipucu: önerinin ALANI ve gerekçesi (tam metin `title`da).
       const hint = suggestedByRole.get(role.id);
       if (hint) {
@@ -194,7 +218,7 @@ export function renderRolesView(doc, state = {}) {
   }
 
   const statusEl = doc.getElementById(ROLES_VIEW_IDS.status);
-  if (statusEl) statusEl.textContent = rolesStatusText({ roles: clean, inventoryNames: names });
+  if (statusEl) statusEl.textContent = rolesStatusText({ roles: clean, roleLabels: labels, inventoryNames: names });
 
   // Gerekçe dökümü + not: panel cümle kurmaz, modülün metnini basar.
   const suggestEl = doc.getElementById(ROLES_VIEW_IDS.suggest);

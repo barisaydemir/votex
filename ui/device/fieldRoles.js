@@ -19,7 +19,18 @@
  *   bunu söyler.
  */
 
-/** Eşlenebilir roller — TEK kaynak (panel düğme/satır üretmez, buradan okur). */
+import { roleChannelWarnings } from './channelRoles.js';
+
+/**
+ * Eşlenebilir roller — TEK kaynak (panel düğme/satır üretmez, buradan okur).
+ *
+ * İki tür rol vardır:
+ *  - VERİ HATTI rolleri (`canonical` dolu): sütun kanonik ada çevrilir.
+ *  - TANIM rolleri (`canonical: null`): yalnız "bu kanal ne?" sorusunu yanıtlar;
+ *    sütun adı DEĞİŞMEZ. Operatör 12 kanallı akışta #7–#9 gibi kanalları da
+ *    tanımlayabilsin diye eklendi. `shared: true` olan tanım rolü, aynı alanı
+ *    kullanan veri hattı rolüyle (ör. #2 Konum X + Eğim X) birlikte durabilir.
+ */
 export const FIELD_ROLES = Object.freeze([
   { id: 'x_pos', label: 'Konum X', canonical: 'x_coords', required: true },
   { id: 'y_pos', label: 'Konum Y', canonical: 'y_coords', required: true },
@@ -38,10 +49,32 @@ export const FIELD_ROLES = Object.freeze([
   // çevrilip noktada taşınır ve DAT dışa aktarımına 4. sütun olarak girer
   // (CSV ayrıştırıcı x,y,z,değer okur); eşlenmezse hat eski 3 sütunda kalır.
   { id: 'z_pos', label: 'Konum Z', canonical: 'z_coords', required: false },
+  // ── TANIM ROLLERİ (veri hattını değiştirmez) ──
+  // 12 kanallı akışta monitörün bildiği kanalların hepsi tanımlanabilsin.
+  // `tilt_x/tilt_y` hazır profilde Konum X/Y ile AYNI kanaldır; `shared` bunu
+  // çelişki saymaz. Ötekiler kendi kanallarını işaretler.
+  // `raw`: #1 gibi ölçülen imzası adlandırılamayan kanal için HAM/GENEL rol.
+  // Sensör anlamı UYDURULMAZ; yalnız "bu kanal ham/genel" der.
+  { id: 'raw', label: 'Ham / Genel kanal', canonical: null, required: false },
+  { id: 'tilt_x', label: 'Eğim X', canonical: null, required: false, shared: true },
+  { id: 'tilt_y', label: 'Eğim Y', canonical: null, required: false, shared: true },
+  { id: 'heading_x', label: 'Yön X', canonical: null, required: false },
+  { id: 'heading_y', label: 'Yön Y', canonical: null, required: false },
+  { id: 'heading_z', label: 'Yön Z', canonical: null, required: false },
+  { id: 'lidar', label: 'Lidar / Ham sensör', canonical: null, required: false },
+  { id: 'constant', label: 'Sabit / Rezerve', canonical: null, required: false },
 ]);
 
 /** Rol kimlikleri (Rust `set_device_field_roles` da bu listeyi doğrular). */
 export const ROLE_IDS = Object.freeze(FIELD_ROLES.map((r) => r.id));
+
+/** Serbest metin etiket taşıyabilen roller (yalnız TANIM rolleri). */
+export const LABEL_ROLE_IDS = Object.freeze(
+  FIELD_ROLES.filter((r) => r.canonical === null).map((r) => r.id)
+);
+
+/** Serbest etiket en fazla bu kadar karakter taşır (tek satır). */
+export const ROLE_LABEL_MAX = 48;
 
 /** Zorunlu roller — eksikse eşleme UYGULANMAZ. */
 export const REQUIRED_ROLE_IDS = Object.freeze(
@@ -54,11 +87,34 @@ export function roleById(id) {
 }
 
 /** Rolün okunur adı (panel kendi sözcüğünü yazmaz). */
-export function roleLabel(id) {
-  return roleById(id)?.label || String(id ?? '');
+export function roleLabel(id, roleLabels = null) {
+  const custom = normaliseRoleLabels(roleLabels)[id];
+  return custom || roleById(id)?.label || String(id ?? '');
 }
 
 const norm = (value) => String(value ?? '').trim();
+
+/**
+ * Serbest metin kanal etiketlerini doğrular.
+ *
+ * Yalnız TANIM rollerine etiket yazılabilir (`canonical: null`): etiket veri
+ * hattındaki sütun adını DEĞİŞTİRMEZ, yalnız operatörün okuduğu adı verir.
+ * Bilinmeyen/veri hattı rolü ve boş etiket atılır; metin kırpılır ve kısaltılır.
+ *
+ * @param {Record<string,string>|null|undefined} input
+ * @returns {Record<string,string>}
+ */
+export function normaliseRoleLabels(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const out = {};
+  for (const role of FIELD_ROLES) {
+    if (role.canonical !== null) continue;
+    const label = norm(source[role.id]);
+    if (!label) continue;
+    out[role.id] = Array.from(label).slice(0, ROLE_LABEL_MAX).join('');
+  }
+  return out;
+}
 
 /**
  * Kayıtlı/verilen eşlemeyi doğrular: bilinmeyen rol kimliği ve boş alan atılır,
@@ -79,6 +135,14 @@ export function normaliseFieldRoles(input) {
     const key = field.toLowerCase();
     const owner = usedFields.get(key);
     if (owner) {
+      // Tanım rolü, veri hattı rolüyle AYNI kanalı işaretleyebilir (#2 hem
+      // Konum X hem Eğim X). İki veri hattı rolü ya da iki tanım rolü aynı
+      // alanı alamaz.
+      const ownerRole = roleById(owner);
+      if (role.shared === true && ownerRole && ownerRole.shared !== true) {
+        roles[role.id] = field;
+        continue;
+      }
       problems.push({
         role: role.id,
         field,
@@ -157,6 +221,8 @@ export function applyFieldRoles(columns, roles) {
       missing.push({ role: role.id, field });
       continue;
     }
+    // TANIM ROLÜ: yalnız doğrulanır, sütun adı değiştirilmez.
+    if (!role.canonical) continue;
     next[index] = role.canonical;
     renamed.push({ role: role.id, from: field, to: role.canonical });
   }
@@ -190,12 +256,15 @@ export function rolesDrift(roles, inventoryNames) {
 }
 
 /** Eşleme metni: `Konum X ← px · Manyetik Bx ← x …` (atanmamış rol yazılmaz). */
-export function rolesAssignmentText(roles) {
+export function rolesAssignmentText(roles, roleLabels = {}) {
   const { roles: clean } = normaliseFieldRoles(roles);
+  const labels = normaliseRoleLabels(roleLabels);
   const parts = [];
   for (const role of FIELD_ROLES) {
     const field = norm(clean[role.id]);
-    if (field) parts.push(`${role.label} ← ${field}`);
+    if (field) parts.push(`${labels[role.id] || role.label} ← ${field}`);
+    // Veride olmayan/özel kanal: yalnız etiket taşır, sütun adı iddia etmez.
+    else if (labels[role.id]) parts.push(`${labels[role.id]} (etiket)`);
   }
   return parts.join(' · ');
 }
@@ -204,20 +273,26 @@ export function rolesAssignmentText(roles) {
  * Durum metni — tek satır: kaç rol eşlendi, eksik varsa adıyla, akışta
  * görünmeyen alan varsa uyarı. Eşleme yoksa bunu açıkça söyler.
  */
-export function rolesStatusText({ roles, inventoryNames } = {}) {
+export function rolesStatusText({ roles, inventoryNames, roleLabels = {} } = {}) {
   const { roles: clean, problems } = normaliseFieldRoles(roles);
+  const labels = normaliseRoleLabels(roleLabels);
   const assigned = FIELD_ROLES.filter((r) => norm(clean[r.id]));
   const bits = [];
   if (!assigned.length) {
     bits.push('eşleme yok — varsayılan sütun adları kullanılıyor');
   } else {
     bits.push(`${assigned.length}/${FIELD_ROLES.length} rol eşlendi`);
-    const missing = missingRoleIds(clean).map(roleLabel);
+    const missing = missingRoleIds(clean).map((id) => roleLabel(id, labels));
     if (missing.length) bits.push(`eksik: ${missing.join(', ')}`);
-    const drift = rolesDrift(clean, inventoryNames).map((d) => `${roleLabel(d.role)} (${d.field})`);
+    const drift = rolesDrift(clean, inventoryNames).map(
+      (d) => `${roleLabel(d.role, labels)} (${d.field})`
+    );
     if (drift.length) bits.push(`akışta yok: ${drift.join(', ')}`);
   }
   if (problems.length) bits.push(problems.map((p) => p.reason).join('; '));
+  // Monitör sözlüğüyle çelişen seçim görünür olsun: `#7` monitörde Yön X iken
+  // "Manyetik Bx" seçilirse radar sabit yön vektörünü okur ve anomali üretmez.
+  for (const warning of roleChannelWarnings(clean)) bits.push(warning);
   return bits.join(' · ');
 }
 

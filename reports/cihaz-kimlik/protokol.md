@@ -79,7 +79,7 @@ Adımlar, süreler ve operatör talimatı TEK kaynakta: `IDENTITY_STEPS`.
 - **X/Y sırasını ayırmaz** (kaydırma yönü bilinmiyor) — "eşleme adayı" satırı bunu söyler.
 - **"Kuzey" iddiası yoktur**: açılar/süpürmeler sütun çiftinin kendi çerçevesinde.
 - Cihazın kendi zaman sayacı ile konum sütunu ayrı tutulur (inventerdeki `#1`/`#10`
-  uyarısı korunur).
+  uyarısı korunur; `#10`un anlamı kanıtlanmamış).
 - Etiket (yer gerçeği) yok → **"doğru tespit" denmez**; ölçüm "uyaran altındaki tepki"dir.
 - Betik yolu metin dökümünü okur; HAM BLE `.bin` kaydı orada çözülmez (onun için
   uygulama içi koşu var).

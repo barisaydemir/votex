@@ -36,6 +36,7 @@ import {
   LIVE_MAP_MODE,
   legacyPositionEvidence,
   legacyRowMagnitude,
+  legacyRowVector,
   legacyRowsToMeterPoints,
   resolveLegacyFieldColumns,
 } from "../device/btStream.js";
@@ -52,6 +53,7 @@ import {
   normaliseDeviceProfile,
   profileStatusText,
   profileSummaryText,
+  repairDefinitionRoles,
 } from "../device/deviceProfile.js";
 import {
   formatLinkTrace,
@@ -87,18 +89,21 @@ import { createFrameProfiler } from "../device/frameProfile.js";
 import { noteRawFrame } from "../device/rawFrame.js";
 import { isLinkHealthy } from "../device/linkHealth.js";
 import { conversionLines, conversionStatusText, unitChangeText } from "../device/deviceUnits.js";
+import { unitsPerMetreText } from "../device/unitsPerMetre.js";
 import { SESSION_EVENTS, deviceSession } from "../device/deviceSession.js";
 import { reconnectDelayMs } from "../device/reconnectPolicy.js";
 import { suggestFieldRoles } from "../device/fieldRoleSuggest.js";
+import { repairRolesToMonitor } from "../device/channelRoles.js";
 import { renderProfileView } from "./deviceProfileView.js";
 import {
   applyFieldRoles,
   fieldRoleKey,
   isRoleMapComplete,
   normaliseFieldRoles,
+  normaliseRoleLabels,
   rolesAssignmentText,
 } from "../device/fieldRoles.js";
-import { ROLE_SELECT_ATTR, renderFieldSignatures, renderRolesView } from "./deviceRolesView.js";
+import { ROLE_LABEL_ATTR, ROLE_SELECT_ATTR, renderFieldSignatures, renderRolesView } from "./deviceRolesView.js";
 import { measureStreamSignatures } from "../device/fieldSignatures.js";
 import {
   mergeRecordStatus,
@@ -215,6 +220,12 @@ function coordUnitValue() {
   return $("bt-coord-unit")?.value || "m";
 }
 
+/** Seçili birimde 1 metrenin karşılığı (hesap `unitsPerMetre`de, burada yalnız basılır). */
+function renderUnitsPerMetre() {
+  const el = $("bt-coord-unit-per-m");
+  if (el) el.textContent = unitsPerMetreText(coordUnitValue());
+}
+
 /**
  * Dönüşüm raporu satırlarını basar (birim · satır · düşen · alan).
  *
@@ -246,6 +257,22 @@ function scanFileName() {
   return `bt-canli-${stamp}-${_fileNameSeq}.json`;
 }
 
+/**
+ * Analize henüz işlenmemiş satır sayısı (kuyruk derinliği) ve en eski bekleyen
+ * satırın yaşı. Satırlar hiç silinmez; bu yalnız görünürlük içindir.
+ */
+function queueStatusText() {
+  const view = assembler();
+  if (typeof view.arrivedAtOf !== "function") return "";
+  const total = view.length();
+  const done = Math.min(heatAccumulator().processedCount(), total);
+  const depth = total - done;
+  if (depth <= 0) return "";
+  const oldest = view.arrivedAtOf(done);
+  const ageSec = oldest == null ? 0 : Math.max(0, (Date.now() - oldest) / 1000);
+  return ` · kuyruk ${depth} satır, ${ageSec.toFixed(1)} sn bekliyor`;
+}
+
 /** Canlı sayaç: mesaj · nokta · hedef kare · bayt. */
 function updateStreamStatus() {
   const stats = assembler().stats();
@@ -263,7 +290,8 @@ function updateStreamStatus() {
     // İkili akış (GLOBAL 3D) çözüldüyse çerçeve künyesi satıra eklenir: mesaj
     // sayısı tek başına "veri geliyor" demek için yetersizdi.
     const binaryText = stats.binary ? ` · ${stats.formatLabel} · ${stats.binarySummary}` : "";
-    el.textContent = `${stats.messageCount} mesaj · ${stats.pointCount} nokta${targetText}${droppedText}${missedText} · ${kb} KB${binaryText}`;
+    const queueText = queueStatusText();
+    el.textContent = `${stats.messageCount} mesaj · ${stats.pointCount} nokta${targetText}${droppedText}${missedText} · ${kb} KB${binaryText}${queueText}`;
   }
   const analyzeBtn = $("btn-bt-analyze");
   if (analyzeBtn) analyzeBtn.disabled = stats.pointCount === 0;
@@ -403,6 +431,17 @@ function currentFieldRoles() {
   return rolesForDeviceKey(deviceKey());
 }
 
+/** Bu cihazın serbest TANIM etiketleri (yoksa boş nesne). */
+function roleLabelsForDeviceKey(key) {
+  if (!key) return {};
+  const saved = profileForDevice(key);
+  return saved ? normaliseRoleLabels(saved.roleLabels) : {};
+}
+
+function currentFieldRoleLabels() {
+  return roleLabelsForDeviceKey(deviceKey());
+}
+
 /**
  * KAYITLI eşlemelerin hepsi (cihaz anahtarı → rol haritası) — tek depo.
  *
@@ -477,6 +516,7 @@ function renderRoles() {
     deviceKey: key,
     profile: profileForDevice(key),
     roles,
+    roleLabels: currentFieldRoleLabels(),
     inventoryNames: snapshot.fields.map((f) => f.name),
     // Alan imzaları ÖLÇÜLENDEN gelir; ölçüm yetersizse modül "ölçüm yok" yazar.
     signatures: streamSignatures(),
@@ -593,6 +633,7 @@ function applyProfileToPanel(profile) {
   const p = normaliseDeviceProfile(profile);
   const unitEl = $("bt-coord-unit");
   if (unitEl && p.unit) unitEl.value = p.unit;
+  renderUnitsPerMetre();
   const widthEl = $("bt-field-width");
   if (widthEl) widthEl.value = p.fieldWidthM === null ? "" : String(p.fieldWidthM);
   const lengthEl = $("bt-field-length");
@@ -613,7 +654,7 @@ function applyProfileToPanel(profile) {
  * sıfırlamaz). Cihaz anahtarı yoksa HİÇBİR ŞEY yazılmaz (kimliksiz profil
  * başka cihazda yanlış eşleme üretirdi).
  *
- * @param {{label?:string, roles?:object, unit?:string, fieldWidthM?:number|null,
+ * @param {{label?:string, roles?:object, roleLabels?:object, unit?:string, fieldWidthM?:number|null,
  *          fieldLengthM?:number|null}} patch
  * @param {{note?:string}} [options] `note`: kayıt sonrası durum satırı
  */
@@ -628,6 +669,7 @@ async function persistDeviceProfile(patch = {}, { note = "" } = {}) {
   const merged = normaliseDeviceProfile({
     label: patch.label !== undefined ? patch.label : before.label,
     roles: patch.roles !== undefined ? patch.roles : before.roles,
+    roleLabels: patch.roleLabels !== undefined ? patch.roleLabels : before.roleLabels,
     unit: patch.unit !== undefined ? patch.unit : before.unit,
     fieldWidthM: patch.fieldWidthM !== undefined ? patch.fieldWidthM : before.fieldWidthM,
     fieldLengthM: patch.fieldLengthM !== undefined ? patch.fieldLengthM : before.fieldLengthM,
@@ -688,11 +730,32 @@ function applySavedProfile() {
  */
 function adoptBuiltinProfile() {
   const key = deviceKey();
-  if (!key || profileForDevice(key) || _profileAdoptedKey === key) return false;
+  if (!key || _profileAdoptedKey === key) return false;
   const snapshot = profile().snapshot();
   const columns = snapshot.fields.map((f) => f.name);
   const builtin = builtinProfileFor({ arity: columns.length, columns });
   if (!builtin) return false;
+  // Kayıtlı profil varsa BLE'de monitör sözlüğüne göre onar, öteki
+  // taşımalarda yalnız EKSİK TANIM rollerini tamamla (#1/#7–#11).
+  // Kanıt yoksa (başlıksız 12 kanal değilse) `builtin` zaten `null` döner.
+  const saved = profileForDevice(key);
+  if (saved) {
+    // KANAL EŞLEMESİNİ MONİTÖR SÖZLÜĞÜNE GÖRE ONAR: eski profillerde
+    // x/y `#1/#2`, bz `#8`, value/lidar `#10/#12` yer değiştirmiş olabiliyor.
+    // Yalnız BLE + başlıksız 12 kanalda çalışır (`repairRolesToMonitor` aksi
+    // hâlde `null`); seri porttaki operatör eşlemesine dokunulmaz.
+    const ble = key.toLowerCase().startsWith("ble:");
+    const monitor = ble ? repairRolesToMonitor(columns, saved.roles) : null;
+    const base = monitor ? { ...saved, roles: monitor.roles } : saved;
+    const repaired = repairDefinitionRoles(base, { arity: columns.length, columns });
+    const changed = (monitor?.changed.length || 0) + (monitor?.removed.length || 0) + repaired.added.length;
+    if (!changed) return false;
+    _profileAdoptedKey = key;
+    void persistDeviceProfile(repaired.profile, {
+      note: `Kanal eşlemesi ölçülen sözlüğe göre düzeltildi (${changed})`,
+    });
+    return true;
+  }
   _profileAdoptedKey = key;
   void persistDeviceProfile(builtin, { note: `Hazır profil uygulandı (${builtin.label})` });
   return true;
@@ -989,6 +1052,11 @@ export function deviceFieldRoles() {
   return { ...currentFieldRoles() };
 }
 
+/** TANIM rollerinin serbest etiketleri (panel/teşhis okur; veri hattı değil). */
+export function deviceFieldRoleLabels() {
+  return { ...currentFieldRoleLabels() };
+}
+
 /**
  * CANLI 3D kanal seçicisinin TEK okuma arayüzü.
  *
@@ -1024,7 +1092,7 @@ export async function saveDeviceFieldRoles(roles) {
   if (!key) return { ok: false, text: "cihaz kimliği yok — eşleme kaydedilmedi" };
   await persistFieldRoles(clean);
   renderRoles();
-  return { ok: true, text: rolesAssignmentText(clean) || "eşleme silindi" };
+  return { ok: true, text: rolesAssignmentText(clean, currentFieldRoleLabels()) || "eşleme silindi" };
 }
 
 /**
@@ -1037,15 +1105,14 @@ export async function saveDeviceFieldRoles(roles) {
  * KONUM KAPISI (0.4.42x): çift eğim/yönelim çıksa bile noktalar ÜRETİLİR —
  * oynatma yolu (`liveStream.pointsFromRecordingBase64`) hep böyle çalışıyordu
  * ve operatör "harita modu"nu istedi: hücreler/boşluklar 3B'de görünsün.
- * Yanlış iddia metinde kapatılır: sebep `positionNote`ta yazılır ve 2B cetvel
- * `planCompassText(..., { scaleClaim:false })` ile "ölçek yok" der — metre
- * iddiası YOK. Nokta üretmemek ölçümü tamamen görünmez yapıyordu.
+ * Sebep `positionNote`ta yazılır; 2B cetvel metre gösterir (operatör kararı
+ * 2026-11-17: "metre olarak gösterilemez" engeli kaldırıldı). Nokta üretmemek
+ * ölçümü tamamen görünmez yapıyordu.
  *
  * @returns {Array<{x:number,y:number,z:number|null,magnetic:number}>}
  */
 export function deviceMeterPoints({ frame = null, frameSource = "operator" } = {}) {
-  const values = assembler().values();
-  const count = Array.isArray(values) ? values.length : 0;
+  const count = assembler().length();
   // Operatör metrajı önbellek ANAHTARINA girer: EN/BOY değişince sıra ızgarası
   // yeniden kurulur (yoksa ızgara eski metrajda kalırdı).
   const frameKey =
@@ -1058,7 +1125,7 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator" } = {
   // Sıra ızgarası biçimi İLK TURDAN korunur (kural: `live/stepGrid.resolveStepGridShape`;
   // akış sıfırlanınca `_meterPoints` yeniden kurulur → dondurma da sıfırlanır).
   let stepShape = _meterPoints.shape || null;
-  const { columns, rows } = collectLegacyRows(values);
+  const { columns, rows } = collectLegacyRows(assembler().values());
   const roles = currentFieldRoles();
   const mapped = Object.keys(roles).length > 0 ? applyFieldRoles(columns, roles) : null;
   const shown = mapped?.ok ? mapped.columns : columns;
@@ -1085,6 +1152,7 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator" } = {
       // (ölçüldü: bx 0 tespit · |B| 2 boşluk). Birim dönüşümü |B|'yi DEĞİŞTİRMEZ:
       // `deviceUnits.convertRowsForAnalysis` yalnız konum sütunlarını ölçekler.
       signalOf: cols ? (row) => legacyRowMagnitude(row, cols) : null,
+      vectorOf: cols ? (row) => legacyRowVector(row, cols) : null,
       valueIndex: -1,
       // Operatör metrajı verilmişse ızgara o EN/BOY içine kurulur.
       frame,
@@ -1135,7 +1203,7 @@ export function devicePositionShortNote() {
 
 async function renderLiveHeat() {
   _heatLastRender = Date.now();
-  const points = heatAccumulator().update(assembler().values());
+  const points = heatAccumulator().update(assembler());
   if (!points.length) return;
   const coverage = currentCoverage();
   const style = heatStyle();
@@ -1164,7 +1232,7 @@ async function renderLiveHeat() {
 
 /** Matris kapsaması — panel matris/alan girdilerine göre atlanan kareleri hesaplar. */
 function currentCoverage() {
-  const points = heatAccumulator().update(assembler().values());
+  const points = heatAccumulator().update(assembler());
   if (!points.length) return null;
   const rows = Number($("legacy-dik-matrix-rows")?.value) || 0;
   const cols = Number($("legacy-dik-matrix-cols")?.value) || 0;
@@ -2152,7 +2220,9 @@ export function bindDeviceLink() {
   // Birim değişimi HEM belgeyi HEM ısı haritasını/HİBRİT köprüsünü etkiler:
   // biriktirici eşlemeyle birlikte kurgulandığı için sıfırlanır, eski analiz
   // raporu temizlenir (yanlış birimle okunmuş satırlar ekranda kalmaz).
+  renderUnitsPerMetre();
   $("bt-coord-unit")?.addEventListener("change", () => {
+    renderUnitsPerMetre();
     _heatAcc = null;
     _meterPoints = { count: -1, points: [] };
     renderConversion(null);
@@ -2173,11 +2243,22 @@ export function bindDeviceLink() {
   }
   // Alan eşleme: seçiciler her profilde yeniden basıldığı için bağlayıcı DELEGASYON.
   $("bt-roles-rows")?.addEventListener("change", (event) => {
-    const select = event?.target;
-    const role = select?.dataset?.role || select?.getAttribute?.(ROLE_SELECT_ATTR);
+    const target = event?.target;
+    // SERBEST ETİKET: yalnız tanım rolünün okunur adını saklar. Sütun adı,
+    // eşleme ve veri hattı DEĞİŞMEZ; seçim boş olsa bile etiket kalır.
+    const labelRole = target?.getAttribute?.(ROLE_LABEL_ATTR);
+    if (labelRole) {
+      const roleLabels = { ...currentFieldRoleLabels() };
+      const label = String(target.value || "").trim();
+      if (label) roleLabels[labelRole] = label;
+      else delete roleLabels[labelRole];
+      void persistDeviceProfile({ roleLabels }, { note: "Kanal etiketi kaydedildi" });
+      return;
+    }
+    const role = target?.dataset?.role || target?.getAttribute?.(ROLE_SELECT_ATTR);
     if (!role) return;
     const roles = { ...currentFieldRoles() };
-    const field = String(select.value || "").trim();
+    const field = String(target.value || "").trim();
     if (field) roles[role] = field;
     else delete roles[role];
     void persistFieldRoles(roles);

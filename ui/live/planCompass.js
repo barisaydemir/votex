@@ -219,16 +219,16 @@ export function planCompassModel({ layout = null, bounds = null } = {}) {
  * ölçülen metre, yoksa SEBEBİ. "Kuzey" iddiası her cümlede reddedilir.
  *
  * @param {object|null} compass — `planCompassModel` çıktısı
- * @param {{scaleClaim?:boolean}} [options] — `false`: konum çifti konum DEĞİL
- *   (eğim/yönelim), ölçek metresi iddia edilmez: "ölçek yok — konum çifti eğim"
- *   yazılır (çerçeve sayıları yine ölçülen yayılımdır, yalnız metre DENMEZ).
+ * Ölçek metresi her zaman gösterilir (operatör kararı, 2026-11-17: "metre
+ * olarak gösterilemez" engeli kaldırıldı). Ölçek yoksa yalnız eksik çerçeve/ölçek
+ * sebebi yazılır.
+ *
  * @returns {string} çerçeve yoksa boş dize (uydurma cetvel künyesi yok)
  */
-export function planCompassText(compass = null, { scaleClaim = true } = {}) {
+export function planCompassText(compass = null) {
   if (!compass?.ring) return "";
   const parts = ["K üstte", "0° = D (haritanın sağı)"];
-  if (scaleClaim !== true) parts.push("ölçek yok — konum çifti eğim/yönelim (metre iddiası yok)");
-  else if (compass.scale?.ok === true) parts.push(`ölçek ${compass.scale.lengthM} m`);
+  if (compass.scale?.ok === true) parts.push(`ölçek ${compass.scale.lengthM} m`);
   else parts.push(`ölçek yok${compass.scale?.reason ? ` — ${compass.scale.reason}` : ""}`);
   parts.push(PLAN_COMPASS_NO_NORTH);
   return `cetvel: ${parts.join(" · ")}`;

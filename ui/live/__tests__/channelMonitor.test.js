@@ -154,6 +154,46 @@ describe("channelMonitor", () => {
     expect(gridEl.children.length).toBe(12);
   });
 
+  it("Kanal #10 değeri ekranda 4 haneye tamamlanır; diğer kanallar değişmez", () => {
+    const elements = new Map();
+    const doc = {
+      getElementById: (id) => elements.get(id) || null,
+      createElement: (tag) => ({
+        tagName: tag,
+        className: "",
+        id: "",
+        textContent: "",
+        style: {},
+        children: [],
+        classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+        appendChild(child) { this.children.push(child); },
+        replaceChildren() { this.children = []; },
+      }),
+    };
+    const slot = (id) => elements.set(id, doc.createElement("div"));
+    ["live-channel-monitor-count", "btn-channel-pause", "val-vec-tilt", "val-vec-mag", "val-vec-orient", "live-channel-grid"].forEach(slot);
+
+    // Kanal #10 (indeks 9) = 559, Kanal #2 (indeks 1) = -245, Kanal #1 = -14
+    for (let i = 1; i <= 12; i++) elements.set(`ch-val-${i}`, doc.createElement("div"));
+    const row = [-14, -245, 596, -1, 7, 5, 46, -236, -56, 559, 0, 9];
+    updateChannelMonitor(state, row, 1000);
+    renderChannelMonitorDOM(doc, state);
+
+    const valueOf = (index) => elements.get(`ch-val-${index}`).textContent;
+    expect(valueOf(10)).toBe("0559");
+    expect(valueOf(2)).toBe("-245");
+    expect(valueOf(1)).toBe("-14");
+    // Kayıt/durum ham kalır: yalnız ekran pad edilir.
+    expect(state.channels[9].value).toBe(559);
+
+    // Negatif Kanal #10 değeri: işaret + 4 hane.
+    updateChannelMonitor(state, [-14, -245, 596, -1, 7, 5, 46, -236, -56, -245, 0, 9], 1100);
+    renderChannelMonitorDOM(doc, state);
+    expect(valueOf(10)).toBe("-0245");
+    expect(valueOf(2)).toBe("-245");
+    expect(state.channels[9].value).toBe(-245);
+  });
+
   it("İKİ YÜZEY aynı durumu basar: radar kimlikleri canlı kimliklerle çakışmaz", () => {
     const elements = new Map();
     const doc = {

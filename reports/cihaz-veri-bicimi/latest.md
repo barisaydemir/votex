@@ -46,7 +46,7 @@ Format 12 alan, ama büyüklük sayısı 12 değil — ölçüm:
 |---|---|
 | `#11` tüm kayıtlarda yalnız `0` (3280, 1130, 2922 … hepsi) | ölü/dolgu kanal, büyüklük değil |
 | `#10` adımlarının **%52'si negatif**, \|adım\| medyan 27 / p90 115 / maks 1 661, CV **%182** | **saat/zaman damgası DEĞİL** (önceki raporun "sayaç" ifadesi yanlıştı) |
-| `#10 = −18,65·#9 − 562`, R² **0,82**, gecikme −3…+3 arasında korelasyon −0,91…−0,89 (kaymasız) | `#10` büyük ölçüde `#9`'un kopyası; bağımsız kanal sayılmamalı |
+| `#10 = −18,65·#9 − 562`, R² **0,82**, gecikme −3…+3 arasında korelasyon −0,91…−0,89 (kaymasız) | `#10` büyük ölçüde `#9`'un kopyası; bağımsız kanal sayılmamalı; `#10`un anlamı kanıtlanmamış |
 | `#9`↔`#8` −0,82, `#10`↔`#8` 0,62, `#7`↔`#9` 0,42 | `#7–#10` birlikte yavaş dönen tek grup |
 
 Yani: **11 canlı alan** (#11 hariç), ve bunların içinde en az bir yoğun tekrar var

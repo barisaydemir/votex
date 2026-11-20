@@ -9,6 +9,13 @@ describe("metric depth display", () => {
     expect(csv.sphere.scaleApplied).toBe(scale);
     expect(depthUnitNote(csv)).toContain("ham CSV");
   });
+  it("çerçeve biriminde \"m\" yazmaz (adım ızgarası metre iddiası taşımaz)", () => {
+    expect(formatDepthUnit(2.4, { depthUnit: "frame" }, 1)).toBe("2.4 birim");
+    expect(formatDepthUnit(2.4, { depthUnit: "m" }, 1)).toBe("2.4 m");
+    // Ölçek/geometri değişmez: yalnız sözcük.
+    expect(formatDepthUnit(2.4, { depthUnit: "frame" }, 1)).toContain("2.4");
+  });
+
   it("never uses CSV scaling for an inferred scene", () => {
     expect(formatDepthUnit(3, { depthDisplaySource: "scene", sphere: { scaleApplied: 0.01 } })).toBe("3.00 m");
     expect(formatDepthUnit(3)).toBe("3.00 m");

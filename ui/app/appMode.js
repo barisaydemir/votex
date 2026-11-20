@@ -145,6 +145,7 @@ export const MODULE_REGISTRY = Object.freeze({
       "vpe-settings-fold",
       "archive-fold",
       "update-fold",
+      "tablet-fold",
       "ui-settings-fold",
     ]),
     entry: null,

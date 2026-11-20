@@ -10,7 +10,11 @@
  * İmzalar:
  *  - `sabit`                      : her kayıtta tek değer (0 gibi) → kullanılmıyor
  *  - `konum`                      : aynı 5 cm hücrede tekrar eden okumaların
- *                                   yayılımı ≤ 3 cm ve açıklık ≥ 100 cm
+ *                                   yayılımı ≤ 3 cm, açıklık ≥ 100 cm VE
+ *                                   `positionSource` çifti yürüyüş izi olarak
+ *                                   kabul ediyor (dönen çift konum DEĞİL)
+ *  - `dönen çift (konum değil)`   : #2/#3 gibi sabit büyüklüklü, yerinde sayan
+ *                                   veya dönen çift — bileşenleri oynar, konum değildir
  *  - `manyetik (anomali)`         : #4-#6 üçlüsü, |B| en büyüğü ortancanın > 5 katı
  *  - `sabit büyüklüklü yön vektörü`: #7-#9 üçlüsü, büyüklük CV ≤ %12 ve anomali
  *                                   kanalıyla korelasyon ≤ 0,40 (yön referansı)
@@ -20,7 +24,13 @@
  *
  * KURAL: kanıt yoksa AD YOK. `measureStreamSignatures` yeterli satır yoksa
  * imza üretmez ve sebebini söyler ("ölçüm yok") — tahmin yazmaz.
+ *
+ * SIRA ÖNEMLİ: üçlü (7-9) ve anomali (4-6) kanalları, genel "konum benzeri"
+ * testinden ÖNCE sınanır. Aksi hâlde dönen bir yön vektörü de hücre içi
+ * yayılımı küçük olduğu için yanlışlıkla konum sanılıyordu (ölçüldü).
  */
+
+import { positionPairEvidence } from "./positionSource.js";
 
 /** Konum sayılması için hücre içi yayılım sınırı (cm). */
 export const POSITION_MAX_WITHIN_SD = 3;
@@ -189,14 +199,25 @@ export function auditRecording(rows, { cellCm = REPEAT_CELL_CM } = {}) {
     heading.push({ h: Math.atan2(dy, dx), mag: Math.hypot(dx, dy) });
   }
   const moving = [...Array(n).keys()].filter((i) => heading[i].mag > 5);
-  const angle = (x, y) => rows.map((r) => Math.atan2(r[y], r[x]));
-  const picked = (x, y) => moving.map((i) => angle(x, y)[i]);
+  // Açı dizileri BİR KEZ hesaplanır: her örnek için yeniden hesaplamak O(n²)
+  // yapıyordu (54k satırlık kayıtta dakikalar).
+  const angle = (x, y) => fields[x].map((v, i) => Math.atan2(fields[y][i], v));
+  const triadAngles = angle(6, 7);
+  const magAngles = angle(3, 4);
+  const picked = (angles) => moving.map((i) => angles[i]);
+  const movingHeadings = moving.map((i) => heading[i].h);
 
   return {
     rows: n,
     cells: cellRows.length,
     // Gürültü tabanının kaynağı: aynı 5 cm hücrede en az 4 okuma olan hücre sayısı.
     repeatCells: repeated.length,
+    // #2/#3 çiftinin KONUM olup olmadığı — canlı haritanın kullandığı kapının
+    // aynısı (ikinci bir eşik yazma). Birim: ham cm → metre.
+    position: positionPairEvidence({
+      xs: fields[1].map((v) => v / 100),
+      ys: fields[2].map((v) => v / 100),
+    }),
     fields: perField,
     anomalies: {
       magMedian: round(median(mag)),
@@ -215,8 +236,8 @@ export function auditRecording(rows, { cellCm = REPEAT_CELL_CM } = {}) {
     },
     heading: {
       samples: moving.length,
-      triadAngle: circularCorrelation(picked(6, 7), moving.map((i) => heading[i].h)),
-      magAngle: circularCorrelation(picked(3, 4), moving.map((i) => heading[i].h)),
+      triadAngle: circularCorrelation(picked(triadAngles), movingHeadings),
+      magAngle: circularCorrelation(picked(magAngles), movingHeadings),
     },
     field12PositionR2: leastSquares(fields[11], [fields[1], fields[2]]),
   };
@@ -265,16 +286,56 @@ function solveLinear(A, b) {
 }
 
 /**
+ * İmza için kullanılabilir kayıtlar: en az `SIGNATURE_MIN_ROWS` satır.
+ * Kısa/boş kayıtlar tek başına birkaç örnekle korelasyonu ve sabitliği
+ * çarpıtıyordu (6 satırlık dosya #7-#9'u 0,79 korelasyona çekti).
+ */
+export function signatureAudits(files) {
+  return files
+    .map((f) => f.audit)
+    .filter((a) => a && a.rows >= SIGNATURE_MIN_ROWS && Array.isArray(a.fields));
+}
+
+/**
  * Kayıtların TAMAMINA bakarak alan imzası (tek dosyada yanılabilir).
  *
  * @param {Array<{audit:object}>} files
  * @param {number} fieldIndex 1..12
  */
 export function fieldSignature(files, fieldIndex) {
-  const audits = files.map((f) => f.audit).filter(Boolean);
-  if (!audits.length) return "—";
+  const audits = signatureAudits(files);
+  // Kullanılabilir kayıt yoksa da AD YOK: dosya varsa "tanımsız", hiç yoksa "—".
+  if (!audits.length) return files.length ? "tanımsız" : "—";
   const per = audits.map((a) => a.fields[fieldIndex - 1]);
   if (per.every((f) => f.unique === 1)) return "sabit";
+
+  // ÜÇLÜ KANITI ÖNCE: #7-#9 dönen bir yön vektörüdür; hücre içi yayılımı
+  // küçük olduğu için genel konum testi onu yanlışlıkla "konum" sayıyordu.
+  if (fieldIndex >= 7 && fieldIndex <= 9) {
+    const triadCv = median(audits.map((a) => a.anomalies.triadMagnitude?.cv ?? 1));
+    // Tipik kayıt: tek bir oturumun aykırı korelasyonu ortak imzayı bozmasın.
+    const crossCorr = median(
+      audits.map((a) =>
+        Math.max(...(a.anomalies.triadVsMagComponents ?? [0]).map((v) => Math.abs(v ?? 0))),
+      ),
+    );
+    if (triadCv <= TRIAD_MAX_CV && crossCorr <= TRIAD_MAX_CROSS_CORR) return "sabit büyüklüklü yön vektörü";
+  }
+
+  // ANOMALİ ÜÇLÜSÜ: #4-#6 sıfır merkezli, zirveli anomali kanalıdır.
+  const magMax = Math.max(...audits.map((a) => a.anomalies.magMax ?? 0));
+  const magMedian = median(audits.map((a) => a.anomalies.magMedian ?? 0));
+  if (fieldIndex >= 4 && fieldIndex <= 6 && magMedian > 0 && magMax > MAGNETIC_PEAK_RATIO * magMedian) {
+    return "manyetik (anomali)";
+  }
+
+  // #2/#3 çifti: canlı harita kapısı reddediyorsa "konum" YAZMA. Kanıt
+  // `positionSource.positionPairEvidence`ten gelir (dönen/yerinde çift).
+  if (fieldIndex === 2 || fieldIndex === 3) {
+    const rejected = audits.filter((a) => a.position && a.position.ok === false).length;
+    if (rejected > audits.length / 2) return "dönen çift (konum değil)";
+  }
+
   const posLike = (i) => {
     const pan = audits.map((a) => a.fields[i - 1]);
     const hits = pan.filter(
@@ -287,20 +348,6 @@ export function fieldSignature(files, fieldIndex) {
     // fazladan konum-benzeri bir alan varsa adı UYDURULMAZ.
     const positional = Array.from({ length: 12 }, (_, i) => i + 1).filter(posLike);
     return positional.indexOf(fieldIndex) < 2 ? "konum" : "konum benzeri (kimlik yok)";
-  }
-  const magMax = Math.max(...audits.map((a) => a.anomalies.magMax ?? 0));
-  const magMedian = median(audits.map((a) => a.anomalies.magMedian ?? 0));
-  if (fieldIndex >= 4 && fieldIndex <= 6 && magMedian > 0 && magMax > MAGNETIC_PEAK_RATIO * magMedian) {
-    return "manyetik (anomali)";
-  }
-  if (fieldIndex >= 7 && fieldIndex <= 9) {
-    // Üçlü büyüklüğü kayıttan kayıda sabit VE anomali kanalıyla korelasyonsuz ise
-    // bu bir YÖN vektörüdür (anomali taşımaz).
-    const triadCv = median(audits.map((a) => a.anomalies.triadMagnitude?.cv ?? 1));
-    const crossCorr = Math.max(
-      ...audits.map((a) => Math.max(...(a.anomalies.triadVsMagComponents ?? [0]).map((v) => Math.abs(v ?? 0)))),
-    );
-    if (triadCv <= TRIAD_MAX_CV && crossCorr <= TRIAD_MAX_CROSS_CORR) return "sabit büyüklüklü yön vektörü";
   }
   return "tanımsız";
 }
@@ -331,6 +378,7 @@ export function combinedFieldRows(files) {
 export const SIGNATURE_LABELS = Object.freeze({
   "sabit": "sabit · hep aynı değer",
   "konum": "konum",
+  "dönen çift (konum değil)": "dönen çift (konum değil)",
   "manyetik (anomali)": "manyetik (anomali)",
   "sabit büyüklüklü yön vektörü": "sabit büyüklüklü yön vektörü",
   "konum benzeri (kimlik yok)": "konum benzeri (kimlik yok)",
@@ -420,6 +468,10 @@ export function measureStreamSignatures({ names = [], rows = [] } = {}) {
         Math.max(...(audit.anomalies.triadVsMagComponents ?? [0]).map((v) => Math.abs(v ?? 0))),
       )}`;
     } else if (signature === "sabit") note = `hep ${fmt(f.min, 0)}`;
+    else if (signature === "dönen çift (konum değil)") {
+      const ev = audit.position || {};
+      note = `|çift| CV %${fmt((ev.cv ?? 0) * 100, 1)} · yürüyüş izi %${fmt((ev.walk?.progress ?? 0) * 100, 1)} · ${ev.kind || "kanıt yok"}`;
+    }
     else if (signature === "konum benzeri (kimlik yok)") note = "konum gibi davranıyor — koordinat olduğu kanıtlanmadı";
     else note = "veri bu alanı adlandırmaya yetmiyor";
     return { name, index: i + 1, signature, label: signatureLabel(signature), samples, note };

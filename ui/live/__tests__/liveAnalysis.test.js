@@ -19,6 +19,7 @@ import { robustDisplayRange } from "../../hybrid/gridRender.js";
 import { calculateSensitivityParameters, tieredStructureSets } from "../../hybrid/sensitivity.js";
 import { buildStructureDetections } from "../../hybrid/structureTiers.js";
 import { formatObjectCounts, objectRows } from "../../hybrid/objectSummary.js";
+import { createDetectionTracker } from "../liveDetectionTrack.js";
 import {
   AUTO_ANALYZE_INTERVAL_CHOICES,
   AUTO_ANALYZE_MIN_INTERVAL_MS,
@@ -101,6 +102,25 @@ describe("analyzeLiveCells", () => {
     expect(liveAnalysisNoteText({ analysis: result, cellsNow: 0 })).toContain("çizilmiş hücre yok");
   });
 
+  it("boş tur izleri SİLMEZ: tespitler kapsama bilinmeyen turda korunur", () => {
+    // 3B radar "bulundu → kayboldu" vakası: canlı akış bir turda hücre
+    // üretmezse erken dönüş tüm izleri siliyordu. Boş tur kanıt yokluğudur;
+    // iz korunur, eksik tur sayılmaz (sönme başlamaz).
+    const { cells, gridRes } = gridOf({ hot: { x: 0.5, y: 0.5, peak: 900, sigma: 0.5 } });
+    const tracker = createDetectionTracker();
+    const first = analyzeLiveCells({ cells, frame: FRAME, gridRes, tracker });
+    expect(first.detections.length).toBeGreaterThan(0);
+    const held = analyzeLiveCells({ cells: [], frame: FRAME, gridRes, tracker });
+    expect(held.detections).toHaveLength(first.detections.length);
+    expect(held.rows).toHaveLength(first.rows.length);
+    expect(held.text).toContain("tespit önceki turdan");
+    for (const det of held.detections) {
+      expect(det.tracking.misses).toBe(0);
+      expect(det.tracking.id).toBeTruthy();
+      expect(det.depthKnown).toBe(true);
+    }
+  });
+
   it("HİBRİT motorunu çağırır: sonuç doğrudan çağrıyla birebir aynı", () => {
     const { cells, gridRes } = gridOf({
       hot: { x: 1.2, y: 1.0, peak: 900, sigma: 0.5 },
@@ -128,11 +148,30 @@ describe("analyzeLiveCells", () => {
       sensitivityParams: { seedZ: parameters.seedZ },
     }), LIVE_ANALYSIS_SENSITIVITY).kept;
 
-    expect(result.detections).toEqual(expected);
+    // Tek fark birim alanı: `analyzeLiveCells` metreyi YALNIZ konum kanıtı
+    // metreyse yazar; bu testte konum yok → "frame". Ölçü/derinlik aynı.
+    expect(result.detections).toEqual(expected.map((det) => ({ ...det, depthUnit: "frame" })));
     expect(result.parameters.seedZ).toBe(parameters.seedZ);
     expect(result.detections.length).toBeGreaterThan(0);
     // Güçlü pozitif tepe metal olarak okunur (tür kararı motorda).
     expect(result.detections.some((d) => d.type === "metal")).toBe(true);
+  });
+
+  it("derinlik birimi konum kanıtına bağlı: metre yoksa satır/künye \"birim\" der", () => {
+    const { cells, gridRes } = gridOf({ hot: { x: 0.4, y: 0.3, peak: 900, sigma: 0.6 } });
+    // Konum kapısı reddetti (adım ızgarası): `positionUnit` yok.
+    const frame = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+    expect(frame.depthUnit).toBe("frame");
+    expect(frame.rows.every((row) => row.depthUnit === "frame")).toBe(true);
+    expect(frame.rows.every((row) => row.depthUnit === "frame")).toBe(true);
+    expect(frame.text).toContain("birim (çerçeve birimi — metre değil");
+    // Konum ÖLÇÜLDÜ: aynı sayılar metre olarak yazılır.
+    const measured = analyzeLiveCells({ cells, frame: FRAME, gridRes, positionUnit: "m" });
+    expect(measured.depthUnit).toBe("m");
+    expect(measured.text).toContain(" m (kalibrasyonsuz görünür derinlik");
+    expect(measured.text).not.toContain("çerçeve birimi");
+    // Derinlik SAYISI değişmedi (ölçü uydurulmadı).
+    expect(measured.detections.map((det) => det.depth)).toEqual(frame.detections.map((det) => det.depth));
   });
 
   it("satırlar objectSummary'den gelir (CANLI kendi tür sözcüğünü yazmaz)", () => {

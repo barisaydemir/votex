@@ -7,17 +7,19 @@
  *  - `?saha=1` / `?saha=0` yalnız ölçüm/test için zorlar.
  *  - CSS'in TAMAMI `body[data-saha="1"]` ile kapsanır (tek istisna: çipin
  *    varsayılan `display:none`'ı) → masaüstünde tek kural bile uygulanmaz.
- *  - Saha katmanında ray tek modüle iner ve o modül CANLI 3D'dir.
+ *  - Saha/tablet katmanında ray YALNIZ CANLI 3D + 3D RADAR'a iner.
  */
 
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 
 import {
+  FIELD_ACTION_BAR_ID,
   FIELD_CHIP_ID,
   FIELD_HIDDEN_MODULES,
   FIELD_MEDIA,
   FIELD_MODULE,
+  FIELD_MODULES,
   applyFieldMode,
   fieldModeActive,
 } from "../fieldMode.js";
@@ -61,10 +63,16 @@ describe("fieldModeActive — karar", () => {
     expect(fieldModeActive({ search: "?x=1&saha=1" })).toBe(true);
   });
 
+  it("?tablet=1 Windows 10 tablette işaretçi 'fine' olsa da açar", () => {
+    expect(fieldModeActive({ search: "?tablet=1", matchMedia: () => ({ matches: false }) })).toBe(true);
+    expect(fieldModeActive({ search: "?tablet=0", matchMedia: () => ({ matches: true }) })).toBe(false);
+  });
+
   it("ölçüt tek kaynak: yalnız coarse işaretçi (tablet genişliği sınırlamaz)", () => {
     expect(FIELD_MEDIA).toBe("(pointer: coarse)");
     expect(source).toContain(`export const FIELD_MEDIA = "${FIELD_MEDIA}";`);
     expect(FIELD_MODULE).toBe("live");
+    expect(FIELD_MODULES).toEqual(["live", "radar"]);
   });
 });
 
@@ -75,6 +83,18 @@ describe("applyFieldMode — gövde işareti", () => {
     const root = fakeRoot();
     expect(applyFieldMode({ root, search: "?saha=1" })).toBe(true);
     expect(root.body.dataset.saha).toBe("1");
+  });
+
+  it("saha eylem çubuğunu yalnız saha modunda açar", () => {
+    const bar = { hidden: true };
+    const root = {
+      ...fakeRoot(),
+      getElementById: (id) => (id === FIELD_ACTION_BAR_ID ? bar : null),
+    };
+    expect(applyFieldMode({ root, search: "?saha=1" })).toBe(true);
+    expect(bar.hidden).toBe(false);
+    expect(applyFieldMode({ root, search: "?saha=0" })).toBe(false);
+    expect(bar.hidden).toBe(true);
   });
 
   it("kapalıyken işareti SİLER (önceki oturumdan kalmaz)", () => {
@@ -116,13 +136,26 @@ describe("CSS kapsamı — masaüstüne sızmaz", () => {
     expect(sahaBlock).toMatch(/body\[data-saha="1"\] #panel-stage \{[^}]*min-height: 62dvh;/);
   });
 
-  it("ray masaüstü modüllerini gizler; CANLI 3D gizlenmez", () => {
+  it("ray masaüstü modüllerini gizler; CANLI 3D ve 3D RADAR gizlenmez", () => {
     for (const module of FIELD_HIDDEN_MODULES) {
       expect(sahaBlock, `gizlenmeyen modül: ${module}`).toContain(
         `body[data-saha="1"] .vr-btn[data-mod="${module}"]`,
       );
     }
     expect(sahaBlock).not.toContain('.vr-btn[data-mod="live"]');
+    expect(sahaBlock).not.toContain('.vr-btn[data-mod="radar"]');
+  });
+
+  it("masaüstü katlanma sınıfı tablette sahneyi sıkıştırmaz, panelleri gizlemez", () => {
+    // Ölçülen kusur: `.layout.stage-ops-collapsed` `#panel-intel`i 2. kolona
+    // koyuyor ve `#panel-ops`u gizliyordu; tek kolonlu tablette sahne 26 px'e
+    // düşüyordu. Saha kuralları iki paneli de 1. kolona almalı ve açmalı.
+    expect(sahaBlock).toContain(
+      'body[data-saha="1"] .layout.stage-ops-collapsed #panel-intel',
+    );
+    expect(sahaBlock).toContain(
+      'body[data-saha="1"] .layout.stage-ops-collapsed #panel-ops',
+    );
   });
 });
 
@@ -130,7 +163,7 @@ describe("bağlantı — çip ve açılış modülü", () => {
   it("çip html'de var, varsayılan olarak gizli", () => {
     expect(FIELD_CHIP_ID).toBe("saha-chip");
     expect(html).toContain(`id="${FIELD_CHIP_ID}"`);
-    expect(html).toContain("SAHA · CANLI 3D");
+    expect(html).toContain("TABLET · CANLI 3D / 3D RADAR");
     expect(css).toMatch(/#saha-chip,\s*#saha-cards-hint \{ display: none; \}/);
   });
 
@@ -139,7 +172,7 @@ describe("bağlantı — çip ve açılış modülü", () => {
     expect(main).toContain("const sahaMode = applyFieldMode();");
     // Ray, saha kipinde YALNIZ CANLI 3D ile açılır: kayıtlı sekme (ör. CSV)
     // açılırsa o modülün zinciri de inerdi — hafiflik ölçümü bunu yakaladı.
-    expect(main).toContain("bindModuleRail(sahaMode ? { start: FIELD_MODULE, only: [FIELD_MODULE] } : {}).then(() => {");
+    expect(main).toContain("bindModuleRail(sahaMode ? { start: FIELD_MODULE, only: FIELD_MODULES } : {}).then(() => {");
     expect(main).toContain("if (sahaMode) setModule(FIELD_MODULE);");
     expect(main).toContain("const sahaMode = applyFieldMode();");
   });

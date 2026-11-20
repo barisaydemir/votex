@@ -59,6 +59,11 @@ export const RECORDING_FALLBACK_FRAME_M = FRAME_FALLBACK_M;
  *   liveFrame:{widthM:number,lengthM:number,square:boolean}|null,
  *   gridRes:number, steps:number[], frameNote:string}}
  */
+/** Radar listesi satır damgalı mı (iz ızgarası hücreleri `row` taşır). */
+export function radarRowStamped(list) {
+  return Array.isArray(list) && list.length > 0 && Number.isInteger(list[0]?.row);
+}
+
 export function planRecording({ points = [], radarPoints = [], seriesCount = 0, liveFrame = null, fallbackM = RECORDING_FALLBACK_FRAME_M } = {}) {
   const list = Array.isArray(points) ? points : [];
   // Konum yoksa çerçeve/ızgara RADAR listesinden kurulur (`radarPoints` =
@@ -94,7 +99,13 @@ export function planRecording({ points = [], radarPoints = [], seriesCount = 0, 
     // (kayıttan kurulan çerçeve "canlı tercih" diye sunulmaz).
     liveFrame: preferred,
     gridRes: layout.gridRes,
-    steps: playbackSteps(geometry.length > 0 ? geometry.length : Math.max(0, Math.floor(Number(seriesCount) || 0))),
+    // İZ IZGARASI: hücreler satır damgalıdır, oynatma ZAMANA (satır sayısı)
+    // göre akar — hücre başına bir kare değil (yürüyüş gerçek sırasıyla açılır).
+    steps: playbackSteps(
+      list.length === 0 && radarRowStamped(geometry) && Number(seriesCount) > 0
+        ? Math.floor(Number(seriesCount))
+        : geometry.length > 0 ? geometry.length : Math.max(0, Math.floor(Number(seriesCount) || 0)),
+    ),
     frameNote: replayFrameNote({
       stats: layout.stats,
       frame: fit.frame,
@@ -267,6 +278,13 @@ export function recordingRadarSlice(recording, played = recordingPlayed(recordin
     : recording?.radarPoints;
   if (!Array.isArray(list) || list.length === 0) return [];
   const upto = Math.max(0, Math.floor(Number(played) || 0));
+  // İz ızgarası: `played` SATIR sayısıdır; son karede liste tamdır.
+  if (list === recording?.radarPoints && radarRowStamped(list)) {
+    const steps = recording?.plan?.steps;
+    const lastPlayed = Array.isArray(steps) ? Number(steps.at(-1)) : NaN;
+    if (Number.isFinite(lastPlayed) && upto >= lastPlayed) return list;
+    return list.filter((point) => point.row < upto);
+  }
   return upto >= list.length ? list : list.slice(0, upto);
 }
 

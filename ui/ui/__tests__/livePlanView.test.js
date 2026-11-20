@@ -349,9 +349,9 @@ describe("renderLivePlan — ölçüm çubuğu (sol kenar)", () => {
     expect(zero.style.bottom).toBe("80%");
   });
 
-  it("konum çifti eğim çıkınca cetvel METRE iddia etmez (harita yine çizilir)", () => {
-    // Operatör "harita modu"nu istedi: noktalar/hücreler çizilir, ama ölçek
-    // satırı "ölçek yok — konum çifti eğim/yönelim" der (metre iddiası yok).
+  it("konum çifti eğim çıkınca bile cetvel metre gösterir (harita çizilir, künye ayrı)", () => {
+    // Operatör kararı (2026-11-17): "metre olarak gösterilemez" engeli kaldırıldı;
+    // künye notu cetvel metrini kapatmaz.
     const ruler = noteSink();
     const note = noteSink();
     const reason = "konum yok — konum çifti sabit büyüklüklü vektör (|çift| CV %3,3 · salınım 8,71 m) — dönen çift eğim/yönelimdir (yerçekimi bileşenleri), konum değil";
@@ -370,8 +370,8 @@ describe("renderLivePlan — ölçüm çubuğu (sol kenar)", () => {
     // Harita çizildi (hücre/nokta var).
     expect(model.cells).toBeGreaterThan(0);
     expect(note.textContent).toContain("eğim");
-    expect(ruler.textContent).toContain("ölçek yok — konum çifti eğim/yönelim");
-    expect(ruler.textContent).not.toMatch(/ölçek [\d.,]+ m/);
+    expect(ruler.textContent).not.toContain("metre iddiası yok");
+    expect(ruler.textContent).toMatch(/^cetvel: /);
   });
 
   it("ölçüm yokken çubuk çizilmez, sebep yazılır", () => {

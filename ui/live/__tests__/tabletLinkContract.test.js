@@ -12,12 +12,18 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
+  PAIRING_LOCK_MS,
+  PAIRING_MAX_ATTEMPTS,
+  PAIRING_MAX_TOKENS,
+  PAIRING_PIN_LENGTH,
+  PAIRING_TOKEN_BYTES,
   RELAY_COMMAND_ACTIONS,
   RELAY_MAX_BODY_BYTES,
   RELAY_MAX_COMMANDS,
   RELAY_MAX_POINTS,
   RELAY_MAX_ROW_VALUES,
   RELAY_PORT,
+  RELAY_TOKEN_HEADER,
 } from "../../../scripts/liveRelay.mjs";
 
 const rust = readFileSync(new URL("../../../src-tauri/src/tablet_link.rs", import.meta.url), "utf8");
@@ -52,12 +58,22 @@ describe("tablet hattı sözleşmesi (Rust ↔ JS)", () => {
     expect(RELAY_COMMAND_ACTIONS).toEqual(["record.start", "record.stop"]);
   });
 
-  it("dört uç da var; yazma/tüketme geri döngü kapısında", () => {
-    for (const path of ["/snapshot", "/publish", "/command", "/commands"]) {
+  it("uçlar ve eşleştirme sınırları JS köprüsüyle aynı", () => {
+    for (const path of ["/snapshot", "/publish", "/command", "/commands", "/pair", "/pairing", "/pairing/refresh", "/pairing/revoke"]) {
       expect(rust).toContain(`"${path}"`);
     }
-    // Ölçüm yazması ve komut tüketimi ağdan REDDEDİLİR (iki ayrı kapı).
-    expect(rust.match(/if !loopback \{/g)?.length).toBe(2);
+    // PIN ve token başlığı iki köprüde aynı sözleşme.
+    expect(rust).toContain(`RELAY_TOKEN_HEADER: &str = "${RELAY_TOKEN_HEADER.toLowerCase()}"`);
+    expect(RELAY_TOKEN_HEADER.toLowerCase()).toBe("x-votex-pair");
+    expect(rustNumber("PAIRING_PIN_LENGTH")).toBe(PAIRING_PIN_LENGTH);
+    expect(rustNumber("PAIRING_MAX_ATTEMPTS")).toBe(PAIRING_MAX_ATTEMPTS);
+    expect(rustNumber("PAIRING_MAX_TOKENS")).toBe(PAIRING_MAX_TOKENS);
+    expect(rustNumber("PAIRING_TOKEN_BYTES")).toBe(PAIRING_TOKEN_BYTES);
+    expect(Number(/PAIRING_LOCK_MS: u64 = ([0-9_]+)/.exec(rust)?.[1]?.replace(/_/g, "")))
+      .toBe(PAIRING_LOCK_MS);
+    // Eşleşmemiş ağ cihazı ölçüm okuyamaz/komut bırakamaz (iki kapı).
+    expect(rust.match(/if !pairing_ok \{/g)?.length).toBe(2);
+    expect(rust).toContain("relay_response_with_token");
     expect(rust).toContain("is_loopback()");
   });
 

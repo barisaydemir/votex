@@ -15,11 +15,13 @@
  * Güvenlik (ölçülebilir, varsayım değil):
  *  - ÖLÇÜM YAZMASI yalnız geri döngüden (`POST /publish`: 127.0.0.1 · ::1):
  *    ağdaki başka bir cihaz sahte ölçüm basamaz.
- *  - OKUMA ağa açıktır (`GET /snapshot`) ama yalnız son anlık görüntüyü verir;
- *    sunucu dosya okumaz, süreç çalıştırmaz.
- *  - KOMUT (`POST /command`) ağdan gelir ama YALNIZ sabit iki eylem
- *    (kayıt başlat/durdur) kuyruğa girer; masaüstü kuyruğu geri döngüden
- *    tüketir (`GET /commands`). Yani ağ yüzeyi veri yazamaz, yalnız düğme basar.
+ *  - OKUMA (`GET /snapshot`) ve KOMUT (`POST /command`) eşleşmiş cihazlara
+ *    açıktır: masaüstünde gösterilen 6 haneli PIN `/pair` ile yüksek entropili
+ *    token'a çevrilir ve `X-Votex-Pair` başlığıyla taşınır. Eşleşmemiş LAN
+ *    cihazı 401 alır; geri döngü muaftır.
+ *  - KOMUT yalnız sabit iki eylem (kayıt başlat/durdur) kuyruğa girer; masaüstü
+ *    kuyruğu geri döngüden tüketir (`GET /commands`). Yani ağ yüzeyi veri
+ *    yazamaz, yalnız düğme basar. PIN/token'lar süreçle birlikte silinir.
  *  - Gövde sınırı, nokta sayısı sınırı ve komut kuyruğu sınırı vardır.
  *
  * Kullanım: `npm run relay` (port 1422). Tablet sayfası kendi ana makinesinden
@@ -59,12 +61,179 @@ export const RELAY_COMMAND_ACTIONS = Object.freeze(["record.start", "record.stop
 /** Kuyruk sınırı: masaüstü kapalıyken biriken komutlar sınırsız büyümez. */
 export const RELAY_MAX_COMMANDS = 16;
 
+/**
+ * EŞLEŞTİRME — LAN'daki yetkisiz cihazlar ölçüm okuyamaz ve kayıt komutu
+ * bırakamaz. Tablet, masaüstünde gösterilen 6 haneli PIN'i `/pair` ucuna
+ * gönderir; başarılı yanıt yüksek entropili bir token verir. Token `/snapshot`
+ * ve `/command` isteklerinde `X-Votex-Pair` başlığıyla taşınır.
+ *
+ * Geri döngü (masaüstü) muaftır: yayıncı, teşhis ve `/commands` tüketicisi
+ * aynı makinede çalışır. PIN denemeleri sınırlıdır; token'lar süreç yeniden
+ * başlayınca geçersiz olur ve yeniden eşleştirme gerekir.
+ */
+export const RELAY_PAIR_PATH = "/pair";
+export const RELAY_PAIRING_PATH = "/pairing";
+export const RELAY_PAIRING_REFRESH_PATH = "/pairing/refresh";
+export const RELAY_PAIRING_REVOKE_PATH = "/pairing/revoke";
+export const RELAY_TOKEN_HEADER = "X-Votex-Pair";
+export const PAIRING_PIN_LENGTH = 6;
+export const PAIRING_MAX_ATTEMPTS = 5;
+export const PAIRING_LOCK_MS = 60_000;
+export const PAIRING_MAX_TOKENS = 8;
+export const PAIRING_TOKEN_BYTES = 32;
+
+function secureRandomBytes(length) {
+  const out = new Uint8Array(length);
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.getRandomValues !== "function") {
+    throw new Error("güvenli rastgelelik yok");
+  }
+  cryptoApi.getRandomValues(out);
+  return out;
+}
+
+function toHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function newPin(randomBytes) {
+  const bytes = randomBytes(4);
+  const value = ((bytes[0] << 24) >>> 0) + (bytes[1] << 16) + (bytes[2] << 8) + bytes[3];
+  return String(value % 10 ** PAIRING_PIN_LENGTH).padStart(PAIRING_PIN_LENGTH, "0");
+}
+
+/**
+ * Yeni eşleştirme durumu. `randomBytes` testte enjekte edilebilir; üretimde
+ * Web Crypto kullanılır (Node 18+ ve tarayıcı aynı API).
+ */
+export function createPairing({ randomBytes = secureRandomBytes, now = () => Date.now() } = {}) {
+  return {
+    pin: newPin(randomBytes),
+    // Cihaz kaydı: token + masaüstünde gösterilecek etiket + eşleşme zamanı.
+    // Token ASLA `pairingInfo` ile dışarı çıkmaz; iptal kimliği ayrıdır.
+    devices: [],
+    nextDevice: 1,
+    failures: [],
+    lockedUntil: 0,
+    createdAt: Number(now()),
+  };
+}
+
+/** Token bu köprüde eşleşmiş mi? (sabit zamanlı karşılaştırma) */
+export function pairingTokenValid(pairing, token) {
+  const supplied = String(token || "").trim();
+  if (!supplied || !Array.isArray(pairing?.devices)) return false;
+  let matched = false;
+  for (const device of pairing.devices) {
+    const a = String(device?.token || "");
+    if (a.length !== supplied.length) continue;
+    let diff = 0;
+    for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ supplied.charCodeAt(i);
+    if (diff === 0) matched = true;
+  }
+  return matched;
+}
+
+/** İstek başlıklarından token (büyük/küçük harf duyarsız). */
+export function relayTokenFromHeaders(headers = {}) {
+  const wanted = RELAY_TOKEN_HEADER.toLowerCase();
+  for (const [key, value] of Object.entries(headers || {})) {
+    if (String(key).toLowerCase() === wanted) return String(value || "").trim();
+  }
+  return "";
+}
+
+/**
+ * PIN ile token üret. PIN yanlışsa deneme sayılır; 5 hatalı denemeden sonra
+ * 60 sn kilit. Başarılı eşleşme yeni bir token ekler (en çok 8 cihaz).
+ */
+export function pairWithPin(pairing, pin, { now = () => Date.now(), randomBytes = secureRandomBytes } = {}) {
+  if (!pairing) return { ok: false, reason: "eşleştirme kapalı" };
+  const at = Number(now());
+  const failures = (Array.isArray(pairing.failures) ? pairing.failures : [])
+    .filter((stamp) => at - Number(stamp) < PAIRING_LOCK_MS);
+  pairing.failures = failures;
+  if (Number(pairing.lockedUntil) > at) {
+    return {
+      ok: false,
+      reason: `çok fazla hatalı deneme — ${Math.ceil((Number(pairing.lockedUntil) - at) / 1000)} sn sonra tekrar deneyin`,
+      retryAfterMs: Number(pairing.lockedUntil) - at,
+    };
+  }
+  const supplied = String(pin || "").trim();
+  if (supplied !== String(pairing.pin || "")) {
+    failures.push(at);
+    if (failures.length >= PAIRING_MAX_ATTEMPTS) {
+      pairing.lockedUntil = at + PAIRING_LOCK_MS;
+      pairing.failures = [];
+      return { ok: false, reason: "çok fazla hatalı deneme — 60 sn sonra tekrar deneyin", retryAfterMs: PAIRING_LOCK_MS };
+    }
+    return { ok: false, reason: "PIN yanlış" };
+  }
+  const token = toHex(randomBytes(PAIRING_TOKEN_BYTES));
+  const sequence = Math.max(1, Number(pairing.nextDevice) || 1);
+  const device = {
+    id: `dev-${sequence}-${at.toString(36)}`,
+    token,
+    label: `Tablet ${sequence}`,
+    createdAt: at,
+  };
+  pairing.nextDevice = sequence + 1;
+  pairing.devices = [...(Array.isArray(pairing.devices) ? pairing.devices : []), device]
+    .slice(-PAIRING_MAX_TOKENS);
+  pairing.failures = [];
+  return { ok: true, token };
+}
+
+/** PIN'i elle yenile; eşleşmiş cihaz token'ları AYNEN kalır. */
+export function refreshPairingPin(pairing, { randomBytes = secureRandomBytes, now = () => Date.now() } = {}) {
+  if (!pairing) return null;
+  const previous = String(pairing.pin || "");
+  let next = newPin(randomBytes);
+  // Aynı PIN'i "yenilendi" diye göstermeyelim; çakışmada sınırlı yeniden üret.
+  for (let i = 0; i < 8 && next === previous; i += 1) next = newPin(randomBytes);
+  if (next === previous) {
+    next = String((Number(previous) + 1) % 10 ** PAIRING_PIN_LENGTH).padStart(PAIRING_PIN_LENGTH, "0");
+  }
+  pairing.pin = next;
+  pairing.failures = [];
+  pairing.lockedUntil = 0;
+  pairing.pinRotatedAt = Number(now());
+  return pairing.pin;
+}
+
+/** Tek cihazı iptal et; diğer token'lar çalışmaya devam eder. */
+export function revokePairingDevice(pairing, id) {
+  const wanted = String(id || "").trim();
+  if (!wanted || !Array.isArray(pairing?.devices)) return false;
+  const before = pairing.devices.length;
+  pairing.devices = pairing.devices.filter((device) => String(device?.id || "") !== wanted);
+  return pairing.devices.length < before;
+}
+
+/** Masaüstünün göstereceği eşleştirme bilgisi — token ASLA dönmez. */
+export function pairingInfo(pairing) {
+  const devices = (Array.isArray(pairing?.devices) ? pairing.devices : []).map((device) => ({
+    id: String(device?.id || ""),
+    label: String(device?.label || "Tablet"),
+    createdAt: Number(device?.createdAt) || 0,
+  }));
+  return {
+    pin: String(pairing?.pin || ""),
+    pinLength: PAIRING_PIN_LENGTH,
+    paired: devices.length,
+    maxPaired: PAIRING_MAX_TOKENS,
+    locked: Number(pairing?.lockedUntil) > Date.now(),
+    devices,
+  };
+}
+
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": `Content-Type, ${RELAY_TOKEN_HEADER}`,
 };
 
 function finite(value) {
@@ -101,6 +270,18 @@ export function sanitiseRow(row) {
   return out.length ? out : null;
 }
 
+/**
+ * bx/by/bz vektörünü sadeleştirir: tam üç SONLU sayı, yoksa `null`.
+ *
+ * Tablet kenarları bu vektörün komşu hücreler arası değişiminden çıkarır;
+ * eksik/bozuk üçlü sıfırla tamamlanmaz (uydurma kenar üretmemek için).
+ */
+export function sanitiseMag(value) {
+  if (!Array.isArray(value) || value.length < 3) return null;
+  const out = value.slice(0, 3).map(finite);
+  return out.every((item) => item !== null) ? out : null;
+}
+
 /** Kayıt künyesi: masaüstünün KENDİ kayıt durumu (tablet yalnız okur). */
 export function sanitiseRecord(record) {
   if (!record || typeof record !== "object") return null;
@@ -131,7 +312,8 @@ export function sanitiseSnapshot(payload, { now = () => Date.now() } = {}) {
     const y = finite(item?.y);
     const magnetic = finite(item?.magnetic);
     if (x === null || y === null || magnetic === null) continue;
-    points.push({ x, y, magnetic });
+    const mag = sanitiseMag(item?.mag);
+    points.push({ x, y, magnetic, ...(mag ? { mag } : {}) });
   }
   if (points.length === 0) {
     return { ok: false, reason: "yayında okunabilir ölçüm noktası yok", snapshot: null };
@@ -246,12 +428,23 @@ export function handleRelayRequest({
   method = "GET",
   url = "/",
   remoteAddress = "",
+  headers = {},
   body = "",
   store,
   readPage = null,
   now = () => Date.now(),
 } = {}) {
   const path = String(url || "/").split("?")[0];
+  const loopback = isLoopback(remoteAddress);
+  const paired = pairingTokenValid(store?.pairing, relayTokenFromHeaders(headers));
+  const requirePairing = () => {
+    if (loopback || paired) return null;
+    return {
+      status: 401,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ ok: false, reason: "eşleşme gerekli — masaüstündeki PIN ile eşleştirin", pairingRequired: true }),
+    };
+  };
   if (method === "OPTIONS") return { status: 204, headers: JSON_HEADERS, body: "" };
   // SAYFA: `/` tam arayüzü verir; sayfa yoksa aşağıdaki JSON kök bilgisi.
   if (
@@ -277,12 +470,82 @@ export function handleRelayRequest({
       };
     }
   }
-  if (path === "/snapshot" && method === "GET") {
-    const snapshot = store?.snapshot || null;
+  if (path === RELAY_PAIRING_PATH && method === "GET") {
+    if (!loopback) {
+      return { status: 403, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: "eşleştirme bilgisi yalnız masaüstünden okunur" }) };
+    }
+    return { status: 200, headers: JSON_HEADERS, body: JSON.stringify({ ok: true, ...pairingInfo(store?.pairing) }) };
+  }
+  // MASAÜSTÜ EŞLEŞME YÖNETİMİ: yalnız geri döngü. PIN yenileme cihazlara
+  // dokunmaz; tek cihaz iptali yalnız o token'ı düşürür.
+  if (path === RELAY_PAIRING_REFRESH_PATH && method === "POST") {
+    if (!loopback) {
+      return { status: 403, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: "eşleştirme yönetimi yalnız masaüstünden yapılır" }) };
+    }
+    if (!store?.pairing) {
+      return { status: 503, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: "eşleştirme kapalı" }) };
+    }
+    refreshPairingPin(store.pairing, { now, randomBytes: store.randomBytes });
+    return { status: 200, headers: JSON_HEADERS, body: JSON.stringify({ ok: true, ...pairingInfo(store.pairing) }) };
+  }
+  if (path === RELAY_PAIRING_REVOKE_PATH && method === "POST") {
+    if (!loopback) {
+      return { status: 403, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: "eşleştirme yönetimi yalnız masaüstünden yapılır" }) };
+    }
+    let parsed = null;
+    try {
+      parsed = JSON.parse(String(body || ""));
+    } catch {
+      return { status: 400, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: "gövde JSON değil" }) };
+    }
+    const id = String(parsed?.id || "").trim();
+    if (!id) {
+      return { status: 422, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: "cihaz kimliği yok" }) };
+    }
+    if (!revokePairingDevice(store?.pairing, id)) {
+      return { status: 404, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: "cihaz bulunamadı" }) };
+    }
+    return { status: 200, headers: JSON_HEADERS, body: JSON.stringify({ ok: true, revoked: id, ...pairingInfo(store.pairing) }) };
+  }
+  if (path === RELAY_PAIR_PATH && method === "POST") {
+    let parsed = null;
+    try {
+      parsed = JSON.parse(String(body || ""));
+    } catch {
+      return { status: 400, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: "gövde JSON değil" }) };
+    }
+    const result = pairWithPin(store?.pairing, parsed?.pin, { now, randomBytes: store?.randomBytes });
+    if (!result.ok) {
+      return { status: result.retryAfterMs ? 429 : 401, headers: JSON_HEADERS, body: JSON.stringify(result) };
+    }
     return {
       status: 200,
       headers: JSON_HEADERS,
-      body: JSON.stringify(snapshot || { at: null, points: [], unit: null, positionNote: "", row: null, record: null, empty: true }),
+      body: JSON.stringify({ ok: true, token: result.token, paired: pairingInfo(store?.pairing).paired }),
+    };
+  }
+  if (path === "/snapshot" && method === "GET") {
+    const denied = requirePairing();
+    if (denied) return denied;
+    const snapshot = store?.snapshot || null;
+    // GERÇEK YAŞ: sunucu, son yayının ALINDIĞI andan bu yanıtın üretildiği ana
+    // kadar geçen süreyi kendi saatinde hesaplar. İstemci saatine güvenilmez
+    // (masaüstü ile tablet saati kayabilir); böylece yayın durduğunda `ageMs`
+    // her yoklamada BÜYÜR, eski anlık görüntü "taze" görünmez.
+    const ageMs = snapshot
+      ? Math.max(0, Number(now()) - Number(snapshot.receivedAt ?? now()))
+      : null;
+    const revision = Number.isFinite(Number(store?.revision))
+      ? Number(store.revision)
+      : (Number(snapshot?.revision) || 0);
+    return {
+      status: 200,
+      headers: JSON_HEADERS,
+      body: JSON.stringify(
+        snapshot
+          ? { ...snapshot, revision, ageMs }
+          : { at: null, points: [], unit: null, positionNote: "", row: null, record: null, revision, ageMs: null, empty: true },
+      ),
     };
   }
   if (path === "/publish" && method === "POST") {
@@ -299,20 +562,29 @@ export function handleRelayRequest({
     } catch {
       return { status: 400, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: "gövde JSON değil" }) };
     }
-    const result = sanitiseSnapshot(parsed);
+    // `receivedAt` SUNUCUNUN saatinden yazılır; `/snapshot` yaşı buradan
+    // hesaplanır. Aynı yayın tekrar tekrar okunsa da yaş sıfırlanmaz.
+    const result = sanitiseSnapshot(parsed, { now });
     if (!result.ok) {
       return { status: 422, headers: JSON_HEADERS, body: JSON.stringify({ ok: false, reason: result.reason }) };
     }
-    if (store) store.snapshot = result.snapshot;
+    const revision = (Number(store?.revision) || 0) + 1;
+    result.snapshot.revision = revision;
+    if (store) {
+      store.snapshot = result.snapshot;
+      store.revision = revision;
+    }
     return {
       status: 200,
       headers: JSON_HEADERS,
-      body: JSON.stringify({ ok: true, points: result.snapshot.points.length, dropped: result.snapshot.dropped }),
+      body: JSON.stringify({ ok: true, points: result.snapshot.points.length, dropped: result.snapshot.dropped, revision }),
     };
   }
   // TABLET → MASAÜSTÜ: komut kuyruğu. Ağdan gelir (operatör tablette basar),
   // masaüstü geri döngüden TÜKETİR; eylem listesi sabittir.
   if (path === "/command" && method === "POST") {
+    const denied = requirePairing();
+    if (denied) return denied;
     let parsed = null;
     try {
       parsed = JSON.parse(String(body || ""));
@@ -359,8 +631,9 @@ export function handleRelayRequest({
         role: "Votex canlı yayın köprüsü",
         page: "GET / (TAM VOTEX arayüzü, dist/index.html)",
         write: "POST /publish (yalnız geri döngü)",
-        read: "GET /snapshot (ağ, salt-okuma)",
-        command: "POST /command (ağ: yalnız kayıt başlat/durdur) · GET /commands (yalnız geri döngü)",
+        read: "GET /snapshot (eşleşmiş cihaz; geri döngü serbest)",
+        command: "POST /command (eşleşmiş cihaz: kayıt başlat/durdur) · GET /commands (yalnız geri döngü)",
+        pair: "POST /pair (PIN ile token) · GET /pairing (yalnız geri döngü)",
         points: store?.snapshot?.points?.length || 0,
         queued: Array.isArray(store?.commands) ? store.commands.length : 0,
       }),
@@ -403,8 +676,8 @@ export function relayDistReader(distDir) {
   };
 }
 
-export function createRelayServer({ port = RELAY_PORT, host = "0.0.0.0", distDir = null, now = () => Date.now() } = {}) {
-  const store = { snapshot: null, commands: [] };
+export function createRelayServer({ port = RELAY_PORT, host = "0.0.0.0", distDir = null, now = () => Date.now(), randomBytes = secureRandomBytes } = {}) {
+  const store = { snapshot: null, commands: [], revision: 0, pairing: createPairing({ randomBytes, now }), randomBytes };
   const readPage = relayDistReader(distDir);
   const server = http.createServer((req, res) => {
     let body = "";
@@ -425,6 +698,7 @@ export function createRelayServer({ port = RELAY_PORT, host = "0.0.0.0", distDir
         method: req.method,
         url: req.url,
         remoteAddress: req.socket?.remoteAddress || "",
+        headers: req.headers || {},
         body,
         store,
         readPage,
@@ -458,11 +732,12 @@ if (invokedDirectly) {
     port: Number(process.env.VOTEX_RELAY_PORT) || RELAY_PORT,
     distDir,
   });
+  console.log(`  eşleştirme PIN: ${store.pairing.pin} (masaüstü: SİSTEM → Tablet bağlantısı)`);
   server.listen(port, "0.0.0.0", () => {
     console.log(`Votex canlı yayın köprüsü — port ${port}`);
     console.log("  yazma: POST /publish (yalnız bu bilgisayar)");
-    console.log("  okuma: GET /snapshot (aynı ağdaki tablet/tarayıcı)");
-    console.log("  komut: POST /command (tablet: kayıt başlat/durdur) → masaüstü /commands ile alır");
+    console.log("  okuma: GET /snapshot (eşleşmiş tablet; PIN: yukarıda)");
+    console.log("  komut: POST /command (eşleşmiş tablet: kayıt başlat/durdur) → masaüstü /commands ile alır");
     console.log(`  arayüz: tarayıcıda http://<PC-LAN-IP>:${port}/ açılır (TAM VOTEX arayüzü · canlı 3D + analiz)`);
     console.log(`  köprü okuma: http://<PC-LAN-IP>:${port}/snapshot`);
   });

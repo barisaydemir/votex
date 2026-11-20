@@ -106,6 +106,36 @@ describe("structureMerge — birleştirme", () => {
     expect(blind.bodies[0].depth).toBeNull();
   });
 
+  it("değen/örtüşen farklı ölçüler ölçü bandı şartı olmadan tek gövdeye birleşir", () => {
+    // Kutular değiyor (x: −1..1 ve −0.5..3.5); ölçüler ayrı bantlarda.
+    const out = mergeVoids([
+      voidAt(0, 0, { widthM: 2, lengthM: 1 }),
+      voidAt(1.5, 0, { widthM: 4, lengthM: 2.5 }),
+    ], { frame: FRAME, gridRes: GRID });
+    expect(out.bodies).toHaveLength(1);
+    const body = out.bodies[0];
+    expect(body.memberCount).toBe(2);
+    expect(body.mixedSize).toBe(true);
+    expect(body.mergeEvidence.reason).toBe("adjacent");
+    // Farklı ölçülerden tür uydurulmaz; birim ölçüsü de yazılmaz.
+    expect(body.shape).toBe("unknown");
+    expect(body.why).toContain("komşu/örtüşen");
+    expect(out.note).toContain("komşu/örtüşen boşluklar");
+    expect(mergedBodyText(body)).not.toContain("birim");
+  });
+
+  it("bir hücreye kadar aralıkta farklı ölçüler de birleşir (zayıf sinyal elenmez)", () => {
+    // Kutu boşluğu: ikinci kutu x=2,25'te 4,0 m geniş → sol kenar 0,25 m;
+    // ilk kutunun sağ kenarı 1,0 m → boşluk 0,25 m = tam bir hücre.
+    const out = mergeVoids([
+      voidAt(0, 0, { widthM: 2, lengthM: 1 }),
+      voidAt(2.25, 0, { widthM: 4, lengthM: 2.5 }),
+    ], { frame: FRAME, gridRes: GRID });
+    expect(out.bodies).toHaveLength(1);
+    expect(out.bodies[0].mixedSize).toBe(true);
+    expect(out.bodies[0].memberCount).toBe(2);
+  });
+
   it("arada bir hücreden fazla boşluk varsa birleşmez", () => {
     const out = mergeVoids([voidAt(0, 0), voidAt(5, 0)], { frame: FRAME, gridRes: GRID });
     expect(out.bodies).toEqual([]);
@@ -118,7 +148,7 @@ describe("structureMerge — birleştirme", () => {
     ], { frame: FRAME, gridRes: GRID });
     expect(out.bodies).toEqual([]);
     expect(out.bands).toEqual([]);
-    expect(out.note).toContain("tekrar eden boşluk yok");
+    expect(out.note).toContain("birleşecek ikinci boşluk yok");
   });
 
   it("hücre adımı ölçülemezse birleştirme YAPILMAZ (cm uydurulmaz)", () => {
@@ -131,7 +161,7 @@ describe("structureMerge — birleştirme", () => {
   it("tek boşlukta birleşik gövde doğmaz", () => {
     const out = mergeVoids([voidAt(0, 0)], { frame: FRAME, gridRes: GRID });
     expect(out.bodies).toEqual([]);
-    expect(out.note).toContain("tekrar eden boşluk yok");
+    expect(out.note).toContain("birleşecek ikinci boşluk yok");
   });
 
   it("kutu boşluğu değen kutularda sıfırdır", () => {

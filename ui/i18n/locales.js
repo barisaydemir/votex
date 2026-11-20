@@ -154,7 +154,8 @@ export const tr = {
     pick: "Paket seç",
     refresh: "Yenile",
     apply: "Güncelle ve yeniden başlat",
-    confirm: "Suite güncellemesi uygulanacak ve VOTEX yeniden başlayacak. Devam?",
+    confirm:
+      "Suite güncellemesi uygulanacak ve VOTEX yeniden başlayacak. Kurulum Program Files'taysa Windows yönetici izni (UAC) soracak — 'Evet' demeniz gerekir. Devam?",
   },
   shot: {
     title: "Çekim Tipi",
@@ -749,7 +750,8 @@ export const en = {
     pick: "Choose package",
     refresh: "Refresh",
     apply: "Update and restart",
-    confirm: "The suite update will be applied and VOTEX will restart. Continue?",
+    confirm:
+      "The suite update will be applied and VOTEX will restart. If the install lives in Program Files, Windows will ask for administrator permission (UAC) — choose Yes. Continue?",
   },
   shot: {
     title: "View Type",

@@ -172,6 +172,9 @@ const LIVE_IDS = [
   "btn-live-angle-oblique",
   "btn-live-angle-side",
   "live-analysis-note",
+  // KONUM TAHMİNİ satırı + tespit başına konum listesi: iz geçmişinden konum + belirsizlik.
+  "live-position-note",
+  "live-position-list",
   "live-build-up-note",
   "live-leveling-note",
   "live-structure-list",
@@ -277,8 +280,8 @@ const csvRecording = (rows) => Buffer.from(
   `${rows.map((r) => r.join(",")).join("\r\n")}\r\n`,
   "utf8",
 ).toString("base64");
-/** 12 kanallı satır: #2/#3 konum (cm), #4–#6 manyetik (hazır profil sırası). */
-const csvRow = (t, xCm, yCm) => [t, xCm, yCm, 10, 20, 30, -100, -120, -80, -900, 0, 100 + t];
+/** 12 kanallı satır: #2/#3 konum (cm), #4–#6 eksen, #10 manyetik |B|. */
+const csvRow = (t, xCm, yCm) => [t, xCm, yCm, 10, 20, 30, -100, -120, -80, 40, 0, 100 + t];
 
 /**
  * Manyetik izli kayıt: konum çifti sabit (kapı reddeder), ivme darbeleri +
@@ -1099,6 +1102,22 @@ describe("CANLI 3D paneli", () => {
     expect(rows[0].textContent).toContain("m");
     expect(rows[0].textContent).toContain("·");
 
+    // KONUM TAHMİNİ: aynı iz üç analiz turu görülünce (3 ölçüm) satır konum ve
+    // belirsizliği yazar; ilk turda "yeterli ölçüm yok" der, konum uydurmaz.
+    expect(els["live-position-note"].textContent).toContain("yeterli ölçüm yok");
+    els["btn-live-analyze"].click();
+    els["btn-live-analyze"].click();
+    expect(els["live-position-note"].textContent).toContain("konum tahmini");
+    expect(els["live-position-note"].textContent).toContain("belirsizlik");
+    // Tespit başına liste: özetin yanında HER izin x/y · z · güven satırı.
+    expect(els["live-position-list"].hidden).toBe(false);
+    expect(els["live-position-list"].children.length).toBeGreaterThan(0);
+    const positionRow = els["live-position-list"].children[0].textContent;
+    expect(positionRow).toContain("· METAL · x ");
+    expect(positionRow).toContain("y ");
+    expect(positionRow).toContain("güven %");
+    expect(positionRow).toContain("ölçüm");
+
     // Yeni veri gelince eski sonuç sessizce yapışmaz: satır yeniden analiz ister.
     points = [...scan, point(4, 4, 140)];
     tickLivePanel();
@@ -1433,9 +1452,11 @@ describe("CANLI 3D paneli", () => {
     const rows = list().children;
     // Satır metni kendi derinliğini taşır ("… 2.4 m derinlik"): biçim TEK
     // kaynaktan geldiği için test de ondan okur.
+    // Birim sözcüğü kaynağa bağlıdır ("m" yalnız konum metre ise; adım
+    // ızgarasında "birim") — test ikisini de okur.
     const depths = rows.map((row) => {
-      const m = /([\d.]+) m derinlik/.exec(row.textContent);
-      return m ? Number(m[1]) : null;
+      const m = /([\d.,]+) (?:m|birim) derinlik/.exec(row.textContent);
+      return m ? Number(m[1].replace(",", ".")) : null;
     });
     const known = depths.filter((d) => d !== null);
     expect(known.length).toBeGreaterThan(1);
@@ -1471,8 +1492,11 @@ describe("CANLI 3D paneli", () => {
     expect(band.style.top).toBeTruthy();
     expect(Number.parseFloat(band.style.height)).toBeGreaterThan(0);
     expect((els["stage-depth-focus-ticks"].innerHTML.match(/stage-focus-tick/g) || [])).toHaveLength(2);
-    expect(els["stage-focus-caption"].textContent).toContain(`${min.toFixed(1)} m`);
-    expect(els["stage-focus-caption"].textContent).toContain(`${max.toFixed(1)} m`);
+    // Birim kaynaktan ("m" yalnız konum metre ise; adım ızgarasında "birim") —
+    // cetvel kendi birimini uydurmaz.
+    const unitWord = rows[0].textContent.includes("birim derinlik") ? "birim" : "m";
+    expect(els["stage-focus-caption"].textContent).toContain(`${min.toFixed(1)} ${unitWord}`);
+    expect(els["stage-focus-caption"].textContent).toContain(`${max.toFixed(1)} ${unitWord}`);
     // Aralık küçükken (≈1,3 m) kamera taban yükseklikte kalır: oran
     // `FOCUS_LEVEL_HEIGHT_SCALE / hypot(0.75, 0.80)` = 0,109 (uydurma yükselme yok).
     const cam = state.camera.position;
@@ -1706,7 +1730,7 @@ describe("CANLI 3D paneli", () => {
         i,
         Math.round(1035 * Math.cos(rad)),
         Math.round(1035 * Math.sin(rad)),
-        10, 20, 30, -100, -120, -80, -900, 0, 100,
+        10, 20, 30, -100, -120, -80, 40, 0, 100,
       ]);
     }
     recordingFile = {
@@ -1721,7 +1745,10 @@ describe("CANLI 3D paneli", () => {
     const text = els["live-shot-note"].textContent;
     expect(text).toContain("Tek çekim (kayıt)");
     expect(text).toContain("60 ölçüm");
-    expect(text).toContain("sabit 37,4 birim");
+    // |B| tek kanal #10'dan okunur (operatör testi): 40. Eksenlerden hypot
+    // (√(10²+20²+30²) ≈ 37,4) HESAPLANMAZ — büyüklük eşlenen sensörden gelir.
+    expect(text).toContain("sabit 40,0 birim");
+    expect(text).not.toContain("37,4");
     expect(text).toContain("eğim yayılımı ±17");
     // Kart hüküm VERMEZ (eşik uydurulmaz) — ölçüyü yazar.
     expect(text).not.toMatch(/metal|tespit/i);

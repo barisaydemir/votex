@@ -16,7 +16,7 @@
  * sınıf pencere başına 4 kata kadar değişiyordu. Ölçülen gerçek:
  *
  *   #11 aralık 0          → %100 sabit (tartışmasız, tek kararlı sınıf)
- *   #10 durma %2          → en hareketli kanal
+ *   #10 durma %2          → en hareketli kanal (anlamı kanıtlanmamış)
  *   ötekiler durma %8–52  → yavaş/kovaryant kanallar
  *   ayrık seviye (konum)  → BU AKIŞTA KANIT YOK: gerçek konum kanallarında
  *                           seviye oranı ≈1,0; eşiğin altına yalnız manyetik

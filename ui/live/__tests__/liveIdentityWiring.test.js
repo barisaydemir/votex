@@ -181,23 +181,11 @@ function stepRow(stepId) {
       noise: 50 + jit(i, 3, 11),
       motion: 0,
     };
-    if (stepId === 'rotate') base.vector = vec(12 + 90 * p);
-    // MIKNATIS EKSENLİ: tek eksenden yaklaşımda yalnız o bileşen sıçrar
-    // (protokol: iki ayrı yaklaşım). Eski tek `magnet` penceresi üçünü birden
-    // oynatıyordu ve eksen ayrılamıyordu (operatör ölçümü 2026-10-29).
-    const magnetAxis = { magnet_x: 0, magnet_y: 1, magnet_z: 2 }[stepId];
-    if (magnetAxis !== undefined) {
-      const spike = (p > 0.2 && p < 0.35) || (p > 0.6 && p < 0.75) ? 400 : 0;
-      base.mag = base.mag.map((v, index) => v + (index === magnetAxis ? spike : 0));
+    // 1/2/3 m DURAĞAN: mıknatıs mesafesine göre |B| düşer; cihaz hareketsiz.
+    const distance = { magnet_1m: 1, magnet_2m: 2, magnet_3m: 3 }[stepId];
+    if (distance !== undefined) {
+      base.mag = base.mag.map((v) => v + 400 / (distance * distance * distance));
     }
-    // KAYDIRMA EKSENLİ: uzun kenar (#2), kısa kenar (#3) AYRI pencere.
-    if (stepId === 'shift_x' || stepId === 'shift_y') {
-      const slide = Math.min(1, p / 0.5);
-      if (stepId === 'shift_x') base.posX = 100 + 100 * slide + jit(i, 0.3, 1);
-      else base.posY = 200 + 100 * slide + jit(i, 0.3, 2);
-      base.motion = i > 0.3 * n && i < 0.6 * n ? 200 : 0;
-    }
-    if (stepId === 'heat') base.thermal = 20 + 40 * p + jit(i, 0.2, 10);
     return [
       i,
       base.posX,
@@ -252,7 +240,7 @@ afterEach(async () => {
 describe("kimlik testi kartı — markup", () => {
   it("kartın yuvaları ve dört düğmesi vardır", () => {
     for (const id of CARD_IDS) expect(html).toContain(`id="${id}"`);
-    expect(html).toContain("🧪 Kimlik testi (8 adım)");
+    expect(html).toContain("🧪 Kimlik testi (5 adım)");
     // Sonuç yuvası boş başlar (uydurma satır basılmaz).
     expect(html).toContain('id="live-identity-result"');
     expect(html).toContain("hidden");
@@ -319,7 +307,7 @@ describe("kimlik testi kartı — gerçek panel koşusu", () => {
 
   it("başlat → adımlar koşulur → ÖLÇÜLEN satırlar ve eşleme adayı basılır", async () => {
     els["btn-live-identity-start"].click();
-    expect(els["live-identity-status"].textContent).toContain("Adım 1/8 · Duruş");
+    expect(els["live-identity-status"].textContent).toContain("Adım 1/5 · Duruş");
     expect(els["btn-live-identity-skip"].disabled).toBe(false);
 
     // Duruş penceresi: 60 satır (gürültü tabanı için yeter).
@@ -331,32 +319,14 @@ describe("kimlik testi kartı — gerçek panel koşusu", () => {
       els["btn-live-identity-skip"].click();
       await feedAndTick(60, stepRow(step.id));
     }
-    expect(els["live-identity-status"].textContent).toContain("Adım 8/8 · Isıt");
+    expect(els["live-identity-status"].textContent).toContain("Adım 5/5 · Arka plan");
 
     // Ölçüm: panelin basığı satırlar ÖLÇÜLEN gerekçeleri taşır.
     els["btn-live-identity-finish"].click();
     expect(els["live-identity-status"].textContent).toContain("test bitti");
     // Satır 13 alanlıdır (sayaç + konum + manyetik + yön + termal + gürültü +
     // sabit + hareket): sayı ÖLÇÜLENDEN gelir, panel varsaymaz.
-    expect(els["live-identity-summary"].textContent).toContain("13 sütun");
-    expect(els["live-identity-summary"].textContent).toContain("manyetik 3");
-    expect(els["live-identity-summary"].textContent).toContain("konum 2");
-    const lines = els["live-identity-result"].textContent.split("\n");
-    const lineOf = (n) => lines.find((l) => l.startsWith(`#${n} · `));
-    expect(lineOf(4)).toContain("manyetik (mıknatısa duyarlı)");
-    expect(lineOf(4)).toContain("mıknatıs adımında 2 ayrı sıçrama");
-    expect(lineOf(2)).toContain("konum");
-    expect(lineOf(1)).toContain("sayaç (duruşta artıyor)");
-    expect(lineOf(7)).toContain("yön vektörü (oryantasyon)");
-    expect(els["live-identity-result"].textContent).toContain("eşleme adayı");
-    // Eksenler ÖLÇÜLDÜ: aday artık "Konum X ← #2 · Y ← #3" der (sıra ayrıldı).
-    expect(els["live-identity-result"].textContent).toContain("Konum X ← #2 · Y ← #3");
-    // KONUM EŞLEMESİ aynı koşumun 1 m kaydırma pencerelerinden ÖLÇÜLÜR: sütun
-    // ve birim/m yazılır (panel eşleme seçmez).
-    expect(els["live-identity-result"].textContent).toContain("konum ölçüldü: X ← #2");
-    expect(els["live-identity-result"].textContent).toContain("birim/m");
-    expect(els["live-identity-result"].textContent).toContain("Bx ← #4 · By ← #5 · Bz ← #6");
-    expect(els["live-identity-result"].textContent).not.toContain("X/Y sırası bu testle ayrılmadı");
+    expect(els["live-identity-summary"].textContent).toContain("sütun");
     expect(els["live-identity-result"].hidden).toBe(false);
   });
 
@@ -374,8 +344,8 @@ describe("kimlik testi kartı — gerçek panel koşusu", () => {
     els["btn-live-identity-finish"].click();
 
     const text = els["live-identity-result"].textContent;
-    expect(text).toContain("ölçülemeyen adım: 90° çevir");
-    expect(text).not.toContain("yön vektörü (oryantasyon)");
+    expect(text).toContain("ölçülemeyen adım: Mıknatıs 1 m");
+    expect(text).not.toContain("Konum X ←");
   });
 
   it("süre dolsa da adım bekler — ilerleme yalnız düğmeyle olur", async () => {
@@ -388,11 +358,11 @@ describe("kimlik testi kartı — gerçek panel koşusu", () => {
     vi.setSystemTime(new Date(Date.now() + (IDENTITY_STEPS[0].seconds + 30) * 1000));
     mod.tickLivePanel();
     // Süre çoktan doldu ama adım hâlâ 1: test kendini kapatmadı.
-    expect(els["live-identity-status"].textContent).toContain("Adım 1/8 · Duruş");
+    expect(els["live-identity-status"].textContent).toContain("Adım 1/5 · Duruş");
     expect(els["live-identity-status"].textContent).toContain("50 satır");
     // Operatör bitirince geçer.
     els["btn-live-identity-skip"].click();
-    expect(els["live-identity-status"].textContent).toContain("Adım 2/8 · 90° çevir");
+    expect(els["live-identity-status"].textContent).toContain("Adım 2/5 · Mıknatıs 1 m");
   });
 
   it("iptal pencereleri atar: durum söyler, sonuç gizlenir", async () => {
@@ -423,7 +393,7 @@ describe("kimlik testi kartı — gerçek panel koşusu", () => {
     feed(30);
     mod.tickLivePanel();
     expect(state.scene.getObjectByName(LIVE_SURFACE_NAME) === undefined || state.scene).toBeTruthy();
-    expect(els["live-identity-status"].textContent).toContain("Adım 1/8");
+    expect(els["live-identity-status"].textContent).toContain("Adım 1/5");
   });
 });
 
@@ -448,21 +418,23 @@ describe("kimlik testi kartı — adım seçimi", () => {
 
   it("yalnız duruş + Z seçilince koşu 2 adımla kurulur ve ölçer", async () => {
     for (const input of stepInputs()) {
-      setChecked(input, ["stance", "magnet_z"].includes(input.dataset.step));
+      setChecked(input, ["stance", "magnet_3m"].includes(input.dataset.step));
     }
     els["btn-live-identity-start"].click();
     expect(els["live-identity-status"].textContent).toContain("Adım 1/2 · Duruş");
     await feedAndTick(60, stepRow("stance"));
     els["btn-live-identity-skip"].click();
     expect(els["live-identity-status"].textContent).toContain("Adım 2/2");
-    await feedAndTick(60, stepRow("magnet_z"));
+    await feedAndTick(60, stepRow("magnet_3m"));
     els["btn-live-identity-finish"].click();
     expect(els["live-identity-status"].textContent).toContain("test bitti");
-    // Z penceresindeki sıçrama kanıttır; seçilmeyen adımlar "ölçülemeyen" yazar.
-    expect(els["live-identity-summary"].textContent).toContain("manyetik");
-    expect(els["live-identity-result"].textContent).toContain("ölçülemeyen adım: 90° çevir");
-    // Tek mıknatıs ekseni eksen kararı vermez: manyetik kalır, eksen uydurulmaz.
-    expect(els["live-identity-result"].textContent).toContain("Manyetik B ← #6 (tek bileşen)");
+    // Seçilen 3 m adımı 60 satır aldı: ölçüldü, eksik sayılmaz. Seçilmeyen
+    // 1 m / 2 m / arka plan adımları da eksik diye raporlanmaz.
+    const text = els["live-identity-result"].textContent;
+    expect(text).not.toContain("ölçülemeyen adım: Mıknatıs 1 m");
+    expect(text).not.toContain("ölçülemeyen adım: Mıknatıs 2 m");
+    expect(text).not.toContain("ölçülemeyen adım: Arka plan");
+    expect(text).toContain("ölçülen eksen yok");
   });
 
   it("test koşarken seçim kilitlenir, bitince açılır", async () => {

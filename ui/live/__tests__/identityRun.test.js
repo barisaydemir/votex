@@ -94,7 +94,7 @@ describe("identityRun — zamanlama", () => {
     startIdentityRun(run, 0);
     const first = advanceIdentityRun(run, IDENTITY_STEPS[0].seconds * 1000);
     expect(first).toMatchObject({ changed: true, finished: false });
-    expect(first.step.id).toBe("rotate");
+    expect(first.step.id).toBe("magnet_1m");
     // Yeni adımın süresi sıfırdan: hemen bitmez.
     expect(advanceIdentityRun(run, IDENTITY_STEPS[0].seconds * 1000 + 500).changed).toBe(false);
   });
@@ -113,7 +113,7 @@ describe("identityRun — zamanlama", () => {
     expect(run.result.measured).toBe(true);
     // Ölçüm pencereleri adım başına AYRI tutulur (karışmaz).
     expect(run.result.steps.map((s) => s.id)).toEqual([
-      "stance", "rotate", "magnet_x", "magnet_y", "magnet_z", "shift_x", "shift_y", "heat",
+      "stance", "magnet_1m", "magnet_2m", "magnet_3m", "background",
     ]);
   });
 
@@ -144,10 +144,10 @@ describe("identityRun — durum satırı", () => {
     const run = createIdentityRun();
     const status = identityRunStatus(run, 0);
     expect(status.text).toBe(RUN_IDLE_TEXT);
-    expect(status.note).toContain("8 adım");
+    expect(status.note).toContain("5 adım");
     expect(status.note).toContain(`${identityRunTotalSeconds()} s`);
-    // 15 + 12 + 12+12+12 + 15+15 + 20 = 113 s (eksenli protokol).
-    expect(identityRunTotalSeconds()).toBe(113);
+    // 15 (duruş) + 10 + 10 + 10 (1/2/3 m) + 10 (arka plan) = 55 s.
+    expect(identityRunTotalSeconds()).toBe(55);
   });
 
   it("aktif durum adım/süre/satır sayısını ÖLÇÜM modülünden yazar", () => {
@@ -160,7 +160,7 @@ describe("identityRun — durum satırı", () => {
     expect(status.elapsedSec).toBeCloseTo(6.4, 6);
     expect(status.remainingSec).toBeCloseTo(8.6, 6);
     expect(status.samples).toBe(143);
-    expect(status.text).toBe("Adım 1/8 · Duruş · 6,4/15 s · 143 satır");
+    expect(status.text).toBe("Adım 1/5 · Duruş · 6,4/15 s · 143 satır");
     expect(status.note).toBe(IDENTITY_STEPS[0].instruction);
   });
 

@@ -32,7 +32,7 @@
  *
  * "Sabit büyüklüklü olmamak" tek başına YETMEZ (0.4.487 ölçümü): bu cihazın
  * kayıtlarında 66 çiftin 42–52'si CV eşiğini geçiyordu ama hiçbiri ilerlemiyor
- * (en yüksek net/yol oranı 0,013); ölü `#11` ya da gürültülü `#10` CV'yi
+ * (en yüksek net/yol oranı 0,013); ölü `#11` ya da gürültülü (anlamı kanıtlanmamış) `#10` CV'yi
  * şişirip "sabit değil" hükmü doğuruyordu. Kapı artık yürüyüş izini de ister.
  *
  * "Sabit büyüklük" tek başına yetmez: cihaz hareketsizken çift de sabittir, ama
@@ -276,10 +276,11 @@ export function positionSourceShortText(evidence) {
  * noktalar üretilir — ama YANLIŞ İDDİA metinde kapatılır:
  *
  *   - künye sebebi yazar (`positionNote` = `positionSourceText`),
- *   - 2B cetvel ölçek metresini iddia etmez (`planCompassText(..., {scaleClaim:false})`).
+ *   - 2B cetvel ölçek metresini GÖSTERİR (operatör kararı, 2026-11-17: "metre
+ *     olarak gösterilemez" engeli kaldırıldı; `scaleClaim` her zaman `true`).
  *
- * Karar TEK yerde: `drawPoints` her zaman `true` (nokta silmek ölçümü görünmez
- * yapıyordu); `scaleClaim` ise yalnız ÖLÇÜLMÜŞ konumda `true`.
+ * Karar TEK yerde: `drawPoints` ve `scaleClaim` her zaman `true`; reddedilen
+ * konumda yalnız künye sebebi yazılır.
  *
  * @param {ReturnType<typeof positionPairEvidence>|null} evidence
  * @returns {{drawPoints:boolean, note:string, shortNote:string, scaleClaim:boolean}}
@@ -290,7 +291,7 @@ export function positionDrawPolicy(evidence) {
     drawPoints: true,
     note: rejected ? positionSourceText(evidence) : "",
     shortNote: rejected ? positionSourceShortText(evidence) : "",
-    scaleClaim: !rejected,
+    scaleClaim: true,
   };
 }
 

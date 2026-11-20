@@ -16,12 +16,17 @@ import {
   RELAY_ASSET_PATH,
   RELAY_GZIP_MIN_BYTES,
   RELAY_MAX_POINTS,
+  RELAY_TOKEN_HEADER,
+  createPairing,
   encodeRelayBody,
   handleRelayRequest,
   isCompressibleType,
   isLoopback,
   relayAssetType,
   relayCacheControl,
+  RELAY_PAIRING_REFRESH_PATH,
+  RELAY_PAIRING_REVOKE_PATH,
+  pairWithPin,
   relayDistReader,
   sanitiseSnapshot,
   shouldGzip,
@@ -228,7 +233,11 @@ describe("sıkıştırma ve önbellek", () => {
 });
 
 describe("handleRelayRequest", () => {
-  const store = () => ({ snapshot: null });
+  const store = () => {
+    const pairing = createPairing();
+    const token = pairWithPin(pairing, pairing.pin).token;
+    return { snapshot: null, pairing, token };
+  };
   const body = JSON.stringify(payload([{ x: 2, y: 3, magnetic: 77 }]));
 
   it("geri döngüden gelen yayını kabul eder ve anlık görüntüyü saklar", () => {
@@ -261,19 +270,101 @@ describe("handleRelayRequest", () => {
     }).status).toBe(422);
   });
 
-  it("okuma ucu ağa açıktır ve yayın yokken de geçerli JSON döner", () => {
+  it("eşleşmiş cihaz okuma ucundan boş/dolu geçerli JSON alır", () => {
     const s = store();
-    const empty = handleRelayRequest({ method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s });
+    const headers = { [RELAY_TOKEN_HEADER]: s.token };
+    const denied = handleRelayRequest({ method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s });
+    expect(denied.status).toBe(401);
+    expect(JSON.parse(denied.body).pairingRequired).toBe(true);
+    const empty = handleRelayRequest({ method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s, headers });
     expect(empty.status).toBe(200);
     expect(JSON.parse(empty.body).empty).toBe(true);
     handleRelayRequest({ method: "POST", url: "/publish", remoteAddress: "127.0.0.1", body, store: s });
-    const filled = handleRelayRequest({ method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s });
+    const filled = handleRelayRequest({ method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s, headers });
     expect(JSON.parse(filled.body).points).toHaveLength(1);
+  });
+
+  it("okuma GERÇEK YAŞ ve artan revizyon taşır (eski snapshot tazelenmez)", () => {
+    const s = store();
+    let now = 1000;
+    const body = JSON.stringify(payload([{ x: 2, y: 3, magnetic: 77 }]));
+    handleRelayRequest({
+      method: "POST", url: "/publish", remoteAddress: "127.0.0.1", body, store: s, now: () => now,
+    });
+    const headers = { [RELAY_TOKEN_HEADER]: s.token };
+    const first = JSON.parse(handleRelayRequest({
+      method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s, now: () => now + 7000, headers,
+    }).body);
+    expect(first.revision).toBe(1);
+    expect(first.ageMs).toBe(7000);
+    now += 1000;
+    handleRelayRequest({
+      method: "POST", url: "/publish", remoteAddress: "127.0.0.1", body, store: s, now: () => now,
+    });
+    const second = JSON.parse(handleRelayRequest({
+      method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s, now: () => now + 1000, headers,
+    }).body);
+    expect(second.revision).toBe(2);
+    expect(second.ageMs).toBe(1000);
   });
 
   it("CORS başlıkları ve OPTIONS vardır (tarayıcı okuması için)", () => {
     const out = handleRelayRequest({ method: "OPTIONS", url: "/snapshot", store: store() });
     expect(out.status).toBe(204);
     expect(out.headers["Access-Control-Allow-Origin"]).toBe("*");
+  });
+
+  it("PIN yenileme cihazları korur; iptal yalnız hedef token'ı düşürür", () => {
+    const s = store();
+    const second = pairWithPin(s.pairing, s.pairing.pin);
+    expect(second.ok).toBe(true);
+    const before = JSON.parse(handleRelayRequest({
+      method: "GET", url: "/pairing", remoteAddress: "127.0.0.1", store: s,
+    }).body);
+    expect(before.devices).toHaveLength(2);
+    expect(before.devices[0].label).toBe("Tablet 1");
+    expect(JSON.stringify(before)).not.toContain(s.token);
+    const oldPin = before.pin;
+
+    const refreshed = handleRelayRequest({
+      method: "POST", url: RELAY_PAIRING_REFRESH_PATH, remoteAddress: "127.0.0.1", store: s,
+    });
+    expect(refreshed.status).toBe(200);
+    const after = JSON.parse(refreshed.body);
+    expect(after.pin).not.toBe(oldPin);
+    expect(after.devices.map((d) => d.id)).toEqual(before.devices.map((d) => d.id));
+    // Eski cihazlar PIN yenilemesinden sonra da okumaya devam eder.
+    expect(handleRelayRequest({
+      method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s,
+      headers: { [RELAY_TOKEN_HEADER]: s.token },
+    }).status).toBe(200);
+    expect(handleRelayRequest({
+      method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s,
+      headers: { [RELAY_TOKEN_HEADER]: second.token },
+    }).status).toBe(200);
+
+    const revoked = handleRelayRequest({
+      method: "POST", url: RELAY_PAIRING_REVOKE_PATH, remoteAddress: "127.0.0.1",
+      body: JSON.stringify({ id: before.devices[0].id }), store: s,
+    });
+    expect(revoked.status).toBe(200);
+    expect(JSON.parse(revoked.body).devices.map((d) => d.id)).toEqual([before.devices[1].id]);
+    // İptal edilen cihaz yeniden PIN ister; diğeri çalışmaya devam eder.
+    expect(handleRelayRequest({
+      method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s,
+      headers: { [RELAY_TOKEN_HEADER]: s.token },
+    }).status).toBe(401);
+    expect(handleRelayRequest({
+      method: "GET", url: "/snapshot", remoteAddress: "192.168.1.40", store: s,
+      headers: { [RELAY_TOKEN_HEADER]: second.token },
+    }).status).toBe(200);
+    // Yönetim uçları LAN'a kapalıdır.
+    expect(handleRelayRequest({
+      method: "POST", url: RELAY_PAIRING_REFRESH_PATH, remoteAddress: "192.168.1.40", store: s,
+    }).status).toBe(403);
+    expect(handleRelayRequest({
+      method: "POST", url: RELAY_PAIRING_REVOKE_PATH, remoteAddress: "192.168.1.40",
+      body: JSON.stringify({ id: before.devices[1].id }), store: s,
+    }).status).toBe(403);
   });
 });

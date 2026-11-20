@@ -1,25 +1,25 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.594",
-  "votexVersion": "0.4.594",
+  "version": "0.4.600",
+  "votexVersion": "0.4.600",
   "vpeVersion": "",
-  "releasedAt": "2026-11-17",
+  "releasedAt": "2026-11-19",
   "notes": [
-    "Kimlik testi 5 adım",
-    "Kimlik testi 5 adıma indi: duruş, 1 m, 2 m, 3 m, arka plan; döndürme ve X/Y/Z mıknatıs adımları kaldırıldı",
-    "Eski 8 adımlı çevrimdışı betik testleri (axisCalibration, columnClaim, deviceIdentityTest) kapsam dışı bırakıldı; betikler yerinde duruyor",
-    "VOTEX 0.4.594 Windows setup üretildi."
+    "Canlı 3D kanal ve analiz iyileştirmeleri",
+    "Canlı 3D analiz ritmi 1 s / 2,5 s / 5 s arasından seçilebilir; varsayılan 2,5 s.",
+    "Tek kanallı manyetik sinyal (|B|) kanal seçiminde eşlenebilir; adım ızgarası |B| değerini kullanır.",
+    "Analiz ızgarası hücre boyunu metre cinsinden sabitler; sıra ızgarası sütun sayısı ilk turdan sabit kalır, tespitler her turda yer değiştirmez."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "1a89b822e0082e7f3989251829728c008a7d0bc2",
+    "gitSha": "c287d557c62a4089d5f058d696379baa3f170ed9",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 157,
+    "dirtyCount": 210,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
@@ -30,23 +30,23 @@
       "M package-lock.json",
       "M package.json",
       "M reports/canli-bosluk/latest.md",
+      "M reports/canli-sinyal/sira-izgarasi.md",
       "M reports/cihaz-alanlari/latest.json",
       "M reports/cihaz-alanlari/latest.md",
+      "M reports/cihaz-kimlik/adim-testi-2026-10-29.md",
+      "M reports/cihaz-kimlik/cerceve-ve-birimler.md",
+      "M reports/cihaz-kimlik/eksen-kalibrasyonu.md",
+      "M reports/cihaz-kimlik/kolon-7-10.md",
+      "M reports/cihaz-kimlik/protokol.md",
+      "M reports/cihaz-veri-bicimi/latest.md",
       "M scripts/axisCalibration.mjs",
-      "M scripts/columnClaim.mjs",
-      "M scripts/deviceFieldAudit.mjs",
-      "M scripts/deviceFieldAudit.test.js",
-      "M scripts/e2e_live_depth_scale_page.js",
-      "M scripts/liveRelay.mjs",
-      "M scripts/liveRelay.test.js",
-      "M scripts/positionCalibration.mjs",
-      "M scripts/updatePostflight.mjs"
+      "M scripts/columnClaim.mjs"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.594",
+  "dtaVersion": "0.4.600",
   "dtaUi": {
-    "version": "0.4.594",
+    "version": "0.4.600",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

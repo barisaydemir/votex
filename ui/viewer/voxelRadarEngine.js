@@ -15,6 +15,7 @@ import {
   buildAnomalyOutlines,
   buildAnomalyPoints,
   buildDepthCloudData,
+  filterAnomaliesByDepthRange,
   frameExtent,
   measuredExtent,
   unknownAnomalyPositions,
@@ -55,6 +56,10 @@ export const VERTEX_SHADER = `
   uniform float uPointSize;
   uniform float uThreshold;
   uniform float uZSlice;
+  // SAHA dilim aralığı: uSliceTo > uSliceFrom ise yalnız [from,to] çizilir.
+  // 0/0 = kapalı; masaüstü slicer'ın ±1.2 m davranışı aynen korunur.
+  uniform float uSliceFrom;
+  uniform float uSliceTo;
   uniform float uMode; // 0: pointcloud, 1: volumetric, 2: slicer
   uniform float uTime;
   uniform float uDepthScale; // ÖLÇÜLEN en derin nokta (m)
@@ -82,8 +87,14 @@ export const VERTEX_SHADER = `
       vVisible = 0.0;
     }
 
-    // Kesit Analiz Modu (Slicer): Sadece kesit düzlemine yakın 1.2m dilimi göster
-    if (uMode > 1.5) {
+    // SAHA dilim aralığı: seçilen bandın DIŞINDA kalan ölçüm çizilmez.
+    // Aralık kapalıysa masaüstü Kesit Analiz davranışı (uZSlice ±1.2 m) korunur.
+    if (uSliceTo > uSliceFrom) {
+      if (depthMeters < uSliceFrom || depthMeters > uSliceTo) {
+        vVisible = 0.0;
+      }
+    } else if (uMode > 1.5) {
+      // Kesit Analiz Modu (Slicer): Sadece kesit düzlemine yakın 1.2m dilimi göster
       float distToSlice = abs(depthMeters - uZSlice);
       if (distToSlice > 1.2) {
         vVisible = 0.0;
@@ -447,6 +458,110 @@ export function buildEnvironmentHelpers(frameW, frameH, frameD, options = {}) {
   return group;
 }
 
+/** Saha dilimi aralığı: 0/0 veya ters aralık = süzgeç yok. */
+function sliceRange(fromM, toM) {
+  const from = Math.max(0, Number(fromM) || 0);
+  const to = Math.max(0, Number(toM) || 0);
+  return to > from ? { fromM: from, toM: to } : null;
+}
+
+/** Katmandaki adlı tespit görselini kaldır (geometri/malzeme sızdırmadan). */
+function removeAnomalyVisual(layer, name) {
+  const obj = layer?.getObjectByName?.(name);
+  if (!obj) return;
+  disposeObject(obj);
+  obj.parent?.remove(obj);
+}
+
+/**
+ * Tespit görsellerini kur/yenile: nokta, ayak izi + derinlik çubuğu ve
+ * "?" etiketi. `range` verilirse üçü de aynı ölçülen derinliğe süzülür.
+ *
+ * Ayrı yardımcı çünkü saha dilimi değişince yalnız bu katman tazelenir;
+ * derinlik bulutu, kamera ve konum izi yeniden kurulmaz.
+ */
+function attachAnomalyVisuals(layer, anomalies, range, baseMaterial, pointSize) {
+  if (!layer) return null;
+  removeAnomalyVisual(layer, VOXEL_ANOMALY_NAME);
+  removeAnomalyVisual(layer, VOXEL_ANOMALY_OUTLINE_NAME);
+  removeAnomalyVisual(layer, VOXEL_UNKNOWN_LABEL_NAME);
+
+  const filtered = filterAnomaliesByDepthRange(anomalies, range);
+  const anomalyPoints = buildAnomalyPoints(filtered);
+  if (!baseMaterial || !anomalyPoints || anomalyPoints.count <= 0) return null;
+
+  const anomalyGeometry = new THREE.BufferGeometry();
+  anomalyGeometry.setAttribute("position", new THREE.BufferAttribute(anomalyPoints.positions, 3));
+  anomalyGeometry.setAttribute("aColor", new THREE.BufferAttribute(anomalyPoints.colors, 3));
+  anomalyGeometry.setAttribute("aIntensity", new THREE.BufferAttribute(anomalyPoints.intensities, 1));
+  anomalyGeometry.setAttribute("aFade", new THREE.BufferAttribute(anomalyPoints.fades, 1));
+  anomalyGeometry.userData = {
+    totalPoints: anomalyPoints.count,
+    kinds: anomalyPoints.kinds,
+  };
+  // `ShaderMaterial.clone()` uniform'ları zaten kopyalar — taban malzemenin
+  // nokta boyu/eşiği bozulmaz.
+  const anomalyMaterial = baseMaterial.clone();
+  anomalyMaterial.uniforms.uPointSize.value = pointSize * 1.9;
+  anomalyMaterial.uniforms.uThreshold.value = 0;
+  // Nesne işareti de derinliğe göre hafifçe küçülür/solar; ayak izi ve dikey
+  // çubuk tam ölçüyü taşır. Tam kapatma yakın/uzak işaretleri aynı boyutta
+  // gösteriyordu; tam açma sığ işareti fazla küçültür.
+  anomalyMaterial.uniforms.uDepthCue.value = 0.7;
+  const anomalyMesh = new THREE.Points(anomalyGeometry, anomalyMaterial);
+  anomalyMesh.name = VOXEL_ANOMALY_NAME;
+  layer.add(anomalyMesh);
+
+  // AYAK İZİ + DERİNLİK ÇUBUĞU: tespitin ÖLÇÜLEN widthM/lengthM kutusu ve
+  // derinliğe inen çubuk. Nokta "nerede", çizgi "ne kadar büyük/derin" der.
+  const outlines = buildAnomalyOutlines(filtered, range);
+  if (outlines.count > 0) {
+    const outlineGeometry = new THREE.BufferGeometry();
+    outlineGeometry.setAttribute("position", new THREE.BufferAttribute(outlines.positions, 3));
+    outlineGeometry.setAttribute("color", new THREE.BufferAttribute(outlines.colors, 3));
+    outlineGeometry.userData = { totalPoints: outlines.count };
+    const outlineMesh = new THREE.LineSegments(
+      outlineGeometry,
+      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }),
+    );
+    outlineMesh.name = VOXEL_ANOMALY_OUTLINE_NAME;
+    layer.add(outlineMesh);
+  }
+
+  // SINIF BELİRSİZ: kutu yok ("sınıf ölçüldü" demek olurdu); noktanın üstünde
+  // küçük bir "?" etiketi. Etiket yalnız simetri ölçülemediğinde doğar.
+  const unknown = unknownAnomalyPositions(filtered);
+  if (unknown.length > 0) {
+    const labelGroup = new THREE.Group();
+    labelGroup.name = VOXEL_UNKNOWN_LABEL_NAME;
+    const sprite = makeQuestionSprite();
+    if (sprite) {
+      for (const point of unknown) {
+        const clone = sprite.clone();
+        clone.position.set(point.x, point.y + 0.65, point.z);
+        labelGroup.add(clone);
+      }
+    }
+    if (labelGroup.children.length > 0) layer.add(labelGroup);
+  }
+  return { count: anomalyPoints.count, outlines: outlines.count };
+}
+
+/** Saha dilimi değişince YALNIZ tespit katmanını yeniden kur. */
+function refreshAnomalyVisuals(layer) {
+  const options = layer?.userData?.options;
+  const baseMaterial = layer?.getObjectByName?.(VOXEL_POINTS_NAME)?.material;
+  if (!options || !baseMaterial) return false;
+  attachAnomalyVisuals(
+    layer,
+    options.anomalies || [],
+    sliceRange(options.sliceFrom, options.sliceTo),
+    baseMaterial,
+    Number(options.pointSize) || 3.2,
+  );
+  return true;
+}
+
 // ── Modül İçi Tekil Referanslar ──────────────────────────────
 let _voxelLayer = null;
 let _pointMesh = null;
@@ -483,6 +598,8 @@ export function addVoxelRadar(options = {}) {
     renderMode: options.renderMode || state.voxelRadarMode || VOXEL_MODES.POINTCLOUD,
     threshold: options.threshold !== undefined ? options.threshold : (state.voxelRadarThreshold ?? 0.22),
     zSlice: options.zSlice !== undefined ? options.zSlice : (state.voxelRadarZSlice ?? 0.0),
+    sliceFrom: options.sliceFrom !== undefined ? options.sliceFrom : (state.voxelRadarSliceFrom ?? 0.0),
+    sliceTo: options.sliceTo !== undefined ? options.sliceTo : (state.voxelRadarSliceTo ?? 0.0),
     pointSize: options.pointSize !== undefined ? options.pointSize : (state.voxelRadarPointSize ?? 3.2),
     opacity: options.opacity !== undefined ? options.opacity : (state.voxelRadarOpacity ?? 0.85),
     interpolation: options.interpolation !== false,
@@ -543,7 +660,6 @@ export function addVoxelRadar(options = {}) {
   //    live → ölçülen derinlik hücreleri (uydurma yok, hücre yoksa nokta yok)
   //    sim/legacy → eski hacim yolları (eğitim/asimilasyon)
   let geometry;
-  let anomalyPoints = null;
   if (merged.source === "live") {
     // HARİTA ÖLÇÜSÜ YETKİLİ ÇERÇEVEDEN: canlı 3B/2B/radar AYNI sayıyı gösterir.
     // Hücre yayılımı + pay kullanılsaydı radar 10,8 × 2,0 m yerine ~11,8 × 3,0 m
@@ -562,8 +678,6 @@ export function addVoxelRadar(options = {}) {
     merged.frameHeight = cloud.lengthM;
     merged.frameDepth = Math.max(2, cloud.peakDepthM || DEFAULT_FRAME.DEPTH * 0.5);
     geometry = buildLiveDepthGeometry(cloud);
-    // TESPİTLER (boşluk / metal) haritanın İÇİNE renkli işaret olarak konur.
-    anomalyPoints = buildAnomalyPoints(merged.anomalies || []);
   } else {
     geometry = buildVoxelGeometry(merged);
   }
@@ -575,6 +689,8 @@ export function addVoxelRadar(options = {}) {
       uPointSize: { value: merged.pointSize },
       uThreshold: { value: merged.threshold },
       uZSlice: { value: merged.zSlice },
+      uSliceFrom: { value: merged.sliceFrom },
+      uSliceTo: { value: merged.sliceTo },
       uMode: { value: modeVal },
       uOpacity: { value: merged.opacity },
       uTime: { value: 0.0 },
@@ -593,63 +709,17 @@ export function addVoxelRadar(options = {}) {
   _pointMesh.name = VOXEL_POINTS_NAME;
   _voxelLayer.add(_pointMesh);
 
-  // Anomali işaretleri AYRI nokta katmanı: aynı shader, daha büyük nokta ve
-  // tür rengi (boşluk camgöbeği / metal kırmızı). Yalnız ÖLÇÜLMÜŞ tespitler.
-  if (anomalyPoints && anomalyPoints.count > 0) {
-    const anomalyGeometry = new THREE.BufferGeometry();
-    anomalyGeometry.setAttribute("position", new THREE.BufferAttribute(anomalyPoints.positions, 3));
-    anomalyGeometry.setAttribute("aColor", new THREE.BufferAttribute(anomalyPoints.colors, 3));
-    anomalyGeometry.setAttribute("aIntensity", new THREE.BufferAttribute(anomalyPoints.intensities, 1));
-    anomalyGeometry.setAttribute("aFade", new THREE.BufferAttribute(anomalyPoints.fades, 1));
-    anomalyGeometry.userData = {
-      totalPoints: anomalyPoints.count,
-      kinds: anomalyPoints.kinds,
-    };
-    // `ShaderMaterial.clone()` uniform'ları zaten kopyalar — taban malzemenin
-    // nokta boyu/eşiği bozulmaz.
-    const anomalyMaterial = material.clone();
-    anomalyMaterial.uniforms.uPointSize.value = merged.pointSize * 1.9;
-    anomalyMaterial.uniforms.uThreshold.value = 0;
-    // Nesne işareti de derinliğe göre hafifçe küçülür/solar; ayak izi ve dikey
-    // çubuk tam ölçüyü taşır. Tam kapatma yakın/uzak işaretleri aynı boyutta
-    // gösteriyordu; tam açma sığ işareti fazla küçültür.
-    anomalyMaterial.uniforms.uDepthCue.value = 0.7;
-    const anomalyMesh = new THREE.Points(anomalyGeometry, anomalyMaterial);
-    anomalyMesh.name = VOXEL_ANOMALY_NAME;
-    _voxelLayer.add(anomalyMesh);
-
-    // AYAK İZİ + DERİNLİK ÇUBUĞU: tespitin ÖLÇÜLEN widthM/lengthM kutusu ve
-    // derinliğe inen çubuk. Nokta "nerede", çizgi "ne kadar büyük/derin" der.
-    const outlines = buildAnomalyOutlines(merged.anomalies || []);
-    if (outlines.count > 0) {
-      const outlineGeometry = new THREE.BufferGeometry();
-      outlineGeometry.setAttribute("position", new THREE.BufferAttribute(outlines.positions, 3));
-      outlineGeometry.setAttribute("color", new THREE.BufferAttribute(outlines.colors, 3));
-      outlineGeometry.userData = { totalPoints: outlines.count };
-      const outlineMesh = new THREE.LineSegments(
-        outlineGeometry,
-        new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }),
-      );
-      outlineMesh.name = VOXEL_ANOMALY_OUTLINE_NAME;
-      _voxelLayer.add(outlineMesh);
-    }
-
-    // SINIF BELİRSİZ: kutu yok ("sınıf ölçüldü" demek olurdu); noktanın üstünde
-    // küçük bir "?" etiketi. Etiket yalnız simetri ölçülemediğinde doğar.
-    const unknown = unknownAnomalyPositions(merged.anomalies || []);
-    if (unknown.length > 0) {
-      const labelGroup = new THREE.Group();
-      labelGroup.name = VOXEL_UNKNOWN_LABEL_NAME;
-      const sprite = makeQuestionSprite();
-      if (sprite) {
-        for (const point of unknown) {
-          const clone = sprite.clone();
-          clone.position.set(point.x, point.y + 0.65, point.z);
-          labelGroup.add(clone);
-        }
-      }
-      if (labelGroup.children.length > 0) _voxelLayer.add(labelGroup);
-    }
+  // TESPİT KATMANI (nokta + ayak izi + derinlik çubuğu + "?"): tek yardımcı.
+  // Saha dilimi seçiliyse üçü DE aynı aralıktan süzülür; aralık dışındaki
+  // çizgiler şader'ın kapsamadığı LineSegments katmanında kalamaz.
+  if (merged.source === "live") {
+    attachAnomalyVisuals(
+      _voxelLayer,
+      merged.anomalies || [],
+      sliceRange(merged.sliceFrom, merged.sliceTo),
+      material,
+      merged.pointSize,
+    );
   }
 
   // METRİK ZEMİN IZGARASI: 1 m aralıklı referans. Yalnız ÖLÇÜM varken çizilir
@@ -932,6 +1002,7 @@ export function toggleVoxelRadar(options = {}) {
 export function updateVoxelRadarUniforms(changes = {}) {
   if (!_pointMesh?.material?.uniforms) return;
   const u = _pointMesh.material.uniforms;
+  let sliceChanged = false;
 
   if (changes.threshold !== undefined) {
     u.uThreshold.value = Number(changes.threshold);
@@ -942,6 +1013,29 @@ export function updateVoxelRadarUniforms(changes = {}) {
     state.voxelRadarZSlice = u.uZSlice.value;
     const slicer = _voxelLayer?.getObjectByName(VOXEL_SLICER_PLANE_NAME);
     if (slicer) slicer.position.y = -u.uZSlice.value;
+  }
+  if (changes.sliceFrom !== undefined) {
+    const from = Math.max(0, Number(changes.sliceFrom) || 0);
+    u.uSliceFrom.value = from;
+    state.voxelRadarSliceFrom = from;
+    sliceChanged = true;
+  }
+  if (changes.sliceTo !== undefined) {
+    const to = Math.max(0, Number(changes.sliceTo) || 0);
+    u.uSliceTo.value = to;
+    state.voxelRadarSliceTo = to;
+    sliceChanged = true;
+  }
+  // AYAK İZİ + DERİNLİK ÇUBUĞU: LineSegments şader'dan geçmez. Dilim aralığı
+  // değişince tespit katmanı aynı süzgeçle yeniden kurulur; aralık dışındaki
+  // hat kalmaz. Nokta/çubuk/etiket birlikte tazelenir (ayrı kural yok).
+  if (sliceChanged && _voxelLayer) {
+    const options = _voxelLayer.userData?.options;
+    if (options) {
+      options.sliceFrom = u.uSliceFrom.value;
+      options.sliceTo = u.uSliceTo.value;
+    }
+    refreshAnomalyVisuals(_voxelLayer);
   }
   if (changes.pointSize !== undefined) {
     u.uPointSize.value = Number(changes.pointSize);

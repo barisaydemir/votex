@@ -148,6 +148,59 @@ describe('adsız cihaz: ölçülen davranıştan öneri', () => {
   });
 });
 
+describe('12 kanallı başlıksız akış: monitör imzası', () => {
+  /** Gerçek döküm sırası: #2/#3 eğim, #4–#6 eksen, #7–#9 yön, #10 manyetik |B|, #12 ham. */
+  function monitorLines(rows = 20) {
+    const lines = [];
+    for (let i = 0; i < rows; i += 1) {
+      const tiltX = 850 + Math.round(Math.sin(i * 0.4) * 20);
+      const tiltY = 600 + Math.round(Math.cos(i * 0.3) * 18);
+      const bx = i % 6 === 0 ? 240 : 5 + (i % 3);
+      const by = i % 6 === 0 ? -160 : 8 + (i % 2);
+      const bz = i % 6 === 0 ? 90 : -2 + (i % 4);
+      const hx = 80 + Math.round(Math.sin(i * 0.2) * 4);
+      const hy = -220 + Math.round(Math.cos(i * 0.2) * 5);
+      const hz = -60 + Math.round(Math.sin(i * 0.1) * 3);
+      lines.push([
+        -14 + (i % 3), tiltX, tiltY, bx, by, bz, hx, hy, hz,
+        160 + (i % 20), 0, 10 + (i % 7),
+      ].join(','));
+    }
+    return lines;
+  }
+
+  it('B üçlüsünü #4–#6 eksene, |B|\'yi #10\'a bağlar; #12 veri hattına girmez', () => {
+    const snap = snapshotOf(monitorLines());
+    const r = suggestFieldRoles({ fields: snap.fields, roles: {} });
+    expect(r.complete).toBe(true);
+    expect(r.roles).toEqual({
+      raw: '#1',
+      x_pos: '#2', y_pos: '#3', bx: '#4', by: '#5', bz: '#6', b_mag: '#10',
+      tilt_x: '#2', tilt_y: '#3',
+      heading_x: '#7', heading_y: '#8', heading_z: '#9',
+      constant: '#11',
+    });
+    expect(r.noteText).toContain('monitör imzası');
+    expect(r.noteText).toContain('Eğim');
+    expect(r.applyEnabled).toBe(true);
+  });
+
+  it('yanlış kayıtlı eşlemeyi (Bx #7, X #12) düzeltir', () => {
+    const snap = snapshotOf(monitorLines());
+    const r = suggestFieldRoles({
+      fields: snap.fields,
+      roles: { x_pos: '#12', y_pos: '#1', bx: '#7', by: '#8', bz: '#9', value: '#10', z_pos: '#3' },
+    });
+    expect(r.roles.bx).toBe('#4');
+    expect(r.roles.by).toBe('#5');
+    expect(r.roles.bz).toBe('#6');
+    expect(r.roles.x_pos).toBe('#2');
+    expect(r.roles.z_pos).toBeUndefined();
+    expect(r.noteText).toContain('Konum Z kaldırılacak');
+    expect(r.detailText).toContain('Manyetik Bx ← #4');
+  });
+});
+
 describe('kanıt yetmediğinde uydurmaz', () => {
   it('jenerik x,y,z,data: ölçüm değeri ayrılır, B üçlüsü tamamlanmaz', () => {
     const lines = ['x,y,z,data'];

@@ -83,6 +83,29 @@ export const NOMINAL_HEIGHT_M = {
 };
 
 /**
+ * Küçük ayak izli gövdenin gösterim yüksekliği sınırı.
+ *
+ * Yükseklik ÖLÇÜLMÜYOR; türe göre nominal değer veriliyor. Sabit 0,3 m taban,
+ * canlı ızgarada 0,1 × 0,3 m'lik bir tespiti 3 kat dikey bir sütuna çeviriyordu
+ * (operatör: "dik ve dar"). Bu yüzden gövdeler kısa ÖLÇÜLEN kenarın 1,5
+ * katından yüksek çizilmez; taban yine görünür kalır (0,12 m).
+ *
+ * 2026-11-17 (gerçek kayıt ölçümü): istisna KALDIRILDI — tünel/oda da aynı
+ * sınıra tabidir. 1 m geniş bir tünel 2 m yüksekliğiyle (h/kısa = 2) "dar ve
+ * dik" görünüyordu; kemer biçimi korunur, yükseklik ölçüyle orantılanır.
+ *
+ * Ölçülen `widthM`/`lengthM` DEĞİŞMEZ; bu yalnız gösterim yüksekliğidir.
+ * Tünel/oda gibi mimari biçimler kendi tür yüksekliğini korur.
+ */
+export const NOMINAL_HEIGHT_MIN_M = 0.12;
+export const NOMINAL_HEIGHT_ASPECT = 1.5;
+
+/** Kompakt gövde için kısa kenardan türeyen yükseklik tavanı. */
+function compactHeightCap(w, l) {
+  return Math.max(NOMINAL_HEIGHT_MIN_M, Math.min(w, l) * NOMINAL_HEIGHT_ASPECT);
+}
+
+/**
  * Gövde yüksekliği: ölçülen yükseklik varsa o, yoksa türe göre nominal.
  * @returns {{heightM:number, measured:boolean}}
  */
@@ -91,14 +114,18 @@ export function nominalHeightFor(shape, { heightM = null, widthM = null, lengthM
   if (Number.isFinite(given) && given > 0) return { heightM: given, measured: true };
   const w = Number(widthM) > 0 ? Number(widthM) : 1;
   const l = Number(lengthM) > 0 ? Number(lengthM) : w;
+  const cap = compactHeightCap(w, l);
   if (shape === "jar") {
     // Küp/pithos: gövde çapı kadar, hafif uzun boyun payı.
-    return { heightM: Math.min(0.95, Math.max(0.45, Math.max(w, l) * 1.05)), measured: false };
+    return { heightM: Math.min(0.95, Math.max(0.45, Math.max(w, l) * 1.05), cap), measured: false };
   }
   if (shape === "metal") {
-    return { heightM: Math.min(1.2, Math.max(0.3, Math.max(w, l) * 0.6)), measured: false };
+    return { heightM: Math.min(1.2, Math.max(NOMINAL_HEIGHT_MIN_M, Math.max(w, l) * 0.6), cap), measured: false };
   }
-  return { heightM: NOMINAL_HEIGHT_M[shape] ?? NOMINAL_HEIGHT_M.unknown, measured: false };
+  const nominal = NOMINAL_HEIGHT_M[shape] ?? NOMINAL_HEIGHT_M.unknown;
+  // TEK sınır: mimari biçim de kısa ölçülen kenarın 1,5 katını aşmaz. Yükseklik
+  // zaten ölçüm değil gösterimdir; sınır ölçüyü DEĞİŞTİRMEZ (en/boy aynen kalır).
+  return { heightM: Math.min(nominal, cap), measured: false };
 }
 
 /** Ölçülen kenar (m); okunamıyorsa en küçük obje kenarı. */
@@ -239,13 +266,16 @@ function buildTombRoom({ widthM, lengthM, heightM, material }) {
     { geo: new THREE.BoxGeometry(wall, h, l), x: -w / 2 + wall / 2, z: 0 },
     { geo: new THREE.BoxGeometry(wall, h, l), x: w / 2 - wall / 2, z: 0 },
   ];
+  // ÇAPA = GÖVDENİN MERKEZİ (2026-11-17): duvarlar `−h/2`de dururken odanın
+  // TAMAMI çapanın altında kalıyordu (aşağı sarkan gövde). Diğer tüm biçimler
+  // gibi merkezlenir → çapadan en fazla h/2 aşağı iner; ölçü değişmez.
   for (const spec of walls) {
     const mesh = new THREE.Mesh(spec.geo, material);
-    mesh.position.set(spec.x, -h / 2, spec.z);
+    mesh.position.set(spec.x, 0, spec.z);
     group.add(mesh);
   }
   const floor = new THREE.Mesh(new THREE.BoxGeometry(w, wall, l), material);
-  floor.position.y = -h + wall / 2;
+  floor.position.y = -h / 2 + wall / 2;
   group.add(floor);
   return group;
 }

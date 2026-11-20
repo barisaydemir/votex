@@ -112,7 +112,7 @@ export function buildReport({ calibration, applied, source, distanceM, generated
         ? "Ölçüm koştu ama kanıt eşlemeyi desteklemiyor; dosya yazılmadı."
         : "Ölçüm koşmadı (girdi eksik); dosya yazılmadı.",
       "",
-      "Sıra: canlı panelde **Kimlik testi (8 adım)** koş (duruş → … → **1 m kaydır X** → **1 m kaydır Y**) →",
+      "Not: yeni 5 adımlı kimlik testinde kaydırma adımı YOK; bu betik eski kaydırma kayıtlarını ister →",
       "**💾 Adım kayıtları** ile pencereleri yaz → `node scripts/positionCalibration.mjs --windows <dosya> --apply`.",
       "",
       "### Sınır",

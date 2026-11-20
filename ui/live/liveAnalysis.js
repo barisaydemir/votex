@@ -33,6 +33,8 @@ import { calculateSensitivityParameters, tieredStructureSets } from "../hybrid/s
 import {
   STALE_DETECTION_NOTE,
   depthSpanM,
+  depthUnitFromPosition,
+  depthUnitWord,
   formatObjectCounts,
   objectRows,
   objectSceneLabel,
@@ -40,6 +42,10 @@ import {
 import { nearestTarget, targetRange } from "../hybrid/targetRange.js";
 import { mergeNoteText, mergeVoids, mergedBodyText, symmetricProtrusions } from "./structureMerge.js";
 import { updateDetectionLedger } from "./liveDetectionLedger.js";
+import { updateDetectionTracker } from "./liveDetectionTrack.js";
+// KONUM KESTİRİMİ: iz kimliği/yaşı + ölçülen x/z geçmişi. Takip katmanını
+// DEĞİŞTİRMEZ; yalnız onun çıktısını tüketir (ayrı, saf modül).
+import { updatePositionEstimates } from "./livePositionEstimate.js";
 
 /**
  * Varsayılan hassasiyet (%) — HİBRİT panelinin varsayılanıyla AYNI.
@@ -188,6 +194,7 @@ export function liveAnalysisText({
   claimedArea = 0,
   mergeNote = "",
   ledgerNote = "",
+  depthUnit = "m",
 } = {}) {
   const total = Math.max(0, Math.floor(Number(cells) || 0));
   if (total === 0) {
@@ -206,8 +213,12 @@ export function liveAnalysisText({
   const massText = mass >= 1 ? ` · kanıt ${mass} hücre` : "";
   if (!counts) return `${head} — eşiği geçen yapı yok (ölçülen alan)`;
   const span = depthSpanM(list);
+  const unitWord = depthUnitWord(depthUnit);
+  // BİRİM İDDİASI: adım ızgarasında hücre tarama sırasıdır; "m" yazmak ölçü
+  // uydurur. Sayı aynı kalır, yalnız birimi söylenir.
+  const unitNote = depthUnit === "frame" ? "çerçeve birimi — metre değil; " : "";
   const range = span
-    ? ` · derinlik ${metres(span.min)}–${metres(span.max)} m (kalibrasyonsuz görünür derinlik — genlik + hücre geometrisi)`
+    ? ` · derinlik ${metres(span.min)}–${metres(span.max)} ${unitWord} (${unitNote}kalibrasyonsuz görünür derinlik — genlik + hücre geometrisi)`
     : "";
   // Birleşik gövde varsa künye onu da söyler (`structureMerge.mergeNoteText`).
   const merged = typeof mergeNote === "string" && mergeNote.includes("birleşik:") ? ` · ${mergeNote}` : "";
@@ -413,9 +424,26 @@ export function analyzeLiveCells({
   // Geri çekme penceresi (kare sayısı). Oynatma daha uzun verir; canlı
   // varsayılanı DEĞİŞTİRMEZ.
   ledgerRetractPasses = null,
+  // İZ KATMANI (isteğe bağlı): verilirse defterin yerine kare-kare takip
+  // kullanılır (`liveDetectionTrack`): iz kimliği/yaş/güven + konum-kanıt
+  // yakınlığı + onay penceresi. Defterle birlikte verilirse iz kazanır.
+  tracker = null,
+  trackConfirmHits = null,
+  trackMinVisiblePasses = null,
+  trackRetractPasses = null,
+  // KONUM KESTİRİMİ (isteğe bağlı): durum nesnesi verilirse iz geçmişinden
+  // çerçeveye göreli konum + belirsizlik üretilir. Durum MUTASYONA UĞRATILMAZ;
+  // çağıran `positionState`i bir sonraki tura taşır.
+  positionEstimator = null,
+  // "m" yalnız konum kanıtı metre ise; aksi hâlde çerçeve birimi.
+  positionUnit = null,
   from = null,
   unit = null,
   scale = null,
+  // ÇİZİM/LİSTE SIRASI (operatör seçimi): açıkken satırlar ÖLÇÜLEN ayak izi
+  // alanına göre büyük → orta → küçük sıralanır (`objectSizeOrder`, TEK kural).
+  // Kapalıyken bugünkü güç kademesi sırası aynen korunur.
+  sizeOrder = false,
 } = {}) {
   const resolvedFrame = normaliseFrame(frame, { fallbackM: 30 });
   const percent = Number.isFinite(Number(sensitivity))
@@ -435,8 +463,16 @@ export function analyzeLiveCells({
     detections: [],
     rows: [],
     total: 0,
-    // Defter turunda KORUNAN tespit sayısı (durum satırı özeti bunu okur).
+    // Defter/iz turunda KORUNAN tespit sayısı (durum satırı özeti bunu okur).
     keptCount: 0,
+    // İz katmanı çalıştıysa kısa notu ("N iz onay bekliyor" gibi).
+    trackNote: "",
+    // Konum kestirimleri: yalnız yeterli iz geçmişi varsa dolar; yoksa sebep.
+    positionEstimates: [],
+    positionState: null,
+    positionReason: "tespit yok",
+    positionUnit: depthUnitFromPosition(positionUnit),
+    depthUnit: depthUnitFromPosition(positionUnit),
     // Kanıt kütlesi (kaplanan hücre): tespit SAYISI kaba ızgarada yanlı
     // (`claimsAreaCells` gerekçesi) — künye karşılaştırmayı buradan okur.
     claimedArea: 0,
@@ -444,7 +480,46 @@ export function analyzeLiveCells({
     text: liveAnalysisText({ cells: list.length, parameters, sensitivity: percent }),
     rangeNote: liveRangeNoteText({ from, detections: [], unit, scale }),
   };
-  if (list.length === 0) return empty;
+  if (list.length === 0) {
+    // BOŞ TUR = "KANIT YOK", "NESNE YOK" DEĞİL. Eskiden burada erken dönülüyordu
+    // ve canlı akış bir turda hücre üretmezse iz defteri hiç çağrılmadan tüm
+    // tespitler anında siliniyordu (3B radar: "bulundu → kayboldu"). Boş turda
+    // iz/defter yalnız YAŞLANDIRILMADAN korunur; kapsama bilinmediği için eksik
+    // tur sayılmaz ve tespit sönmeye başlamaz.
+    const trackingUpdate = tracker
+      ? updateDetectionTracker(tracker, [], {
+        frame: resolvedFrame,
+        gridRes: res,
+        cells: [],
+        ...(Number.isFinite(Number(trackConfirmHits)) ? { confirmHits: Number(trackConfirmHits) } : {}),
+        ...(Number.isFinite(Number(trackMinVisiblePasses)) ? { minVisiblePasses: Number(trackMinVisiblePasses) } : {}),
+        ...(Number.isFinite(Number(trackRetractPasses)) ? { retractPasses: Number(trackRetractPasses) } : {}),
+      })
+      : null;
+    const ledgerUpdate = !trackingUpdate && ledger
+      ? updateDetectionLedger(ledger, [], {
+        frame: resolvedFrame,
+        gridRes: res,
+        cells: [],
+        ...(Number.isFinite(Number(ledgerRetractPasses)) ? { retractPasses: Number(ledgerRetractPasses) } : {}),
+      })
+      : null;
+    const held = trackingUpdate?.detections || ledgerUpdate?.detections || [];
+    if (held.length === 0) return empty;
+    const heldRows = objectRows(held, { bodies: [], sizeOrder: sizeOrder === true });
+    return {
+      ...empty,
+      detections: held,
+      rows: heldRows.rows,
+      total: heldRows.total,
+      keptCount: trackingUpdate?.kept ?? ledgerUpdate?.kept ?? 0,
+      ledgerNote: trackingUpdate?.note || ledgerUpdate?.note || "",
+      trackNote: trackingUpdate?.note ?? "",
+      // Hücre yok ama elde iz var: satır "çizilmiş hücre yok" derken listeyi
+      // boş göstermesin; korunan tespit sayısı açıkça yazılır.
+      text: `${empty.text} · ${held.length} tespit ${STALE_DETECTION_NOTE}`,
+    };
+  }
 
   // Yüzeyin kullandığı gösterim aralığı (aynı veri, aynı ölçek).
   const ntRange = robustDisplayRange(list.map((cell) => Number(cell.magnetic ?? cell.nT)));
@@ -479,8 +554,13 @@ export function analyzeLiveCells({
   });
   // TEK kesim noktası: hassasiyet yüzdesi adayları süzer (ONAYLI muaf).
   const { kept } = tieredStructureSets(detections, percent);
+  // DERİNLİK BİRİMİ (tek karar): metre yalnız konum kanıtı metreyse. Adım
+  // ızgarasında hücre tarama sırasıdır; derinlik modeli hücre geometrisinden
+  // türer → birimi çerçeve birimidir. Sayı DEĞİŞMEZ, yalnız birimi taşınır.
+  const depthUnit = depthUnitFromPosition(positionUnit);
+  const dimensioned = kept.map((det) => ({ ...det, depthUnit }));
   // Sahadaki konum: çerçeve göreli tespit + çerçevenin origin'i (tek dönüşüm).
-  const placed = withScanPosition(kept, { frame: resolvedFrame, origin });
+  const placed = withScanPosition(dimensioned, { frame: resolvedFrame, origin });
   // MENZİL/YÖN: referans probun son ölçüm noktası, hedef tespitin TARAMA konumu
   // (`scanX/scanY`). Kural `hybrid/targetRange`te; burada ikinci hesap yok.
   const ranged = withTargetRange(placed, { from, unit, scale });
@@ -495,7 +575,32 @@ export function analyzeLiveCells({
       ...(Number.isFinite(Number(ledgerRetractPasses)) ? { retractPasses: Number(ledgerRetractPasses) } : {}),
     })
     : null;
-  const tracked = ledgerUpdate ? ledgerUpdate.detections : ranged;
+  // İZ KATMANI: defterden BAĞIMSIZ, bu turun HAM tespitleri üzerinde koşar.
+  // Defter yine güncellenir (desen karşılaştırması `ledger.pass`i okur), ama
+  // liste/sahne iz çıktısını kullanır.
+  const trackingUpdate = tracker
+    ? updateDetectionTracker(tracker, ranged, {
+      frame: resolvedFrame,
+      gridRes: res,
+      cells: list,
+      ...(Number.isFinite(Number(trackConfirmHits)) ? { confirmHits: Number(trackConfirmHits) } : {}),
+      ...(Number.isFinite(Number(trackMinVisiblePasses)) ? { minVisiblePasses: Number(trackMinVisiblePasses) } : {}),
+      ...(Number.isFinite(Number(trackRetractPasses)) ? { retractPasses: Number(trackRetractPasses) } : {}),
+    })
+    : null;
+  const tracked = trackingUpdate
+    ? trackingUpdate.detections
+    : (ledgerUpdate ? ledgerUpdate.detections : ranged);
+  // KONUM KESTİRİMİ: aynı iz listesi; takip kimliği/yaşı olmayan ham tespitler
+  // konum üretmez (modül açıkça `null`/sebep döndürür).
+  const positionUpdate = positionEstimator
+    ? updatePositionEstimates(positionEstimator, tracked, {
+      pass: tracker?.pass ?? null,
+      frame: resolvedFrame,
+      gridRes: res,
+      unit: positionUnit,
+    })
+    : null;
   // BİRLEŞİK GÖVDE: tekrar eden EN/BOY + derinlikten (kural `structureMerge`te,
   // burada ikinci bir birleştirme kuralı YOK). Defterli yolda birleştirme
   // DEFTER üzerinden koşar: iki parça farklı turlarda yakalandıysa da birleşir.
@@ -515,6 +620,8 @@ export function analyzeLiveCells({
       : null;
     return {
       ...(placedBody || body),
+      // Üyelerle aynı birim: gövde satırı da "m" iddia etmez.
+      depthUnit,
       protrusion,
       protrusionWhy: protrusion.why,
       entrance: protrusion.entrance,
@@ -526,7 +633,7 @@ export function analyzeLiveCells({
   const mergeNote = mergeNoteText({ bodies, note: merge.note });
   // Liste iç içe kurulur: birleşik gövde satırı üstte, üyeleri altında (numara
   // `objectRows`ta üretilir — panel ikinci bir numaralama yazmaz).
-  const { rows, total } = objectRows(tracked, { bodies });
+  const { rows, total } = objectRows(tracked, { bodies, sizeOrder: sizeOrder === true });
   // KANIT KÜTLESİ yalnız BU TURUN ölçümünden: defterde korunan/kaybolmuş tespit
   // güncel kanıt diye sayılmaz.
   const claimedArea = claimsAreaCells(ranged);
@@ -540,12 +647,20 @@ export function analyzeLiveCells({
     // Liste ve 3B gövdeler AYNI diziden okur (ikinci kez tespit üretilmez).
     // Defterli yolda bu liste defterin BİRLEŞİK hâlidir (`ledger.stale` işareti).
     detections: tracked,
-    ledgerNote: ledgerUpdate?.note ?? "",
-    // Durum satırı özeti: defterin koruduğu tespit SAYISI (ikinci sayım yok).
-    keptCount: ledgerUpdate?.kept ?? 0,
+    ledgerNote: trackingUpdate?.note || ledgerUpdate?.note || "",
+    // Durum satırı özeti: korunan tespit SAYISI (ikinci sayım yok).
+    keptCount: trackingUpdate?.kept ?? ledgerUpdate?.kept ?? 0,
+    // Konum kestirimleri bu turun izlerinden; güven/belirsizlik modülden.
+    positionEstimates: positionUpdate?.estimates || [],
+    positionState: positionUpdate?.state || null,
+    positionReason: positionUpdate?.reason || "",
+    positionUnit: depthUnitFromPosition(positionUnit),
+    // Derinlik metinlerinin birimi (liste · sahne etiketi · künye aynı sözcük).
+    depthUnit,
     // Birleşik gövdeler: sahne ve liste AYNI diziden okur (ikinci hesap yok).
     bodies,
     mergeNote,
+    trackNote: trackingUpdate?.note ?? "",
     rows,
     total,
     claimedArea,
@@ -557,7 +672,8 @@ export function analyzeLiveCells({
       sensitivity: percent,
       claimedArea,
       mergeNote,
-      ledgerNote: ledgerUpdate?.note ?? "",
+      ledgerNote: trackingUpdate?.note || ledgerUpdate?.note || "",
+      depthUnit,
     }),
     // Hedef menzili satırı (referans + en yakın hedef) — panel kendi cümlesini kurmaz.
     rangeNote: liveRangeNoteText({ from, detections: ranged, unit, scale }),

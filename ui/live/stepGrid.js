@@ -118,11 +118,12 @@ export function resolveStepGridShape({
   const keptRows = Number(frozen?.rowCount) > 0 ? Math.floor(Number(frozen.rowCount)) : 0;
   // `null`/tanınmayan değer = DONDURMA YOK (ölçüm adayı: üretim öncesi davranış).
   // Aksi hâlde `null` sessizce "rowCount" sayılır ve adaylar aynı ölçümü verirdi.
-  const mode = freeze === "colCount" || freeze === "rowCount" ? freeze : null;
-  if (mode === "colCount" ? keptCols > 0 : mode === "rowCount" && keptRows > 0) {
-    const colCount = mode === "colCount" ? keptCols : Math.max(1, Math.ceil(n / keptRows));
-    const rowCount = mode === "colCount" ? Math.max(1, Math.ceil(n / keptCols)) : keptRows;
-    return { colCount, rowCount, frozen: true };
+  if (freeze === "colCount" && keptCols > 0) {
+    return { colCount: keptCols, rowCount: Math.max(1, Math.ceil(n / keptCols)), frozen: true };
+  }
+  if (freeze === "rowCount" && keptRows > 0) {
+    const colCount = Math.max(1, Math.ceil(n / keptRows));
+    return { colCount, rowCount: keptRows, frozen: true };
   }
   const colCount = Math.max(1, Math.round(Math.sqrt(n)));
   return { colCount, rowCount: Math.max(1, Math.ceil(n / colCount)), frozen: false };
@@ -252,7 +253,8 @@ export function pickSignalIndex(rows, stepIndex = null) {
  * Ölçümleri tarama sırası ızgarasına yerleştirir.
  *
  * @param {{rows?:Array<Array<unknown>>, stepIndex?:number|null, valueIndex?:number,
- *   signalOf?:(row:Array<unknown>)=>number|null, cols?:number|null, cellM?:number,
+ *   signalOf?:(row:Array<unknown>)=>number|null,
+ *   vectorOf?:(row:Array<unknown>)=>number[]|null, cols?:number|null, cellM?:number,
  *   frame?:{widthM:number,lengthM:number}|null,
  *   frameSource?:"operator"|"declared"|"position"|"fallback"}} input
  *   `signalOf` verilirse hücre değeri ONDAN okunur (|B| = üç eksen → hypot tek
@@ -267,6 +269,7 @@ export function stepGridPoints({
   stepIndex = null,
   valueIndex = -1,
   signalOf = null,
+  vectorOf = null,
   cols = null,
   cellM = STEP_GRID_CELL_M,
   frame = null,
@@ -314,7 +317,13 @@ export function stepGridPoints({
     const value = typeof signalOf === "function"
       ? cellNumber(signalOf(row))
       : signal >= 0 && Array.isArray(row) ? cellNumber(row[signal]) : null;
-    measured.push({ step, value });
+    // VEKTÖR (bx/by/bz): kenar tespiti için taşınır; yoksa `null` kalır.
+    const vector = typeof vectorOf === "function" ? vectorOf(row) : null;
+    const mag = Array.isArray(vector) && vector.length >= 3
+      && vector.slice(0, 3).every((v) => Number.isFinite(Number(v)))
+      ? vector.slice(0, 3).map(Number)
+      : null;
+    measured.push({ step, value, mag });
   }
   if (measured.length < STEP_GRID_MIN_STEPS) return empty;
 
@@ -371,6 +380,7 @@ export function stepGridPoints({
       y: cellItem.centerYM,
       z: null,
       magnetic: item.value,
+      ...(item.mag ? { mag: item.mag } : {}),
       step: item.step,
     });
   }

@@ -179,7 +179,7 @@ export function buildClaimMarkdown({ column = DEFAULT_COLUMN, verdict, result = 
     out.push("> Bu bir HÜKÜM DEĞİLDİR: uyaran uygulanmış kayıt yok. Cihaz gelince "
       + "`npm run claim:column -- --stance durus.bin --magnet miknatis.bin` "
       + "(isteğe bağlı `--rotate cevir.bin`) ile yeniden koşulur. Dosyalar, canlı paneldeki "
-      + "«🧪 Kimlik testi (8 adım)» akışının yazdığı adım kayıtlarıdır — aynı adımlar, "
+      + "«🧪 Kimlik testi (5 adım)» akışının yazdığı adım kayıtlarıdır — aynı adımlar, "
       + "aynı çözümleyici (`deviceIdentityTest.parseTextRecording`). Tek pencere eski "
       + "kayıtlar `--magnet` ile eksensiz okunur.");
     out.push("");

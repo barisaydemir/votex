@@ -64,7 +64,7 @@ import { bindModuleRail, setModule } from "./modules/rail.js";
 import { initHeartbeat, heartbeatSet } from "./ui/heartbeat.js";
 import { applyRightPanelFoldMemory, initTreeAnimations } from "./ui/treeAnimate.js";
 import { bindTabletCheck } from "./app/tabletCheck.js";
-import { FIELD_MODULE, applyFieldMode } from "./app/fieldMode.js";
+import { FIELD_MODULE, FIELD_MODULES, applyFieldMode } from "./app/fieldMode.js";
 // ÜRÜN ANALİTİĞİ (PostHog): rıza kapısı, anonim kimlik ve olay sözlüğü TEK
 // kaynakta (`ui/app/analytics.js`). Burada yalnız olay yazılır; anahtar koda
 // gömülmez (derleme ortamı: `VITE_POSTHOG_KEY`).
@@ -2129,9 +2129,10 @@ bindVoxelRadarControls({ get: (id) => $(id), setStatus }); // Ultra-HD 3B Voksel
 // rayda CANLI 3D kalır (`ui/app/fieldMode.js`). Masaüstünde medya eşleşmez →
 // `data-saha` YAZILMAZ, CSS bloğu hiç uygulanmaz. Ray ilk modülü uyguladıktan
 // SONRA CANLI 3D'ye çekilir: sıra belirsizliği bırakma (iki yarışan setModule).
-// Saha kipinde ray YALNIZ CANLI 3D'yi tanır: açılışta başka bir modül (kayıtlı
-// sekme) yüklenirse CSV/LEGACY zinciri de inerdi — hafiflik ölçümü bunu buldu.
-bindModuleRail(sahaMode ? { start: FIELD_MODULE, only: [FIELD_MODULE] } : {}).then(() => {
+// Saha/tablet kipinde ray YALNIZ CANLI 3D + 3D RADAR'ı tanır: açılışta başka
+// bir modül (kayıtlı sekme) yüklenirse CSV/LEGACY zinciri de inerdi — hafiflik
+// ölçümü bunu buldu. İki ekran da aynı canlı ölçüm hattını kullanır.
+bindModuleRail(sahaMode ? { start: FIELD_MODULE, only: FIELD_MODULES } : {}).then(() => {
   if (sahaMode) setModule(FIELD_MODULE);
 });
 // SİSTEM → Arayüz: kayıtlı belleği sil + varsayılan durumu HEMEN uygula

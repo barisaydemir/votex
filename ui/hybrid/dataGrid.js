@@ -38,11 +38,20 @@ const SPACING_ROUND_M = 0.01;
  */
 export function normaliseDataPoints(points) {
   return (Array.isArray(points) ? points : [])
-    .map((p) => ({
-      x: Number(p?.x),
-      y: Number(p?.y),
-      magnetic: Number(p?.magnetic ?? p?.nT),
-    }))
+    .map((p) => {
+      const mag = Array.isArray(p?.mag) && p.mag.length >= 3
+        && p.mag.slice(0, 3).every((v) => Number.isFinite(Number(v)))
+        ? p.mag.slice(0, 3).map(Number)
+        : null;
+      return {
+        x: Number(p?.x),
+        y: Number(p?.y),
+        magnetic: Number(p?.magnetic ?? p?.nT),
+        // bx/by/bz KORUNUR: boşluk kenarı bu vektörün komşu hücreler arası
+        // değişiminden çıkar. Yoksa alan eklenmez (sıfır uydurulmaz).
+        ...(mag ? { mag } : {}),
+      };
+    })
     .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.magnetic));
 }
 
@@ -182,6 +191,12 @@ export function buildDataGrid({ points = [], frame = null, gridRes = 0, origin =
 
   const sums = new Float64Array(res * res);
   const counts = new Int32Array(res * res);
+  // VEKTÖR ORTALAMASI: bx/by/bz aynı hücrede toplanır; kenar tespiti hücre
+  // vektörünü okur. Vektörü olmayan noktalar ortalamaya girmez.
+  const sumBx = new Float64Array(res * res);
+  const sumBy = new Float64Array(res * res);
+  const sumBz = new Float64Array(res * res);
+  const vectorCounts = new Int32Array(res * res);
 
   for (const point of list) {
     const fx = (point.x - originX) / resolvedFrame.widthM;
@@ -195,6 +210,12 @@ export function buildDataGrid({ points = [], frame = null, gridRes = 0, origin =
     const index = gy * res + gx;
     sums[index] += point.magnetic;
     counts[index] += 1;
+    if (Array.isArray(point.mag)) {
+      sumBx[index] += point.mag[0];
+      sumBy[index] += point.mag[1];
+      sumBz[index] += point.mag[2];
+      vectorCounts[index] += 1;
+    }
     stats.used += 1;
   }
 
@@ -205,6 +226,7 @@ export function buildDataGrid({ points = [], frame = null, gridRes = 0, origin =
       const count = counts[index];
       if (count === 0) continue; // delik: hücre üretilmez
       const value = sums[index] / count;
+      const vectorCount = vectorCounts[index];
       cells.push({
         gx,
         gy,
@@ -213,6 +235,9 @@ export function buildDataGrid({ points = [], frame = null, gridRes = 0, origin =
         y: (gy + 0.5) / res,
         nT: value,
         magnetic: value,
+        ...(vectorCount > 0
+          ? { mag: [sumBx[index] / vectorCount, sumBy[index] / vectorCount, sumBz[index] / vectorCount] }
+          : {}),
         source: "data",
         // Kaynak kimliği: ısı katmanının tarama deseni + kaynak dökümü bunu okur.
         sources: ["data"],

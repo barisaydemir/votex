@@ -372,4 +372,23 @@ describe("CANLI hat bağlantısı", () => {
       body.indexOf("legacyRowsToMeterPoints(shown, rows"),
     );
   });
+
+  it("bx/by/bz vektörünü noktaya taşır (kenar tespiti girdisi)", () => {
+    const rows = Array.from({ length: 12 }, (_, i) => [i + 1, 10 + i, 4, 5, 6]);
+    const grid = stepGridPoints({
+      rows,
+      stepIndex: 0,
+      signalOf: (row) => Math.hypot(row[2], row[3], row[4]),
+      vectorOf: (row) => [row[2], row[3], row[4]],
+    });
+    expect(grid.ok).toBe(true);
+    expect(grid.points.every((p) => Array.isArray(p.mag) && p.mag.length === 3)).toBe(true);
+    expect(grid.points[0].mag).toEqual([4, 5, 6]);
+  });
+
+  it("vektör yoksa mag alanı UYDURULMAZ", () => {
+    const grid = stepGridPoints({ rows: rowsOf(12), stepIndex: 0 });
+    expect(grid.ok).toBe(true);
+    expect(grid.points.every((p) => p.mag === undefined)).toBe(true);
+  });
 });

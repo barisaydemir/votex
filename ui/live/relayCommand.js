@@ -16,7 +16,12 @@
  * durumu masaüstünden yayınlanır (`snapshot.record`) ve tablet onu okur —
  * "başladı" cümlesi yalnız o durumdan yazılır.
  */
-import { RELAY_COMMAND_ACTIONS, RELAY_PORT } from "../../scripts/liveRelay.mjs";
+import {
+  RELAY_COMMAND_ACTIONS,
+  RELAY_PORT,
+  RELAY_TOKEN_HEADER,
+} from "../../scripts/liveRelay.mjs";
+import { relayToken } from "./relayClient.js";
 
 export { RELAY_COMMAND_ACTIONS };
 
@@ -44,10 +49,13 @@ export function relayCommandsUrl() {
  * İstek sonucunun cümlesi.
  * @param {{action:string, ok:boolean, reason?:string}} result
  */
-export function relayCommandNoteText({ action, ok, reason } = {}) {
+export function relayCommandNoteText({ action, ok, reason, needsPairing } = {}) {
   const label = RELAY_COMMAND_LABELS[action] || String(action || "komut");
   if (ok) {
     return `masaüstüne "${label}" isteği gönderildi — kayıt masaüstünde yazılır, durumu oradan okunur`;
+  }
+  if (needsPairing) {
+    return `"${label}" için eşleştirme gerekli — masaüstünde SİSTEM → Tablet bağlantısı'ndaki PIN / QR ile eşleştirin`;
   }
   return `"${label}" isteği gönderilemedi — ${reason || "köprü yok (masaüstü uygulaması köprüyü açılışta açar)"}`;
 }
@@ -62,6 +70,7 @@ export function relayCommandNoteText({ action, ok, reason } = {}) {
 export async function sendRelayCommand(action, {
   baseUrl = relayCommandBase(),
   fetchImpl = globalThis.fetch,
+  token = relayToken(),
 } = {}) {
   if (!RELAY_COMMAND_ACTIONS.includes(action)) {
     return { ok: false, reason: `bilinmeyen komut: ${action}` };
@@ -71,9 +80,22 @@ export async function sendRelayCommand(action, {
   try {
     const res = await fetchImpl(`${baseUrl}/command`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(String(token || "").trim() ? { [RELAY_TOKEN_HEADER]: String(token).trim() } : {}),
+      },
       body: JSON.stringify({ action }),
     });
+    if (res?.status === 401) {
+      let reason = "eşleşme gerekli";
+      try {
+        const json = await res?.json?.();
+        if (json?.reason) reason = String(json.reason);
+      } catch {
+        // HTTP kodu yeterli.
+      }
+      return { ok: false, reason, needsPairing: true };
+    }
     if (!res || res.ok !== true) {
       let reason = `HTTP ${res?.status ?? "?"}`;
       try {

@@ -3,10 +3,12 @@ import * as THREE from "three";
 import {
   FRAME_OUTLINE_NAME,
   LIVE_LAST_MARK_NAME,
+  LIVE_LOW_FIELD_NAME,
   LIVE_POOL_NAME,
   LIVE_SCENE_NAME,
   LIVE_STRUCTURES_NAME,
   LIVE_SURFACE_NAME,
+  LIVE_VECTOR_EDGES_NAME,
   LIVE_PLAN,
   PROBE_VIEW_MODES,
   VIRTUAL_PROBE_NAME,
@@ -67,6 +69,25 @@ describe("updateLiveScene", () => {
     expect(out.surface).toBeNull();
   });
 
+  it("vektör kenar segmentlerini yüzeyin ÜSTÜNDE mavi çizgi katmanı yapar", () => {
+    const { scene } = makeHybridStage();
+    const out = updateLiveScene(scene, {
+      cells: [cell(0, 0, 2), cell(1, 1, 2)],
+      frame,
+      gridRes: 2,
+      edgeSegments: [
+        { x1: 0.1, y1: 0.1, x2: 0.1, y2: 0.6 },
+        { x1: 0.4, y1: 0.2, x2: 0.9, y2: 0.2 },
+      ],
+    });
+    const lines = out.group.getObjectByName(LIVE_VECTOR_EDGES_NAME);
+    expect(lines).toBeTruthy();
+    expect(lines.isLineSegments).toBe(true);
+    expect(lines.renderOrder).toBe(12);
+    expect(lines.material.depthTest).toBe(false);
+    expect(lines.geometry.attributes.position.count).toBe(4);
+  });
+
   it("grubu HİBRİT dünyasına kurar (öteki sekmelerde dünya görünürlüğü kapatır)", () => {
     const { scene } = makeHybridStage();
     const out = updateLiveScene(scene, { cells: [cell(0, 0, 2), cell(1, 1, 2)], frame, gridRes: 2 });
@@ -106,6 +127,33 @@ describe("updateLiveScene", () => {
     // Eski geometri bırakılmaz (sızıntı yok).
     expect(first.geometry.attributes.position.array.length).toBe(4 * 4 * 3);
     expect(camera.position.equals(before)).toBe(true);
+  });
+
+  it("radar kipinde yüzey kurulmaz ama düşük alan MAVİ katmanı görünür", () => {
+    const { scene } = makeHybridStage();
+    const lowColor = [0.18, 0.48, 1];
+    const out = updateLiveScene(scene, {
+      cells: [cell(0, 0, 2, 50), cell(1, 0, 2, 300)],
+      frame,
+      gridRes: 2,
+      viewMode: PROBE_VIEW_MODES.PROBE_RADAR,
+      lowThreshold: 100,
+      lowColor,
+    });
+    expect(out.surface).toBeNull();
+    const overlay = out.group.getObjectByName(LIVE_LOW_FIELD_NAME);
+    expect(overlay).toBeTruthy();
+    expect(overlay.userData.lowFieldOverlay).toMatchObject({ cells: 1, threshold: 100 });
+    // Klasik şeride dönünce yüzey mavi hücreleri kendi içinde taşır; ayrı katman kalkar.
+    updateLiveScene(scene, {
+      cells: [cell(0, 0, 2, 50), cell(1, 0, 2, 300)],
+      frame,
+      gridRes: 2,
+      viewMode: PROBE_VIEW_MODES.GRID,
+      lowThreshold: 100,
+      lowColor,
+    });
+    expect(out.group.getObjectByName(LIVE_LOW_FIELD_NAME)).toBeUndefined();
   });
 
   it("yüzey YEŞİL ve YARI SAYDAM kurulur; derinlik yazmaz (gövdeler altta görünür)", () => {

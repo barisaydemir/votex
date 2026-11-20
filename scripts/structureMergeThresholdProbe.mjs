@@ -47,6 +47,8 @@ import { pointsFromRecordingBase64 } from "../ui/live/liveStream.js";
 import { buildDataGrid } from "../ui/hybrid/dataGrid.js";
 import { analyzeLiveCells } from "../ui/live/liveAnalysis.js";
 import { boxGapM, detectionBox, mergeVoids } from "../ui/live/structureMerge.js";
+import { vectorEdgeSegments } from "../ui/hybrid/vectorEdges.js";
+import { planRecording } from "../ui/live/liveRecording.js";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -58,6 +60,7 @@ export const DEPTHS = [0.2, 0.35, 0.5, 0.75, 1.0];
 export const SENSITIVITIES = [20, 35, 50, 65, 80];
 
 const round = (v, d = 3) => (Number.isFinite(v) ? Number(v.toFixed(d)) : null);
+const sortNums = (values) => [...values.filter((v) => Number.isFinite(v))].sort((x, y) => x - y);
 const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : null);
 
 /** Deterministik karıştırma (kontrol grubu; `structureMergeProbe.test.js` ile aynı LCG). */
@@ -131,7 +134,16 @@ export function pointsOf(file, roles) {
 export function measure(file, roles, sensitivity = 50) {
   const { path: source, points, positionNote } = pointsOf(file, roles);
   if (!points.length) return { source, sensitivity, error: "nokta yok (konum ve adım ızgarası veri döndürmedi)", positionNote };
-  const grid = buildDataGrid({ points, frame: null });
+  // Çerçeve üretimin kayıt planıyla kurulur (`planRecording`): metre yalnız konum
+  // noktalarından gelir. Adım ızgarası (`step-grid`) için çerçeve metre değildir.
+  const framePlan = source === "points" ? planRecording({ points }) : null;
+  const grid = buildDataGrid({
+    points,
+    frame: framePlan?.frame ?? null,
+    gridRes: framePlan?.gridRes,
+  });
+  // Üretimin boşluk kenarı + gruplanmış boşluk kutuları (`vectorEdgeSegments(...).gaps`).
+  const vectorGaps = vectorEdgeSegments(grid.cells, { gridRes: grid.gridRes, frame: grid.frame }).gaps;
   const numericCells = (grid.cells || []).filter((cell) => Number.isFinite(Number(cell?.magnetic ?? cell?.nT))).length;
   const analysis = analyzeLiveCells({ cells: grid.cells, frame: grid.frame, gridRes: grid.gridRes, sensitivity });
   const controlValues = shuffled(grid.cells.map((cell) => cell.magnetic));
@@ -161,8 +173,6 @@ export function measure(file, roles, sensitivity = 50) {
       if (a.depthKnown === true && b.depthKnown === true) depthDiff.push(Math.abs(Number(a.depth) - Number(b.depth)));
     }
   }
-  const sortNums = (values) => [...values.filter((v) => Number.isFinite(v))].sort((x, y) => x - y);
-
   return {
     source,
     sensitivity,
@@ -172,6 +182,7 @@ export function measure(file, roles, sensitivity = 50) {
     controlDetections: control.detections || [],
     frame: grid.frame,
     gridRes: grid.gridRes,
+    vectorGaps: vectorGaps.map((gap) => ({ cells: gap.cells, widthM: gap.widthM, lengthM: gap.lengthM })),
     voids: voids.length,
     pairs: {
       count: relLong.length,
@@ -350,7 +361,30 @@ export function runThresholdProbe({ limit: limitArg = null, dir: dirArg = null, 
       + ` | ${round(pct(p.depthDiff, 0.5), 2)} |`,
     );
   }
+  // Boşluk kenarlarının metre ölçüsü (yalnız konum yolunda; step-grid'de null).
+  const gapRows = [];
+  for (const rec of usable) {
+    for (const gap of rec.vectorGaps || []) gapRows.push({ rec, gap });
+  }
+  const gapW = sortNums(gapRows.map((g) => g.gap.widthM));
+  const gapL = sortNums(gapRows.map((g) => g.gap.lengthM));
+  console.log(
+    `\nvectorGaps: ${gapRows.length} boşluk · metre ${gapW.length} · `
+    + `en p50 ${round(pct(gapW, 0.5), 2)} / boy p50 ${round(pct(gapL, 0.5), 2)} m`,
+  );
   lines.push(
+    "",
+    "## surface.vectorGaps (metre)",
+    "",
+    `- Boşluk kenarı sayısı: ${gapRows.length} · metre ölçülen: ${gapW.length}`,
+    `- En (m): min ${round(gapW[0], 3) ?? "—"} · p50 ${round(pct(gapW, 0.5), 3) ?? "—"} · p90 ${round(pct(gapW, 0.9), 3) ?? "—"} · max ${round(gapW[gapW.length - 1], 3) ?? "—"}`,
+      `- Boy (m): min ${round(gapL[0], 3) ?? "—"} · p50 ${round(pct(gapL, 0.5), 3) ?? "—"} · p90 ${round(pct(gapL, 0.9), 3) ?? "—"} · max ${round(gapL[gapL.length - 1], 3) ?? "—"}`,
+    "",
+    "| kayıt | yol | hassasiyet | hücre | en (m) | boy (m) |",
+    "|---|---|---|---|---|---|",
+    ...(gapRows.length
+      ? gapRows.map(({ rec, gap }) => `| ${rec.name} | ${rec.source} | %${rec.sensitivity} | ${gap.cells} | ${gap.widthM ?? "—"} | ${gap.lengthM ?? "—"} |`)
+      : ["| — | — | — | — | — | — |"]),
     "",
     "## Süpürmenin ilk sıraları (gerçek − kontrol)",
     "",

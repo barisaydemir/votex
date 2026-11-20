@@ -26,6 +26,11 @@ import {
   normaliseFieldRoles,
   roleLabel,
 } from './fieldRoles.js';
+import {
+  MONITOR_POSITION_NOTE,
+  channelOptionText,
+  repairRolesToMonitor,
+} from './channelRoles.js';
 
 /** Öneri için gereken en az sayısal örnek (tek satırdan rol seçilmez). */
 export const SUGGEST_MIN_SAMPLES = 4;
@@ -215,6 +220,50 @@ export function suggestFieldRoles({ fields = [], roles = {}, header = null } = {
       numericFields: 0,
     };
   }
+  // ── 0) 12 KANALLI BAŞLIKSIZ AKIŞ: kanal sözlüğü ÖLÇÜLMÜŞ imzadır.
+  // Davranıştan tahmin burada susar: gerçek dökümde #7–#9 sabit yön vektörü,
+  // #4–#6 manyetik anomalidir. Yanlış eşleme radarı |B| yerine yön vektörünü
+  // okutuyor, metal anomalisi/derinlik üretmiyordu. Yalnız ÇELİŞEN roller
+  // düzeltilir; operatörün öteki seçimleri korunur.
+  const monitorRepair = repairRolesToMonitor(
+    (Array.isArray(fields) ? fields : []).map((f) => f?.name),
+    clean,
+  );
+  if (monitorRepair) {
+    const suggested = monitorRepair.roles;
+    const rows = monitorRepair.changed.map(({ role, from, to }) => ({
+      role,
+      field: to,
+      confidence: 'high',
+      reason: `12 kanal monitör imzası (${channelOptionText(to)})${from ? ` · önceki ${channelOptionText(from)}` : ''}`,
+    }));
+    const complete = isRoleMapComplete(suggested);
+    const changedRoles = monitorRepair.changed.length + monitorRepair.removed.length;
+    const noteBits = [
+      changedRoles > 0 ? `${changedRoles} rol monitör imzasıyla düzeltilecek` : 'eşleme monitör imzasıyla uyumlu',
+      MONITOR_POSITION_NOTE,
+      'B üçlüsü #4–#6 manyetik anomali; #7–#9 sabit yön vektörü (|B| için kullanılmaz)',
+    ];
+    for (const item of monitorRepair.removed) {
+      noteBits.push(`${roleLabel(item.role)} kaldırılacak (${channelOptionText(item.field)} — bu akışta ölçülmedi)`);
+    }
+    const detailLines = rows.map((row) => `${roleLabel(row.role)} ← ${row.field} · yüksek güven · ${row.reason}`);
+    for (const item of monitorRepair.removed) {
+      detailLines.push(`${roleLabel(item.role)} kaldırılır ← ${item.field} · bu akışta ölçülmedi`);
+    }
+    return {
+      roles: suggested,
+      rows,
+      missing: [],
+      complete,
+      changedRoles,
+      applyEnabled: complete && changedRoles > 0,
+      noteText: noteBits.join(' · '),
+      detailText: detailLines.join('\n'),
+      numericFields: candidates.length,
+    };
+  }
+
   const suggested = { ...clean };
   const rows = [];
   const missing = [];

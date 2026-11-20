@@ -89,6 +89,7 @@ import {
   rememberLiveFold,
   rememberLiveAutoInterval,
   rememberLiveAutoRefit,
+  rememberLiveSizeOrder,
   rememberLiveMiniMerged,
   rememberLivePlacementNote,
   rememberLiveMiniMode,
@@ -98,6 +99,10 @@ import {
   rememberGuidanceSamples,
 } from "../app/uiMemory.js";
 import { normaliseFrame } from "../hybrid/frameScale.js";
+import {
+  normaliseObjectSizeOrder,
+  objectSizeOrderEnabled,
+} from "../hybrid/objectSizeOrder.js";
 // 🎯 Otomatik kadraj KARARI saf modülde (`autoRefit`); panel yalnız bağlar ve
 // aynı yolu (`refitSurface`) çağırır — ikinci bir kadraj hesabı yok.
 import {
@@ -128,6 +133,7 @@ import {
   recordingMagneticAt,
 } from "./liveRecording.js";
 import { shotCardText, shotSummary } from "./shotCard.js";
+import { vectorEdgeSummaryText } from "../hybrid/vectorEdges.js";
 import { hybridExportPlan } from "./acquisitionExport.js";
 import { emptyFeed, resetFeed, runLiveTurn } from "./liveFeed.js";
 // TARAMA GEÇİŞİ (P1): beyan + ölçülen aralık — karar `scanPlan`ta.
@@ -149,6 +155,20 @@ import {
 import { passBandSummary, passBands } from "./scanPassBands.js";
 import { drawPassBands } from "./livePassBands.js";
 import { createDetectionLedger, resetDetectionLedger, REPLAY_LEDGER_RETRACT_PASSES } from "./liveDetectionLedger.js";
+import {
+  createDetectionTracker,
+  resetDetectionTracker,
+  REPLAY_TRACK_RETRACT_PASSES,
+  TRACK_CONFIRM_HITS,
+} from "./liveDetectionTrack.js";
+// KONUM KESTİRİMİ: ayrı saf modül; takip katmanını değiştirmez, yalnız iz
+// geçmişini tüketir. Panel durumu taşır, cümleyi modül kurar.
+import {
+  createPositionEstimator,
+  livePositionRowText,
+  livePositionSummaryText,
+  resetPositionEstimator,
+} from "./livePositionEstimate.js";
 import { REPLAY_RADAR_DEPTH_RETENTION_PASSES } from "./radarDepthLedger.js";
 import {
   cancelFramingGlide,
@@ -220,6 +240,15 @@ import {
   applyMagneticTrackToMap,
 } from "../device/magneticPosition.js";
 import { positionNote } from "../konum/positionFinder.js";
+// KANAL SÖZLÜĞÜNE BAĞLI KONUM: ayrı modül. Girdiler paylaşılan sözlükten
+// çözülür; eşleme yok/çelişkili ise konum uydurulmaz. Panel kural yazmaz.
+import {
+  channelPositionMeta,
+  channelPositionNote,
+  channelPositionReadout,
+  channelPositionSignalsText,
+  createChannelPosition,
+} from "../konum/channelPosition.js";
 // CANLI ARTIMLI KONUM: tek çağrı noktası `createLocalizer`; rapor (2B iz,
 // belirsizlik, güven, kaynak, unknown, frame/insideFrame) localizer'dan gelir.
 import { createLocalizer } from "../konum/localizer.js";
@@ -234,18 +263,6 @@ import {
   nextRoles,
   renderLiveChannelSelect,
 } from "./liveChannelSelect.js";
-// KANAL KİMLİĞİ İZLEME: pencere başına kanal sınıfı ÖLÇÜLÜR (`sabit`/`konum`/
-// `sinyal`/`değişken`); sınıf etiketi ancak `CLASS_CONFIRM_WINDOWS` pencere üst
-// üste aynıysa değişir ve yalnız EŞLENMİŞ roller, öneri `FOLLOW_CONFIRM_WINDOWS`
-// pencere üst üste aynıysa taşınır. Karar `device/channelFollow`ta; panel kural yazmaz.
-import {
-  FOLLOW_EVERY_ROWS,
-  FOLLOW_WINDOW_ROWS,
-  channelFollowStep,
-  followStatusText,
-  measureChannelClasses,
-  stabiliseClasses,
-} from "../device/channelFollow.js";
 // Kimlik testi: ÖLÇÜM kuralı `device/identityProbe`, KOŞU durumu `live/identityRun`.
 // Panel yalnız bağlar/basar — eşik ya da adım mantığı burada yazılmaz.
 import { probeBeamDepthM } from "./probeRadarView.js";
@@ -282,6 +299,12 @@ import {
   togglePauseChannelMonitor,
   updateChannelMonitor,
 } from "./channelMonitor.js";
+import {
+  CHANNEL_10_STEPS,
+  channel10SummaryText,
+  channel10Value,
+  summarizeChannel10,
+} from "./channel10Test.js";
 import { recordingDeviceMapping } from "../device/deviceProfile.js";
 import {
   LIVE_MODE_LIVE,
@@ -333,6 +356,9 @@ import {
 import { DTA_GUIDE_ID, dtaGuideText } from "./dtaGuide.js";
 // TABLET: 3B sahne tam ekran düğmesi (masaüstünde gizli kalır).
 import { bindStageFullscreen } from "./stageFullscreen.js";
+// TABLET EKRANI: uyanık tutma + uygulama tam ekranı + yatay yön kilidi.
+// 3B sahnenin tam ekranından AYRI; sahada eylem çubuğundan yönetilir.
+import { bindTabletDisplay } from "./tabletDisplay.js";
 // DESEN TUTARLILIĞI (teşhis): aynı satırın iki turdaki yerel hücre deseni.
 // Kural `patternFollow`/`cellPattern`te (TEK kaynak); panel yalnız göstergeyi basar.
 import { followPatternConsistency } from "./patternFollow.js";
@@ -342,7 +368,14 @@ import { PATTERN_CONSISTENCY_TITLE, patternCardModel } from "./cellPattern.js";
 import { radarFocusTarget, radarLockApplies } from "./liveRadarFocus.js";
 // TABLET YAYINI: masaüstü cihaz noktalarını köprüye basar, tarayıcı (tablet)
 // aynı noktaları köprüden okur — tek veri yolu, ikinci çözücü yok.
-import { createRelayReader, relayBaseUrl } from "./relayClient.js";
+import {
+  RELAY_BAND_AGE_ID,
+  RELAY_BAND_ID,
+  RELAY_BAND_MAIN_ID,
+  createRelayReader,
+  relayBandModel,
+  relayBaseUrl,
+} from "./relayClient.js";
 import { createAethonPublisher, aethonStatusText } from "./aethonPublish.js";
 import { createRelayPublisher } from "./relayPublish.js";
 // İşaret → SORGU: içine düşen ölçülmüş hücreler cihazın düşük-alan eşiğiyle
@@ -373,7 +406,9 @@ import {
   formatObjectRow,
   formatObjectScanPosition,
   formatObjectSize,
+  normaliseDepthUnit,
   objectCardTitle,
+  objectRows,
 } from "../hybrid/objectSummary.js";
 // Odak kuralı TEK: kamera uçuşu uygulamanın kendi yolu (`viewer/labels`),
 // derinlik hizası da HİBRİT satır odağıyla aynı sabitten (`sceneScale`).
@@ -412,6 +447,7 @@ import {
   normaliseGuidanceSamples,
 } from "./targetGuidance.js";
 import { fieldModeOn } from "../app/fieldMode.js";
+import { bindRelayPairing } from "./relayPairing.js";
 import { depthScaleForFocus } from "./liveDepthScale.js";
 import {
   clearStageDepthFocus,
@@ -474,6 +510,8 @@ const panel = {
   relayRowAt: null,
   /** Köprü kayıt künyesinin son yazılan hâli (DOM her turda yeniden yazılmaz). */
   relayRecordKey: "",
+  /** Büyük bağlantı bandının son basılan hükmü (aynı metin her turda yazılmaz). */
+  relayBandKey: "",
   /**
    * TEŞHİS: ayrıştırıcının ürettiği SON satır (ham baytla karşılaştırılır).
    * Karşılaştırma `rawFrame.rawFrameLine`ta; burada yalnız son satır tutulur.
@@ -485,6 +523,11 @@ const panel = {
   magneticTracker: createLocalizer(),
   /** Son manyetik konum anlık görüntüsü (harita bunu okur). */
   magneticPosition: null,
+  /** AYRI KONUM MODÜLÜ: kanal sözlüğüne bağlı izleyici + son rapor. */
+  channelPositionTracker: null,
+  channelPosition: null,
+  channelPositionRows: 0,
+  channelPositionKey: "",
   /**
    * OYNATMANIN manyetik konumu — canlı alandan AYRI. Oynatma bitince mod
    * canlıya döner; kaydın izi canlı ızgaraya karışmasın diye bu alan okunmaz.
@@ -509,6 +552,17 @@ const panel = {
    * (`liveDetectionLedger`). Sahne/tur sıfırlanınca boşaltılır.
    */
   ledger: createDetectionLedger(),
+  /**
+   * TESPİT İZİ: kare-kare süreklilik (kimlik/yaş/güven, onay penceresi,
+   * konum+kanıt eşleştirmesi). Liste ve sahne bu izlerden okunur; defter yalnız
+   * desen karşılaştırmasının tur sayacını taşır.
+   */
+  tracker: createDetectionTracker(),
+  /**
+   * KONUM KESTİRİMİ: iz kimliği → ölçüm geçmişi. Takip/ledger sıfırlanınca
+   * o da sıfırlanır (eski taramanın konumu yeni sahneye taşınmaz).
+   */
+  positionEstimator: createPositionEstimator(),
   // Desen izleme durumu: profil haritası tur başına YENİLENİR (panel yalnız taşır).
   patternProfiles: null,
   patternTexts: null,
@@ -801,88 +855,65 @@ function renderChannelSelect() {
   renderLiveChannelSelect(document, state);
 }
 
-// ── KANAL KİMLİĞİ İZLEME: kayan pencere + histerezis ──
-// `feedChannelFollow` her satırı pencereye ekler; `FOLLOW_EVERY_ROWS` satırda bir
-// ölçüm koşar. Yazma KOŞULU tek: öneri `FOLLOW_CONFIRM_WINDOWS` pencere üst üste
-// aynı VE operatör "otomatik izle" kutusunu açmış. Kapalıyken hiçbir şey yazılmaz.
-let _followRows = [];
-let _followPending = {};
-let _followMeasurement = null;
-let _followStep = null;
-let _followSinceMeasure = 0;
-// Sınıf histerezisi durumu (kanal adı → {cls, candidate, count}) + son ölçümün
-// kararlı hâli; panel kendi "önceki sınıf" defterini tutmaz.
-let _followClasses = {};
-let _followStabilised = null;
-let _followRoles = {};
-
-/** Akış satırını izleme penceresine ekler (sayısal olmayan satır pencereye girmez). */
-function feedChannelFollow(values) {
-  if (!Array.isArray(values) || !values.length) return;
-  if (!values.every((v) => Number.isFinite(v))) return;
-  _followRows.push(values.slice());
-  if (_followRows.length > FOLLOW_WINDOW_ROWS) _followRows.shift();
-  _followSinceMeasure += 1;
-  if (_followSinceMeasure < FOLLOW_EVERY_ROWS) return;
-  _followSinceMeasure = 0;
-  runChannelFollow();
-}
-
-/** Pencereyi ölçer, histerezis adımını koşar, onaylandıysa TEK yoldan yazar. */
-function runChannelFollow() {
-  let map = {};
+// ── AYRI KONUM MODÜLÜ: kanal sözlüğü kapısı + canlı kart ──
+// Eşleme/alan listesi değişince izleyici yeniden kurulur; her satır modüle
+// gider, kart 10 satırda bir tazelenir. Eksik/çelişkili eşlemede modül
+// `ok:false` döner ve kart "konum hesaplanamıyor" + eksik girdiyi yazar.
+function readChannelPositionMap() {
   try {
-    map = panel.readChannelMap?.() || {};
+    const map = panel.readChannelMap?.() || {};
+    return {
+      fields: Array.isArray(map.fields) ? map.fields : [],
+      roles: map.roles && typeof map.roles === "object" ? map.roles : {},
+      deviceKey: String(map.deviceKey || ""),
+    };
   } catch (e) {
-    map = {};
+    return { fields: [], roles: {}, deviceKey: "" };
   }
-  const fields = Array.isArray(map.fields) ? map.fields : [];
-  const roles = map.roles && typeof map.roles === "object" ? map.roles : {};
-  _followRoles = roles;
-  const raw = measureChannelClasses({ names: fields, rows: _followRows });
-  if (!raw.measured) {
-    _followMeasurement = raw;
-    _followStabilised = null;
-    _followStep = null;
-    _followPending = {};
-    renderChannelFollow();
-    return;
-  }
-  // SINIF HİSTEREZİSİ: etiket pencere başına zıplamaz — yeni sınıf ancak
-  // `CLASS_CONFIRM_WINDOWS` pencere üst üste görülürse gösterilir (0.4.484).
-  const stabilised = stabiliseClasses({ previous: _followClasses, measurement: raw });
-  _followClasses = stabilised.next;
-  _followStabilised = stabilised;
-  const measurement = stabilised.measurement;
-  _followMeasurement = measurement;
-  const step = channelFollowStep({ pending: _followPending, measurement, roles });
-  _followPending = step.pending;
-  _followStep = step;
-  renderChannelFollow();
-  if (!step.changed) return;
-  const auto = $("live-channel-follow-auto")?.checked === true;
-  if (!auto || typeof panel.saveChannelRoles !== "function") return;
-  // Yeni eşlemeyle pencereyi tazele: aynı kanıtla ikinci kez yazılmasın.
-  _followRows = [];
-  _followPending = {};
-  _channelKey = "";
-  void Promise.resolve(panel.saveChannelRoles(step.roles)).then(() => {
-    renderChannelSelect();
-    renderStatus();
-  });
 }
 
-/** İzleme satırını basar (`followStatusText` tek metin kaynağı). */
-function renderChannelFollow() {
-  const el = $("live-channel-follow");
-  if (!el) return;
-  el.textContent = followStatusText({
-    measurement: _followMeasurement,
-    step: _followStep,
-    stabilised: _followStabilised,
-    roles: _followRoles,
-    auto: $("live-channel-follow-auto")?.checked === true,
-  });
+function ensureChannelPosition(map) {
+  const key = channelRowsKey(map);
+  if (!panel.channelPositionTracker || key !== panel.channelPositionKey) {
+    panel.channelPositionKey = key;
+    panel.channelPositionRows = 0;
+    panel.channelPositionTracker = createChannelPosition({ fields: map.fields, roles: map.roles });
+    panel.channelPosition = panel.channelPositionTracker.snapshot();
+    renderDevicePosition();
+  }
+  return panel.channelPositionTracker;
+}
+
+function feedDevicePosition(values) {
+  if (!Array.isArray(values) || !values.length) return;
+  const tracker = ensureChannelPosition(readChannelPositionMap());
+  tracker.pushRow(values);
+  panel.channelPositionRows += 1;
+  // Hatalı eşlemede ilk satırda, sağlıklı akışta 10 satırda bir bas.
+  const mapping = tracker.mapping;
+  if (panel.channelPositionRows === 1 || panel.channelPositionRows % 10 === 0 || (mapping && mapping.ok === false)) {
+    panel.channelPosition = tracker.snapshot();
+    renderDevicePosition();
+  }
+}
+
+function renderDevicePosition() {
+  const result = panel.channelPosition;
+  const noteEl = $("device-position-note");
+  const coordsEl = $("device-position-coords");
+  const metaEl = $("device-position-meta");
+  const signalsEl = $("device-position-signals");
+  const stateEl = $("device-position-state");
+  const cardEl = $("device-position-card");
+  if (noteEl) noteEl.textContent = result
+    ? channelPositionNote(result)
+    : "konum hesaplanamıyor — kanal eşlemesi bekleniyor";
+  if (coordsEl) coordsEl.textContent = result ? channelPositionReadout(result) : "—";
+  if (metaEl) metaEl.textContent = result ? channelPositionMeta(result) : "kanal eşlemesi bekleniyor";
+  if (signalsEl) signalsEl.textContent = result ? channelPositionSignalsText(result) : "—";
+  const state = !result ? "bekliyor" : result.ok ? (result.lost ? "sinyal kaybı" : "canlı") : "kapalı";
+  if (stateEl) stateEl.textContent = state;
+  if (cardEl?.dataset) cardEl.dataset.positionState = state;
 }
 
 /** Çizilen hücre içeriğinin ucuz imzası (|B| toplamı) — eş zamanlı kapı okur. */
@@ -951,6 +982,33 @@ function magneticPositionNow() {
     : panel.magneticPosition;
 }
 
+/**
+ * BÜYÜK BAĞLANTI BANDI: köprü canlı mı, son ölçüm kaç saniyelik?
+ *
+ * Tazelik kararı `relayClient.relayBandModel`te (sunucunun `ageMs`i + yerel
+ * geçen süre); panel yaş HESAPLAMAZ. Masaüstünde ve köprü okuyucusu yokken
+ * gizlidir; saha CSS'i yalnız `body[data-saha="1"]` altında gösterir.
+ */
+function renderRelayBand() {
+  const el = $(RELAY_BAND_ID);
+  if (!el) return;
+  if (isTauriRuntime() || !_relayReader) {
+    el.hidden = true;
+    return;
+  }
+  const model = relayBandModel(_relayReader.state, { now: Date.now() });
+  el.hidden = !model.visible;
+  if (!model.visible) return;
+  const key = `${model.tone}|${model.text}|${model.ageText}`;
+  if (key === panel.relayBandKey) return;
+  panel.relayBandKey = key;
+  el.dataset.state = model.tone;
+  const mainEl = $(RELAY_BAND_MAIN_ID);
+  if (mainEl) mainEl.textContent = model.text;
+  const ageEl = $(RELAY_BAND_AGE_ID);
+  if (ageEl) ageEl.textContent = model.ageText;
+}
+
 function renderStatus() {
   renderDtaGuide();
   const {
@@ -982,6 +1040,10 @@ function renderStatus() {
   // Defter özeti DURUM SATIRINDA: korunan tespit sayısı kısa yazılır ("2 tespit
   // önceki turdan"). Sayı `analyzeLiveCells.keptCount`tan, sözcük tek kaynaktan.
   const ledgerSummary = liveLedgerSummaryText({ kept: panel.analysis?.keptCount });
+  // BOŞLUK KENARI SAYISI: düşük |B| sınıflandırması kaldırıldı; kenarlar
+  // bx/by/bz vektör değişiminden gelir. Sayı `drawSurface`ın yazdığı tek
+  // kaynaktan okunur — "0 boşluk" satırı kenarın yokluğu sanılmasın.
+  const edgeSummary = vectorEdgeSummaryText(panel.scene?.vectorEdges);
   if (streamEl) {
     const progress = replaying
       ? playbackProgressText({
@@ -1011,6 +1073,7 @@ function renderStatus() {
       : progress;
     // Özet HER İKİ kipte (canlı/oynatma) satırın sonuna eklenir.
     if (ledgerSummary) streamEl.textContent += ` · ${ledgerSummary}`;
+    if (edgeSummary) streamEl.textContent += ` · ${edgeSummary}`;
   }
   // CANLI SİNYAL (Rust hattı, tek satır): skor · |B| · eğim · taban/ölçek.
   // Oynatmada ölçüm YOKTUR: kayıt canlı akıştan geçmediği için satır bunu
@@ -1509,6 +1572,23 @@ function bindLiveFoldMemory() {
   }
 }
 
+/**
+ * SAHA EYLEM ÇUBUĞU: kayıt düğmelerini panelden çubuğa TAŞIR (kopya ID yok).
+ *
+ * Masaüstünde `fieldModeOn()` false olduğu için düğmeler panelde kalır; iki
+ * yüzeyde de aynı `#btn-live-record-start/stop` düğümleri ve aynı tıklama yolu
+ * kullanılır. Çubuk görünürlüğü `applyFieldMode` tarafından yönetilir.
+ */
+function mountFieldRecordControls() {
+  if (!fieldModeOn()) return;
+  const bar = $("saha-record-actions");
+  if (!bar) return;
+  for (const id of ["btn-live-record-start", "btn-live-record-stop"]) {
+    const button = $(id);
+    if (button && button.parentElement !== bar) bar.appendChild(button);
+  }
+}
+
 function renderRecord() {
   const record = deviceSession.record();
   // YEREL oturum kaydı varsa (masaüstü) o konuşur; tablet kendi oturumunu
@@ -1529,6 +1609,9 @@ function renderRecord() {
   const recordText = String(statusEl?.textContent || "kayıt yok");
   if (recordFold) recordFold.textContent = cardStateText("record", recordText);
   rememberCardState("record", recordText);
+  // Sabit çubuk aynı durum cümlesini gösterir (ikinci bir metin üretilmez).
+  const actionStatus = $("saha-record-status");
+  if (actionStatus) actionStatus.textContent = recordText;
   const noteEl = $("live-record-note");
   if (noteEl) {
     noteEl.textContent = local
@@ -2232,6 +2315,37 @@ function renderAnalysis() {
     if (rowCount === 0) detectionsFold.open = false;
     panel.detectionRowsShown = rowCount;
   }
+  // KONUM TAHMİNİ: yalnız yeterli iz geçmişi varsa konum + belirsizlik; yoksa
+  // "konum tahmini: yok — sebep" yazılır. Cümle tek kaynaktan (`livePositionEstimate`).
+  const positionEl = $("live-position-note");
+  if (positionEl) {
+    positionEl.textContent = analysis
+      ? livePositionSummaryText(analysis.positionEstimates || [], {
+        reason: analysis.positionReason,
+        // "frame" bilinmeyen birimdir; kestirimin kendi birimini (saha tarama =
+        // m) ezmesin. Yalnız kanıtlı "m" açıkça geçirilir.
+        unit: analysis.positionUnit === "m" ? "m" : null,
+      })
+      : "";
+  }
+  // TESPİT BAŞINA KONUM: özet yalnız en iyi izi söylüyordu; operatörün her izin
+  // koordinatını/güvenini görmesi gerekir. Satır biçimi modülden gelir; panel
+  // ikinci bir koordinat/güven hesabı yazmaz. Tahmin yoksa liste gizlenir.
+  const positionListEl = $("live-position-list");
+  if (positionListEl) {
+    const estimates = Array.isArray(analysis?.positionEstimates) ? analysis.positionEstimates : [];
+    positionListEl.innerHTML = "";
+    positionListEl.hidden = estimates.length === 0;
+    for (const estimate of estimates) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "live-position-row";
+      rowEl.textContent = livePositionRowText(estimate, {
+        unit: analysis?.positionUnit === "m" ? "m" : null,
+      });
+      rowEl.title = "Konum, iz geçmişinin ortalamasıdır; belirsizlik modeldir (ölçülmüş doğruluk değildir)";
+      positionListEl.appendChild(rowEl);
+    }
+  }
   const noteEl = $("live-analysis-note");
   if (noteEl) {
     noteEl.textContent = liveAnalysisNoteText({
@@ -2821,7 +2935,33 @@ function publishVoxelRadarPosition(track) {
   });
 }
 
-function runLiveAnalysis({ refit = true } = {}) {
+/**
+ * Canlı yeniden hesap süresi (opt-in). Bayrak kapalıyken yalnız gövde çağrılır;
+ * açıkken her turun ms süresi konsola yazılır. Varsayılan: kapalı.
+ *   localStorage.setItem("votex_live_timing", "1")  → aç
+ *   localStorage.removeItem("votex_live_timing")     → kapat
+ */
+const LIVE_TIMING_KEY = "votex_live_timing";
+function liveTimingEnabled() {
+  try {
+    return globalThis.localStorage?.getItem(LIVE_TIMING_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function runLiveAnalysis(options = {}) {
+  if (!liveTimingEnabled()) return runLiveAnalysisBody(options);
+  const start = performance.now();
+  const result = runLiveAnalysisBody(options);
+  const ms = performance.now() - start;
+  console.info(
+    `[votex-live-timing] recompute ${ms.toFixed(1)} ms · cells=${panel.scene.cells.length} · pass=${Number(panel.ledger?.pass) || 0}`,
+  );
+  return result;
+}
+
+function runLiveAnalysisBody({ refit = true } = {}) {
   // Eski odak YENİ tespitlere taşınmaz: seçim, geri dönüş pozu ve klavye imleci
   // bırakılır — yoksa durum satırı "Odak: 18. METAL" derken liste seçimsiz
   // kalıyordu ve gövde vurgusu eski nesneye aitti (ölçüldü). Kamera uçuşu YOK:
@@ -2830,6 +2970,8 @@ function runLiveAnalysis({ refit = true } = {}) {
   // Seçim yokken de eski ölçek kalmasın (analiz yeni nesneler üretir).
   clearStageDepthFocus();
   const replayingNow = recordingMode(panel.recording) === LIVE_MODE_REPLAY;
+  // Birim tek kez okunur: konum kestirimi ve menzil aynı kanıtı kullanır.
+  const positionUnit = probeRangeUnit();
   panel.analysis = analyzeLiveCells({
     cells: panel.scene.cells,
     frame: panel.scene.frame,
@@ -2838,14 +2980,31 @@ function runLiveAnalysis({ refit = true } = {}) {
     // OYNATMA: kare aralığı 120 ms — 6 karelik geri çekme toplu düşüş gibi
     // görünüyordu. Oynatmada daha uzun pencere (canlı varsayılanı değişmez).
     ledgerRetractPasses: replayingNow ? REPLAY_LEDGER_RETRACT_PASSES : null,
+    // İZ KATMANI: liste/sahne iz kimliği+yaş+güven taşır. Yeni tespit ilk
+    // karede görünür (test/operatör akışı beklemez) ama `tentative` işaretlidir;
+    // ikinci turda `confirmed` olur. Kaybolan iz en az 3 tur söner.
+    tracker: panel.tracker,
+    trackConfirmHits: TRACK_CONFIRM_HITS,
+    trackRetractPasses: replayingNow ? REPLAY_TRACK_RETRACT_PASSES : null,
+    // KONUM KESTİRİMİ: iz geçmişi + çerçeve. Birim ölçülen konum kanıtından
+    // (`probeRangeUnit`); kanıt yoksa "çerçeve birimi" — metre uydurulmaz.
+    positionEstimator: panel.positionEstimator,
+    positionUnit,
     // Sahadaki konum: çerçevenin cihaz uzayındaki origin'i (ızgara yerleştirmesi
     // `buildDataGrid`te; ikinci bir dönüşüm yok).
     origin: panel.scene.stats?.origin ?? null,
     // HEDEF MENZİLİ: referans probun SON ölçüm noktası (operatörün durduğu yer),
     // birim ölçülen konum kanalından (`probeRangeUnit`) — adım ızgarasında “birim”.
     from: lastMeasurementPoint(panel.scene.points),
-    unit: probeRangeUnit(),
+    unit: positionUnit,
+    // Sıra tercihi analizde okunur: satırlar panelde değil TEK kaynakta sıralanır.
+    sizeOrder: objectSizeOrderEnabled(sizeOrderMode()),
   });
+  // SAHNE DERİNLİK CETVELİ: birim ANALİZDEN okunur ("m" yalnız konum metre
+  // ise); cetvel kendi birimini uydurmaz (`stageHud` bunu okur).
+  state.liveDepthUnit = normaliseDepthUnit(panel.analysis.depthUnit);
+  // Konum durumunu bir sonraki tura taşı (modül durumu mutasyona uğratmaz).
+  panel.positionEstimator = panel.analysis.positionState || panel.positionEstimator;
   // Ölçülen derinlik haritası radar katmanına gider (kaynak: bu analiz).
   // OYNATMA: kare başına analiz olduğu için derinlik EMA ile taşınır (ani
   // sıçrama yok). Canlı yolda smoothing 0 — mevcut davranış değişmez.
@@ -2879,15 +3038,7 @@ function runLiveAnalysis({ refit = true } = {}) {
   panel.listFocusIndex = null;
   panel.focusReturn = null;
   if (state.scene) {
-        showLiveStructures(state.scene, panel.analysis.detections, {
-          bodies: panel.analysis.bodies || [],
-          // YERLEŞİM: tespit koordinatı ZATEN sahne uzayında; `frame`/`origin`
-          // yalnız etiket ölçeği ve teşhis satırı içindir (konumu değiştirmez).
-          frame: panel.scene?.frame ?? null,
-          origin: panel.scene?.stats?.origin ?? null,
-          // Hayalet öneri gövde sayısına girmez; ayrı `liveBuildUp` grubu.
-          buildUp: panel.buildUp?.proposals || [],
-        });
+        drawStructures();
     if (refit && panel.analysis.detections.length > 0) {
       refitSurface({ surface: panel.scene, stage: stage(), invalidate });
     }
@@ -2943,6 +3094,69 @@ function applyAutoAnalyzeInterval(value) {
   if (el) el.value = String(ms);
   rememberLiveAutoInterval(ms);
   return ms;
+}
+
+/**
+ * Analiz gövdelerini sahneye koy — TEK yer.
+ *
+ * Üç çağrı (yeni analiz · sekme dönüşü · sıra değişimi) aynı seçenek bloğunu
+ * kopyalıyordu; seçenekler burada toplanır. Sıra tercihi her çizimde okunur.
+ */
+function drawStructures() {
+  if (!state.scene || !panel.analysis) return null;
+  return showLiveStructures(state.scene, panel.analysis.detections || [], {
+    bodies: panel.analysis.bodies || [],
+    // Sıra (varsayılan AÇIK): gövdeler büyükten küçüğe kurulur/çizilir. Ölçü
+    // değişmez; kural `hybrid/objectSizeOrder`.
+    sizeOrder: objectSizeOrderEnabled(sizeOrderMode()),
+    // YERLEŞİM: tespit koordinatı ZATEN sahne uzayında; `frame`/`origin` yalnız
+    // etiket ölçeği ve teşhis satırı içindir (konumu değiştirmez).
+    frame: panel.scene?.frame ?? null,
+    origin: panel.scene?.stats?.origin ?? null,
+    // Hayalet öneri gövde sayısına girmez; ayrı `liveBuildUp` grubu.
+    buildUp: panel.buildUp?.proposals || [],
+  });
+}
+
+/**
+ * Obje ÇİZİM SIRASI seçimi (radyo grubu): "size" (büyük → orta → küçük) ya da
+ * "off" (eski güç kademesi sırası).
+ *
+ * Seçim DOM'dadır; okunamıyorsa kayıtlı tercih (yok/bozuksa AÇIK) okunur —
+ * sözlük ve varsayılan `hybrid/objectSizeOrder`ta, burada ikinci liste yok.
+ */
+function sizeOrderMode() {
+  const on = $("live-size-order-size");
+  if (on?.checked === true) return "size";
+  const off = $("live-size-order-off");
+  if (off?.checked === true) return "off";
+  return normaliseObjectSizeOrder(readUiMemory().liveSizeOrder);
+}
+
+/**
+ * Sıra seçimini uygula: radyoları kur, tercihi sakla ve ELDEKİ analizin
+ * satırlarını yeniden sırala (tespit/ölçü yeniden HESAPLANMAZ; sıra tek
+ * kuraldan — `objectRows` — gelir). Sahne sırası bir sonraki çizimde okunur.
+ */
+function applySizeOrder(value, { persist = true } = {}) {
+  const mode = normaliseObjectSizeOrder(value);
+  const on = $("live-size-order-size");
+  const off = $("live-size-order-off");
+  if (on) on.checked = mode === "size";
+  if (off) off.checked = mode === "off";
+  if (persist) rememberLiveSizeOrder(mode);
+  const analysis = panel.analysis;
+  if (analysis) {
+    const next = objectRows(analysis.detections || [], {
+      bodies: analysis.bodies || [],
+      sizeOrder: objectSizeOrderEnabled(mode),
+    });
+    panel.analysis = { ...analysis, rows: next.rows, total: next.total };
+    renderAnalysis();
+    // SAHNE de aynı sırayla kurulur: sıra değişikliği bir sonraki analizi beklemez.
+    drawStructures();
+  }
+  return mode;
 }
 
 /**
@@ -3898,6 +4112,8 @@ function prepareReplayScene() {
   if (state.scene) clearLiveScene(state.scene);
   resetFeed(panel.live);
   resetDetectionLedger(panel.ledger);
+  resetDetectionTracker(panel.tracker);
+  panel.positionEstimator = resetPositionEstimator();
   // 3D RADAR DE YENİ TARAMA: önceki oynatmanın derinlik defteri/merkezi
   // taşınırsa ilk karede eski hücreler "önceki turdan" olarak görünür ve yeni
   // hedefler eski haritanın üstüne düşer. Açık temizlik defteri, hücreleri ve
@@ -4004,13 +4220,16 @@ function clearScene() {
   panel.recording = null;
   // Analiz sahneyle birlikte gider: gövdesiz bir liste ve ölü seçim kalmaz.
   clearStageDepthFocus();
+  state.liveDepthUnit = "m";
   panel.analysis = null;
   panel.buildUp = null;
   panel.buildUpGate.reset();
   // Sahne temizlendi: radar katmanındaki ölçüm hücreleri de gider.
   publishVoxelRadarDepth(null);
-  // Defter de sahnenin parçasıdır: temizlenen alanın tespiti yeni taramaya taşınmaz.
+  // Defter ve iz de sahnenin parçasıdır: temizlenen alanın tespiti yeni taramaya taşınmaz.
   resetDetectionLedger(panel.ledger);
+  resetDetectionTracker(panel.tracker);
+  panel.positionEstimator = resetPositionEstimator();
   panel.selectedIndices = [];
   panel.selectionAnchor = null;
   panel.listFocusIndex = null;
@@ -4130,8 +4349,6 @@ function maybePublishLiveState() {
       },
       channels: {
         roles: panel.readChannelMap?.()?.roles || {},
-        followText: stateText("live-channel-follow"),
-        followAuto: $("live-channel-follow-auto")?.checked === true,
       },
       acquisition: {
         record: stateText("live-record-status"),
@@ -4542,6 +4759,61 @@ function positionCalibrationText() {
 }
 
 /** Testi başlat: SEÇİLİ adımlarla yeni koşu kurulur, pencereler boş başlar. */
+/** Kanal #10 testi: aşamalı koşu (baz → mıknatıs); örnekler satır akışından toplanır. */
+let _ch10 = null;
+
+function setCh10Text(text) {
+  const el = $("live-ch10-test-text");
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = !text;
+}
+
+function ch10FinishPhase() {
+  if (!_ch10) return;
+  if (_ch10.phase === 0) {
+    _ch10.phase = 1;
+    _ch10.phaseEnd = Date.now() + CHANNEL_10_STEPS[1].seconds * 1000;
+    setCh10Text(`${CHANNEL_10_STEPS[1].instruction}\nKalan: ${CHANNEL_10_STEPS[1].seconds} s`);
+    return;
+  }
+  const summary = summarizeChannel10(_ch10.baselineSamples, _ch10.magnetSamples);
+  _ch10 = null;
+  clearInterval(_ch10Timer);
+  _ch10Timer = null;
+  setCh10Text(`Test bitti.\n${channel10SummaryText(summary)}`);
+}
+
+let _ch10Timer = null;
+
+function startChannel10Test() {
+  if (_ch10) return;
+  _ch10 = { phase: 0, phaseEnd: Date.now() + CHANNEL_10_STEPS[0].seconds * 1000, baselineSamples: [], magnetSamples: [] };
+  setCh10Text(`${CHANNEL_10_STEPS[0].instruction}\nKalan: ${CHANNEL_10_STEPS[0].seconds} s`);
+  _ch10Timer = setInterval(() => {
+    if (!_ch10) return;
+    const left = Math.max(0, Math.ceil((_ch10.phaseEnd - Date.now()) / 1000));
+    if (left <= 0) ch10FinishPhase();
+    else setCh10Text(`${CHANNEL_10_STEPS[_ch10.phase].instruction}\nKalan: ${left} s`);
+  }, 250);
+}
+
+function cancelChannel10Test() {
+  _ch10 = null;
+  clearInterval(_ch10Timer);
+  _ch10Timer = null;
+  setCh10Text("Kanal 10 testi iptal edildi.");
+}
+
+/** Satır akışından #10 örneği topla (yalnızca testin açık olduğu fazda). */
+function collectChannel10Sample(values) {
+  if (!_ch10) return;
+  const v = channel10Value(values);
+  if (v === null) return;
+  if (_ch10.phase === 0) _ch10.baselineSamples.push(v);
+  else _ch10.magnetSamples.push(v);
+}
+
 function startIdentityTest() {
   panel.positionCalibration = null;
   // Yeni koşu: önceki koşunun yazılmış yolu gösterilmez.
@@ -4685,8 +4957,8 @@ function paintProbe(orientation) {
 function applyRelayRow(values, atMs) {
   if (!Array.isArray(values) || values.length === 0) return;
   panel.lastRawParsed = values.slice();
+  feedDevicePosition(values);
   updateChannelMonitor(panel.channelMonitor, values, atMs);
-  feedChannelFollow(values);
   renderRawFrame();
   renderChannelMonitors();
   paintProbe(probeOrientationNow());
@@ -4772,6 +5044,10 @@ export function tickLivePanel() {
     clearStageDepthFocus();
     return;
   }
+  // Köprü yaşı her turda tazelenir: yeni nokta gelmese de "veri eski" hükmü
+  // saniye saniye ilerler (bant yalnız metin değişince DOM'a yazar).
+  renderRelayBand();
+  panel.relayPairing?.sync?.();
   if (!liveTabActive()) {
     // Radar sekmesi: canlı sekmeden kalan kadraj uçuşu kamera taşımaya devam
     // etmesin (ölçülen radar açısı [22,16,24] korunur).
@@ -4779,6 +5055,14 @@ export function tickLivePanel() {
   }
   // Bağlantı/kayıt yoklaması YOK: ikisi de oturum olaylarıyla tazelenir.
   const liveArea = liveStepFrame();
+  // TEŞHİS (geçici): konum izinin nokta sayısı ve çerçeve ölçüsü her turda
+  // izlenir, yalnız değişince basılır. Çerçeve kuralına dokunulmaz.
+  const trackPts = panel.magneticPosition?.points?.length ?? 0;
+  const diagKey = `${trackPts}|${liveArea.source}|${liveArea.frame?.widthM}|${liveArea.frame?.lengthM}`;
+  if (diagKey !== panel.frameDiagKey) {
+    panel.frameDiagKey = diagKey;
+    console.info(`[live-frame] iz=${trackPts} kaynak=${liveArea.source} en=${liveArea.frame?.widthM} boy=${liveArea.frame?.lengthM}`);
+  }
   const turn = runLiveTurn({
     feed: panel.live,
     readPoints: panel.readPoints,
@@ -4811,15 +5095,7 @@ export function tickLivePanel() {
   // Sahne dışarıdan kaldırılmışsa (sekmeden çıkış) yüzey yeniden kuruldu:
   // analiz elde duruyorsa gövdeleri de geri konur — liste ile sahne ayrışmaz.
   if (turn.drawn && panel.analysis && state.scene && !liveStructuresGroup(state.scene)) {
-        showLiveStructures(state.scene, panel.analysis.detections, {
-          bodies: panel.analysis.bodies || [],
-          // YERLEŞİM: tespit koordinatı ZATEN sahne uzayında; `frame`/`origin`
-          // yalnız etiket ölçeği ve teşhis satırı içindir (konumu değiştirmez).
-          frame: panel.scene?.frame ?? null,
-          origin: panel.scene?.stats?.origin ?? null,
-          // Hayalet öneri gövde sayısına girmez; ayrı `liveBuildUp` grubu.
-          buildUp: panel.buildUp?.proposals || [],
-        });
+        drawStructures();
     // Seçim duruyorsa vurgu da geri konur (liste "seçili" derken gövde sönük kalmasın).
     const selected = panel.selectedIndices
       .map((index) => panel.analysis.detections[index])
@@ -4872,10 +5148,16 @@ export function bindLivePanel({
   const panelEl = $("live-panel");
   if (!panelEl) return;
   _bound = true;
+  // Saha: kayıt düğmeleri sabit eylem çubuğunda (masaüstünde panelde kalır).
+  mountFieldRecordControls();
   // Kart durumları (açık/kapalı + son durum) oturumlar arası kalır.
   bindLiveFoldMemory();
   // Tam ekran düğmesi yalnız saha/tablet kipinde görünür (masaüstünde hidden).
   bindStageFullscreen();
+  // Saha tabletinde ekran uyanık tutulur; tam ekran/yatay düğmeleri bağlanır.
+  if (fieldModeOn() && !panel.tabletDisplay) {
+    panel.tabletDisplay = bindTabletDisplay({ doc: globalThis.document });
+  }
   if (typeof readPoints === "function") panel.readPoints = readPoints;
   // TARAYICI (tablet): cihaz yok, köprü var — noktalar `relayClient`ten okunur.
   // Açık bir okuyucu verilmişse (başsız test) o kazanır.
@@ -4884,6 +5166,18 @@ export function bindLivePanel({
     // hemen gider, cevabı geldiği an çizilir.
     const reader = relayReaderNow();
     panel.readPoints = () => reader.readPoints();
+    // Saha tabletinde köprü 401 verirse PIN/QR kapısı açılır. Masaüstünde
+    // okuyucu yok; tarayıcı masaüstü önizlemesinde ise saha kapısı gösterilmez.
+    if (fieldModeOn() && !panel.relayPairing) {
+      panel.relayPairing = bindRelayPairing({
+        reader,
+        onPaired: () => {
+          renderRecord();
+          renderStatus();
+          void tickLivePanel();
+        },
+      });
+    }
   }
   // MASAÜSTÜ: cihaz noktaları köprüye basılır → tablet aynı haritayı görür ve
   // tabletin kayıt komutları burada (geri döngüden) tüketilir.
@@ -4921,6 +5215,9 @@ export function bindLivePanel({
       intervalEl.value = String(normaliseAutoAnalyzeInterval(readUiMemory().liveAutoInterval));
     }
   }
+  // Obje ÇİZİM SIRASI tercihi: VARSAYILAN AÇIK (büyük → orta → küçük);
+  // operatör radyodan kapatınca eski güç sırasına döner.
+  applySizeOrder(readUiMemory().liveSizeOrder, { persist: false });
   // Yerleşim TEŞHİS satırı tercihi: VARSAYILAN AÇIK — operatör kapatmadıkça görünür.
   panel.placementNote = readUiMemory().livePlacementNote !== false;
   // 🎯 OTOMATİK KADRAJ tercihi: VARSAYILAN AÇIK — yalnız gerçek `false` kapatır.
@@ -4972,8 +5269,6 @@ export function bindLivePanel({
       renderStatus();
     });
   });
-  // Otomatik izleme kutusu: yalnız durum metnini tazeler (yazma kararı ölçümde).
-  $("live-channel-follow-auto")?.addEventListener("change", () => renderChannelFollow());
   $("btn-live-record-start")?.addEventListener("click", () => void startRecording());
   $("btn-live-record-stop")?.addEventListener("click", () => void stopRecording());
   $("btn-live-record-folder")?.addEventListener("click", () => void openRecordFolder());
@@ -5185,6 +5480,14 @@ export function bindLivePanel({
     renderAnalysis();
     if (autoAnalyzeEnabled()) maybeAutoAnalyze();
   });
+  // Obje çizim sırası radyoları: seçim saklanır, eldeki liste hemen yeniden
+  // sıralanır (yeni analiz beklemez).
+  for (const id of ["live-size-order-size", "live-size-order-off"]) {
+    $(id)?.addEventListener("change", (event) => {
+      if (event?.target?.checked === false) return;
+      applySizeOrder(event?.target?.value ?? sizeOrderMode());
+    });
+  }
   // Yerleşim teşhisi anahtarı: yalnız satırın görünürlüğünü değiştirir.
   $("live-placement-note-toggle")?.addEventListener("change", (event) => {
     applyPlacementNote(event?.target?.checked ?? false);
@@ -5248,9 +5551,10 @@ export function bindLivePanel({
     if (panel.magneticRows % 10 === 0) {
       panel.magneticPosition = panel.magneticTracker.snapshot(panel.scene?.frame || null);
     }
+    feedDevicePosition(values);
+    collectChannel10Sample(values);
     updateChannelMonitor(panel.channelMonitor, values, Date.now());
-    feedChannelFollow(values);
-    renderRawFrame();
+      renderRawFrame();
     renderChannelMonitors();
     // PROB & RADAR MODU: Her yeni satırda sanal probu/radar diskini tazeler.
     // Türetme TEK yerde (`probeOrientationNow`); tablet de AYNI yolu koşar.
@@ -5265,6 +5569,8 @@ export function bindLivePanel({
   $("btn-live-identity-skip")?.addEventListener("click", () => skipIdentityTestStep());
   $("btn-live-identity-finish")?.addEventListener("click", () => finishIdentityTest());
   $("btn-live-identity-cancel")?.addEventListener("click", () => cancelIdentityTest());
+  $("btn-live-ch10-start")?.addEventListener("click", () => startChannel10Test());
+  $("btn-live-ch10-cancel")?.addEventListener("click", () => cancelChannel10Test());
   $("btn-live-identity-export")?.addEventListener("click", () => exportIdentityWindows());
   // 12 Kanal Monitör Kontrolleri: Sıfırla (Tare) · Dondur · Min/Max.
   // İKİ kart da AYNI durumu yazar; düğme kimlikleri farklı, işleyici tek.
@@ -5284,6 +5590,14 @@ export function bindLivePanel({
   };
   bindMonitorControls("");
   bindMonitorControls("radar-");
+  // KONUM MODÜLÜ: izi açıkça sıfırla (yeni başlangıç 0,0).
+  $("btn-device-position-reset")?.addEventListener("click", () => {
+    panel.channelPositionTracker?.reset();
+    panel.channelPosition = panel.channelPositionTracker?.snapshot() || null;
+    panel.channelPositionRows = 0;
+    renderDevicePosition();
+  });
+  renderDevicePosition();
   // SAHNE MODU DÜĞMELERİ: Prob & Radar ↔ Klasik Şerit geçişi.
   // aria-pressed güncellemesi operatöre hangi modun aktif olduğunu söyler.
   function setSceneMode(mode) {
@@ -5311,6 +5625,8 @@ export function bindLivePanel({
   // Sahne durumu: bind anında canlı yüzey yoksa yalnız çerçeve notu yazılır;
   // sayaçlar ilk turda dolar (uydurma sayı basılmaz).
   renderAll();
+  // Bağlantı bandı ilk yoklamadan önce "KÖPRÜ ARANIYOR" der (sessiz boş ekran yok).
+  renderRelayBand();
   // İlk okuma: panel açılır açılmaz klasör ve son kayıt yazılır.
   void refreshLibrary();
   // Kayıtlı saha etiketleri geri yüklenir (işaretler yeni oturumda da görünür).
@@ -5366,6 +5682,8 @@ export function stopLivePanel() {
   panel.buildUpGate.reset();
   publishVoxelRadarDepth(null);
   resetDetectionLedger(panel.ledger);
+  resetDetectionTracker(panel.tracker);
+  panel.positionEstimator = resetPositionEstimator();
   // Kimlik testi kapanırken pencereler ATILIR: yarım test sonraki oturuma sızmaz.
   // Kutu baştan kurulur (``iptal'' demek yanlış olurdu — test hiç başlamamıştı).
   panel.identity = createIdentityRun();
@@ -5389,6 +5707,12 @@ export function stopLivePanel() {
   panel.labels = new Map();
   panel.labelNote = "";
   panel.labelSummary = null;
+  panel.relayBandKey = "";
+  panel.relayPairing?.hide?.();
+  panel.tabletDisplay?.destroy?.();
+  panel.tabletDisplay = null;
+  const relayBandEl = $(RELAY_BAND_ID);
+  if (relayBandEl) relayBandEl.hidden = true;
   // Panel kapanırken tuvale DOKUNULMAZ (başka bir sekmenin görünümü olabilir);
   // yalnız bir sonraki açılışta haritanın yeniden çizileceği işaretlenir.
   panel.planKey = "";

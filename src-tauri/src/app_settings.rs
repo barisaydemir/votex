@@ -63,6 +63,10 @@ pub struct DeviceProfile {
     /// Rol → akıştaki alan adı (ör. `{"x_pos":"#2"}`).
     #[serde(default)]
     pub roles: std::collections::HashMap<String, String>,
+    /// TANIM rolü → operatörün serbest etiketi (ör. `{"raw":"Sağ alt sensör"}`).
+    /// Yalnız okunur addır; sütun adını/veri hattını DEĞİŞTİRMEZ.
+    #[serde(default)]
+    pub role_labels: std::collections::HashMap<String, String>,
     /// Koordinat birimi: `m` | `cm` | `mm` | `raw` | boş (belirtilmemiş).
     #[serde(default)]
     pub unit: String,

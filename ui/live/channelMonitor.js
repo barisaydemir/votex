@@ -16,21 +16,24 @@
  *   - Ekranı dondurma (pause) ve min/max sıfırlama.
  */
 
-/** 12 Kanalın bilinen imza ve teşhis ipuçları (sözleşme). */
-export const CHANNEL_METADATA = Object.freeze([
-  { id: 1, name: "#1", hint: "Bilinmeyen / Düzensiz", shortHint: "Bilinmeyen" },
-  { id: 2, name: "#2", hint: "Eğim X · Yerçekimi 1g", shortHint: "Eğim X" },
-  { id: 3, name: "#3", hint: "Eğim Y · Yerçekimi 1g", shortHint: "Eğim Y" },
-  { id: 4, name: "#4", hint: "Manyetik Bx (Anomali)", shortHint: "Manyetik Bx" },
-  { id: 5, name: "#5", hint: "Manyetik By (Anomali)", shortHint: "Manyetik By" },
-  { id: 6, name: "#6", hint: "Manyetik Bz (Anomali)", shortHint: "Manyetik Bz" },
-  { id: 7, name: "#7", hint: "Yön X · Sabit Pusula", shortHint: "Yön X" },
-  { id: 8, name: "#8", hint: "Yön Y · Sabit Pusula", shortHint: "Yön Y" },
-  { id: 9, name: "#9", hint: "Yön Z · Sabit Pusula", shortHint: "Yön Z" },
-  { id: 10, name: "#10", hint: "Ham Sensör / Lidar", shortHint: "Lidar/Ham" },
-  { id: 11, name: "#11", hint: "Sabit 0 / Rezerve", shortHint: "Sabit 0" },
-  { id: 12, name: "#12", hint: "Sayaç / Ölçüm Değeri", shortHint: "Sayaç/Değer" },
-]);
+import { CHANNEL_SEMANTICS } from "../device/channelRoles.js";
+import { padDisplayValue } from "../device/rawDump.js";
+
+/**
+ * 12 Kanalın bilinen imza ve teşhis ipuçları (sözleşme).
+ *
+ * Sözlük `device/channelRoles.js`te TEK yerde durur: alan eşleme ekranı da aynı
+ * adları okur, böylece monitörde "Yön X" olan kanal eşlemede "Manyetik Bx"
+ * diye seçilemez. Burada ikinci bir ad listesi yazılmaz.
+ */
+export const CHANNEL_METADATA = Object.freeze(
+  CHANNEL_SEMANTICS.map((channel) => ({
+    id: channel.id,
+    name: `#${channel.id}`,
+    hint: channel.hint,
+    shortHint: channel.shortHint,
+  })),
+);
 
 /** Sıçrama (spike) sayılması için eşik katsayısı (baseline veya son adıma göre fark). */
 export const SPIKE_DELTA_THRESHOLD = 50;
@@ -349,7 +352,9 @@ export function renderChannelMonitorDOM(doc, state, ids = CHANNEL_MONITOR_IDS) {
   for (const ch of state.channels) {
     const valEl = doc.getElementById(rowId(`ch-val-${ch.index}`));
     if (valEl) {
-      valEl.textContent = ch.value !== null ? String(ch.value) : "—";
+      // Yalnız Kanal #10 ekranda 4 haneye tamamlanır; ham değer (kayıt) değişmez.
+      const text = ch.value !== null ? String(ch.value) : "—";
+      valEl.textContent = ch.index === 10 && ch.value !== null ? padDisplayValue(ch.value) : text;
     }
 
     const deltaEl = doc.getElementById(rowId(`ch-delta-${ch.index}`));

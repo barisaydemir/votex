@@ -134,7 +134,7 @@ panel: "Konum X ← #2 · Y ← #3 · Bx ← #4 · By ← #5 · Bz ← #6"),
   2 sıçrama` vardı ama tepki tabana dönmediği için (kalan/tepe ≥ 0,35) kapıdan
   düştü; önceki koşuda `z 813 + 5 sıçrama` ile döndü (kalan %13) ama X penceresi
   boş kaldığı için (`X 0,00×`) eksen oranı kurulamadı (`Z 0,65× < eşik 1,49×`).
-- Hüküm: `#10` **Z şüphesi** olarak kayda geçti, `bz ← #10` eşlemesi **YAZILMADI**.
+- Hüküm: `#10` için anlam **kanıtlanmamış** (Z şüphesi yalnız göz gözlemi); `bz ← #10` eşlemesi **YAZILMADI**.
   Gerekçe: `fieldRoles` kuralı beşi birlikte ister (`bx/by/bz + konum X/Y`); tek
   sütunla yarım eşleme uygulanmaz, `bx/by` uydurulamaz.
 - Kapatacak deney: `Duruş + Mıknatıs X + Mıknatıs Z` koşusunda `#10` Z'de büyük +

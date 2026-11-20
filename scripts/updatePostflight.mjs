@@ -357,7 +357,7 @@ export function runUpdatePostflight({
       lines.push(`- Hedef binary: \`${targetExe}\``);
       lines.push(`- Hedef SHA-256: \`${targetHashAfter || "(yok)"}\``);
       lines.push(`- Hedef dosya sürümü: **${targetVersion || "(okunamadı)"}**`);
-      lines.push(`- Stage batch: \`${path.join(target, "_update_staging", "apply_update.bat")}\``);
+      lines.push(`- Stage yardımcı: \`${path.join(target, "_update_staging", "apply_update.ps1")}\``);
       if (targetHashAfter !== sha256File(channelExe)) problems.push("hedef binary kanal hash'iyle eşleşmiyor");
       if (targetVersion !== to) problems.push(`hedef dosya sürümü ${targetVersion || "?"} ≠ ${to}`);
       lines.push("");

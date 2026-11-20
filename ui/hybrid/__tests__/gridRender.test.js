@@ -3,6 +3,7 @@ import {
   densifyGrid,
   unifiedMapLayout,
   magneticCellColor,
+  createLowFieldOverlay,
   createMagneticSurface,
   createSupportHeatLayer,
   applyHeatOpacity,
@@ -406,6 +407,19 @@ describe('ısı katmanı saydamlığı', () => {
       expect(Array.from(broken.geometry.attributes.color.array))
         .toEqual(Array.from(plain.geometry.attributes.color.array));
       expect(broken.userData.surfaceView.lowThreshold).toBeNull();
+    });
+
+    it('radar kipi için yalnız düşük hücreleri kaplayan mavi katman kurar', () => {
+      const overlay = createLowFieldOverlay(cells, 6, 3, { lowThreshold: 100, lowColor: LOW });
+      expect(overlay).toBeTruthy();
+      expect(overlay.userData.lowFieldOverlay).toMatchObject({ cells: 2, threshold: 100 });
+      expect(overlay.geometry.attributes.position.count).toBe(2 * 4);
+      expect(overlay.material.color.r).toBeCloseTo(LOW[0], 6);
+      expect(overlay.material.color.g).toBeCloseTo(LOW[1], 6);
+      expect(overlay.material.color.b).toBeCloseTo(LOW[2], 6);
+      // Eşik/renk yoksa katman UYDURULMAZ.
+      expect(createLowFieldOverlay(cells, 6, 3, { lowThreshold: null, lowColor: LOW })).toBeNull();
+      expect(createLowFieldOverlay(cells, 6, 3, { lowThreshold: 0, lowColor: LOW })).toBeNull();
     });
   });
 });

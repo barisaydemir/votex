@@ -89,11 +89,13 @@ pub fn reason_phrase(status: u16) -> &'static str {
         200 => "OK",
         204 => "No Content",
         400 => "Bad Request",
+        401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",
         422 => "Unprocessable Entity",
+        429 => "Too Many Requests",
         500 => "Internal Server Error",
         _ => "OK",
     }
@@ -111,7 +113,7 @@ pub fn response_header(status: u16, body: &str) -> String {
 /// Durum satırını metinle alan varyant ("200 OK" gibi).
 pub fn response_header_line(status_line: &str, body: &str) -> String {
     format!(
-        "{status_line}\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "{status_line}\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-Votex-Pair\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.as_bytes().len()
     )
 }

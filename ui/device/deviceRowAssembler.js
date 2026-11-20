@@ -75,6 +75,23 @@ export function createDeviceRowAssembler() {
     values() {
       return format === STREAM_FORMAT.G3D ? g3d.values() : text.values();
     },
+    /**
+     * Kopyasız görünüm (sıcak yol). Metin biçiminde `btStream` görünümüne
+     * devreder; ikili biçimde kopya tabanlı `values()`a düşer.
+     */
+    length() {
+      return format === STREAM_FORMAT.G3D ? g3d.values().length : text.length();
+    },
+    valuesFrom(start) {
+      return format === STREAM_FORMAT.G3D ? g3d.values().slice(start) : text.valuesFrom(start);
+    },
+    arrivedAtOf(i) {
+      return format === STREAM_FORMAT.G3D ? null : text.arrivedAtOf(i);
+    },
+    /** Metin biçimi için sayaç: ikili kuyruğa geçişte de artar (sıfırlanmaz). */
+    generation() {
+      return text.generation();
+    },
     stats() {
       const base = format === STREAM_FORMAT.G3D
         ? (() => {

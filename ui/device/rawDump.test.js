@@ -6,12 +6,54 @@ import {
   base64ToBytes,
   createRawDump,
   hexDumpLines,
+  padDisplayText,
+  padDisplayValue,
   rawDumpHeader,
   rawDumpSaveText,
   rawDumpView,
 } from './rawDump.js';
 
 const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
+
+describe('ekran değer tamamlama (yalnız görünüm)', () => {
+  it('pozitif değer 4 haneye sıfırla tamamlanır', () => {
+    expect(padDisplayValue(559)).toBe('0559');
+    expect(padDisplayValue(0)).toBe('0000');
+  });
+
+  it('negatif değer işaretten sonra 4 haneye tamamlanır', () => {
+    expect(padDisplayValue(-45)).toBe('-0045');
+    expect(padDisplayValue(-245)).toBe('-0245');
+  });
+
+  it('5 haneli değer kesilmez', () => {
+    expect(padDisplayValue(12800)).toBe('12800');
+    expect(padDisplayValue(-11444)).toBe('-11444');
+  });
+
+  it('metin içindeki tam sayılar tamamlanır, ondalık ve harf olmayan parçalar kalır', () => {
+    expect(padDisplayText('-14,927,500,0,10,7,62,-245,-27,559,0,9')).toBe(
+      '-0014,0927,0500,0000,0010,0007,0062,-0245,-0027,0559,0000,0009'
+    );
+    expect(padDisplayText('12.5 ab 7')).toBe('12.5 ab 0007');
+  });
+
+  it('kaydetme metni ham kalır, görünüm tamamlanır', () => {
+    const fields = { transport: 'ble', messageCount: 1, byteCount: 4 };
+    const view = { mode: RAW_DUMP_MODES.TEXT, text: '559,-45' };
+    expect(rawDumpView(view)).toBe('0559,-0045');
+    expect(rawDumpSaveText(view, fields)).toContain('\n559,-45');
+    expect(rawDumpSaveText(view, fields)).not.toContain('0559');
+  });
+
+  it('kaydetme görünüm kırpmadan tam ham veriyi yazar', () => {
+    const fields = { transport: 'ble', messageCount: 1, byteCount: 4 };
+    const text = '1,2\r\n'.repeat(5000);
+    const saved = rawDumpSaveText({ mode: RAW_DUMP_MODES.TEXT, text }, fields);
+    expect(saved.endsWith(text)).toBe(true);
+    expect(saved).not.toContain('görünümde yok');
+  });
+});
 
 describe('base64 ve hex biçimleri', () => {
   it('base64 → baytlar; bozuk girdi uydurma bayt üretmez', () => {

@@ -4,7 +4,7 @@ import {
   isRoleMapComplete,
   missingRoleIds,
 } from './fieldRoles.js';
-import { legacyRowsToMeterPoints, resolveLegacyFieldColumns } from './btStream.js';
+import { legacyRowVector, legacyRowsToMeterPoints, resolveLegacyFieldColumns } from './btStream.js';
 
 /**
  * TEK KANALLI SİNYAL (`b_mag`) — ölçülen gerekçe:
@@ -71,5 +71,23 @@ describe('tek kanallı |B| eşlemesi', () => {
       { unit: 'm' },
     );
     expect(points[0].magnetic).toBe(5);
+  });
+
+  it('b_mag (tek kanal) + eksenler ayrı eşlenirse: büyüklük b_mag sütunundan, vektör eksenlerden', () => {
+    // Büyüklük eşlenen b_mag sütunundan okunur (hangi kanal olduğu önemli değil);
+    // #4–#6 varsa vektör KORUNUR (hypot ile ikinci kez hesaplanmaz).
+    const roles = { x_pos: 'px', y_pos: 'py', bx: 'bx', by: 'by', bz: 'bz', b_mag: 'mag' };
+    const mapped = applyFieldRoles(['mag', 'px', 'py', 'bx', 'by', 'bz'], roles);
+    expect(mapped.ok).toBe(true);
+    const cols = resolveLegacyFieldColumns(mapped.columns);
+    expect(cols.bMag).toBe(0);
+    const points = legacyRowsToMeterPoints(
+      mapped.columns,
+      [[1200, 1, 2, 3, 4, 0]],
+      { unit: 'm' },
+    );
+    expect(points[0].magnetic).toBe(1200);
+    expect(points[0].mag).toEqual([3, 4, 0]);
+    expect(legacyRowVector([1200, 1, 2, 3, 4, 0], cols)).toEqual([3, 4, 0]);
   });
 });

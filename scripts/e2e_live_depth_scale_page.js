@@ -218,7 +218,8 @@
   const labelShifted = (el) => el.getAttribute("data-label-shifted") === "caption";
   info.tickCount = ticks.length;
   info.tickDepthTotal = ticks.reduce((sum, el) => sum + clusterSize(el), 0);
-  info.scaleLabel = `${fmt1(Math.min(...selectedDepths))}–${fmt1(Math.max(...selectedDepths))} m`;
+  const unitWord = selected[0]?.textContent.includes("birim derinlik") ? "birim" : "m";
+  info.scaleLabel = `${fmt1(Math.min(...selectedDepths))}–${fmt1(Math.max(...selectedDepths))} ${unitWord}`;
   check("çentik sayısı = gövde başına AYRI derinlik", info.tickDepthTotal === distinct.length,
     `${ticks.length} çizgi · ${info.tickDepthTotal} ayrı derinlik`);
   check("bant yüksekliği okunur (≥ 8 px)", (bandRect?.height || 0) >= 8, `${round(bandRect?.height)} px`);
@@ -240,14 +241,14 @@
   info.captionOverflow = (caption?.scrollWidth || 0) > (caption?.clientWidth || 0) + 1
     || (captionRect?.right || 0) > window.innerWidth;
   check("bant yazısı iki uç derinliği yazıyor",
-    info.caption.includes(`${fmt1(Math.min(...selectedDepths))} m`)
-    && info.caption.includes(`${fmt1(Math.max(...selectedDepths))} m`),
+    info.caption.includes(`${fmt1(Math.min(...selectedDepths))} ${unitWord}`)
+    && info.caption.includes(`${fmt1(Math.max(...selectedDepths))} ${unitWord}`),
     info.caption);
   check("bant yazısı taşmıyor", !info.captionOverflow, `${info.captionWidth} px · sağ ${round(captionRect?.right)} / ${window.innerWidth}`);
 
   const status = document.getElementById("status")?.textContent || "";
   check("durum satırı derinlik aralığını yazıyor",
-    new RegExp(`derinlik ${fmt1(Math.min(...selectedDepths))}–${fmt1(Math.max(...selectedDepths))} m`).test(status),
+    new RegExp(`derinlik ${fmt1(Math.min(...selectedDepths))}–${fmt1(Math.max(...selectedDepths))} (?:m|birim)`).test(status),
     status);
 
   info.cameraRatio = round((state.camera.position.y - state.controls.target.y)

@@ -8,7 +8,9 @@
  *
  * Kamera kararı BURADA YENİDEN HESAPLANMAZ: `focusCameraForDepths`in
  * `min/max/mid/spanM` çıktısı olduğu gibi taşınır (ikinci bir derinlik kuralı
- * yok). Derinlikler metredir ve çizim düzlemine göre pozitiftir.
+ * yok). Derinlikler çizim düzlemine göre pozitiftir; BİRİMİ kaynaktan gelir
+ * ("m" yalnız konum metre ise, adım ızgarasında "birim") — bu modül yalnız
+ * sayı/aralık üretir, birim sözcüğünü `depthDisplay` yazar.
  *
  * Sözleşme:
  *   - Ölçüm yoksa ya da seçim TEK derinlikteyse ölçek GÖSTERİLMEZ
