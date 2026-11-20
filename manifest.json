@@ -1,52 +1,41 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.600",
-  "votexVersion": "0.4.600",
+  "version": "0.4.601",
+  "votexVersion": "0.4.601",
   "vpeVersion": "",
-  "releasedAt": "2026-11-19",
+  "releasedAt": "2026-11-20",
   "notes": [
-    "Canlı 3D kanal ve analiz iyileştirmeleri",
-    "Canlı 3D analiz ritmi 1 s / 2,5 s / 5 s arasından seçilebilir; varsayılan 2,5 s.",
-    "Tek kanallı manyetik sinyal (|B|) kanal seçiminde eşlenebilir; adım ızgarası |B| değerini kullanır.",
-    "Analiz ızgarası hücre boyunu metre cinsinden sabitler; sıra ızgarası sütun sayısı ilk turdan sabit kalır, tespitler her turda yer değiştirmez."
+    "Şerit ölçüsüyle iz ölçekleme",
+    "Oynatma bölümüne \"Hat (m)\" kutusu eklendi: düz hattın şeritle ölçülen boyu girilince boşluk haritası bu boya ölçeklenir; adım boyu tahmininden gelen konum hatası (~%26) uçlarda giderilir.",
+    "Akıl dışı ölçek (×0,25 altı / ×4 üstü) ya da düz olmayan izde ölçek uygulanmaz; sebep bilgi notunda yazar.",
+    "VOTEX 0.4.601 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "c287d557c62a4089d5f058d696379baa3f170ed9",
+    "gitSha": "9a9d49e8a02c4f82c1bcab9b193b0c707bdd763b",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 210,
+    "dirtyCount": 9,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
-      "M index.html",
-      "M manifest.json",
       "M modules/dft_packager/DFT_Suite.iss",
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
-      "M reports/canli-bosluk/latest.md",
-      "M reports/canli-sinyal/sira-izgarasi.md",
-      "M reports/cihaz-alanlari/latest.json",
-      "M reports/cihaz-alanlari/latest.md",
-      "M reports/cihaz-kimlik/adim-testi-2026-10-29.md",
-      "M reports/cihaz-kimlik/cerceve-ve-birimler.md",
-      "M reports/cihaz-kimlik/eksen-kalibrasyonu.md",
-      "M reports/cihaz-kimlik/kolon-7-10.md",
-      "M reports/cihaz-kimlik/protokol.md",
-      "M reports/cihaz-veri-bicimi/latest.md",
-      "M scripts/axisCalibration.mjs",
-      "M scripts/columnClaim.mjs"
+      "M src-tauri/Cargo.toml",
+      "M src-tauri/tauri.artemis.conf.json",
+      "M src-tauri/tauri.conf.json"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.600",
+  "dtaVersion": "0.4.601",
   "dtaUi": {
-    "version": "0.4.600",
+    "version": "0.4.601",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

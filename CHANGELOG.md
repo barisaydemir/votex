@@ -1,3 +1,11 @@
+## 0.4.601 — 20 Kasım 2026
+
+### Şerit ölçüsüyle iz ölçekleme
+
+- Oynatma bölümüne "Hat (m)" kutusu eklendi: düz hattın şeritle ölçülen boyu girilince boşluk haritası bu boya ölçeklenir; adım boyu tahmininden gelen konum hatası (~%26) uçlarda giderilir.
+- Akıl dışı ölçek (×0,25 altı / ×4 üstü) ya da düz olmayan izde ölçek uygulanmaz; sebep bilgi notunda yazar.
+- VOTEX 0.4.601 Windows setup üretildi.
+
 ## 0.4.600 — 19 Kasım 2026
 
 ### Canlı 3D kanal ve analiz iyileştirmeleri

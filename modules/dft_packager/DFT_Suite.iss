@@ -10,7 +10,7 @@
 ; yönetici hesabının kendi profiline kuruyordu; normal kullanıcı uygulamayı göremezdi.
 
 #define MyAppName "DFT Suite"
-#define MyAppVersion "0.4.600"
+#define MyAppVersion "0.4.601"
 #define MyAppPublisher "Digital Future Tech"
 #define MyAppURL "https://digitalfuture.tech"
 
@@ -31,7 +31,7 @@ UsePreviousAppDir=no
 DefaultGroupName=DFT Suite
 DisableProgramGroupPage=yes
 OutputDir=dist
-OutputBaseFilename=DFT_Suite_Setup_0.4.600
+OutputBaseFilename=DFT_Suite_Setup_0.4.601
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
