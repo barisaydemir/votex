@@ -1,41 +1,50 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.601",
-  "votexVersion": "0.4.601",
+  "version": "0.4.607",
+  "votexVersion": "0.4.607",
   "vpeVersion": "",
-  "releasedAt": "2026-11-20",
+  "releasedAt": "2026-11-22",
   "notes": [
-    "Şerit ölçüsüyle iz ölçekleme",
-    "Oynatma bölümüne \"Hat (m)\" kutusu eklendi: düz hattın şeritle ölçülen boyu girilince boşluk haritası bu boya ölçeklenir; adım boyu tahmininden gelen konum hatası (~%26) uçlarda giderilir.",
-    "Akıl dışı ölçek (×0,25 altı / ×4 üstü) ya da düz olmayan izde ölçek uygulanmaz; sebep bilgi notunda yazar.",
-    "VOTEX 0.4.601 Windows setup üretildi."
+    "Canlı 3D anket kutusu",
+    "Dört köşe işaretlenince kutu oluşur; 3B ekranda kutu çizilir ve yalnız kutu içindeki noktalar gösterilir."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "9a9d49e8a02c4f82c1bcab9b193b0c707bdd763b",
+    "gitSha": "25a1078cd1535e084349606bfae78cf5805d794e",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 9,
+    "dirtyCount": 30,
     "dirtyFiles": [
+      "M AGENTS.md",
       "M CHANGELOG.md",
       "M Cargo.lock",
+      "M Derin_Tarama_Asistan/dta_layout.py",
+      "M Derin_Tarama_Asistan/tests/test_dta_layout_matrix.py",
+      "M Derin_Tarama_Asistan/tools/build_tablet_package.py",
+      "M Derin_Tarama_Asistan/ui.py",
+      "M index.html",
+      "M manifest.json",
       "M modules/dft_packager/DFT_Suite.iss",
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
       "M src-tauri/Cargo.toml",
+      "M src-tauri/src/session_record.rs",
       "M src-tauri/tauri.artemis.conf.json",
-      "M src-tauri/tauri.conf.json"
+      "M src-tauri/tauri.conf.json",
+      "M ui/device/linkWiring.test.js",
+      "M ui/live/livePanel.js",
+      "M ui/live/liveScene.js"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.601",
+  "dtaVersion": "0.4.607",
   "dtaUi": {
-    "version": "0.4.601",
+    "version": "0.4.607",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -63,7 +72,7 @@
       "actions/sensor_validation.py": "dd6af56a3789a4dee4601ae200b510db62b8b181c367451ccd97336fd0bd94e9",
       "actions/shell.py": "9f929f76f2f6f03739ad87cb4bd13b71ad7425e712f1fa1153ca0835b9a5e7c8",
       "actions/sieve_scrape.py": "ac3a8fb71674b79283819d98a6bb12e22a6b3633878baeff1656493e1e0c5366",
-      "actions/survey_nav.py": "65188e640bd8283ed5e13e8a7f0908ce1588cf87e4ae0b4cad6af007316c9d71",
+      "actions/survey_nav.py": "abac7fcfa18f473a0f3c94f08f64d70b2549a27ce59637ca0d2850233ae63390",
       "actions/sys_info.py": "2d1f03a80112f77a4a57661073468c75794e03002e85d86695cd28fc2b0fe176",
       "actions/tts.py": "c19db586bee75d493ab92b1393cc47738369f51f33d9d5a47d3aa3b00b5f3e6b",
       "actions/votex_case_reader.py": "b54df8b0ef4d8708e3d5de12e17d2ed5799f9bbb15013fc428881090a71c6dc3",
@@ -82,13 +91,13 @@
       "core/license_crypto.py": "5b2ae044b8e8b3c320ee04819cddd75337003f655e111a1ff97ac5c0b37506aa",
       "core/license_manager.py": "909e3d5f930531d6cc1e5fcaf70695fec3e7b6c13753c71a06c7b091afc08f79",
       "core/license_policy.py": "00ab76a942d4608c16cea556a2d59a5aba66de0fe238acfd15d404d749d88315",
-      "dta_layout.py": "0be4a32024bdeceeac9abc317c7a46c8e72ddc184b753605ed728bef4e546888",
+      "dta_layout.py": "ac39c2c91ade59a353f29691233afd1c89025468e0ac715d567e3cd30f3f655d",
       "dta_user_data.py": "8d73897728e9fa9aeaf39134dc50956075051f8596c3f76b4bf1436a08fe33ee",
       "launcher.py": "0a7be6e870ea29e9f6c3cd739b1026b3b4a83aac3763e18baae041009e7602be",
-      "main.py": "b2252b701ff18061ba9d72e6d14f7f35e17bfd4eb60fb345870c696535ce0560",
+      "main.py": "f5fa0cd87f629fa6313c08b949c2467dde54a132574bc8f2338d340ff4afa509",
       "memory/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "memory/memory_manager.py": "708420729bd59eef287f723e36a3c81befac554ff682157d613b09313148c186",
-      "ui.py": "aef645c6d6ed52b9a3f6fcefad21fb05eb2ffe3bbac4abf60384b5a7c43431da"
+      "ui.py": "8ff6edf4f9e7e3f7d833f14b01807ea958c0af0ca7c579bb2b4881bcc0ecbd8b"
     }
   }
 }

@@ -1111,7 +1111,7 @@ export async function saveDeviceFieldRoles(roles) {
  *
  * @returns {Array<{x:number,y:number,z:number|null,magnetic:number}>}
  */
-export function deviceMeterPoints({ frame = null, frameSource = "operator" } = {}) {
+export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null } = {}) {
   const count = assembler().length();
   // Operatör metrajı önbellek ANAHTARINA girer: EN/BOY değişince sıra ızgarası
   // yeniden kurulur (yoksa ızgara eski metrajda kalırdı).
@@ -1119,7 +1119,13 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator" } = {
     frame && Number(frame.widthM) > 0 && Number(frame.lengthM) > 0
       ? `${Number(frame.widthM)}x${Number(frame.lengthM)}:${frameSource}`
       : "";
-  if (count === _meterPoints.count && frameKey === (_meterPoints.frameKey || "")) {
+  // Anketin 4 noktalı kutusu (`live/surveyScan.surveyBox`) da önbellek anahtarına
+  // girer: kutu değişince konum izi yeniden süzülür.
+  const boxKey = box
+    ? `|box:${box.minX},${box.minY},${box.maxX},${box.maxY}`
+    : "";
+  const fullKey = frameKey + boxKey;
+  if (count === _meterPoints.count && fullKey === (_meterPoints.frameKey || "")) {
     return _meterPoints.points;
   }
   // Sıra ızgarası biçimi İLK TURDAN korunur (kural: `live/stepGrid.resolveStepGridShape`;
@@ -1171,10 +1177,17 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator" } = {
   // harita/3B yine boş kalıyordu (kapı iki yerde, tek karar değil).
   if (!points.length && policy.drawPoints) {
     points = legacyRowsToMeterPoints(shown, rows, { unit: coordUnitValue(), ...LIVE_MAP_MODE });
+    // Anket kutusu yalnız KONUM İZİNE uygulanır: adım ızgarası çerçeve-bağıldır
+    // (origin 0) ve kutu koordinatıyla karşılaştırılamaz.
+    if (box) {
+      points = points.filter(
+        (p) => p.x >= box.minX && p.x <= box.maxX && p.y >= box.minY && p.y <= box.maxY,
+      );
+    }
   }
   _meterPoints = {
     count,
-    frameKey,
+    frameKey: fullKey,
     points,
     // İlk turun sıra ızgarası biçimi (yukarıdaki dondurma kuralının durumu).
     shape: stepShape,
@@ -1611,6 +1624,7 @@ async function runReconnect() {
     const where = saved.transport === "serial" ? st?.port || saved.portName : st?.deviceName || saved.deviceName;
     setStatus(`Yeniden bağlandı — ${where || "cihaz"}`);
     logLine(`[link] otomatik yeniden bağlanıldı · deneme ${attempt} · ${where || "?"}`);
+    await autoStartRecordingOnConnect();
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     SESSION.setReconnect({ active: true, attempt, lastError: msg });
@@ -1619,6 +1633,15 @@ async function runReconnect() {
   } finally {
     _reconnectBusy = false;
   }
+}
+
+/**
+ * Cihaz bağlanınca kaydı otomatik başlatır (her gelen parça bilgisayar alım
+ * zamanıyla damgalanır). Kayıt zaten açıksa yeniden başlatılmaz.
+ */
+async function autoStartRecordingOnConnect() {
+  if (SESSION.record()?.active) return;
+  await startSessionRecording({});
 }
 
 async function handleConnect() {
@@ -1668,6 +1691,7 @@ async function handleConnect() {
       setStatus(`Bağlandı — ${st.deviceName || deviceId}${channels}`);
       logLine(`[BT] bağlanıldı: ${st.deviceName || deviceId}`);
     }
+    await autoStartRecordingOnConnect();
   } catch (e) {
     console.warn("[link] bağlantı:", e);
     setStatus(`Cihaz bağlantısı: ${e instanceof Error ? e.message : String(e)}`);

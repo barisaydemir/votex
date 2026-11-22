@@ -361,7 +361,7 @@ describe('harita modu bağlantısı (canlı)', () => {
     // Pencere yedek yola kadar UZANIR: sıra ızgarası sinyali (|B|) ve biçim
     // dondurması (`frozen: stepShape`) eklendikçe fonksiyon başı uzadı
     // (2800 → 3400 → 4000; her seferinde ölçüldü — pencereyi daraltma).
-    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null, frameSource = "operator" } = {})', 4000);
+    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null } = {})', 4000);
     expect(meterBody).toContain('legacyRowsToMeterPoints(shown, rows');
     expect(meterBody).toContain('...LIVE_MAP_MODE');
     // Alan kaynağı ızgaraya TAŞINIR: konum izi çerçevesi "operatör metrajı"

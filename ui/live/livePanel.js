@@ -115,6 +115,7 @@ import {
 // DTA BAĞLAMI: CANLI 3D özeti (saf) — DTA cihazdan gelen veriyi bu şemayla
 // yorumlar; panel metin/şema kurmaz (`liveDtaBrief`).
 import { buildLiveDtaBrief, formatLiveDtaBriefText } from "./liveDtaBrief.js";
+import { createSurvey, markCorner, surveyBox, surveyCardView } from "./surveyScan.js";
 // PANEL DURUMU: DTA'nın "akış/kayıt/sahne/boşluk" sorularını tahminle değil
 // panelin gerçek durumundan yanıtlaması için yayınlanan şema (saf modül).
 import { buildLiveState } from "./liveState.js";
@@ -783,7 +784,11 @@ function liveStepFrame() {
 /** Canlı noktaları alan çerçevesiyle okuyan TEK yol (harita · 3B · radar · yayın). */
 function liveMeterPoints() {
   const fit = liveStepFrame();
-  return deviceMeterPoints({ frame: fit.frame, frameSource: fit.source });
+  return deviceMeterPoints({
+    frame: fit.frame,
+    frameSource: fit.source,
+    box: surveyBox(panel.scanSurvey),
+  });
 }
 
 /**
@@ -3732,6 +3737,8 @@ function draw(points, spec = null) {
     // Gürültü tabanı HAM ölçümden gelir (canlı tur geçer): seviyeleme haritanın
     // tabanını kaydırır, cihazın yayılımını değil.
     noise: spec?.noise ?? null,
+    // Anket kutusu: 3B haritada yalnız bu alan çizilir (null = kutu yok).
+    box: surveyBox(panel.scanSurvey),
     liveFrame: () => liveFrame().frame,
     pinnedAzimuth: pinned,
     // Operatörün açı tercihi İLK kadraja uygulanır (yeni yükleme/oynatma
@@ -4326,6 +4333,54 @@ function liveOperatorPose() {
     frame: measured ? "scan-m" : "",
     note: measured ? "" : "konum ölçülmedi (ölçülen çerçeve veya nokta yok)",
   };
+}
+
+/**
+ * TARAMA KARTI (DTA'dan bağımsız, saf mantık `surveyScan.js`).
+ * Poz zaman damgası: ölçülen nokta (x,y) her değiştiğinde "şimdi" yazılır;
+ * böylece tazelik = son ölçüm anından beri geçen süre. Nokta yoksa null.
+ */
+function scanPoseNow(nowMs) {
+  const pose = liveOperatorPose();
+  const hasPoint = pose.xM !== null && pose.yM !== null;
+  const key = hasPoint ? `${panel.live?.points?.length ?? 0}|${pose.xM}|${pose.yM}` : null;
+  if (key !== panel.scanPoseKey) {
+    panel.scanPoseKey = key;
+    panel.scanPoseChangedMs = nowMs;
+  }
+  return {
+    x: pose.xM,
+    y: pose.yM,
+    headingDeg: pose.headingDeg,
+    tsMs: hasPoint ? panel.scanPoseChangedMs : null,
+  };
+}
+
+/** Tarama kartı metnini yazar (yalnız CANLI 3D açıkken çağrılır). */
+function renderScanCard() {
+  if (!panel.scanSurvey) panel.scanSurvey = createSurvey();
+  const nowMs = Date.now();
+  const view = surveyCardView(panel.scanSurvey, scanPoseNow(nowMs), nowMs);
+  const set = (id, text) => {
+    const el = $(id);
+    if (el) el.textContent = text;
+  };
+  set("live-scan-status", view.statusText);
+  set("live-scan-next", view.nextText);
+  set("live-scan-fourth", view.fourthText);
+}
+
+/** Tarama kartı: sıradaki köşeyi o anki pozla işaretler. */
+function markScanCorner() {
+  if (!panel.scanSurvey) panel.scanSurvey = createSurvey();
+  const nowMs = Date.now();
+  const pose = scanPoseNow(nowMs);
+  const next = panel.scanSurvey.corners.length + 1;
+  const result = markCorner(panel.scanSurvey, next, pose, nowMs);
+  if (result.ok) panel.scanSurvey = result.survey;
+  renderScanCard();
+  const errEl = $("live-scan-next");
+  if (!result.ok && errEl) errEl.textContent = result.error;
 }
 
 /** Panel DOM'undan kısa metin (yoksa boş dize) — durum yayını için. */
@@ -5106,6 +5161,7 @@ export function tickLivePanel() {
   // Akış alanları ilk kez göründüğünde seçiciler de kurulur (aynı anahtar
   // sayesinde değişmeyen içerik yeniden basılmaz).
   renderChannelSelect();
+  if (liveTabActive()) renderScanCard();
   // TABLET: teşhis satırı ve kayıt künyesi KÖPRÜDEN gelir — masaüstünün çözdüğü
   // satır aynen uygulanır (12 kanal monitörü + prob yönelimi döner).
   if (!isTauriRuntime()) applyRelayRows();
@@ -5361,6 +5417,11 @@ export function bindLivePanel({
         }
       }
     })();
+  });
+  $("btn-live-scan-mark")?.addEventListener("click", () => markScanCorner());
+  $("btn-live-scan-reset")?.addEventListener("click", () => {
+    panel.scanSurvey = createSurvey();
+    renderScanCard();
   });
   $("btn-live-replay-start")?.addEventListener("click", () => startReplay());
   $("btn-live-replay-stop")?.addEventListener("click", () => stopReplay());

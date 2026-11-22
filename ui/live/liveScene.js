@@ -73,6 +73,7 @@ export const LIVE_STRUCTURES_NAME = "liveStructures";
 export const LIVE_BUILDUP_NAME = "liveBuildUp";
 /** Ölçülen alanın sınır çizgisi (radar kipinde mekân referansı). */
 export const FRAME_OUTLINE_NAME = "liveFrameOutline";
+export const SURVEY_BOX_NAME = "liveSurveyBox";
 const FRAME_OUTLINE_COLOR = 0x38e8a0;
 const FRAME_OUTLINE_LIFT_M = 0.01;
 /**
@@ -236,6 +237,43 @@ function makeFrameOutline(frameLike) {
   return line;
 }
 
+/**
+ * Anket kutusu çizgisi (4 nokta ile tanımlanan tarama alanı). `box` metre
+ * cinsindedir; hücre uzayına (`(m − origin)/frame`, `markCell` ile AYNI kural)
+ * çevrilip `cellToScenePoint` ile sahneye konur. Geçersizse `null`.
+ */
+function makeSurveyBoxOutline(box, frameLike, origin) {
+  if (!box || !origin) return null;
+  const { widthM, lengthM } = normaliseFrame(frameLike, { fallbackM: 30 });
+  const corners = [
+    [box.minX, box.minY],
+    [box.maxX, box.minY],
+    [box.maxX, box.maxY],
+    [box.minX, box.maxY],
+  ].map(([mx, my]) => {
+    const cell = {
+      x: (mx - origin.x) / widthM,
+      y: (my - origin.y) / lengthM,
+    };
+    return cellToScenePoint(cell, { widthM, lengthM });
+  });
+  if (corners.some((p) => !p)) return null;
+  const y = FRAME_OUTLINE_LIFT_M * 2;
+  const points = corners.map((p) => new THREE.Vector3(p.x, y, p.z));
+  const line = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(points),
+    new THREE.LineBasicMaterial({
+      color: FRAME_OUTLINE_COLOR,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    }),
+  );
+  line.name = SURVEY_BOX_NAME;
+  line.userData = { votexLayer: "hybrid", live: true, fitExclude: true };
+  return line;
+}
+
 /** Hücre merkezini sahne konumuna çevir (yapı/yüzey çerçevesiyle AYNI kural). */
 export function cellToScenePoint(cell, frameLike) {
   const { widthM, lengthM } = normaliseFrame(frameLike, { fallbackM: 30 });
@@ -283,6 +321,10 @@ export function updateLiveScene(scene, {
   // PROBE_VIEW_MODES.PROBE_RADAR = sanal prob + zemin radar (panel geçirir).
   viewMode = null,
   probeOrientation = null,
+  // Anket kutusu (metre, minX/minY/maxX/maxY) ve ızgara kökeni (`stats.origin`).
+  // Null ise kutu çizgisi kaldırılır.
+  box = null,
+  origin = null,
 } = {}) {
   if (!scene) {
     return { group: null, surface: null, cells: 0, ntRange: 0, gridRes: 0, facing: false, facingNote: null };
@@ -357,6 +399,15 @@ export function updateLiveScene(scene, {
   if (groundMesh) {
     groundMesh.visible = !isRadarMode;
   }
+
+  // Anket kutusu: her turda yeniden kurulur (kutu ve köken değişebilir).
+  const oldBox = group.getObjectByName(SURVEY_BOX_NAME);
+  if (oldBox) {
+    group.remove(oldBox);
+    disposeObject(oldBox);
+  }
+  const boxLine = makeSurveyBoxOutline(box, resolved, origin);
+  if (boxLine) group.add(boxLine);
 
   // Yüzey: klasik şerit modunda ölçüm hücreleri değiştikçe yeniden kurulur;
   // radar modunda ise kavisli şerit gizlenir.

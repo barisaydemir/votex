@@ -1,3 +1,33 @@
+## 0.4.607 — 22 Kasım 2026
+
+### Canlı 3D anket kutusu
+
+- Dört köşe işaretlenince kutu oluşur; 3B ekranda kutu çizilir ve yalnız kutu içindeki noktalar gösterilir.
+
+## 0.4.606 — 21 Kasım 2026
+
+### Canlı analiz ritmi ve kanal seçimi
+
+- Canlı 3D'de kanal seçimi, tek kanallı |B| rolü ve analiz ritmi seçici eklendi.
+- Sürüm yalnız kanal hattıyla (setup üretilmeden) yayınlanır; uygulama SİSTEM > Güncelleme ekranından uygular.
+
+## 0.4.605 — 21 Kasım 2026
+
+### Canlı analiz ritmi ve kanal seçimi
+
+- Canlı 3D: analiz aralığı seçici (1 s / 2,5 s / 5 s) eklendi; adım ızgarası sinyali |B| olarak kanal eşlemesi düzeltildi.
+- Canlı kart ve yüzey yerleşimi, kayıt oynatma kontrolü ve sürüm senkronu güncellendi.
+
+## 0.4.602 — 21 Kasım 2026
+
+### Canlı analiz ritmi ve kanal seçimi
+
+- Canlı 3D analizi için 1 s / 2,5 s / 5 s seçici eklendi; varsayılan 2,5 s (ölçümle seçildi).
+- Adım ızgarası sinyali |B| oldu; sıra ızgarasının sütunu ilk turdan sabitlenir, hücre boyu metre cinsinden sabit tutulur.
+- Tek eksenli eski alan eşlemesi yerine tek kanallı |B| rolü (b_mag) eklendi; canlı panelde kanal seçimi yapılabilir.
+- Ölçüm araçları eklendi (kayma, eşleştirme, ritim); eşik ve eşleştirme kuralları ölçülmeden değiştirilmedi.
+- VOTEX 0.4.602 Windows setup üretildi.
+
 ## 0.4.601 — 20 Kasım 2026
 
 ### Şerit ölçüsüyle iz ölçekleme

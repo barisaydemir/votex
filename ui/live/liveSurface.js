@@ -301,6 +301,9 @@ export function drawSurface({
   // aksi hâlde her pencere büyümesinde kamera sahaya geri çekilip kilidi
   // bozardı. Kilidi kurmak/taşımak tek kaynakta (`liveRadarFocus` + panel).
   focusLocked = false,
+  // Anket kutusu (metre, {minX,minY,maxX,maxY}) — yalnız çizilir; veri süzmesi
+  // çağıran tarafta (`deviceMeterPoints`) yapılır. Yoksa `null`.
+  box = null,
 } = {}) {
   const empty = {
     frame: null,
@@ -433,6 +436,8 @@ export function drawSurface({
     facing,
     viewMode: viewMode || surface.viewMode || undefined,
     probeOrientation,
+    box,
+    origin: grid.stats?.origin ?? null,
   });
   // Kadraj: yüzey ilk dolduğunda ve pencere BÜYÜDÜĞÜNDE, her zaman YUMUŞAK
   // (kamera hedef poza kare kare yaklaşır). Bakış yönü korunur ki operatörün

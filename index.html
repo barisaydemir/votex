@@ -2056,6 +2056,15 @@
                 <div id="live-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 </div>
               </details>
+              <!-- Tarama köşeleri (DTA'dan bağımsız, saf mantık: ui/live/surveyScan.js).
+                   Köşe 1-2-3 sırayla işaretlenir; köşe 4 hesaplanır. -->
+              <div id="live-scan-card" style="margin-top:0.4rem;font-size:0.6rem;color:var(--text);">
+                <div id="live-scan-status">0/3 köşe işaretlendi</div>
+                <div id="live-scan-next" style="color:var(--muted);margin-top:0.15rem;">Konum okunamıyor; köşe işaretlenemez.</div>
+                <div id="live-scan-fourth" style="margin-top:0.15rem;"></div>
+                <button type="button" id="btn-live-scan-mark" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;margin-top:0.25rem;" title="Bulunduğunuz konumu sıradaki köşe olarak kaydet">📍 Köşe işaretle</button>
+                <button type="button" id="btn-live-scan-reset" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;margin-top:0.25rem;" title="Tarama köşelerini sıfırla">↺ Sıfırla</button>
+              </div>
               <!-- Oynatma: kaydın ham baytları aynı çözümleyiciye yeniden verilir
                    (ikinci bir okuma yolu yok); noktalar kare kare sahneye akar. -->
               <details class="dta-settings-fold" id="live-replay-fold" style="margin-top:0.4rem;">
