@@ -4,6 +4,8 @@ import {
   markCorner,
   fourthCorner,
   surveyBox,
+  surveyCornerPoints,
+  surveyBarText,
   navigationInstruction,
   poseAgeMs,
   surveyCardView,
@@ -119,6 +121,41 @@ describe("surveyBox — 4 köşenin sınır kutusu", () => {
     s = markCorner(s, 2, fresh(10, 0), NOW).survey;
     expect(surveyBox(s)).toBeNull();
     expect(surveyBox(createSurvey())).toBeNull();
+  });
+});
+
+describe("surveyCornerPoints — sahne etiketleri", () => {
+  it("üç köşe varken yalnız gerçek köşeleri döndürür", () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    s = markCorner(s, 2, fresh(10, 0), NOW).survey;
+    s = markCorner(s, 3, fresh(10, 5), NOW).survey;
+    expect(surveyCornerPoints(s).map((p) => p.index)).toEqual([1, 2, 3, 4]);
+    expect(surveyCornerPoints(s)[3]).toEqual({ index: 4, x: 0, y: 5 });
+  });
+
+  it("boş oturumda boş liste", () => {
+    expect(surveyCornerPoints(createSurvey())).toEqual([]);
+  });
+});
+
+describe("surveyBarText — üst çubuk metni", () => {
+  it("dört köşe tamamsa her köşe, en/boy ve derinlik sırayla yazılır", () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    s = markCorner(s, 2, fresh(10, 0), NOW).survey;
+    s = markCorner(s, 3, fresh(10, 5), NOW).survey;
+    expect(surveyBarText(s)).toBe(
+      "1. köşe: 0.00, 0.00 · 2. köşe: 10.00, 0.00 · 3. köşe: 10.00, 5.00 · 4. köşe: 0.00, 5.00 (hesaplanan) · en: 10.00 m · boy: 5.00 m · derinlik: ölçülmedi",
+    );
+  });
+
+  it("eksik köşe — ile gösterilir ve en/boy istenir", () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    expect(surveyBarText(s)).toBe(
+      "1. köşe: 0.00, 0.00 · 2. köşe: — · 3. köşe: — · 4. köşe: — · en/boy: 4 köşe gerekli · derinlik: ölçülmedi",
+    );
   });
 });
 

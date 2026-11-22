@@ -1,3 +1,21 @@
+## 0.4.610 — 22 Kasım 2026
+
+### Anket kutusu üst çubukta ve 3D'de 1–4 köşe etiketi
+
+- 4 köşe ölçümü üst çubukta tek satırda (her köşe, sonra en/boy; derinlik ölçülmedi) gösterilir; canlı 3D sahnede 1–4 numaralı köşe etiketleri çizilir.
+
+## 0.4.609 — 22 Kasım 2026
+
+### Anket kutusu üst çubukta ve 3D'de 1–4 köşe etiketi
+
+- 4 köşe ölçümü üst çubukta tek satırda gösterilir (her köşe, en, boy; derinlik ölçülmediğini belirtir). Canlı 3D sahnesinde 1–4 numaralı köşe etiketleri eklendi.
+
+## 0.4.608 — 22 Kasım 2026
+
+### Canlı 3D anket kutusu ve CHANGELOG temizliği
+
+- Anket kutusu 4 köşeden hesaplanır; tekrarlanan CHANGELOG girişleri temizlendi.
+
 ## 0.4.607 — 22 Kasım 2026
 
 ### Canlı 3D anket kutusu

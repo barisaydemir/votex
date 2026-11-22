@@ -99,6 +99,39 @@ export function surveyBox(survey) {
 }
 
 /**
+ * Sahnede etiketlenecek gerçek köşe noktaları (1–4). Dört köşe de yoksa
+ * eksik olanlar listeye girmez. Döndürür: [{ index, x, y }].
+ */
+export function surveyCornerPoints(survey) {
+  const points = (survey?.corners || []).map((c) => ({ index: c.index, x: c.x, y: c.y }));
+  const fourth = fourthCorner(survey);
+  if (fourth) points.push(fourth);
+  return points.sort((a, b) => a.index - b.index);
+}
+
+/**
+ * Üst çubuk metni (saf). Her köşenin değeri, sonra alanın en ve boyu.
+ * Derinlik köşelerde tutulmaz (yalnız x/y ölçülür), bu yüzden "ölçülmedi" yazılır.
+ * Eksik köşe "—" ile gösterilir; kutu yoksa en/boy yerine açıklama yazılır.
+ */
+export function surveyBarText(survey) {
+  const byIndex = new Map((survey?.corners || []).map((c) => [c.index, c]));
+  const fourth = fourthCorner(survey);
+  const coord = (p) => (p ? `${p.x.toFixed(2)}, ${p.y.toFixed(2)}` : "—");
+  const parts = [1, 2, 3].map((i) => `${i}. köşe: ${coord(byIndex.get(i))}`);
+  parts.push(`4. köşe: ${coord(fourth)}${fourth ? " (hesaplanan)" : ""}`);
+  const box = surveyBox(survey);
+  if (box) {
+    parts.push(`en: ${(box.maxX - box.minX).toFixed(2)} m`);
+    parts.push(`boy: ${(box.maxY - box.minY).toFixed(2)} m`);
+  } else {
+    parts.push("en/boy: 4 köşe gerekli");
+  }
+  parts.push("derinlik: ölçülmedi");
+  return parts.join(" · ");
+}
+
+/**
  * Hedef köşeye yönlendirme cümlesi (Türkçe). `headingDeg` yoksa (pusula
  * okunamadı) yön söylenmez, yalnız mesafe ve kabaca yön verilir.
  */

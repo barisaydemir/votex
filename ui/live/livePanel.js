@@ -115,7 +115,7 @@ import {
 // DTA BAĞLAMI: CANLI 3D özeti (saf) — DTA cihazdan gelen veriyi bu şemayla
 // yorumlar; panel metin/şema kurmaz (`liveDtaBrief`).
 import { buildLiveDtaBrief, formatLiveDtaBriefText } from "./liveDtaBrief.js";
-import { createSurvey, markCorner, surveyBox, surveyCardView } from "./surveyScan.js";
+import { createSurvey, markCorner, surveyBarText, surveyBox, surveyCardView, surveyCornerPoints } from "./surveyScan.js";
 // PANEL DURUMU: DTA'nın "akış/kayıt/sahne/boşluk" sorularını tahminle değil
 // panelin gerçek durumundan yanıtlaması için yayınlanan şema (saf modül).
 import { buildLiveState } from "./liveState.js";
@@ -3739,6 +3739,7 @@ function draw(points, spec = null) {
     noise: spec?.noise ?? null,
     // Anket kutusu: 3B haritada yalnız bu alan çizilir (null = kutu yok).
     box: surveyBox(panel.scanSurvey),
+    corners: surveyCornerPoints(panel.scanSurvey),
     liveFrame: () => liveFrame().frame,
     pinnedAzimuth: pinned,
     // Operatörün açı tercihi İLK kadraja uygulanır (yeni yükleme/oynatma
@@ -4368,6 +4369,12 @@ function renderScanCard() {
   set("live-scan-status", view.statusText);
   set("live-scan-next", view.nextText);
   set("live-scan-fourth", view.fourthText);
+  const bar = $("survey-bar");
+  if (bar) {
+    const hasCorners = panel.scanSurvey.corners.length > 0;
+    bar.textContent = surveyBarText(panel.scanSurvey);
+    bar.hidden = !hasCorners;
+  }
 }
 
 /** Tarama kartı: sıradaki köşeyi o anki pozla işaretler. */

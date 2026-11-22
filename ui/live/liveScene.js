@@ -74,6 +74,7 @@ export const LIVE_BUILDUP_NAME = "liveBuildUp";
 /** Ölçülen alanın sınır çizgisi (radar kipinde mekân referansı). */
 export const FRAME_OUTLINE_NAME = "liveFrameOutline";
 export const SURVEY_BOX_NAME = "liveSurveyBox";
+const SURVEY_CORNER_LABEL_GROUP_NAME = "liveSurveyCornerLabels";
 const FRAME_OUTLINE_COLOR = 0x38e8a0;
 const FRAME_OUTLINE_LIFT_M = 0.01;
 /**
@@ -274,6 +275,36 @@ function makeSurveyBoxOutline(box, frameLike, origin) {
   return line;
 }
 
+/**
+ * Anket köşe etiketleri ("1"–"4"). `corners` = [{index,x,y}] (metre); kutu ile
+ * AYNI kökene/çerçeveye çevrilir. Geçersiz ya da eksikse `null`.
+ */
+function makeSurveyCornerLabels(corners, frameLike, origin) {
+  if (!Array.isArray(corners) || corners.length === 0 || !origin) return null;
+  const { widthM, lengthM } = normaliseFrame(frameLike, { fallbackM: 30 });
+  const group = new THREE.Group();
+  group.name = SURVEY_CORNER_LABEL_GROUP_NAME;
+  group.userData = { votexLayer: "hybrid", live: true, fitExclude: true };
+  for (const corner of corners) {
+    const x = Number(corner?.x);
+    const y = Number(corner?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const p = cellToScenePoint(
+      { x: (x - origin.x) / widthM, y: (y - origin.y) / lengthM },
+      { widthM, lengthM },
+    );
+    if (!p) continue;
+    const sprite = makeTextSprite(String(corner.index), {
+      color: FRAME_OUTLINE_COLOR,
+      heightM: 0.45,
+    });
+    if (!sprite) continue;
+    sprite.position.set(p.x, FRAME_OUTLINE_LIFT_M * 2 + 0.6, p.z);
+    group.add(sprite);
+  }
+  return group.children.length > 0 ? group : null;
+}
+
 /** Hücre merkezini sahne konumuna çevir (yapı/yüzey çerçevesiyle AYNI kural). */
 export function cellToScenePoint(cell, frameLike) {
   const { widthM, lengthM } = normaliseFrame(frameLike, { fallbackM: 30 });
@@ -325,6 +356,8 @@ export function updateLiveScene(scene, {
   // Null ise kutu çizgisi kaldırılır.
   box = null,
   origin = null,
+  // Anket köşe noktaları ([{index,x,y}] metre): sahnede "1"–"4" etiketi.
+  corners = null,
 } = {}) {
   if (!scene) {
     return { group: null, surface: null, cells: 0, ntRange: 0, gridRes: 0, facing: false, facingNote: null };
@@ -408,6 +441,13 @@ export function updateLiveScene(scene, {
   }
   const boxLine = makeSurveyBoxOutline(box, resolved, origin);
   if (boxLine) group.add(boxLine);
+  const oldCorners = group.getObjectByName(SURVEY_CORNER_LABEL_GROUP_NAME);
+  if (oldCorners) {
+    group.remove(oldCorners);
+    disposeObject(oldCorners);
+  }
+  const cornerLabels = makeSurveyCornerLabels(corners, resolved, origin);
+  if (cornerLabels) group.add(cornerLabels);
 
   // Yüzey: klasik şerit modunda ölçüm hücreleri değiştikçe yeniden kurulur;
   // radar modunda ise kavisli şerit gizlenir.

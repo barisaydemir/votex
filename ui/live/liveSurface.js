@@ -304,6 +304,8 @@ export function drawSurface({
   // Anket kutusu (metre, {minX,minY,maxX,maxY}) — yalnız çizilir; veri süzmesi
   // çağıran tarafta (`deviceMeterPoints`) yapılır. Yoksa `null`.
   box = null,
+  // Anket köşeleri ([{index,x,y}] metre) — sahnede "1"–"4" etiketi çizilir.
+  corners = null,
 } = {}) {
   const empty = {
     frame: null,
@@ -437,6 +439,7 @@ export function drawSurface({
     viewMode: viewMode || surface.viewMode || undefined,
     probeOrientation,
     box,
+    corners,
     origin: grid.stats?.origin ?? null,
   });
   // Kadraj: yüzey ilk dolduğunda ve pencere BÜYÜDÜĞÜNDE, her zaman YUMUŞAK
