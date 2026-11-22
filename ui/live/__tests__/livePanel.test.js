@@ -68,6 +68,10 @@ function makeEl(id) {
     contains(child) {
       return this.children.includes(child);
     },
+    // Gerçek DOM gibi: çocukları değiştirir (cetvel tik'leri).
+    replaceChildren(...nodes) {
+      this.children = nodes;
+    },
     focus() {
       globalThis.document.activeElement = this;
     },
@@ -168,6 +172,10 @@ const LIVE_IDS = [
   "live-mini-merge",
   "live-mini-restore",
   "btn-live-mini-restore",
+  // Kart üst-alt bindirmesi: yön başlığı, derinlik metni ve cetvel.
+  "live-mini-heading",
+  "live-mini-depth-text",
+  "live-mini-ruler",
   "btn-live-angle-top",
   "btn-live-angle-oblique",
   "btn-live-angle-side",
@@ -1062,6 +1070,40 @@ describe("CANLI 3D paneli", () => {
     expect(liveSceneGroup(state.scene)).not.toBeNull();
     expect(liveSceneGroup(state.scene).getObjectByName(LIVE_SURFACE_NAME)).not.toBe(first);
     expect(els["live-stream-status"].textContent).toContain("canlı: 2 nokta");
+  });
+
+  describe("CANLI 3D mini kart bindirmesi (DOM bağlantısı)", () => {
+    it("ölçü ve yön yokken 'yön yok' + 'ölçülmedi' yazar, cetvel boş kalır", async () => {
+      const { tickLivePanel } = await loadPanel();
+      globalThis.document.body.dataset.module = "live";
+      points = [point(0, 0), point(4, 2)];
+      tickLivePanel();
+      expect(els["live-mini-heading"].textContent).toBe("yön yok");
+      expect(els["live-mini-depth-text"].textContent).toBe("ölçülmedi");
+      expect(els["live-mini-ruler"].children.length).toBe(0);
+    });
+
+    it("🔎 Analiz ölçülen derinlik üretince metin ve cetvel panel durumundan güncellenir", async () => {
+      const { tickLivePanel } = await loadPanel();
+      globalThis.document.body.dataset.module = "live";
+      const scan = [];
+      for (let y = -3; y <= 3 + 1e-9; y += 0.25) {
+        for (let x = -3; x <= 3 + 1e-9; x += 0.25) {
+          const d = Math.hypot(x - 1, y - 1);
+          scan.push(point(x, y, 100 + 900 * Math.exp(-(d * d) / (2 * 0.5 * 0.5))));
+        }
+      }
+      points = scan;
+      tickLivePanel();
+      expect(els["live-mini-depth-text"].textContent).toBe("ölçülmedi");
+
+      els["btn-live-analyze"].click();
+      const depthText = els["live-mini-depth-text"].textContent;
+      expect(depthText).not.toBe("ölçülmedi");
+      expect(depthText).toContain("en derin");
+      expect(els["live-mini-ruler"].children.length).toBeGreaterThan(0);
+      expect(els["live-mini-heading"].textContent).toBe("yön yok");
+    });
   });
 
   it("🔎 Analiz: ekrandaki hücreler motora gider, liste + 3B gövdeler kurulur", async () => {

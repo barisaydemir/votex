@@ -20,6 +20,7 @@ import {
   STEP_GRID_NOTE,
   STEP_GRID_SEQUENCE_NOTE,
   findStepColumn,
+  fitStepGridToBox,
   pickSignalIndex,
   resolveStepGridShape,
   stepGridPoints,
@@ -390,5 +391,33 @@ describe("CANLI hat bağlantısı", () => {
     const grid = stepGridPoints({ rows: rowsOf(12), stepIndex: 0 });
     expect(grid.ok).toBe(true);
     expect(grid.points.every((p) => p.mag === undefined)).toBe(true);
+  });
+});
+
+describe("fitStepGridToBox (anket kutusu)", () => {
+  const box = { minX: 10, minY: 20, maxX: 14, maxY: 30 };
+
+  it("kutu yoksa noktaları olduğu gibi döndürür", () => {
+    const pts = [{ x: 0, y: 0 }, { x: 5, y: 5 }];
+    expect(fitStepGridToBox(pts, null)).toBe(pts);
+  });
+
+  it("tüm hücreleri kutunun içine yerleştirir (uçlar kutu köşelerine oturur)", () => {
+    const out = fitStepGridToBox(
+      [{ x: 0.5, y: 0.5, step: 1 }, { x: 9.5, y: 4.5, step: 2 }],
+      box,
+    );
+    expect(out[0]).toMatchObject({ x: 10, y: 20, step: 1 });
+    expect(out[1]).toMatchObject({ x: 14, y: 30, step: 2 });
+    for (const p of out) {
+      expect(p.x).toBeGreaterThanOrEqual(box.minX);
+      expect(p.x).toBeLessThanOrEqual(box.maxX);
+      expect(p.y).toBeGreaterThanOrEqual(box.minY);
+      expect(p.y).toBeLessThanOrEqual(box.maxY);
+    }
+  });
+
+  it("tek nokta kutunun merkezine düşer", () => {
+    expect(fitStepGridToBox([{ x: 3, y: 3 }], box)).toEqual([{ x: 12, y: 25 }]);
   });
 });

@@ -7369,6 +7369,61 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   cursor: grabbing;
 }
 
+/* 3B önizleme bindirmesi: üstte pusula şeridi, solda derinlik cetveli. */
+.live-mini-stage {
+  position: relative;
+}
+
+.live-mini-heading {
+  font-size: 0.6rem;
+  text-align: center;
+  padding: 0.15rem 0;
+  color: var(--muted, #9fb3c8);
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: var(--r-sharp) var(--r-sharp) 0 0;
+  background: #080c10;
+}
+
+.live-mini-depth {
+  position: absolute;
+  left: 0.35rem;
+  top: 1.6rem;
+  bottom: 0.35rem;
+  width: 3.2rem;
+  pointer-events: none;
+}
+
+.live-mini-ruler {
+  position: absolute;
+  top: 1rem;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 1px solid var(--line);
+}
+
+.live-mini-ruler-tick {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+  padding-left: 0.2rem;
+  font-size: 0.55rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--muted, #9fb3c8);
+  background: rgba(8, 12, 16, 0.75);
+}
+
+.live-mini-depth-text {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 0.58rem;
+  white-space: nowrap;
+  color: var(--muted, #9fb3c8);
+}
+
 /* Hız çubuğu: SOL yavaş (120 sn/tur) · SAĞ hızlı (8 sn/tur). Değer etiketi
    yazıyı `liveMiniView.miniTurnText`ten alır (panel biçim uydurmaz). */
 .live-mini-speed {

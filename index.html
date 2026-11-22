@@ -3331,7 +3331,14 @@
                   <button type="button" id="btn-live-mini-target" class="mil" aria-pressed="false" title="Ölçülen hedefe bakar (mini kamera; ana kamera değişmez)">Hedef</button>
                 </div>
               </div>
-              <canvas id="live-mini-canvas" width="320" height="200" aria-label="Canlı 3B önizleme: yan görünüm, dönen kamera ya da hedef kamerası"></canvas>
+              <div class="live-mini-stage">
+                <div id="live-mini-heading" class="live-mini-heading" aria-label="Yön şerit">yön yok</div>
+                <canvas id="live-mini-canvas" width="320" height="200" aria-label="Canlı 3B önizleme: yan görünüm, dönen kamera ya da hedef kamerası"></canvas>
+                <div id="live-mini-depth" class="live-mini-depth" aria-label="Derinlik cetveli">
+                  <div id="live-mini-ruler" class="live-mini-ruler"></div>
+                  <span id="live-mini-depth-text" class="live-mini-depth-text">ölçülmedi</span>
+                </div>
+              </div>
               <!-- Tur hızı: sağ = hızlı (8 sn/tur), sol = yavaş (120 sn/tur).
                    Konum → tur süresi çevrimi `live/liveMiniView.js`te tek yerde;
                    seçim `liveMiniTurnSeconds` olarak hatırlanır. -->

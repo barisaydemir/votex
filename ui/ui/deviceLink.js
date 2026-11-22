@@ -42,7 +42,7 @@ import {
 } from "../device/btStream.js";
 import { createDeviceRowAssembler } from "../device/deviceRowAssembler.js";
 import { positionDrawPolicy } from "../device/positionSource.js";
-import { findStepColumn, stepGridPoints } from "../live/stepGrid.js";
+import { findStepColumn, stepGridPoints, fitStepGridToBox } from "../live/stepGrid.js";
 // Canlı sinyal hattı (Rust ölçümü) — süzme/eşik/metin o modülde; panel okur.
 import { magSignalFeed } from "../device/magSignal.js";
 // Bağlantı sonucu yorumu (iki taşıma biçimi) — TEK kural orada; panel okur.
@@ -1167,7 +1167,8 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
     });
     if (grid.ok) {
       if (!stepShape) stepShape = { colCount: grid.colCount, rowCount: grid.rowCount };
-      points = grid.points;
+      // Anket kutusu varsa ızgara hücreleri o alanın içine yerleşir.
+      points = fitStepGridToBox(grid.points, box);
       positionNote = [positionNote, grid.note].filter(Boolean).join(" · ");
       positionShortNote = [positionShortNote, grid.shortNote].filter(Boolean).join(" · ");
     }
@@ -1177,8 +1178,8 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
   // harita/3B yine boş kalıyordu (kapı iki yerde, tek karar değil).
   if (!points.length && policy.drawPoints) {
     points = legacyRowsToMeterPoints(shown, rows, { unit: coordUnitValue(), ...LIVE_MAP_MODE });
-    // Anket kutusu yalnız KONUM İZİNE uygulanır: adım ızgarası çerçeve-bağıldır
-    // (origin 0) ve kutu koordinatıyla karşılaştırılamaz.
+    // Anket kutusu konum izine doğrudan uygulanır; adım ızgarası yukarıda
+    // kutuya yerleştirildiği için bu filtre ızgara noktalarını etkilemez.
     if (box) {
       points = points.filter(
         (p) => p.x >= box.minX && p.x <= box.maxX && p.y >= box.minY && p.y <= box.maxY,

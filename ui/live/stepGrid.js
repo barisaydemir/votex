@@ -425,3 +425,37 @@ export function stepGridPoints({
     shortNote: `${STEP_GRID_SHORT_NOTE} · ${size}`,
   };
 }
+
+/**
+ * Adım ızgarası hücre merkezlerini anket kutusunun (`surveyBox`) içine doğrusal
+ * yerleştirir. Izgara çerçeve-bağıldır (origin 0); kutu ölçülen konumdan gelir,
+ * bu yüzden hücreler yalnız kutu içinde kalacak şekilde ölçeklenir. Kutu yoksa
+ * nokta listesi olduğu gibi döner. Saf fonksiyon; girdi değişmez.
+ *
+ * @param {Array<{x:number,y:number}>} points — ızgara noktaları (cellItem merkezleri)
+ * @param {{minX:number,minY:number,maxX:number,maxY:number}|null} box
+ * @returns {Array<Object>}
+ */
+export function fitStepGridToBox(points, box) {
+  const list = Array.isArray(points) ? points : [];
+  if (!box || !list.length) return list;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of list) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  const spanX = maxX - minX;
+  const spanY = maxY - minY;
+  const boxW = box.maxX - box.minX;
+  const boxH = box.maxY - box.minY;
+  return list.map((p) => ({
+    ...p,
+    x: spanX > 0 ? box.minX + ((p.x - minX) / spanX) * boxW : (box.minX + box.maxX) / 2,
+    y: spanY > 0 ? box.minY + ((p.y - minY) / spanY) * boxH : (box.minY + box.maxY) / 2,
+  }));
+}

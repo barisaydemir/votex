@@ -267,6 +267,7 @@ import {
 // Kimlik testi: ÖLÇÜM kuralı `device/identityProbe`, KOŞU durumu `live/identityRun`.
 // Panel yalnız bağlar/basar — eşik ya da adım mantığı burada yazılmaz.
 import { probeBeamDepthM } from "./probeRadarView.js";
+import { miniDepthView, miniHeadingText } from "./miniOverlay.js";
 import { PROBE_LIMIT_NOTE } from "../device/identityProbe.js";
 // Konum eşlemesi ÖLÇÜMÜ: kimlik koşumunun `shift_x`/`shift_y` pencereleri 1 m
 // kaydırma talimatıyla koşuyor; karar `device/positionCalibration`te (panel
@@ -3437,6 +3438,29 @@ function renderMini() {
   const miniReady = hasContent && !panel.miniError;
   const facingText = miniReady && !facing.shown && facing.note ? ` · istikamet: ${facing.note}` : "";
   note.textContent = `${text}${facingText}`;
+  renderMiniOverlay();
+}
+
+/** 3B kartın bindirmesi: pusula şeridi (yön yok) + derinlik cetveli (ölçülmedi). */
+function renderMiniOverlay() {
+  const pose = liveOperatorPose();
+  const heading = $("live-mini-heading");
+  if (heading) heading.textContent = miniHeadingText(pose.headingOk, pose.headingDeg);
+  const depth = miniDepthView(panel.analysis?.detections || []);
+  const depthText = $("live-mini-depth-text");
+  if (depthText) depthText.textContent = depth.text;
+  const ruler = $("live-mini-ruler");
+  if (ruler) {
+    if (typeof ruler.replaceChildren === "function") ruler.replaceChildren();
+    else ruler.textContent = "";
+    for (const tick of depth.ticks) {
+      const span = document.createElement("span");
+      span.className = "live-mini-ruler-tick";
+      span.style.top = `${(tick.frac * 100).toFixed(2)}%`;
+      span.textContent = tick.label;
+      ruler.appendChild(span);
+    }
+  }
 }
 
 /** Ölçülen nokta sayısı (geçiş aralığı ÖLÇÜLEN sayıdan yazılır). */
