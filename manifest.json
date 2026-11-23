@@ -1,24 +1,25 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.610",
-  "votexVersion": "0.4.610",
+  "version": "0.4.622",
+  "votexVersion": "0.4.622",
   "vpeVersion": "",
-  "releasedAt": "2026-11-22",
+  "releasedAt": "2026-11-23",
   "notes": [
-    "Anket kutusu üst çubukta ve 3D'de 1–4 köşe etiketi",
-    "4 köşe ölçümü üst çubukta tek satırda (her köşe, sonra en/boy; derinlik ölçülmedi) gösterilir; canlı 3D sahnede 1–4 numaralı köşe etiketleri çizilir."
+    "Survey tarama kodunu sadeleştir",
+    "Kullanılmayan yönlendirme ve yön kodu kaldırıldı; iki köşe yolu yalnızca en ve açı döndürüyor."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "c43664a404eb786443b235303e175fd050f53a8a",
+    "gitSha": "794d40e770f1390464c2d19b7a7ed91f2488a111",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 27,
+    "dirtyCount": 46,
     "dirtyFiles": [
+      "M AGENTS.md",
       "M CHANGELOG.md",
       "M Cargo.lock",
       "M Derin_Tarama_Asistan/dta_layout.py",
@@ -31,20 +32,19 @@
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
+      "M reports/konum-kaynagi-ag/kapi-taramasi.md",
       "M src-tauri/Cargo.toml",
       "M src-tauri/src/session_record.rs",
       "M src-tauri/tauri.artemis.conf.json",
       "M src-tauri/tauri.conf.json",
-      "M ui/live/livePanel.js",
-      "M ui/live/liveScene.js",
-      "M ui/live/liveSurface.js",
-      "M ui/live/surveyScan.js"
+      "M ui/i18n/locales.js",
+      "M ui/live/__tests__/livePanel.test.js"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.610",
+  "dtaVersion": "0.4.622",
   "dtaUi": {
-    "version": "0.4.610",
+    "version": "0.4.622",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

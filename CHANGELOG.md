@@ -1,3 +1,82 @@
+## 0.4.622 — 23 Kasım 2026
+
+### Survey tarama kodunu sadeleştir
+
+- Kullanılmayan yönlendirme ve yön kodu kaldırıldı; iki köşe yolu yalnızca en ve açı döndürüyor.
+
+## 0.4.621 — 23 Kasım 2026
+
+### Survey tarama kodunu sadeleştir
+
+- Kullanılmayan yönlendirme ve yön yardımcıları kaldırıldı; iki köşe yolu yalnız kenar ve açı üretir.
+
+## 0.4.620 — 23 Kasım 2026
+
+### 4 köşe taramada kısmi (2 köşe) en/açı ölçümü
+
+- Dört köşe taramasında üçüncü köşe yokken kenar uzunluğu ve açı ölçülür; boy ve sapma için 3. köşe gerektiği metinde belirtilir.
+
+## 0.4.619 — 23 Kasım 2026
+
+### 4 köşe taramada dönüşlü en/boy ve kapanma metrikleri
+
+- En ve boy artık eksen hizalı kutu yerine kenar uzunluklarından hesaplanıyor. Dönüş açısı ve 2. köşe dik sapması sayı olarak gösteriliyor. Kapanma (hesaplanan 4. köşe ile ölçülen 4. köşe arası mesafe) eşik olmadan, ölçülmediyse 'ölçülmedi' olarak gösteriliyor.
+
+## 0.4.618 — 23 Kasım 2026
+
+### 4 köşe taramada dönüşlü en/boy ve kapanma metrikleri
+
+- En ve boy artık eksen hizalı kutu yerine kenar uzunluklarından hesaplanıyor. Dönüş açısı ve 2. köşe dik sapması sayı olarak gösteriliyor. Kapanma (hesaplanan 4. köşe ile ölçülen 4. köşe arası mesafe) eşik olmadan, ölçülmediyse 'ölçülmedi' olarak gösteriliyor.
+
+## 0.4.617 — 23 Kasım 2026
+
+### 4 köşe taramada dönüşlü en/boy ve kapanma metrikleri
+
+- En ve boy artık eksen hizalı kutu yerine kenar uzunluklarından hesaplanıyor. Dönüş açısı ve 2. köşe dik sapması sayı olarak gösteriliyor. Kapanma (hesaplanan 4. köşe ile ölçülen 4. köşe arası mesafe) eşik olmadan, ölçülmediyse 'ölçülmedi' olarak gösteriliyor.
+
+## 0.4.616 — 23 Kasım 2026
+
+### Sahne ipucu kaldırıldı: boş #placeholder kutusu ve tüm aç/kapa kodu silindi
+
+- index.html: görünür hiçbir iş yapmayan #placeholder div'i ve HUD yorumu kaldırıldı
+- ui/styles.css: .placeholder kuralı silindi; ui/viewer/mesh.js, ui/ui/stageHud.js, ui/ui/voxelRadarController.js (hiddenByVoxel), ui/viewer/legacyDikOverlay.js ve ui/live/liveSurface.js (syncStagePlaceholder) içindeki gösterme/gizleme yolu tamamen kaldırıldı
+- ui/i18n/locales.js: stage.placeholder (tr/en) silindi; panel/radar/HUD testlerindeki mock listelerden de temizlendi, stagePlaceholder.test.js kaldırıldı
+- Davranış değişikliği yok: sahne 581x413 sabit, ipucu metni artık hiç basılmıyor; doğrulama: npm run test:js 394 dosya / 4901 test (45 atlandı), npm run build ve git diff --check temiz
+- VOTEX 0.4.616 Windows setup üretildi.
+
+## 0.4.615 — 22 Kasım 2026
+
+### Yürüyüş gürültü filtresi (deneysel)
+
+- Yürüyüş analiz aracına isteğe bağlı gürültü filtresi eklendi; varsayılan çıktı değişmedi. Uygulama davranışı değişmedi.
+
+## 0.4.614 — 22 Kasım 2026
+
+### Yürüyüş gürültü filtresi (deneysel)
+
+- Yürüyüş probe'una isteğe bağlı gürültü filtresi eklendi (VOTEX_DEADBAND_M, VOTEX_MEDIAN_WIN); varsayılan çıktı değişmedi.
+- Uygulama davranışı değişmedi; filtre yalnız analiz aracında, ortam değişkeniyle açılır.
+
+## 0.4.613 — 22 Kasım 2026
+
+### Yürüyüş gürültü filtresi (deneysel)
+
+- Yürüyüş probe'una isteğe bağlı gürültü filtresi eklendi (VOTEX_DEADBAND_M, VOTEX_MEDIAN_WIN); varsayılan çıktı değişmedi.
+- Uygulama davranışı değişmedi; filtre yalnız analiz aracında, ortam değişkeniyle açılır.
+
+## 0.4.612 — 22 Kasım 2026
+
+### Canlı 3D kart düzeni
+
+- CANLI 3D başlık ve derinlik yazılarının üst üste binmesi giderildi; mini overlay sadeleştirildi.
+
+## 0.4.611 — 22 Kasım 2026
+
+### Canlı 3D kart düzeni
+
+- CANLI 3D kartında başlık ile derinlik etiketinin üst üste binmesi giderildi.
+- Mini overlay görüntüleme mantığı tek modüle (miniOverlay) alınarak sadeleştirildi.
+
 ## 0.4.610 — 22 Kasım 2026
 
 ### Anket kutusu üst çubukta ve 3D'de 1–4 köşe etiketi

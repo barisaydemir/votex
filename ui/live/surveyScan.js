@@ -9,7 +9,6 @@
  *  - Köşeler SIRAYLA işaretlenir: 1, 2, 3. Sıra dışı işaret reddedilir.
  *  - Köşe 4 işaretlenmez, hesaplanır: 4 = A + C − B (A=1, B=2, C=3).
  *  - Poz (konum+yön) en fazla `POSE_MAX_AGE_MS` (60 s) eskiyse reddedilir.
- *  - Yön yönlendirmesi ±`HEADING_TOLERANCE_DEG` (8°) içinde "doğru yön" sayılır.
  *
  * Köşe sayısı üst sınırı (`maxCorners`, DTA `max_corners_allowed` karşılığı)
  * çağıran tarafından verilir; varsayılan sınırsız. Bilinçli olarak YOK
@@ -18,12 +17,6 @@
 
 /** Pozun en fazla yaşı (ms). DTA `SNAPSHOT_MAX_AGE_S = 60.0` ile aynı. */
 export const POSE_MAX_AGE_MS = 60000;
-
-/** "Doğru yön" toleransı (derece). DTA `navigation_instruction` ile aynı. */
-export const HEADING_TOLERANCE_DEG = 8;
-
-/** Hedef köşeye bu mesafeden (m) yakınsa "hedefte" sayılır. DTA ile aynı. */
-export const ARRIVED_DISTANCE_M = 0.5;
 
 /** İşaretlenebilir köşe indeksleri (sırayla). Köşe 4 hesaplanır. */
 export const MARKED_CORNERS = [1, 2, 3];
@@ -99,6 +92,55 @@ export function surveyBox(survey) {
 }
 
 /**
+ * Kenar uzunluklarından en/boy ve dönüş açısı (saf). Kısmi ölçüm desteklenir:
+ *  - en   = |köşe 1 → köşe 2| (1 ve 2 gerekir)
+ *  - açı  = köşe 1 → köşe 2 kenarının x eksenine göre açısı (derece, −180..180]
+ *  - boy  = |köşe 2 → köşe 3| (3 gerekir; yoksa `null`)
+ *  - dikSapma = köşe 2'deki iç açı − 90° (derece). Eşik yok; yalnız sayı.
+ *    Üç köşe ve sıfır olmayan kenarlar gerekir; yoksa `null`.
+ * Köşe 1 veya 2 yoksa tüm sonuç `null`.
+ */
+export function surveyEdges(survey) {
+  const byIndex = new Map((survey?.corners || []).map((c) => [c.index, c]));
+  const p1 = byIndex.get(1);
+  const p2 = byIndex.get(2);
+  if (!p1 || !p2) return null;
+  const p3 = byIndex.get(3);
+  const ab = { x: p2.x - p1.x, y: p2.y - p1.y };
+  const en = Math.hypot(ab.x, ab.y);
+  const angleDeg = (Math.atan2(ab.y, ab.x) * 180) / Math.PI;
+  if (!p3) return { en, boy: null, angleDeg, dikSapmaDeg: null };
+  const bc = { x: p3.x - p2.x, y: p3.y - p2.y };
+  const boy = Math.hypot(bc.x, bc.y);
+  let dikSapmaDeg = null;
+  if (en > 0 && boy > 0) {
+    const ba = { x: -ab.x, y: -ab.y };
+    const cos = (ba.x * bc.x + ba.y * bc.y) / (en * boy);
+    const interiorDeg = (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI;
+    dikSapmaDeg = interiorDeg - 90;
+  }
+  return { en, boy, angleDeg, dikSapmaDeg };
+}
+
+/**
+ * Kapanma metrikleri (saf, eşik yok). Döndürür:
+ *  - dikSapmaDeg: `surveyEdges` ile aynı (köşe 2 dik sapması), yoksa null.
+ *  - kapanmaM: ÖLÇÜLMÜŞ 4. köşe (`measuredFourth`) ile hesaplanan 4. köşe
+ *    (A + C − B) arasındaki mesafe (m). Ölçülmüş 4. köşe yoksa null.
+ * Hesaplanan 4. köşe kenar eşitliğini zaten sağladığından kapanma yalnız
+ * ölçülmüş bir 4. köşe varsa anlamlıdır.
+ */
+export function surveyClosure(survey, measuredFourth = null) {
+  const edges = surveyEdges(survey);
+  const computed = fourthCorner(survey);
+  let kapanmaM = null;
+  if (computed && measuredFourth && Number.isFinite(measuredFourth.x) && Number.isFinite(measuredFourth.y)) {
+    kapanmaM = Math.hypot(measuredFourth.x - computed.x, measuredFourth.y - computed.y);
+  }
+  return { dikSapmaDeg: edges ? edges.dikSapmaDeg : null, kapanmaM };
+}
+
+/**
  * Sahnede etiketlenecek gerçek köşe noktaları (1–4). Dört köşe de yoksa
  * eksik olanlar listeye girmez. Döndürür: [{ index, x, y }].
  */
@@ -120,47 +162,28 @@ export function surveyBarText(survey) {
   const coord = (p) => (p ? `${p.x.toFixed(2)}, ${p.y.toFixed(2)}` : "—");
   const parts = [1, 2, 3].map((i) => `${i}. köşe: ${coord(byIndex.get(i))}`);
   parts.push(`4. köşe: ${coord(fourth)}${fourth ? " (hesaplanan)" : ""}`);
-  const box = surveyBox(survey);
-  if (box) {
-    parts.push(`en: ${(box.maxX - box.minX).toFixed(2)} m`);
-    parts.push(`boy: ${(box.maxY - box.minY).toFixed(2)} m`);
+  const edges = surveyEdges(survey);
+  if (edges) {
+    parts.push(`en: ${edges.en.toFixed(2)} m`);
+    parts.push(edges.boy === null ? "boy: 3. köşe gerekli" : `boy: ${edges.boy.toFixed(2)} m`);
+    parts.push(`açı: ${edges.angleDeg.toFixed(1)}°`);
+    if (edges.dikSapmaDeg !== null) {
+      parts.push(`2. köşe dik sapması: ${edges.dikSapmaDeg.toFixed(1)}°`);
+    }
+    parts.push("kapanma: ölçülmedi");
   } else {
-    parts.push("en/boy: 4 köşe gerekli");
+    parts.push("en/boy: 2 köşe gerekli");
   }
   parts.push("derinlik: ölçülmedi");
   return parts.join(" · ");
 }
 
 /**
- * Hedef köşeye yönlendirme cümlesi (Türkçe). `headingDeg` yoksa (pusula
- * okunamadı) yön söylenmez, yalnız mesafe ve kabaca yön verilir.
- */
-export function navigationInstruction(headingDeg, target, current) {
-  const dx = target.x - current.x;
-  const dy = target.y - current.y;
-  const dist = Math.hypot(dx, dy);
-  if (dist < ARRIVED_DISTANCE_M) {
-    return "Hedef köşedesiniz. Köşeyi işaretleyebilirsiniz.";
-  }
-  const bearing = normalizeAngle((Math.atan2(dx, dy) * 180) / Math.PI);
-  const cardinal = bearingToCardinal(bearing);
-  if (!Number.isFinite(headingDeg)) {
-    return `Hedef köşeye yaklaşık ${dist.toFixed(1)} metre. Hedef yön ${cardinal}. Pusula okunamadı; yönü ekrandan kontrol edin.`;
-  }
-  const diff = angleDiff(headingDeg, bearing);
-  let turn;
-  if (Math.abs(diff) <= HEADING_TOLERANCE_DEG) turn = "Yön doğru, ilerleyin.";
-  else if (diff > 0) turn = `${Math.abs(diff).toFixed(0)} derece sağa dönün.`;
-  else turn = `${Math.abs(diff).toFixed(0)} derece sola dönün.`;
-  return `${turn} Hedef köşeye ${dist.toFixed(1)} metre. Hedef yön ${cardinal}.`;
-}
-
-/**
  * Kart metni (saf). Döndürür: { statusText, nextText, fourthText }.
- * - `nextText`: sıradaki köşe için yönlendirme (poz yoksa/bayatsa uyarı).
+ * - `nextText`: sıradaki köşe için kısa talimat (poz yoksa/bayatsa uyarı).
  * - `fourthText`: üç köşe tamamsa 4. köşenin koordinatı, değilse boş.
  */
-export function surveyCardView(survey, pose, nowMs, maxCorners = 0, target = null) {
+export function surveyCardView(survey, pose, nowMs, maxCorners = 0) {
   const corners = survey?.corners || [];
   const done = corners.length;
   const cap = Number(maxCorners) > 0 ? Number(maxCorners) : MARKED_CORNERS.length;
@@ -180,12 +203,8 @@ export function surveyCardView(survey, pose, nowMs, maxCorners = 0, target = nul
   if (ageMs > POSE_MAX_AGE_MS) {
     return { statusText, nextText: "Konum bayat; yönlendirme için yeniden okuma bekleniyor.", fourthText };
   }
-  // Yönlendirme yalnız çağıran bir hedef noktası verdiyse üretilir (sıradaki köşenin
-  // yeri önceden bilinmez); yoksa operatörün bulunduğu yer işaretlenir.
-  const nextIndex = done + 1;
-  const nextText = target
-    ? navigationInstruction(pose.headingDeg, target, pose)
-    : `${nextIndex}. köşeyi işaretleyin: bulunduğunuz konum kaydedilir.`;
+  // Sıradaki köşenin yeri önceden bilinmez; operatörün bulunduğu yer kaydedilir.
+  const nextText = `${done + 1}. köşeyi işaretleyin: bulunduğunuz konum kaydedilir.`;
   return { statusText, nextText, fourthText };
 }
 
@@ -198,28 +217,4 @@ export function poseAgeMs(pose, nowMs) {
 
 function fail(survey, error) {
   return { ok: false, survey, error };
-}
-
-function normalizeAngle(deg) {
-  let d = deg % 360;
-  if (d < 0) d += 360;
-  return d;
-}
-
-function angleDiff(current, target) {
-  let diff = normalizeAngle(target - current);
-  if (diff > 180) diff -= 360;
-  return diff;
-}
-
-const CARDINALS = [
-  ["K", 0], ["KD", 45], ["D", 90], ["GD", 135],
-  ["G", 180], ["GB", 225], ["B", 270], ["KB", 315],
-];
-
-function bearingToCardinal(deg) {
-  for (const [name, val] of CARDINALS) {
-    if (Math.abs(angleDiff(deg, val)) <= 22.5) return name;
-  }
-  return `${deg.toFixed(0)} derece`;
 }

@@ -6,7 +6,8 @@ import {
   surveyBox,
   surveyCornerPoints,
   surveyBarText,
-  navigationInstruction,
+  surveyEdges,
+  surveyClosure,
   poseAgeMs,
   surveyCardView,
   POSE_MAX_AGE_MS,
@@ -146,7 +147,7 @@ describe("surveyBarText — üst çubuk metni", () => {
     s = markCorner(s, 2, fresh(10, 0), NOW).survey;
     s = markCorner(s, 3, fresh(10, 5), NOW).survey;
     expect(surveyBarText(s)).toBe(
-      "1. köşe: 0.00, 0.00 · 2. köşe: 10.00, 0.00 · 3. köşe: 10.00, 5.00 · 4. köşe: 0.00, 5.00 (hesaplanan) · en: 10.00 m · boy: 5.00 m · derinlik: ölçülmedi",
+      "1. köşe: 0.00, 0.00 · 2. köşe: 10.00, 0.00 · 3. köşe: 10.00, 5.00 · 4. köşe: 0.00, 5.00 (hesaplanan) · en: 10.00 m · boy: 5.00 m · açı: 0.0° · 2. köşe dik sapması: 0.0° · kapanma: ölçülmedi · derinlik: ölçülmedi",
     );
   });
 
@@ -154,41 +155,87 @@ describe("surveyBarText — üst çubuk metni", () => {
     let s = createSurvey();
     s = markCorner(s, 1, fresh(0, 0), NOW).survey;
     expect(surveyBarText(s)).toBe(
-      "1. köşe: 0.00, 0.00 · 2. köşe: — · 3. köşe: — · 4. köşe: — · en/boy: 4 köşe gerekli · derinlik: ölçülmedi",
+      "1. köşe: 0.00, 0.00 · 2. köşe: — · 3. köşe: — · 4. köşe: — · en/boy: 2 köşe gerekli · derinlik: ölçülmedi",
     );
+  });
+
+  it("kapanma metni eşik/geçti-kaldı sözcüğü taşımaz", () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    s = markCorner(s, 2, fresh(10, 0), NOW).survey;
+    s = markCorner(s, 3, fresh(10, 5), NOW).survey;
+    const text = surveyBarText(s);
+    expect(text).toContain("kapanma: ölçülmedi");
+    expect(text).not.toMatch(/geçti|kaldı|uygun|hata|eşik/i);
   });
 });
 
-describe("navigationInstruction — yönlendirme", () => {
-  const origin = { x: 0, y: 0 };
-
-  it("0,5 m içinde hedefte denir", () => {
-    expect(navigationInstruction(0, { x: 0.3, y: 0.2 }, origin)).toMatch(/Hedef köşedesiniz/);
+describe("surveyEdges — kenar uzunluğu ve dönüş açısı", () => {
+  it("30° dönük 10×15 m dikdörtgende en/boy kenarlardan çıkar, eksen kutusundan değil", () => {
+    const c = Math.cos(Math.PI / 6);
+    const sn = Math.sin(Math.PI / 6);
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    s = markCorner(s, 2, fresh(10 * c, 10 * sn), NOW).survey;
+    s = markCorner(s, 3, fresh(10 * c - 15 * sn, 10 * sn + 15 * c), NOW).survey;
+    const e = surveyEdges(s);
+    expect(e.en).toBeCloseTo(10, 6);
+    expect(e.boy).toBeCloseTo(15, 6);
+    expect(e.angleDeg).toBeCloseTo(30, 6);
+    expect(e.dikSapmaDeg).toBeCloseTo(0, 6);
   });
 
-  it("doğru yön (±8° içinde) ilerleme söyler", () => {
-    // Hedef doğuda (bearing 90°), başlık 90° → doğru yön
-    expect(navigationInstruction(90, { x: 10, y: 0 }, origin)).toMatch(/Yön doğru, ilerleyin/);
-    expect(navigationInstruction(97, { x: 10, y: 0 }, origin)).toMatch(/Yön doğru/);
+  it("iki köşeyle en ve açı ölçülür; boy ve dik sapma üçüncü köşeye kadar null kalır", () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    s = markCorner(s, 2, fresh(10, 0), NOW).survey;
+    const e = surveyEdges(s);
+    expect(e.en).toBeCloseTo(10, 6);
+    expect(e.angleDeg).toBeCloseTo(0, 6);
+    expect(e.boy).toBeNull();
+    expect(e.dikSapmaDeg).toBeNull();
+    expect(surveyBarText(s)).toContain("en: 10.00 m · boy: 3. köşe gerekli · açı: 0.0°");
   });
 
-  it("8°'den fazla sapmada sağa/sola dönüş söyler", () => {
-    // başlık 0°, hedef 90° → 90 derece sağa
-    expect(navigationInstruction(0, { x: 10, y: 0 }, origin)).toMatch(/90 derece sağa dönün/);
-    // başlık 180°, hedef 90° → 90 derece sola
-    expect(navigationInstruction(180, { x: 10, y: 0 }, origin)).toMatch(/90 derece sola dönün/);
+  it("1. veya 2. köşe yoksa null döner", () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    expect(surveyEdges(s)).toBeNull();
   });
 
-  it("mesafe ve hedef yön metinde yer alır", () => {
-    const text = navigationInstruction(90, { x: 10, y: 0 }, origin);
-    expect(text).toMatch(/10\.0 metre/);
-    expect(text).toMatch(/Hedef yön D/);
+  it("sıfır uzunluklu kenarda açı/dik sapma tanımsız (dikSapma null)", () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(2, 2), NOW).survey;
+    s = markCorner(s, 2, fresh(2, 2), NOW).survey;
+    s = markCorner(s, 3, fresh(5, 5), NOW).survey;
+    const e = surveyEdges(s);
+    expect(e.en).toBe(0);
+    expect(e.dikSapmaDeg).toBeNull();
+  });
+});
+
+describe("surveyClosure — kapanma metrikleri (eşiksiz)", () => {
+  const rect = () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    s = markCorner(s, 2, fresh(10, 0), NOW).survey;
+    s = markCorner(s, 3, fresh(10, 5), NOW).survey;
+    return s;
+  };
+
+  it("dikdörtgen ve ölçülmüş 4. köşe hesaplananla aynıysa kapanma 0", () => {
+    const r = surveyClosure(rect(), { x: 0, y: 5 });
+    expect(r.kapanmaM).toBeCloseTo(0, 9);
+    expect(r.dikSapmaDeg).toBeCloseTo(0, 6);
   });
 
-  it("pusula okunamazsa yön söylenmez, mesafe verilir", () => {
-    const text = navigationInstruction(undefined, { x: 10, y: 0 }, origin);
-    expect(text).toMatch(/Pusula okunamadı/);
-    expect(text).not.toMatch(/derece/);
+  it("gürültülü ölçülmüş 4. köşe için kapanma mesafeyi verir", () => {
+    const r = surveyClosure(rect(), { x: 0.3, y: 4.6 });
+    expect(r.kapanmaM).toBeCloseTo(Math.hypot(0.3, 0.4), 9);
+  });
+
+  it("ölçülmüş 4. köşe yoksa kapanma null", () => {
+    expect(surveyClosure(rect()).kapanmaM).toBeNull();
   });
 });
 
@@ -234,10 +281,5 @@ describe("surveyCardView — kart metni", () => {
     expect(v.statusText).toBe("3/3 köşe işaretlendi");
     expect(v.nextText).toBe("Tüm köşeler işaretlendi.");
     expect(v.fourthText).toBe("4. köşe (hesaplanan): 0.00, 10.00");
-  });
-
-  it("hedef verilirse yönlendirme cümlesi üretilir", () => {
-    const v = surveyCardView(createSurvey(), fresh(0, 0, 0), NOW, 0, { x: 0, y: 10 });
-    expect(v.nextText).toContain("Hedef köşeye 10.0 metre");
   });
 });
