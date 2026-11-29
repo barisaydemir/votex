@@ -41,15 +41,56 @@ import { applyFramingRange } from "../hybrid/viewFit.js";
 import { applyLiveFraming, liveFraming, updateLiveScene } from "./liveScene.js";
 import { lastMeasurementPoint } from "./liveStream.js";
 import { directionForViewAngle } from "./liveViewAngle.js";
+// Eksen KANITI panelden gelir (2B haritanın çizdiği liste) — burada ikinci
+// eksen hesabı YOK; burada yalnız kanıt → kamera yönü çevrimi var.
+import { scanUpAzimuth } from "./scanUp.js";
 import { headingIndicator } from "./heading.js";
 import { vectorEdgeSegments } from "../hybrid/vectorEdges.js";
 
 /** Eşitlik payı: pencere ancak GERÇEKTEN büyüdüğünde kadraj tazelenir. */
 const FRAME_GROWTH_EPS_M = 1e-6;
+/**
+ * YÖN EŞİTLİĞİ payı (birimsiz). Kalibrasyon eşiği DEĞİL: kamerayı biz
+ * kurduğumuz için beklenen fark yalnız kayan nokta gürültüsüdür; operatör elle
+ * döndürdüyse fark bunun kat kat üstünde olur (birkaç derece ≫ 1e-6).
+ */
+const SAME_DIRECTION_EPS = 1e-6;
 /** Yumuşak kadraj uçuşunun süresi (ms) — okunur bir geçiş, bekleme değil. */
 const FRAMING_GLIDE_MS = 520;
 /** Hedefe bu kadar yaklaşınca uçuş biter (m). */
 const FRAMING_GLIDE_EPS_M = 0.01;
+
+/** Birim yön (okunamazsa `null`). */
+function unitDirection(direction) {
+  const x = Number(direction?.x);
+  const y = Number(direction?.y);
+  const z = Number(direction?.z);
+  if (![x, y, z].every(Number.isFinite)) return null;
+  const length = Math.hypot(x, y, z);
+  if (!(length > 1e-9)) return null;
+  return { x: x / length, y: y / length, z: z / length };
+}
+
+/** İki yön AYNI mı (kayan nokta payıyla)? */
+function sameDirection(a, b) {
+  const na = unitDirection(a);
+  const nb = unitDirection(b);
+  if (!na || !nb) return false;
+  return Math.hypot(na.x - nb.x, na.y - nb.y, na.z - nb.z) < SAME_DIRECTION_EPS;
+}
+
+/**
+ * Çekim ekseni kadrajını hatırla: ÖNCEKİ yön yalnız bir kez yazılır (sonraki
+ * tazellemeler onu ezmez), `imposed` her uygulamada tazelenir.
+ */
+function rememberScanUpFrame(surface, { restore = null, imposed = null } = {}) {
+  if (!surface) return;
+  const saved = surface.scanUpRestore || null;
+  surface.scanUpRestore = {
+    restore: saved?.restore || (unitDirection(restore) || null),
+    imposed: unitDirection(imposed) || saved?.imposed || null,
+  };
+}
 
 function nowMs() {
   return typeof performance !== "undefined" && typeof performance.now === "function"
@@ -101,37 +142,11 @@ export function emptySurface() {
     // oynatma durdurulduğunda künye kaydın sonunu, ok ise bırakılan kareyi
     // anlatmaz (tek ölçüm).
     points: [],
+    // ÇEKİM EKSENİ: seçenek açılmadan ÖNCEKİ kamera yönü (`restore`) ve bizim
+    // kurduğumuz son yön (`imposed`). Seçenek kapanınca kamerayı eski yöne
+    // döndürmek için tutulur; kanıt hiç uygulanmadıysa `null` (uydurma yön yok).
+    scanUpRestore: null,
   };
-}
-
-/**
- * SAHNE İPUCU (`#placeholder`): "JPG / PNG yükle → çekim tipi seç → Analizi
- * Başlat" yazısı. Görüntü yolu bunu kendi gizler (`viewer/mesh.js` →
- * `buildMesh`); CANLI 3D yolu gizlemiyordu ve canlı veri varken yazı 3B
- * sahnenin üstünde kalıyordu (gerçek köprüde ölçüldü: 11 698 px² örtüşme).
- *
- * Kural: nokta VARSA gizle; nokta yoksa YALNIZ bu yol gizlediyse geri aç
- * (`data-live-hidden` işareti) — başka bir yolun gizlediği ipucu geri
- * getirilmez.
- *
- * @param {number} count çizilen nokta sayısı
- * @param {Document|null} [doc] test için enjekte edilebilir belge
- * @returns {"hidden"|"shown"|"untouched"|null}
- */
-export function syncStagePlaceholder(count, doc = typeof document !== "undefined" ? document : null) {
-  const el = doc && typeof doc.getElementById === "function" ? doc.getElementById("placeholder") : null;
-  if (!el) return null;
-  if (Number(count) > 0) {
-    el.style.display = "none";
-    if (el.dataset) el.dataset.liveHidden = "1";
-    return "hidden";
-  }
-  if (el.dataset && el.dataset.liveHidden === "1") {
-    el.style.display = "";
-    delete el.dataset.liveHidden;
-    return "shown";
-  }
-  return "untouched";
 }
 
 /**
@@ -293,6 +308,11 @@ export function drawSurface({
   liveFrame = null,
   pinnedAzimuth = null,
   viewAngle = null,
+  // HARİTA ÜSTÜ = ÇEKİM EKSENİ: açıkken kadrajın AZİMUTU `scanUpEvidence`ten
+  // (panel: 2B haritanın çizdiği liste) kurulur; kanıt yoksa hiçbir şey
+  // değişmez (eski davranış aynen).
+  scanUp = false,
+  scanUpEvidence = null,
   invalidate = null,
   noise = null,
   viewMode = null,
@@ -327,8 +347,6 @@ export function drawSurface({
   };
   if (!surface) return empty;
   const list = Array.isArray(points) ? points : [];
-  // Sahne ipucu: canlı nokta varken 3B'nin üstünde kalmasın.
-  syncStagePlaceholder(list.length);
   const resolvedFrame = frame
     ? normaliseFrame(frame)
     : (typeof liveFrame === "function" ? normaliseFrame(liveFrame()) : normaliseFrame(null));
@@ -361,7 +379,16 @@ export function drawSurface({
     ?? (surface.gridRes > 0
       ? surface.gridRes
       : (Number(gridRes) > 0 ? Number(gridRes) : suggestDataGridRes({ points: list, frame: drawnFrame })));
-  const windowChanged = !surface.framed || windowGrew(drawnFrame, surface.framedFrame);
+  // ORAN DEĞİŞİMİ de yeniden kadraj ister: panel yeniden boyutlanınca (mini kart
+  // açılır, pencere daralır) eski `distance` yeni orana göre haritayı KIRPIYOR
+  // ("görünen harita sahneye tam sığsın"). Ölçü aynı `liveFraming` hesabıdır.
+  const aspectNow = Number(stage?.camera?.aspect) || 0;
+  const aspectChanged = surface.framed === true
+    && aspectNow > 0
+    && Math.abs(aspectNow - (Number(surface.framedAspect) || 0)) > 1e-3;
+  const windowChanged = !surface.framed
+    || windowGrew(drawnFrame, surface.framedFrame)
+    || aspectChanged;
   // Noktalar çizildiği gibi kullanılır. SEVİYELEME (geçişleri ortak tabana
   // oturtma) sahiplerinde yapılır: kayıtta bir kez (`liveRecording` →
   // `levelOffsets.levelPoints`), canlıda ARTIMLI (`liveFeed` →
@@ -454,8 +481,19 @@ export function drawSurface({
     // Operatör bir AÇI seçtiyse ilk kadrajın yükselişi ondan gelir ve plan
     // koşmaz — azimut kameranın şu anki yatay yönünden okunur (harita dönmez).
     const current = viewDirectionOf(stage.camera, stage.controls);
+    // ÇEKİM EKSENİ: kanıt varsa azimut eksenden gelir (yükseliş korunur) ve
+    // kadraj planı KOŞMAZ — iki görünüm aynı yönü anlatsın. Kanıt yoksa
+    // `ok:false` ve eski yol aynen işler.
+    const axisView = scanUp === true
+      ? scanUpAzimuth(scanUpEvidence, { current })
+      : null;
+    // Seçenek kapanınca eski yöne dönebilmek için: eksen kadrajından ÖNCEKİ
+    // yön (bir kez) + bizim kurduğumuz son yön.
+    if (axisView?.ok) rememberScanUpFrame(surface, { restore: current, imposed: axisView.direction });
     const chosen = surface.framed ? null : directionForViewAngle(current, viewAngle);
-    const direction = chosen || (surface.framed ? current : null);
+    const direction = axisView?.ok
+      ? axisView.direction
+      : (chosen || (surface.framed ? current : null));
     const framing = liveFraming(scene, stage.camera, direction, { pinnedAzimuth });
     planAzimuth = direction ? null : (framing.azimuth || null);
     // Sabitlenmiş yön hedefi tutturamadıysa SEBEP ekranda kalır (kamera döndüyse
@@ -472,6 +510,7 @@ export function drawSurface({
       || applyLiveFraming(scene, stage.camera, stage.controls, framing);
     surface.framed = true;
     surface.framedFrame = { widthM: drawnFrame.widthM, lengthM: drawnFrame.lengthM };
+    surface.framedAspect = aspectNow > 0 ? aspectNow : Number(surface.framedAspect) || 0;
   }
   invalidate?.();
   surface.facing = facing;
@@ -502,15 +541,25 @@ export function drawSurface({
  *   ayardan gelir (yatay yön korunur); verilmezse operatörün yönü AYNEN kalır.
  * @returns {boolean} kadraj kuruldu mu
  */
-export function refitSurface({ surface, stage = null, invalidate = null, viewAngle = null } = {}) {
+export function refitSurface({
+  surface, stage = null, invalidate = null, viewAngle = null, scanUp = false, scanUpEvidence = null,
+} = {}) {
   const scene = stage?.scene;
   if (!surface || !scene) return false;
   // 🎯 operatörün kendi isteğidir: koşan uçuş varsa durur, kadraj ANİNDE kurulur.
   cancelFramingGlide(surface);
   const current = viewDirectionOf(stage.camera, stage.controls);
+  // HARİTA ÜSTÜ = ÇEKİM EKSENİ: açıksa azimut eksenden kurulur (yükseliş
+  // korunur). Kanıt YOKSA kamera KIPIRDAMAZ — `false` döner, hiçbir şey
+  // yazılmaz (uydurma azimut/kadraj yok).
+  const axisView = scanUp === true
+    ? scanUpAzimuth(scanUpEvidence, { current })
+    : null;
+  if (scanUp === true && axisView?.ok !== true) return false;
+  if (axisView?.ok) rememberScanUpFrame(surface, { restore: current, imposed: axisView.direction });
   // Açı seçildiyse yükseliş ondan; bilinmeyen kimlikte yön değişmez (plan da
   // koşmaz — 🎯 düğmesi haritayı kendiliğinden döndürmez).
-  const direction = directionForViewAngle(current, viewAngle) || current;
+  const direction = axisView?.direction || directionForViewAngle(current, viewAngle) || current;
   const fitted = applyLiveFraming(
     scene,
     stage.camera,
@@ -531,4 +580,44 @@ export function refitSurface({ surface, stage = null, invalidate = null, viewAng
   // ÖLÇÜLEN kadraj doluluğudur; yeni pozu ölçen bir sayı İDDİA EDİLMEZ.
   invalidate?.();
   return fitted;
+}
+
+/**
+ * ÇEKİM EKSENİ SEÇENEĞİ KAPANINCA: kamerayı seçenek açılmadan ÖNCEKİ yöne döndür.
+ *
+ * Neden: 2B harita seçenek kapanınca kendi çerçevesine (0° = sağ) döner; 3B
+ * eksende bırakılırsa iki görünüm aynı anda farklı çerçeve anlatırdı. "Önceki"
+ * UYDURULMAZ — seçenek açılırken ölçülüp `surface.scanUpRestore`ta saklanan
+ * KAMERA yönüdür; hiç eksen kadrajı uygulanmadıysa kayıt yoktur, `false` döner
+ * ve hiçbir şey yazılmaz. Operatör bu arada sahneyi ELLE döndürdüyse kameraya
+ * dokunulmaz (onun kararı kazanır; eşitlik payı `SAME_DIRECTION_EPS`).
+ *
+ * @returns {boolean} eski yöne dönüldü mü
+ */
+export function releaseScanUp({ surface, stage = null, invalidate = null } = {}) {
+  const scene = stage?.scene;
+  if (!surface || !scene) return false;
+  const saved = surface.scanUpRestore || null;
+  // Tüketilir: her açılış yeni bir "önceki yön" ölçer (bayat kayıt taşınmaz).
+  surface.scanUpRestore = null;
+  if (!saved?.restore) return false;
+  const current = viewDirectionOf(stage.camera, stage.controls);
+  // Elle döndürülmüşse (bizim kurduğumuz yönden farklıysa) DOKUNMA.
+  if (saved.imposed && !sameDirection(current, saved.imposed)) return false;
+  cancelFramingGlide(surface);
+  const fitted = applyLiveFraming(
+    scene,
+    stage.camera,
+    stage.controls,
+    liveFraming(scene, stage.camera, saved.restore),
+  );
+  if (!fitted) return false;
+  surface.framed = true;
+  surface.framedFrame = surface.frame
+    ? { widthM: surface.frame.widthM, lengthM: surface.frame.lengthM }
+    : null;
+  surface.pinSkipped = null;
+  surface.fillShort = null;
+  invalidate?.();
+  return true;
 }
