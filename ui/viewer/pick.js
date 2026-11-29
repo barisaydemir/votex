@@ -14,6 +14,21 @@ const ndc = new THREE.Vector2();
 let downPos = null;
 let lastPickHandledAt = 0;
 
+// MOD KAPISI: tuvalin tıklama/imleç sahibi başka bir hat olabilir (CANLI 3D
+// gövde seçimi). Kapı kapalıyken bu hat HİÇBİR iş üretmez: ne seçim, ne imleç.
+// Kapı bir mod bayrağı değil, çağıranın verdiği tek sorudur (livePanel).
+let _pickGate = null;
+
+/** Kapıyı bağla (null temizler). Dönen değer false ise hat susar. */
+export function setStructurePickGate(fn) {
+  _pickGate = typeof fn === "function" ? fn : null;
+}
+
+/** Hat açık mı? Kapı yoksa (eski davranış) açıktır. */
+export function structurePickAllowed() {
+  return _pickGate ? _pickGate() !== false : true;
+}
+
 // Isı görünümünün zirve halkası gibi MODÜLE ÖZEL seçimler buraya kaydedilir:
 // tıklama boru hattı (sürükleme eşiği, çift tıklama kilidi) TEK yerde kalır.
 // Kayıtlı seçici bir hedef döndürürse yapı seçimi ATLANIR; null ise normal yol
@@ -233,11 +248,16 @@ function scrollFdIntoView(id) {
 }
 
 function onDown(e) {
+  if (!structurePickAllowed()) {
+    downPos = null;
+    return;
+  }
   if (e.button !== 0) return;
   downPos = { x: e.clientX, y: e.clientY };
 }
 
 function handleStructureClick(e) {
+  if (!structurePickAllowed()) return;
   if (isRulerEnabled()) return;
   const now = performance.now();
   if (now - lastPickHandledAt < 280) return;
@@ -292,6 +312,10 @@ function handleStructureClick(e) {
 }
 
 function onUp(e) {
+  if (!structurePickAllowed()) {
+    downPos = null;
+    return;
+  }
   if (e.button !== 0 || !downPos) return;
   const dx = e.clientX - downPos.x;
   const dy = e.clientY - downPos.y;
@@ -311,6 +335,8 @@ function onClick(e) {
 }
 
 function onMove(e) {
+  // Kapalı hat imleci de yazmaz: canlı hattın pointer'ı burada ezilmez.
+  if (!structurePickAllowed()) return;
   const el = state.renderer?.domElement;
   if (!el) return;
   if (isRulerEnabled()) {
