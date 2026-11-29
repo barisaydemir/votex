@@ -13,6 +13,7 @@ import { state } from "../../app/state.js";
 import {
   clearStageDepthFocus,
   setStageDepthFocus,
+  setStageFootTargets,
   setStageHudVisible,
   updateStageHud,
 } from "../stageHud.js";
@@ -33,8 +34,12 @@ const HUD_IDS = [
   "stage-focus-caption",
   "stage-focus-legend",
   "stage-depth-marker",
+  "stage-depth-now",
   "stage-depth-readout",
-  "placeholder",
+  "stage-foot-distance",
+  "stage-foot-view",
+  "stage-foot-targets",
+  "stage-foot-precious",
 ];
 
 function makeEl(id) {
@@ -252,5 +257,115 @@ describe("CANLI 3D odak ölçeği çizimi", () => {
     // Yeni seçim (farklı çentik) DOM'u tazeler.
     setStageDepthFocus(scaleOf([1, 5]));
     expect(els["stage-depth-focus-ticks"].innerHTML).not.toBe(first);
+  });
+
+  it("\"şimdi\" kutusu marker hizasında, okunan derinliği yazar", () => {
+    setStageHudVisible(true);
+    setStageDepthFocus(scaleOf([1.2, 2.0, 3.0]));
+    const now = els["stage-depth-now"];
+    expect(now.textContent).toBe("2.10 m");
+    // Marker ile AYNI t (aralık ortası 2,1 m / 15 m): ayrı bir konum kuralı yok.
+    expect(pct(now.style.top)).toBeCloseTo((2.1 / 15) * 100, 1);
+    expect(pct(now.style.top)).toBeCloseTo(pct(els["stage-depth-marker"].style.top), 3);
+    expect(now.style.transform).toBe("translateY(-50%)");
+    // Odak bırakılınca bakış hedefinin derinliğini yazar (uydurma değer yok).
+    state.controls.target.y = -1.5;
+    clearStageDepthFocus();
+    expect(now.textContent).toBe("1.50 m");
+    expect(pct(now.style.top)).toBeCloseTo((1.5 / 15) * 100, 1);
+  });
+
+  it("çubuk ucunda kutu rayın içine kaydırılır (yarısı dışarı taşmaz)", () => {
+    setStageHudVisible(true);
+    // 0,3 m / 15 m = %2 → üst uç.
+    setStageDepthFocus(scaleOf([0.2, 0.4]));
+    const now = els["stage-depth-now"];
+    expect(now.dataset.edge).toBe("top");
+    expect(now.style.top).toBe("0%");
+    expect(now.style.transform).toBe("none");
+    // 19 m / 20 m = %95 → alt uç: kutunun alt kenarı çubuk dibinde.
+    setStageDepthFocus(scaleOf([18, 20]));
+    expect(now.dataset.edge).toBe("bottom");
+    expect(now.style.top).toBe("100%");
+    expect(now.style.transform).toBe("translateY(-100%)");
+  });
+
+  it("etiket kısaltma sınırı 230 px — kutu eşiği DEĞİL", () => {
+    setStageHudVisible(true);
+    els["stage-depth-focus"].clientHeight = 480;
+    const depths = [1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2];
+    // Ölçüldü: 231 px'e kadar kısa yazı, 232 px'te tam yazı (sınır 230).
+    els["viewer"].clientWidth = 229;
+    setStageDepthFocus(scaleOf(depths));
+    expect(els["stage-depth-focus-ticks"].innerHTML).toContain("×7·7");
+    els["viewer"].clientWidth = 230;
+    setStageDepthFocus(scaleOf(depths));
+    expect(els["stage-depth-focus-ticks"].innerHTML).toContain("7 gövde");
+  });
+
+  it("230 px eşiği kutuyu GİZLEMEZ: kutu kendi sığma sınırından gizlenir", () => {
+    setStageHudVisible(true);
+    // Etiketler KISA (150 < 230) ama kutu sığıyor (sağ 104 ≤ 149).
+    els["viewer"].clientWidth = 150;
+    els["viewer"].getBoundingClientRect = () => ({ width: 150, right: 150 });
+    els["stage-depth-now"].getBoundingClientRect = () =>
+      ({ width: 44, height: 14, left: 60, right: 104, top: 10, bottom: 24 });
+    setStageDepthFocus(scaleOf([1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2]));
+    const now = els["stage-depth-now"];
+    expect(els["stage-depth-focus-ticks"].innerHTML).toContain("×7·7");
+    expect(now.style.display).toBe("");
+    expect(now.dataset.hiddenReason).toBe("");
+  });
+
+  it("alt künye MESAFESİ derinlikle AYNI ölçekten okunur (10× kayması yok)", () => {
+    setStageHudVisible(true);
+    // Sahne ham CSV/birim uzayında: derinlik hücresi 10'a bölünerek metre
+    // yazılıyordu, mesafe ham kalıp "64,2 m" diyordu (operatör bulgusu:
+    // 64.2 → 6.42). Artık mesafe de `depthUnitValue`den geçer.
+    state.surfaceState = { depthDisplayScale: 10 };
+    state.camera.position = { x: 0, y: 0, z: 64.2 };
+    state.controls.target = { x: 0, y: 0, z: 0 };
+    updateStageHud(true);
+    expect(els["stage-foot-distance"].textContent).toBe("6.4 m");
+    // Çerçeve biriminde ölçek 1 ve sözcük "birim" — sayı ham kalır (iddia yok).
+    state.surfaceState = { depthUnit: "frame" };
+    updateStageHud(true);
+    expect(els["stage-foot-distance"].textContent).toBe("64.2 birim");
+  });
+
+  it("hedef hücreleri panelden gelen sayımı ve değerli olasılığını basar", () => {
+    setStageHudVisible(true);
+    updateStageHud(true);
+    // Veri yokken "0 metal" gibi bir iddia yazılmaz.
+    expect(els["stage-foot-targets"].textContent).toBe("—");
+    expect(els["stage-foot-precious"].textContent).toBe("—");
+    setStageFootTargets({
+      targets: "tünel 1 · metal 2 · oda 0 · mezar 1",
+      precious: { text: "yüksek", why: "en düşük metal yayılımı %40" },
+    });
+    expect(els["stage-foot-targets"].textContent).toBe("tünel 1 · metal 2 · oda 0 · mezar 1");
+    expect(els["stage-foot-precious"].textContent).toBe("yüksek");
+    expect(els["stage-foot-precious"].title).toBe("en düşük metal yayılımı %40");
+    // Temizleme eski kaydın sayılarını bırakmaz.
+    setStageFootTargets(null);
+    expect(els["stage-foot-targets"].textContent).toBe("—");
+    expect(els["stage-foot-precious"].textContent).toBe("—");
+  });
+
+  it("dar tuvalde kutu GİZLENİR, sebebi yazılır", () => {
+    setStageHudVisible(true);
+    els["viewer"].getBoundingClientRect = () => ({ width: 300, right: 300 });
+    els["stage-depth-now"].getBoundingClientRect = () =>
+      ({ width: 44, height: 14, left: 280, right: 324, top: 10, bottom: 24 });
+    setStageDepthFocus(scaleOf([1.2, 2.0, 3.0]));
+    const now = els["stage-depth-now"];
+    expect(now.style.display).toBe("none");
+    expect(now.dataset.hiddenReason).toBe("narrow");
+    // Sığdığında kutu geri gelir: gizleme kalıcı bir durum değil.
+    els["stage-depth-now"].getBoundingClientRect = () =>
+      ({ width: 44, height: 14, left: 60, right: 104, top: 10, bottom: 24 });
+    setStageDepthFocus(scaleOf([1.0, 3.0]));
+    expect(now.style.display).toBe("");
+    expect(now.dataset.hiddenReason).toBe("");
   });
 });

@@ -989,6 +989,20 @@ export function depthUnitWord(unit) {
 }
 
 /**
+ * Derinlik biriminin AÇIK etiketi — not/ipucu satırları için.
+ *
+ * `depthUnitWord` kısa sözcüğü ("m"/"birim") verir; notta yalnız "birim"
+ * yazmak operatöre "frame" kadar yabancı kalıyordu. Burada çerçeve biriminin
+ * NE olduğu ve metre OLMADIĞI açıkça yazılır — ikinci bir birim kuralı yok,
+ * aynı `frame` ayrımıdır.
+ *
+ * @param {string|null|undefined} unit — "m" | "frame"
+ */
+export function depthUnitNote(unit) {
+  return unit === "frame" ? "tarama birimi (metre değil)" : "metre (m)";
+}
+
+/**
  * Bilinmeyen/boş birim → "m" (ölçülü kaynakların varsayılanı); "frame" korunur.
  * @param {string|null|undefined} unit
  */
@@ -1208,6 +1222,76 @@ export function formatObjectCounts(rows = []) {
       return `${counts.get(type)} ${word}`;
     })
     .join(" · ");
+}
+
+/**
+ * ALT KÜNYE İÇİN SABİT TÜR SIRASI — "tünel · metal · oda · mezar".
+ *
+ * Sözcükler `OBJECT_COUNT_WORDS`/`SHAPE_BANDS`ten TÜRETİLİR (ikinci bir sözlük
+ * yok); sıra operatörün istediği okuma sırasıdır.
+ */
+export const TARGET_KIND_ORDER = Object.freeze([
+  { key: "tunnel", label: OBJECT_COUNT_WORDS.tunnel },
+  { key: "metal", label: OBJECT_COUNT_WORDS.metal },
+  { key: "room", label: OBJECT_COUNT_WORDS.chamber },
+  { key: "tomb", label: "mezar" },
+]);
+
+/** Mezar sayılan biçimler — tür `chamber` olsa da biçim mezarı söyler. */
+const TOMB_SHAPES = Object.freeze(["tomb", "tombroom", "grave"]);
+
+/**
+ * Tespitleri dört hedef kovasına say: tünel · metal · oda · mezar.
+ *
+ * TÜR kaynaktan gelir (`det.type`); mezar/oda ayrımı ÖLÇÜLEN biçimdendir
+ * (`det.shape`, `objectShape.SHAPE_BANDS` sözlüğü: `grave` = mezar,
+ * `tombRoom` = oda-mezar). Boşluk/alan/bozuk satır sayılmaz — uydurma tür yok.
+ *
+ * @param {Array} detections
+ * @returns {{tunnel:number, metal:number, room:number, tomb:number}|null}
+ *   tanınan tespit yoksa `null` ("0 metal" iddiası yazılmaz)
+ */
+export function targetKindCounts(detections = []) {
+  const counts = { tunnel: 0, metal: 0, room: 0, tomb: 0 };
+  let any = false;
+  for (const det of Array.isArray(detections) ? detections : []) {
+    if (!det || typeof det !== "object") continue;
+    // ALAN obje değildir (dört kovaya da yazılmaz): `region` bayrağı türdeki
+    // "chamber" etiketinden önce gelir.
+    if (det.region === true) continue;
+    const type = String(det.type ?? "").toLowerCase();
+    const shape = String(det.shape ?? "").toLowerCase();
+    if (type === "tunnel") {
+      counts.tunnel += 1;
+      any = true;
+      continue;
+    }
+    if (type === "metal") {
+      counts.metal += 1;
+      any = true;
+      continue;
+    }
+    if (type === "tomb" || TOMB_SHAPES.includes(shape)) {
+      counts.tomb += 1;
+      any = true;
+      continue;
+    }
+    if (type === "chamber" || type === "room") {
+      counts.room += 1;
+      any = true;
+    }
+  }
+  return any ? counts : null;
+}
+
+/**
+ * Alt künye metni: "tünel 1 · metal 2 · oda 0 · mezar 1" (sıfırlar da yazılır).
+ * Tespit yoksa boş dize — HUD "—" basar.
+ */
+export function targetKindText(detections = []) {
+  const counts = targetKindCounts(detections);
+  if (!counts) return "";
+  return TARGET_KIND_ORDER.map(({ key, label }) => `${counts[key]} ${label}`).join(" · ");
 }
 
 /**

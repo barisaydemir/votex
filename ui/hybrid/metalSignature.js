@@ -244,6 +244,90 @@ export function classifyMetalSpread({
   return out(METAL_CLASS.UNCERTAIN, `${spreadText} · eşikler arasında — sınıf verilmedi`);
 }
 
+/**
+ * Değerli metal OLASILIĞI — operatör kuralı: metalde yayılım DÜŞÜKSE değerli
+ * olasılığı YÜKSEKTİR (oksitlenmiş taban metal geniş hale bırakır).
+ *
+ * Sınıf iddiası DEĞİLDİR ("değerli metal" demez); ölçülen yayılımın okunuşudur
+ * ve eşikler yine bu dosyadaki `SPREAD_SHARP`/`SPREAD_OXIDIZED`dir — ikinci bir
+ * eşik yazılmadı. Güçlü manyetik tepe (`MAGNETIC_CONTRADICTION_Z`) olasılığı
+ * yükseltmez: altın manyetik değildir, çelişki yazılır.
+ *
+ * @param {Array} detections — metal tespitleri (`type:"metal"`; `metalSpread`
+ *   ölçüldüyse yayılım oranı, `peakZ` ölçüldüyse tepe z, `metalClass` motor
+ *   morfolojisinden gelen sınıf)
+ * @returns {{level:string|null, text:string, why:string, spread:number|null}}
+ *   `level`: high · low · uncertain · unmeasured; metal yoksa `null` + "—"
+ */
+export function preciousProbability(detections = []) {
+  const metals = (Array.isArray(detections) ? detections : [])
+    .filter((det) => det && typeof det === "object" && String(det.type ?? "").toLowerCase() === "metal");
+  if (!metals.length) return { level: null, text: "—", why: "metal tespiti yok", spread: null };
+
+  const measured = [];
+  for (const det of metals) {
+    const raw = det.metalSpread;
+    if (raw === null || raw === undefined || raw === "") continue;
+    const value = Number(raw);
+    if (Number.isFinite(value) && value >= 0) measured.push({ det, spread: value });
+  }
+  if (measured.length) {
+    // EN DÜŞÜK yayılım okunur: "içlerinden biri keskin" olasılığı yükseltir.
+    const lowest = measured.reduce((best, item) => (item.spread < best.spread ? item : best));
+    const spread = Number(lowest.spread.toFixed(2));
+    const spreadText = `en düşük metal yayılımı %${pct(spread)}`;
+    const zRaw = lowest.det.peakZ;
+    const z = zRaw === null || zRaw === undefined || zRaw === "" ? null : Number(zRaw);
+    const strongMagnetic = z !== null && Number.isFinite(z) && z >= MAGNETIC_CONTRADICTION_Z;
+    if (spread <= SPREAD_SHARP) {
+      if (strongMagnetic) {
+        return {
+          level: "uncertain",
+          text: "çelişki",
+          spread,
+          why: `${spreadText} (≤ %${pct(SPREAD_SHARP)}) ama tepe z=${fmt(z)} güçlü — değerli metalle çelişir (altın manyetik değildir)`,
+        };
+      }
+      return {
+        level: "high",
+        text: "yüksek",
+        spread,
+        why: `${spreadText} (≤ %${pct(SPREAD_SHARP)}) — yayılım düşük, değerli metal olasılığı yüksek`,
+      };
+    }
+    if (spread >= SPREAD_OXIDIZED) {
+      return {
+        level: "low",
+        text: "düşük",
+        spread,
+        why: `${spreadText} (≥ %${pct(SPREAD_OXIDIZED)}) — yayılım geniş, oksitlenmiş taban metal okunur`,
+      };
+    }
+    return {
+      level: "uncertain",
+      text: "belirsiz",
+      spread,
+      why: `${spreadText} — eşikler arasında (%${pct(SPREAD_SHARP)}–%${pct(SPREAD_OXIDIZED)}), olasılık yazılmadı`,
+    };
+  }
+
+  // Yayılım ölçülmediyse tek kanıt motorun kendi `core_halo` sınıfıdır.
+  if (metals.some((det) => det.metalClass === METAL_CLASS.PRECIOUS)) {
+    return {
+      level: "high",
+      text: "yüksek",
+      spread: null,
+      why: "motor kanıtı: çekirdek + hale (core_halo) → değerli metal olasılığı (yayılım ölçülmedi)",
+    };
+  }
+  return {
+    level: "unmeasured",
+    text: "ölçülmedi",
+    spread: null,
+    why: "metal yayılımı ölçülmedi — olasılık yazılmadı",
+  };
+}
+
 /** Satır/künye metni (ikinci bir sözcük listesi yazma). */
 export function metalSignatureText(signature) {
   if (!signature) return "";

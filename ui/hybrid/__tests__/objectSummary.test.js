@@ -8,6 +8,8 @@ import {
   formatDepthRange,
   formatObjectRow,
   formatObjectCounts,
+  targetKindCounts,
+  targetKindText,
   formatObjectSources,
   objectsHeadline,
   isIndependentRedAnomaly,
@@ -16,6 +18,7 @@ import {
   objectCardFields,
   tierWhyText,
   depthSpanM,
+  depthUnitNote,
   rowsFromElicStructures,
   rowsFromCsvStructures,
   hybridObjectRows,
@@ -80,6 +83,13 @@ const det = (over = {}) => ({
 });
 
 describe("objectSummary — operatör obje satırları", () => {
+  it("derinlik birimi notu çerçeve birimini AÇIK yazar (frame sözcüğü görünmez)", () => {
+    expect(depthUnitNote("frame")).toBe("tarama birimi (metre değil)");
+    expect(depthUnitNote("m")).toBe("metre (m)");
+    // Bilinmeyen/boş birim ölçülü kaynak varsayılanıdır.
+    expect(depthUnitNote(undefined)).toBe("metre (m)");
+  });
+
   it("ölçü, derinlik ve güven tek satırda okunur", () => {
     const row = objectRow(det(), 0);
     expect(row.label).toBe("ODA");
@@ -714,6 +724,27 @@ describe("objectSummary — ölçülen biçim simetrisi (oda ↔ eğimli tünel)
   });
 });
 describe("kanıt kütlesi satırda görünür", () => {
+  it("alt künye tür sayımı dört kovayı HER ZAMAN yazar (sıfır dahil)", () => {
+    // Operatör isteği: "tünel metal oda mezar diye yazsın".
+    const detections = [
+      { type: "tunnel", widthM: 2, lengthM: 8 },
+      { type: "metal", widthM: 1, lengthM: 0.6 },
+      { type: "metal", widthM: 0.9, lengthM: 0.7 },
+      { type: "chamber", shape: "tombRoom", widthM: 3, lengthM: 2.5 },
+      { type: "chamber", shape: "room", widthM: 2.2, lengthM: 1.8 },
+      // Boşluk/alan bu dört kovaya sayılmaz (tür uydurulmaz).
+      { type: "void", widthM: 1, lengthM: 1 },
+      { type: "chamber", shape: "region", region: true },
+    ];
+    expect(targetKindCounts(detections)).toEqual({ tunnel: 1, metal: 2, room: 1, tomb: 1 });
+    expect(targetKindText(detections)).toBe("1 tünel · 2 metal · 1 oda · 1 mezar");
+    // Mezar yoksa sıfır YAZILIR — gizlenen kova "yok" iddiası kadar yanıltıcı.
+    expect(targetKindText([{ type: "metal" }])).toBe("0 tünel · 1 metal · 0 oda · 0 mezar");
+    // Tanınan tespit yoksa boş dize (HUD "—" basar, "0 tünel" yazmaz).
+    expect(targetKindText([{ type: "void" }])).toBe("");
+    expect(targetKindText(null)).toBe("");
+  });
+
   it("ölçülen ayak izi satırda yazılır, ölçüsüz satırda yazılmaz", async () => {
     const { objectRow, formatObjectRow } = await import("../objectSummary.js");
     const withArea = objectRow({ type: "metal", widthM: 1.2, lengthM: 0.8, area: 7, depthKnown: true, depth: 0.6, confidence: 0.6 }, 0);

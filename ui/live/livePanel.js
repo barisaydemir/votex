@@ -61,7 +61,7 @@
  */
 
 import { $, state } from "../app/state.js";
-import { ensureViewer, invalidate } from "../viewer/scene.js";
+import { ensureViewer, invalidate, onPreRender } from "../viewer/scene.js";
 import {
   LIVE_VOID_MAX_MARKS,
   LIVE_VOID_NOTE,
@@ -81,6 +81,17 @@ import {
   syncLiveVoidLayer,
   undoLiveVoidStroke,
 } from "./liveVoidDraw.js";
+// GÖVDE → SATIR: 3B tuvalindeki tıklamanın liste karşılığı. Kimlik eşleşmesi
+// ve jest kapıları modüldedir; panel yalnız seçimin MEVCUT girişine bağlar.
+import {
+  bindLiveBodyPick,
+  bodyRowPosition,
+  releaseLiveBodyPickHover,
+} from "./liveBodyPick.js";
+// MOD KAPISI: canlı sekmede genel yapı seçimi hattı susar (tuval tek sahipli).
+import { setStructurePickGate } from "../viewer/pick.js";
+// ÖLÇÜM ARACI: açıkken tuval tıklaması ölçüm noktasıdır — gövde seçimi susar.
+import { isMeasuring } from "../viewer/measurementTool.js";
 import {
   readUiMemory,
   rememberedLiveCard,
@@ -95,6 +106,7 @@ import {
   rememberLiveMiniMode,
   rememberLiveMiniTurnSeconds,
   rememberLivePlanAzimuth,
+  rememberLiveScanUp,
   rememberGuidanceBands,
   rememberGuidanceSamples,
 } from "../app/uiMemory.js";
@@ -152,6 +164,15 @@ import {
   focusSummary,
   focusWindowFor,
 } from "./targetFocus.js";
+// OTONOM TARAMA: tek seçili bulgu → hedef → ayrıntılı geçiş planı + yönlendirme.
+// Karar tek yerde (`autoSurveyPlan`); panel yalnız durumu taşır ve bağlar.
+import {
+  clearTarget,
+  createAutoSurvey,
+  markTarget,
+  navigationStep,
+  refinePlan,
+} from "./autoSurveyPlan.js";
 // GEÇİŞ ŞERİTLERİ (P1): beyan edilen aralıklar haritada şerit olarak çizilir.
 import { passBandSummary, passBands } from "./scanPassBands.js";
 import { drawPassBands } from "./livePassBands.js";
@@ -177,6 +198,7 @@ import {
   emptySurface,
   reflowSurface,
   refitSurface,
+  releaseScanUp,
   viewDirectionOf,
 } from "./liveSurface.js";
 import {
@@ -189,6 +211,15 @@ import {
   recordReplayTarget,
   recordStatusText,
 } from "../device/sessionRecord.js";
+// Kayıt biterken açılan SAHA ETİKETİ formunun kuralları (saf): görünürlük,
+// girdi okuma, sonuç satırı. Etiketi Rust yazar (`saveRecordingLabel`) — panel
+// dosya adı/JSON kurmaz.
+import {
+  labelFormNote,
+  labelFormState,
+  labelSaveText,
+  parseLabelInput,
+} from "../device/recordLabel.js";
 import {
   fieldLabelSummary,
   fieldLabels,
@@ -198,6 +229,7 @@ import {
   pickSessionRecording,
   saveFieldLabel,
   saveFileDialog,
+  saveRecordingLabel,
   saveIdentityWindows,
   sessionRecordingLibrary,
 } from "../api/tauri.js";
@@ -332,6 +364,8 @@ import {
   clearLiveStructureFocus,
   clearLiveStructures,
   focusLiveStructures,
+  hoverLiveStructure,
+  facingStatusText,
   liveFacingState,
   liveSceneGroup,
   liveStructuresGroup,
@@ -389,6 +423,8 @@ import {
   voidMarksEvidence,
 } from "./liveVoidEvidence.js";
 import { LIVE_VIEW_ANGLES, activeViewAngle } from "./liveViewAngle.js";
+// HARİTA ÜSTÜ = ÇEKİM EKSENİ: eksen kanıtı TEK kez burada hesaplanır (2B + 3B).
+import { scanUpRotation } from "./scanUp.js";
 import {
   MINI_DEFAULT_MODE,
   MINI_DEFAULT_TURN_SEC,
@@ -411,7 +447,9 @@ import {
   normaliseDepthUnit,
   objectCardTitle,
   objectRows,
+  targetKindText,
 } from "../hybrid/objectSummary.js";
+import { preciousProbability } from "../hybrid/metalSignature.js";
 // Odak kuralı TEK: kamera uçuşu uygulamanın kendi yolu (`viewer/labels`),
 // derinlik hizası da HİBRİT satır odağıyla aynı sabitten (`sceneScale`).
 // Çoklu seçimin derinlik/kamera kararı tek sahipte: `liveFocusCamera`.
@@ -451,9 +489,15 @@ import {
 import { fieldModeOn } from "../app/fieldMode.js";
 import { bindRelayPairing } from "./relayPairing.js";
 import { depthScaleForFocus } from "./liveDepthScale.js";
+// SEÇİM ÇERÇEVESİ: seçili gövdenin ekran sınırı (köşe parantezleri) — hesap
+// saf modülde (`liveSelectionFrame`), çizim bu dosyada tek yerde.
+import { selectionScreenRects } from "./liveSelectionFrame.js";
+// HUD/odak ölçeği zinciri TEK yerde: KAYIT ANALİZİ ve 3D RADAR da buradan.
+import { showStageDepthFocus } from "../ui/stageDepthFocus.js";
 import {
   clearStageDepthFocus,
   setStageDepthFocus,
+  setStageFootTargets,
   setStageHudVisible,
 } from "../ui/stageHud.js";
 import { setStatus } from "../app/status.js";
@@ -602,6 +646,22 @@ const panel = {
   stateRevision: 0,
   /** HEDEF ODAK PENCERESİ (P2): yalnız liste süzgeci; analiz tüm sahnede koşar. */
   focusWindow: null,
+  /**
+   * OTONOM TARAMA: operatörün işaretlediği TEK bulgu + ayrıntılı geçiş planı.
+   * Seçim analiz turunda sıfırlanır; işaret operatör temizleyene kadar KALIR
+   * (hedefe yürüyüş 2,5 s'lik analiz turundan uzun sürer).
+   */
+  autoSurvey: createAutoSurvey(),
+  surveyPlan: refinePlan(null),
+  /**
+   * SICAK/SOĞUK örneği: işaretli hedefin SON menzil ölçümü + hangi hedefe ait
+   * olduğu (hedef değişince karşılaştırma sıfırlanır — iki bulgunun mesafesi
+   * kıyaslanmaz). Karar `autoSurveyPlan.rangeTrend`te.
+   */
+  surveyNavTarget: null,
+  surveyNavKey: null,
+  surveyNavSample: null,
+  surveyNav: null,
   /** GEÇİŞ ŞERİTLERİ (P1): beyan aralıkları (hücre uzayı) — çizim `livePassBands`. */
   passBands: [],
   /**
@@ -664,6 +724,10 @@ const panel = {
   // GERÇEK panel yolunu koşabilmek için kendi okuyucularını verir (ikinci bir
   // akış/okuma yolu yazılmaz).    // Operatör metrajı verilmişse sıra ızgarası O metrajın içine kurulur.
     readPoints: () => liveMeterPoints(),
+  // Nokta okuyucusunun BİRİM kanalı: verilirse menzil birimi oradan okunur
+  // (başsız test gerçek yolun metre dalını aynı seam'den koşar). Verilmezse
+  // birim kanıtı kendi kanalından gelir (`probeRangeUnit`).
+  readRangeUnit: null,
   // Kanal seçicisinin okuma/yazma kapıları (tek depo: `deviceLink`). Başsız
   // test kendi depolarını verir; panel ikinci bir eşleme deposu açmaz.
   readChannelMap: deviceChannelMap,
@@ -734,6 +798,17 @@ const panel = {
   sceneMode: PROBE_VIEW_MODES.PROBE_RADAR,
   // Kilitli hedefin anahtarı: aynı hedefe her turda yeniden uçulmaz.
   radarFocusKey: null,
+  /**
+   * Son hover'ın ait olduğu analiz: yeni analiz yeni gövde nesneleridir —
+   * imlecin üstündeki gövde iddiası taşınmaz (imleç/çip/vurgu bırakılır).
+   */
+  hoverAnalysis: null,
+  /**
+   * GÖRÜNEN satır süzgeci önbelleği: hover kare başına `visibleAnalysisRows`
+   * çağırıyor; süzgeç tüm satırlar için `detectionInWindow`ı yeniden koşmasın.
+   * Anahtar analiz + pencerenin KİMLİĞİdir (içerik karşılaştırması yok).
+   */
+  visibleRowsCache: null,
 };
 
 /** Sekme gerçekten açık mı? (rail `body[data-module]` yazar — ikinci durum yok.) */
@@ -798,6 +873,59 @@ function liveMeterPoints() {
  */
 function pinnedPlanAzimuth() {
   return readUiMemory().livePlanAzimuth || null;
+}
+
+/**
+ * Harita üstü = çekim ekseni tercihi (arayüz belleği).
+ *
+ * Yalnız `true` açıktır. Eksen ölçüm sırasından çıkar (`live/scanUp`); kanıt
+ * yoksa harita dönmez ve hiçbir şey yazılmaz.
+ */
+function scanUpOn() {
+  return readUiMemory().liveScanUp === true;
+}
+
+/**
+ * 2B haritanın GERÇEKTEN çizdiği nokta listesi — TEK kaynak (harita + 3B ekseni).
+ *
+ * Manyetik iz yolu (konum çifti reddedildiğinde) haritanın imlecini/izini
+ * `applyMagneticTrackToMap`ten kurar; bu durumda harita `panel.scene.points`i
+ * DEĞİL manyetik listeyi çizer. Eksen de çizilen listeden doğmalı, yoksa 2B ile
+ * 3B farklı kanıta dönerdi — bu yüzden liste seçimi burada BİR kez yapılır.
+ */
+function planDrawPoints() {
+  const drawnPoints = Array.isArray(panel.scene?.points) ? panel.scene.points : null;
+  const points = drawnPoints && drawnPoints.length > 0 ? drawnPoints : planPoints();
+  const magneticPosition = magneticPositionNow();
+  const magneticMap = applyMagneticTrackToMap(magneticPosition, {
+    frame: panel.scene?.frame || null,
+    origin: panel.scene?.stats?.origin || null,
+  });
+  const magneticPoints = magneticMap?.ok ? magneticMap.points : null;
+  const legacyRejected = !legacyPositionMeasuredNow();
+  const magneticActive = legacyRejected
+    && Array.isArray(magneticPoints)
+    && magneticPoints.length > 0;
+  const mapPoints = magneticActive ? magneticPoints : points;
+  return {
+    points,
+    mapPoints,
+    magneticActive,
+    magneticPosition,
+    mapNote: magneticActive ? positionNote(magneticPosition) : devicePositionShortNote(),
+    last: mapPoints[mapPoints.length - 1] || null,
+  };
+}
+
+/**
+ * ÇEKİM EKSENİ KANITI — TEK HESAP.
+ *
+ * 2B harita ve 3B azimut AYNI nesneyi okur (`live/scanUp.scanUpRotation`);
+ * panel ikinci bir eksen kuralı yazmaz. Kanıt yoksa `active:false` döner ve
+ * iki görünüm de hiçbir şey yazmaz.
+ */
+function scanUpEvidenceNow() {
+  return scanUpRotation(planDrawPoints().mapPoints, { enabled: scanUpOn() });
 }
 
 // ── basım (tüm metinler çekirdek modüllerden okunur) ──
@@ -1080,6 +1208,12 @@ function renderStatus() {
     // Özet HER İKİ kipte (canlı/oynatma) satırın sonuna eklenir.
     if (ledgerSummary) streamEl.textContent += ` · ${ledgerSummary}`;
     if (edgeSummary) streamEl.textContent += ` · ${edgeSummary}`;
+    // İSTİKAMET: iğne çizilemediyse SEBEBİ satırda — sarı top yalnız KONUM
+    // işaretidir ("son ölçüm noktası"), "baktığı yer" sanılmasın. Karar
+    // `liveScene.liveFacingState`te, metin tek kaynaktan (`facingStatusText`).
+    // İğne çizildiyse açı zaten okun üzerinde yazar → satıra ek yazılmaz.
+    const facingSummary = facingStatusText(liveFacingState(state.scene));
+    if (facingSummary) streamEl.textContent += ` · ${facingSummary}`;
   }
   // CANLI SİNYAL (Rust hattı, tek satır): skor · |B| · eğim · taban/ölçek.
   // Oynatmada ölçüm YOKTUR: kayıt canlı akıştan geçmediği için satır bunu
@@ -1285,6 +1419,12 @@ function renderPlanMode() {
     polarBtn.setAttribute("aria-pressed", polar ? "true" : "false");
     polarBtn.classList.toggle("accent", polar);
   }
+  const scanUpBtn = $("btn-live-plan-scanup");
+  if (scanUpBtn) {
+    const on = scanUpOn();
+    scanUpBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    scanUpBtn.classList.toggle("accent", on);
+  }
   const sub = $("live-plan-sub");
   if (sub) sub.textContent = PLAN_MODE_SUB[panel.planMode] || PLAN_MODE_SUB[PLAN_MODES.METRIC];
   const canvas = $("live-plan-canvas");
@@ -1318,6 +1458,39 @@ function setPlanMode(mode) {
   return panel.planMode;
 }
 
+/**
+ * Harita yönünü çekim eksenine çevir/aç (tercih hatırlanır) ve yeniden çiz.
+ * Kanıt yoksa çizim yine eskisi gibi kalır: dönme yok, işaret/metin yok.
+ */
+function setScanUp(on) {
+  const next = on === true;
+  rememberLiveScanUp(next);
+  panel.planKey = "";
+  // 3B AZİMUT: seçenek açıkken kamera çekim eksenine kurulur ki iki görünüm
+  // aynı yönü anlatsın. Eksen kanıtı yoksa `refitSurface` false döner ve
+  // KAMERA KIPIRDAMAZ (uydurma azimut/kadraj yok). Radar hedef kilidi ya da
+  // CANLI 3D sekmesi kapalıyken kadraj kurulmaz — aynı kapı `drawSurface`te.
+  if (liveTabActive() && !radarFocusLocked()) {
+    if (next) {
+      refitSurface({
+        surface: panel.scene,
+        stage: stage(),
+        invalidate,
+        scanUp: true,
+        // 2B harita ile AYNI kanıt (haritanın çizdiği liste).
+        scanUpEvidence: scanUpEvidenceNow(),
+      });
+    } else {
+      // KAPATILINCA harita kendi çerçevesine döner; 3B de seçenek açılmadan
+      // ÖNCEKİ yöne döner (ölçülüp saklanan kamera yönü). Eksen kadrajı hiç
+      // uygulanmadıysa ya da operatör elle döndürdüyse hiçbir şey yazılmaz.
+      releaseScanUp({ surface: panel.scene, stage: stage(), invalidate });
+    }
+  }
+  renderPlanMode();
+  renderPlanMap();
+}
+
 function renderPlanMap() {
   const canvas = $("live-plan-canvas");
   const note = $("live-plan-note");
@@ -1332,27 +1505,9 @@ function renderPlanMap() {
   // o). `planPoints()` yalnız yüzey henüz çizilmemişken okunur: oynatma yarıda
   // durdurulduğunda buradan kaydın TAMAMI geliyordu, künye kaydın son noktasını
   // yazarken ok bırakılan karede kalıyordu (0.4.417'de ölçüldü). İğne, imleç,
-  // iz ve künye böylece TEK listeden doğar.
-  const drawnPoints = Array.isArray(panel.scene?.points) ? panel.scene.points : null;
-  const points = drawnPoints && drawnPoints.length > 0 ? drawnPoints : planPoints();
-  // MANYETİK KONUM: manyetik baş + adım izi varsa haritanın imleci/izi O olur.
-  // Çerçeve merkezine çapalanır (`applyMagneticTrackToMap`); mutlak konum değil,
-  // künye "göreli" ve adım varsayımını yazar. Yoksa eski nokta yolu korunur.
-  const magneticPosition = magneticPositionNow();
-  const magneticMap = applyMagneticTrackToMap(magneticPosition, {
-    frame: panel.scene?.frame || null,
-    origin: panel.scene?.stats?.origin || null,
-  });
-  const magneticPoints = magneticMap?.ok ? magneticMap.points : null;
-  // Ölçülmüş X/Y varsa harita onu korur; manyetik iz yalnız konum reddinde
-  // haritaya girer (iki konum kaynağı aynı imleci paylaşmaz).
-  const legacyRejected = !legacyPositionMeasuredNow();
-  const magneticActive = legacyRejected
-    && Array.isArray(magneticPoints)
-    && magneticPoints.length > 0;
-  const mapPoints = magneticActive ? magneticPoints : points;
-  const mapNote = magneticActive ? positionNote(magneticPosition) : devicePositionShortNote();
-  const last = mapPoints[mapPoints.length - 1] || null;
+  // iz ve künye böylece TEK listeden doğar — liste seçimi `planDrawPoints`te,
+  // çünkü çekim ekseni de AYNI listeden okunur.
+  const { points, mapPoints, magneticActive, magneticPosition, mapNote, last } = planDrawPoints();
   renderPlanMode();
   // KONUMSUZ ÖLÇÜM (tek hat): konum kapısı reddettiyse harita çizilemez ama
   // ölçülen |B| çizilir — yatay eksen ölçüm SIRASI, konum değil. Karar
@@ -1441,6 +1596,18 @@ function renderPlanMap() {
   // değişirse (yeni satır) ok tazelenir — `last.x/y` zaten yönün kaynağıdır,
   // etiket de "aynı ölçüm mü" kararını verir (ikinci bir kural yazılmaz).
   const facing = panel.scene.facing || null;
+  // BULUNTULAR: 2B harita 3B'deki tespitlerin yerini gösterir ("buluntu nerede").
+  // `scanX/scanY` üretim dönüşümünden gelir (`liveAnalysis.withScanPosition`) —
+  // panel ikinci bir konum hesabı yapmaz.
+  // Satırlar LİSTENİN kendisidir: numara `row.number`dan taşınır, yoksa
+  // haritadaki sayı listedeki sayıdan kayardı.
+  const detections = (panel.analysis?.rows || [])
+    .map((row) => {
+      const det = panel.analysis?.detections?.[row.index];
+      // `rowIndex` = SEÇİM anahtarı (3B gövde vurgusuyla aynı `selectedIndices`).
+      return det ? { ...det, rowIndex: row.index, number: row.number ?? row.index + 1 } : null;
+    })
+    .filter(Boolean);
   const key = [
     panel.scene.cells.length,
     panel.scene.gridRes || 0,
@@ -1458,8 +1625,16 @@ function renderPlanMap() {
     evidence?.summary || "",
     facing?.label || "",
     facing?.ok === true ? "ok" : "yok",
+    // Tespit sayısı/konumu değişirse harita tazelenir (buluntu kareleri).
+    detections.length,
+    detections[detections.length - 1]?.scanX ?? "",
+    detections[detections.length - 1]?.scanY ?? "",
+    // SEÇİM: liste seçimi değişince harita hemen tazelenir (27 ↔ 27).
+    panel.selectedIndices.join(","),
     // Konum kaynağı reddi künyeyi değiştirir; anahtarda olmazsa satır bayat kalır.
     devicePositionShortNote(),
+    // HARİTA YÖNÜ: seçenek açılınca harita beklemeden döner (aynı noktalarda).
+    scanUpOn() ? "up" : "duz",
   ].join("|");
   if (key === panel.planKey) return;
   panel.planKey = key;
@@ -1475,6 +1650,7 @@ function renderPlanMap() {
     points: mapPoints,
     marks,
     supported,
+    detections,
     // Ölçülen istikamet AYNI ölçümden gelir (`liveSurface` iğnesi): 2B harita
     // açıyı hesaplamaz, haritanın kendi izdüşümüyle çizer. Manyetik iz
     // çizilirken konum çiftinin yön oku GİZLENİR — "pusula alanı yok" cümlesi
@@ -1485,6 +1661,11 @@ function renderPlanMap() {
     // sebebi yazılır (boş harita sessiz kalmasın).
     positionNote: magneticActive ? "" : mapNote,
     magneticNote: magneticActive ? mapNote : "",
+    // Seçim TEK kaynaktan: 3B gövde vurgusu neyi seçtiyse haritadaki kare de o.
+    selected: panel.selectedIndices,
+    // ÜST = ÇEKİM EKSENİ: kanıt TEK yerden (`scanUpEvidenceNow`) — haritanın
+    // çizdiği listeden; kanıt yoksa hiçbir şey yazılmaz.
+    scanUp: scanUpEvidenceNow(),
   });
   if (heldPool?.ok && note) note.textContent += ` · ${poolHeldNoteText()}`;
 }
@@ -1624,6 +1805,8 @@ function renderRecord() {
       ? recordNoteText(record)
       : "kayıt ham baytları masaüstünde yazar; tablet yalnız komut gönderir";
   }
+  // Kayıt DURDUYSA etiket formu açılır (süren/boş kayıtta kapalı, sebebi yazılır).
+  renderRecordLabel(record, local);
   const startBtn = $("btn-live-record-start");
   if (startBtn) {
     startBtn.disabled = local
@@ -1651,6 +1834,67 @@ function renderRecord() {
   }
 }
 
+// ── Saha etiketi formu (kayıt bitince) ──
+// Son kaydetmenin satırı — yalnız GÖRÜNÜM durumu; etiketi Rust yazar.
+let _labelSaved = null;
+
+/**
+ * Formu basar: yalnız DURMUŞ, dolu ve yolu bilinen kayıtta görünür.
+ *
+ * Metin tek kaynaktan (`recordLabel.labelFormNote`) gelir; son kaydetmenin
+ * sonucu aynı kaydın yoluna bağlıdır (yeni kayıt → yeni form, eski satır taşınmaz).
+ */
+function renderRecordLabel(record, local) {
+  const host = $("live-record-label");
+  if (!host) return;
+  const state = local
+    ? labelFormState(record)
+    : { show: false, path: "", reason: "etiket yalnız masaüstü uygulamasında yazılır" };
+  host.hidden = !state.show;
+  if (state.path) host.dataset.path = state.path;
+  else delete host.dataset.path;
+  const msg = $("live-label-note-msg");
+  if (!msg) return;
+  const saved = _labelSaved && state.path && _labelSaved.path === state.path ? _labelSaved.text : "";
+  msg.textContent = saved || labelFormNote(state);
+}
+
+/**
+ * Formdaki değerleri yazar — TEK yazma yolu (`saveRecordingLabel` → Rust).
+ *
+ * Girdi geçersizse (pozitif olmayan Δh/şerit metre, işaretsiz nişan) hiçbir şey
+ * yazılmaz; sebep satıra düşer, sayı uydurulmaz.
+ */
+async function saveRecordLabel() {
+  const msg = $("live-label-note-msg");
+  const state = labelFormState(deviceSession.record());
+  if (!state.show) {
+    if (msg) msg.textContent = labelFormNote(state);
+    return;
+  }
+  const parsed = parseLabelInput({
+    dropM: $("live-label-drop")?.value,
+    tapeM: $("live-label-tape")?.value,
+    aimed: $("live-label-aimed")?.checked === true,
+    note: $("live-label-note")?.value,
+  });
+  if (!parsed.ok) {
+    _labelSaved = { path: state.path, text: labelSaveText({ ok: false, error: parsed.reason }) };
+    if (msg) msg.textContent = _labelSaved.text;
+    return;
+  }
+  let text = "";
+  try {
+    const path = await saveRecordingLabel(state.path, parsed.label);
+    text = labelSaveText({ ok: true, path });
+  } catch (e) {
+    text = labelSaveText({ ok: false, error: e instanceof Error ? e.message : String(e) });
+  }
+  _labelSaved = { path: state.path, text };
+  if (msg) msg.textContent = text;
+  renderStatus();
+}
+
 /** Oynatma hedefi — "bu oturumun kaydı yoksa önceki": kural `sessionRecord`te. */
 function replayTarget() {
   return recordReplayTarget({
@@ -1660,10 +1904,10 @@ function replayTarget() {
 }
 
 /**
- * Son kayıt listesi — satırlar Rust taramasından (`recent`, yeniden eskiye).
+ * Kayıt listesi — satırlar Rust taramasından (`recent`, yeniden eskiye, tüm
+ * kayıtlar).
  *
- * Panel SIRALAMAZ/KESMEZ (tek kural Rust'ta `RECENT_LIMIT`): yalnız seçenek
- * basar. Seçim yeniden çizimde korunur (kayıt sürerken liste tazelenir) ve
+ * Panel SIRALAMAZ/KESMEZ (tek kural Rust'ta): yalnız seçenek basar. Seçim yeniden çizimde korunur (kayıt sürerken liste tazelenir) ve
  * seçili kayıt yüklü değilse ilk (en yeni) satır seçilir; yükleme ayrı
  * düğmeyle yapılır, böylece ok tuşlarıyla gezinmek 32 MB'lik dosyayı
  * kazara okumaz.
@@ -2093,6 +2337,10 @@ function positionNoteNow() {
  * aynı cümleyi taşır, panel yeni bir ölçüm yapmaz.
  */
 function probeRangeUnit() {
+  // VERİLEN OKUYUCU: birim de aynı kanaldan gelir (başsız test/ikinci akış yok).
+  if (typeof panel.readRangeUnit === "function") {
+    return panel.readRangeUnit() === "m" ? "m" : null;
+  }
   // Tarayıcıda birim KÖPRÜDEN gelir: masaüstü adım ızgarası yayınladıysa `m`
   // yazılmaz (uydurma metre yok).
   if (!isTauriRuntime()) return _relayReader?.unit?.() === "m" ? "m" : null;
@@ -2179,8 +2427,41 @@ function togglePatternCard(id) {
   renderPatternCard(id);
 }
 
+/**
+ * Analizin listede GÖRÜNEN satırları (DOM sırası) — TEK süzgeç.
+ *
+ * ODAK (P2) kutusu açıkken liste yalnız penceredeki tespitleri gösterir; tespit
+ * nesneleri DEĞİŞMEZ (analiz tüm sahnede koşar). 3B gövde tıklaması da AYNI
+ * listeyi okur: ikinci bir süzgeç/sıra kuralı yazma.
+ */
+function visibleAnalysisRows() {
+  const analysis = panel.analysis;
+  const allRows = analysis?.rows || [];
+  if (!panel.focusWindow) return allRows;
+  // ÖNBELLEK: anahtar analiz + pencere kimliğidir; ikisi de değişmedikçe süzgeç
+  // yeniden koşmaz (hover her karede bu listeyi sorar).
+  const cache = panel.visibleRowsCache;
+  if (cache && cache.analysis === analysis && cache.window === panel.focusWindow) {
+    return cache.rows;
+  }
+  const rows = allRows.filter((row) => detectionInWindow(
+    analysis?.detections?.[row.index],
+    panel.focusWindow,
+    analysis?.frame,
+    analysis?.gridRes,
+  ));
+  panel.visibleRowsCache = { analysis, window: panel.focusWindow, rows };
+  return rows;
+}
+
 function renderAnalysis() {
   const analysis = panel.analysis;
+  // BAYAT HOVER: yeni analiz yeni gövde nesneleri kurar; imlecin üstündeki
+  // gövde/vurgu/çip eski nesneye ait olurdu. Bırakılır — ilk hareket yeniler.
+  if (panel.hoverAnalysis !== analysis) {
+    panel.hoverAnalysis = analysis;
+    releaseLiveBodyPickHover();
+  }
   // DESEN TUTARLILIĞI (teşhis): aynı defter satırının iki turdaki yerel deseni.
   // Aynı `analysis` nesnesi için İKİ kez koşmaz (yoksa profil kendisiyle
   // karşılaştırılıp %100 yazılırdı); defter sıfırlanınca (pass=1) önceki tur yok.
@@ -2217,19 +2498,13 @@ function renderAnalysis() {
     // Liste yeniden KURULUR (innerHTML boşaltma): klavye imleci kaybolmasın
     // diye odak listedeyse aynı satıra geri verilir. İmleç DOM sırasıdır.
     const hadFocus = !!document.activeElement && listEl.contains?.(document.activeElement) === true;
-    panel.listFocusIndex = clampListCursor(panel.listFocusIndex, (analysis?.rows || []).length);
+    // ODAK (P2) süzgeci TEK yerde: `visibleAnalysisRows` (3B tıklaması da aynı
+    // listeyi okur — ikinci bir süzgeç/sıra kuralı yok). İmleç sınırı da
+    // GÖRÜNEN satır sayısından: süzgeç açıkken tam liste sayısı imleci
+    // görünmeyen satıra bırakıyordu.
+    const rows = visibleAnalysisRows();
+    panel.listFocusIndex = clampListCursor(panel.listFocusIndex, rows.length);
     listEl.innerHTML = "";
-    // ODAK (P2): kutu açıkken liste yalnız penceredeki tespitleri gösterir;
-    // tespit nesneleri DEĞİŞMEZ (analiz tüm sahnede koşar) — ikinci kural yok.
-    const allRows = analysis?.rows || [];
-    const rows = panel.focusWindow
-      ? allRows.filter((row) => detectionInWindow(
-        analysis?.detections?.[row.index],
-        panel.focusWindow,
-        analysis?.frame,
-        analysis?.gridRes,
-      ))
-      : allRows;
     const items = [];
     for (const [index, row] of rows.entries()) {
       const item = document.createElement("li");
@@ -2298,6 +2573,9 @@ function renderAnalysis() {
       items.push(item);
     }
     if (hadFocus && panel.listFocusIndex !== null) items[panel.listFocusIndex]?.focus?.();
+    // Seçili satır GÖRÜNÜR kalsın: liste yeniden kuruldu (3B'den seçim uzun
+    // listede kaybolmaz); `block:"nearest"` zaten görünen satırı oynatmaz.
+    if (panel.selectedIndices.length > 0) scrollListRowIntoView(panel.listFocusIndex);
   }
   // SAĞ PANEL künyesi: satır sayısı + tespit sayısı (sayaç UYDURULMAZ — analiz
   // yoksa "analiz çalışınca listelenir" yazar).
@@ -2441,7 +2719,9 @@ function moveListCursor(move, { extend = false } = {}) {
  *   Ctrl/Cmd   → satırı seçime EKLE/ÇIKAR (öteki seçimler kalır)
  */
 function activateRowAt(position, modifier = {}) {
-  const rows = panel.analysis?.rows || [];
+  // KONUM = listede GÖRÜNEN sıra (tık ve klavye bu sırayı verir). Süzgeç
+  // açıkken tam listenin indeksini okumak BAŞKA tespiti seçiyordu.
+  const rows = visibleAnalysisRows();
   const row = rows[position];
   if (!row) return;
   const previous = panel.listFocusIndex;
@@ -2474,6 +2754,54 @@ function activateRowAt(position, modifier = {}) {
   applySelection([row.index], { anchor: position });
 }
 
+/**
+ * 3B gövde tıklaması → listedeki satır (seçimin MEVCUT tek girişi).
+ *
+ * Eşleşme gövdenin KENDİ tespit kimliğinden gelir (`liveBodyPick.bodyRowPosition`):
+ * geometri/koordinat tahmini yok. Gövdenin satırı listede görünmüyorsa (odak
+ * penceresi süzgeci) seçim YAPILMAZ ve sebebi durum satırına yazılır — sessizce
+ * başka satır seçilmez, tuvalde "tıkladım ama olmadı" da kalmaz.
+ *
+ * @param {THREE.Object3D} body — `liveStructures` gövdesi
+ */
+/**
+ * Gövdenin listede GÖRÜNEN satırının sırası (`null` = seçilemez).
+ *
+ * Tek tüketici değil: tıklama seçimi ve imleç geri bildirimi AYNI soruyu
+ * sorar — imleç, tıklamanın seçemeyeceği gövdeyi vaat etmez.
+ */
+function bodyRowPositionFor(body) {
+  return bodyRowPosition({
+    body,
+    detections: panel.analysis?.detections || [],
+    rows: visibleAnalysisRows(),
+  });
+}
+
+function selectRowForBody(body, modifier = {}) {
+  const position = bodyRowPositionFor(body);
+  if (position === null) {
+    setStatus("3B'de tıklanan gövde listede yok (odak süzgeci) — seçim yapılmadı");
+    return;
+  }
+  // Seçim kuralı kopyalanmaz: liste tıklamasıyla AYNI giriş. Ctrl/Cmd/Shift
+  // tuvalde de aynı anlamdadır (ekle/çıkar · aralık).
+  activateRowAt(position, modifier);
+}
+
+/**
+ * Seçilen satırı listenin GÖRÜNÜR alanına getir.
+ *
+ * 3B'den seçimde satır uzun listenin altında kalabiliyordu: operatör gövdeyi
+ * seçiyor ama hangi satırın seçildiğini göremiyordu. `block:"nearest"` zaten
+ * görünen satırı oynatmaz (listeye tıklamada sıçrama yok).
+ */
+function scrollListRowIntoView(position) {
+  if (!Number.isInteger(position)) return;
+  const item = $("live-structure-list")?.children?.[position];
+  item?.scrollIntoView?.({ block: "nearest" });
+}
+
 /** Ctrl/Cmd: satırı seçime ekle ya da çıkar (öteki seçimler korunur). */
 function toggleRowSelection(rowIndex, domIndex) {
   const next = panel.selectedIndices.includes(rowIndex)
@@ -2484,7 +2812,7 @@ function toggleRowSelection(rowIndex, domIndex) {
 
 /** Shift: çapadan imlece kadar listedeki aralık seçilir (görünen sıra). */
 function selectRowRange(anchorDom, cursorDom) {
-  const rows = panel.analysis?.rows || [];
+  const rows = visibleAnalysisRows();
   const from = Math.max(0, Math.min(anchorDom, cursorDom));
   const to = Math.min(rows.length - 1, Math.max(anchorDom, cursorDom));
   applySelection(rows.slice(from, to + 1).map((row) => row.index), { anchor: anchorDom });
@@ -2645,9 +2973,8 @@ function renderGuidanceNote() {
 
 function syncTargetGuidance() {
   const host = document.getElementById?.(GUIDANCE_ID);
-  const detections = panel.selectedIndices
-    .map((index) => panel.analysis?.detections?.[index])
-    .filter(Boolean);
+  // Tek seçili bulgu (yoksa/çokluysa `null`): seçimin tek okuması zaten var.
+  const single = singleSelectedDetection();
   const facing = panel.scene?.facing || null;
   // Analiz damgası: aynı `analysis` nesnesi için BİR kez alınır (yeni analiz
   // yeni turdur → saat tazelenir).
@@ -2659,7 +2986,7 @@ function syncTargetGuidance() {
   const nowDeg = Number(facing?.deg);
   const prev = panel.guidanceHeading || null;
   const model = guidanceModel({
-    detection: detections.length === 1 ? detections[0] : null,
+    detection: single,
     facing,
     bands: guidanceBandsFromLimits(panel.guidanceBands),
     atText: panel.guidanceStampAt ? clockText(panel.guidanceStampAt) : "",
@@ -2679,10 +3006,49 @@ function syncTargetGuidance() {
   renderGuidanceNote();
   if (Number.isFinite(nowDeg)) panel.guidanceHeading = { deg: nowDeg, at: now };
   if (!host) return model;
-  host.hidden = model.visible !== true;
-  host.textContent = model.visible
-    ? `${model.text}${model.alert ? ` · ${model.alert}` : ""}`
-    : "";
+  // OTONOM TARAMA: işaretli hedef varsa satır ONU yönlendirir (menzil + dönüş
+  // + "hedef üzerindesin"); metin `autoSurveyPlan.navigationStep`ten gelir —
+  // panel ikinci bir menzil/açı cümlesi kurmaz. Seçim yoksa model zaten gizli.
+  const rangeUnit = probeRangeUnit();
+  const target = panel.autoSurvey?.target || null;
+  const probe = lastMeasurementPoint(panel.scene?.points || []);
+  // Hedef değiştiyse önceki menzil O hedefin değildir: karşılaştırma sıfırlanır
+  // (iki ayrı bulgunun mesafesi kıyaslanmaz).
+  const targetKey = target ? `${target.label}|${target.scanX}|${target.scanY}` : null;
+  if (panel.surveyNavTarget !== targetKey) {
+    panel.surveyNavTarget = targetKey;
+    panel.surveyNavKey = null;
+    panel.surveyNavSample = null;
+    panel.surveyNav = null;
+  }
+  // AYNI hedef + AYNI ölçüm noktası = AYNI cümle: trend örneği her çağrıda
+  // ilerlemez (aynı noktayı iki kez örneklemek "soğuma yok" yazardı).
+  const navKey = target
+    ? `${targetKey}|${probe?.x ?? ""}|${probe?.y ?? ""}|${panel.surveyPlan?.passIndex ?? ""}`
+    : null;
+  let nav = null;
+  if (target) {
+    nav = panel.surveyNavKey === navKey && panel.surveyNav
+      ? panel.surveyNav
+      : navigationStep({
+        target,
+        probe,
+        facing,
+        unit: rangeUnit,
+        plan: panel.surveyPlan,
+        previous: panel.surveyNavSample,
+      });
+    // Yeni ölçüm noktası: karşılaştırma örneği ilerler (menzil okunamadıysa
+    // örnek korunur — ölçülemeyen tur trendi bozmaz).
+    if (nav?.sample) panel.surveyNavSample = nav.sample;
+    panel.surveyNavKey = navKey;
+    panel.surveyNav = nav;
+  }
+  const visible = model.visible === true || nav?.ok === true;
+  host.hidden = !visible;
+  host.textContent = !visible
+    ? ""
+    : `${nav?.ok ? nav.text : model.text}${model.alert ? ` · ${model.alert}` : ""}`;
   return model;
 }
 /**
@@ -2706,6 +3072,8 @@ function applySelection(indices, { anchor = null } = {}) {
   }
   if (Number.isInteger(anchor) && anchor >= 0) panel.selectionAnchor = anchor;
   panel.selectedIndices = unique;
+  // OTONOM HEDEF: tek seçili bulgu işaret olur (seçim tek yazıcıdan geçer).
+  refreshFocusWindow();
   // Geri dönüş pozu SEÇİMDEN ÖNCE alınır (seçim değiştikçe ilk poz korunur).
   if (!panel.focusReturn && state.camera && state.controls) {
     panel.focusReturn = {
@@ -2764,6 +3132,10 @@ function applySelection(indices, { anchor = null } = {}) {
   // hangi derinlikte olduğunu gösterir (uçuşla birlikte görünür).
   applyDepthScale(selectedRows);
   renderAnalysis();
+  // 2B harita seçimi ANINDA göstersin (tur beklemesin): planKey seçimi taşır.
+  renderPlanMap();
+  // Çerçeve kamera uçuşundan ÖNCE kurulur; kare döngüsü her çizimde tazeler.
+  paintSelectionFrames();
 }
 
 /**
@@ -2771,22 +3143,90 @@ function applySelection(indices, { anchor = null } = {}) {
  *
  * Ölçek modeli `liveDepthScale`ten gelir (bant + gövde çentikleri); kamera
  * kararı aynı kuraldan (`focusCameraForDepths`) okunur, ayrı min/max yok.
- * Tek derinlikte/ölçümsüz seçimde ölçek çizilmez (uydurma bant yok) ve HUD
- * görünürlüğü eski hâline bırakılır.
+ * Tek derinlikte/ölçümsüz seçimde ölçek çizilmez (uydurma bant yok); HUD
+ * görünürlüğü modül kapısının kararıdır (`showStageDepthFocus`).
  *
  * @param {Array} selectedRows — seçili satırlar (`depthM` ölçülen derinlik)
  */
 function applyDepthScale(selectedRows = []) {
-  const depths = selectedRows
-    .map((row) => Number(row.depthM))
-    .filter((depth) => Number.isFinite(depth));
-  const model = depthScaleForFocus(focusCameraForDepths(depths), depths);
-  if (!model.visible) {
-    clearStageDepthFocus();
-    return;
+  // Zincir TEK yerde (`ui/stageDepthFocus`): KAYIT ANALİZİ ve 3D RADAR da aynı
+  // kapıyı kullanır — burada ikinci bir model kurulmaz.
+  showStageDepthFocus(selectedRows.map((row) => Number(row.depthM)));
+  // ALT KÜNYE: tür sayımı + değerli metal olasılığı aynı analizden (tek karar
+  // yerleri `objectSummary.targetKindText` · `metalSignature.preciousProbability`).
+  const detections = panel.analysis?.detections || [];
+  setStageFootTargets({
+    targets: targetKindText(detections),
+    precious: preciousProbability(detections),
+  });
+}
+
+/**
+ * Seçim çerçevesinin katmanı — `#viewer` içinde BİR kez kurulur.
+ *
+ * Z-index'i HUD'un üstünde ama tuvalin altındadır; `pointer-events:none`
+ * olmadan gövde seçimi (`liveBodyPick`) tıklamayı alamazdı.
+ */
+let _frameLayer = null;
+function selectionFrameLayer(viewer) {
+  if (_frameLayer && (!_frameLayer.parentElement || _frameLayer.parentElement === viewer)) {
+    return _frameLayer;
   }
-  setStageHudVisible(true);
-  setStageDepthFocus(model);
+  if (!viewer || typeof viewer.appendChild !== "function") return null;
+  if (typeof document.createElement !== "function") return null;
+  const layer = document.createElement("div");
+  layer.id = "live-sel-frames";
+  layer.className = "live-sel-frames";
+  layer.setAttribute?.("aria-hidden", "true");
+  layer.hidden = true;
+  viewer.appendChild(layer);
+  _frameLayer = layer;
+  return layer;
+}
+
+/** Çerçeve düğümlerini mevcut sınırlara oturt (fazlaysa gizle). */
+function renderSelectionFrames(layer, rects) {
+  const frames = layer.children || [];
+  layer.hidden = rects.length === 0;
+  for (let i = 0; i < rects.length; i += 1) {
+    let frame = frames[i];
+    if (!frame) {
+      frame = document.createElement("div");
+      frame.className = "live-sel-frame";
+      for (const corner of ["tl", "tr", "bl", "br"]) {
+        const arm = document.createElement("i");
+        arm.className = `live-sel-arm ${corner}`;
+        frame.appendChild(arm);
+      }
+      layer.appendChild(frame);
+    }
+    const rect = rects[i];
+    frame.hidden = false;
+    frame.style.left = `${rect.left}px`;
+    frame.style.top = `${rect.top}px`;
+    frame.style.width = `${rect.width}px`;
+    frame.style.height = `${rect.height}px`;
+  }
+  for (let i = rects.length; i < frames.length; i += 1) frames[i].hidden = true;
+}
+
+/**
+ * Seçili gövdelere köşe parantezi çiz — seçimin tek okunur işareti.
+ *
+ * Gövdeler sahnedeki seçim kümesinden okunur (`userData.selected`); panel
+ * kendi seçim listesini ikinci kez yorumlamaz. Çizilemeyen gövde (kamera
+ * içinde/ekran dışı) çerçevesiz kalır — yanlış kutu çizilmez.
+ */
+function paintSelectionFrames() {
+  const viewer = $("viewer");
+  const layer = selectionFrameLayer(viewer);
+  if (!layer) return;
+  const group = liveStructuresGroup(state.scene);
+  const indices = Array.isArray(group?.userData?.selected) ? group.userData.selected : [];
+  const bodies = indices.map((index) => group.children[index]).filter(Boolean);
+  const width = Number(viewer?.clientWidth) || 0;
+  const height = Number(viewer?.clientHeight) || 0;
+  renderSelectionFrames(layer, selectionScreenRects(bodies, state.camera, width, height));
 }
 
 /**
@@ -2804,6 +3244,10 @@ function applyDepthScale(selectedRows = []) {
 function clearLiveFocus({ restoreCamera = true } = {}) {
   const had = panel.selectedIndices.length > 0;
   panel.selectedIndices = [];
+  // Odak kalkınca otonom hedef de kalkar (bayat hedefe yönlendirme olmaz);
+  // planı `refreshFocusWindow` hedeften yeniden türetir.
+  panel.autoSurvey = clearTarget(panel.autoSurvey);
+  refreshFocusWindow();
   panel.selectionAnchor = null;
   // Odak ölçeği seçimle birlikte gider (HUD'da "seçim var" izi kalmaz).
   clearStageDepthFocus();
@@ -2818,6 +3262,9 @@ function clearLiveFocus({ restoreCamera = true } = {}) {
     setStageHudVisible(back.hud === true);
   }
   renderAnalysis();
+  // Seçim kalkınca haritadaki vurgu da kalkar (aynı anahtar: boş seçim).
+  renderPlanMap();
+  paintSelectionFrames();
   if (had) setStatus("Odak kaldırıldı — canlı görünüm");
   invalidate();
   return had;
@@ -3436,8 +3883,8 @@ function renderMini() {
   // not zaten SEBEBİ söyler, oraya ikinci bir cümle eklemek hatayı bulanıklaştırırdı.
   const facing = liveFacingState(state.scene);
   const miniReady = hasContent && !panel.miniError;
-  const facingText = miniReady && !facing.shown && facing.note ? ` · istikamet: ${facing.note}` : "";
-  note.textContent = `${text}${facingText}`;
+  const facingText = miniReady ? facingStatusText(facing) : "";
+  note.textContent = facingText ? `${text} · ${facingText}` : text;
   renderMiniOverlay();
 }
 
@@ -3506,17 +3953,48 @@ function resetPassPlan() {
  * Hedef odak penceresi: yalnız kutu açık + ölçülmüş hedef varsa kurulur.
  * Analiz DEĞİŞMEZ (tüm sahne) — pencere yalnız listeyi süzer.
  */
+/** Tek seçili bulgu (seçim yok / çoklu seçim → `null`). */
+function singleSelectedDetection() {
+  const indices = Array.isArray(panel.selectedIndices) ? panel.selectedIndices : [];
+  return indices.length === 1 ? panel.analysis?.detections?.[indices[0]] ?? null : null;
+}
+
+/**
+ * Hedef odak penceresi + OTONOM HEDEF. Pencere yalnız liste süzgecidir
+ * (analiz tüm sahnede koşar); işaret ise tek seçili bulgudan kurulur ve
+ * operatör temizleyene kadar kalır.
+ */
 function refreshFocusWindow() {
   const enabled = $("live-focus-analyze")?.checked === true;
-  const detection = panel.miniTarget;
-  const window = enabled && detection
-    ? focusWindowFor({
-      detection,
+  const selected = singleSelectedDetection();
+  if (selected) {
+    const marked = markTarget(panel.autoSurvey, {
+      detection: selected,
       frame: panel.scene?.frame ?? null,
       gridRes: panel.scene?.gridRes ?? 0,
-    })
-    : null;
+    });
+    panel.autoSurvey = marked.state;
+  }
+  // PENCERE ve İŞARET AYNI BULGUYU anlatır: işaret varsa pencere onun kendi
+  // penceresidir (seçim çoklu/eski kalsa bile). Mini hedef yalnız işaret
+  // yokken odak olur — iki farklı bulgu tek satırda yan yana yazılmaz.
+  const target = panel.autoSurvey?.target || null;
+  const detection = target ? null : panel.miniTarget;
+  const window = !enabled
+    ? null
+    : target
+      ? target.window
+      : detection
+        ? focusWindowFor({
+          detection,
+          frame: panel.scene?.frame ?? null,
+          gridRes: panel.scene?.gridRes ?? 0,
+        })
+        : null;
   panel.focusWindow = window || null;
+  panel.surveyPlan = refinePlan(target, {
+    passIndex: panel.autoSurvey.passIndex,
+  });
   renderFocus();
 }
 
@@ -3526,7 +4004,10 @@ function renderFocus() {
   if (!note) return;
   const analysis = panel.analysis;
   const window = panel.focusWindow;
-  note.textContent = focusSummary({
+  // İŞARETLİ HEDEF: satırı HANGİ bulgunun anlattığını `focusSummary` adlandırır
+  // (pencere açıkken aynı ad, kapalıyken "seçilmedi" denmez).
+  const target = panel.autoSurvey?.target || null;
+  const summary = focusSummary({
     allCells: panel.scene?.cells?.length || 0,
     focusCells: window ? focusCells(panel.scene?.cells || [], window).length : 0,
     allDetections: analysis?.detections?.length || 0,
@@ -3539,7 +4020,11 @@ function renderFocus() {
       )).length
       : 0,
     window,
+    target,
   });
+  // AYRINTILI GEÇİŞ PLANI (metin `autoSurveyPlan.refinePlan`ten; panel kendi
+  // cümlesini kurmaz). Hedef adı yukarıda — burada ikinci kez yazılmaz.
+  note.textContent = panel.surveyPlan?.ok ? `${summary} · ${panel.surveyPlan.note}` : summary;
 }
 
 /**
@@ -3778,6 +4263,10 @@ function draw(points, spec = null) {
     // RADAR sekmesinde de kurulmaz: ölçüm hattı orada koşsa da kamera sabit
     // kalır (radar görünümü operatörün açısıdır; ölçüm: [22,16,24]).
     focusLocked: radarFocusLocked() || !liveTabActive(),
+    // HARİTA ÜSTÜ = ÇEKİM EKSENİ: 3B azimut 2B haritanın ÇİZDİĞİ listeden
+    // doğan AYNI kanıtı okur; kanıt yoksa hiçbir şey değişmez.
+    scanUp: scanUpOn(),
+    scanUpEvidence: scanUpEvidenceNow(),
   });
   // İlk seçilen yönü HATIRLA: sonraki yüklemelerde aynı yönde kalır (kilit
   // `viewFit.planDirectionFor.pinnedAzimuth`; panel ikinci bir kural yazmaz).
@@ -4307,6 +4796,8 @@ function clearScene() {
     setStageHudVisible(false);
   }
   panel.focusReturn = null;
+  // Eski analizin tür sayımı/değerli olasılığı bir sonraki seçime taşınmaz.
+  setStageFootTargets(null);
   renderReplay();
   renderStatus();
   renderAnalysis();
@@ -5193,6 +5684,10 @@ export function tickLivePanel() {
   // sayesinde değişmeyen içerik yeniden basılmaz).
   renderChannelSelect();
   if (liveTabActive()) renderScanCard();
+  // YÖNLENDİRME her turda tazelenir: operatör yürürken menzil değişir —
+  // "ısınıyorsun / soğuyorsun" 2,5 s'lik analiz turunu beklemez. Karar
+  // `autoSurveyPlan.rangeTrend`te (eşik: bir ölçülen hücre).
+  if (liveTabActive()) syncTargetGuidance();
   // TABLET: teşhis satırı ve kayıt künyesi KÖPRÜDEN gelir — masaüstünün çözdüğü
   // satır aynen uygulanır (12 kanal monitörü + prob yönelimi döner).
   if (!isTauriRuntime()) applyRelayRows();
@@ -5251,11 +5746,15 @@ export function bindLivePanel({
   readLabelSummary,
   createMiniView,
   subscribeRows,
+  readRangeUnit,
 } = {}) {
   if (_bound) return;
   const panelEl = $("live-panel");
   if (!panelEl) return;
   _bound = true;
+  // Seçim çerçevesi her ÇİZİLEN karede gövdeye oturur (kamera uçuşu/örbit
+  // sırasında da doğru kalır); DOM yalnız gövde sayısı değişince kurulur.
+  onPreRender(paintSelectionFrames);
   // Saha: kayıt düğmeleri sabit eylem çubuğunda (masaüstünde panelde kalır).
   mountFieldRecordControls();
   // Kart durumları (açık/kapalı + son durum) oturumlar arası kalır.
@@ -5287,6 +5786,8 @@ export function bindLivePanel({
       });
     }
   }
+  // Nokta kanalının BİRİM kanıtı (varsa): `probeRangeUnit` bu kanalı okur.
+  if (typeof readRangeUnit === "function") panel.readRangeUnit = readRangeUnit;
   // MASAÜSTÜ: cihaz noktaları köprüye basılır → tablet aynı haritayı görür ve
   // tabletin kayıt komutları burada (geri döngüden) tüketilir.
   if (isTauriRuntime()) {
@@ -5379,6 +5880,7 @@ export function bindLivePanel({
   });
   $("btn-live-record-start")?.addEventListener("click", () => void startRecording());
   $("btn-live-record-stop")?.addEventListener("click", () => void stopRecording());
+  $("btn-live-label-save")?.addEventListener("click", () => void saveRecordLabel());
   $("btn-live-record-folder")?.addEventListener("click", () => void openRecordFolder());
   $("btn-live-replay-last")?.addEventListener("click", () => {
     const target = replayTarget();
@@ -5483,6 +5985,30 @@ export function bindLivePanel({
   // ── Elle boşluk çizimi (CANLI 3D) ──
   // Geometri/işaret deposu/ret kararı `liveVoidDraw`te; panel yalnız bağlar ve
   // basar. Kamera yörüngesi çizim sırasında kilitlenir (modül yapar).
+  // ── 3B'de gövdeye tıklayarak seçim (listenin kendisi) ──
+  // Tıklama → satır `liveBodyPick`te; seçim mevcut tek girişten geçer
+  // (`activateRowAt` → `applySelection`) — tuval ikinci bir seçim kuralı yazmaz.
+  // CANLI sekmede GENEL yapı seçimi (viewer/pick.js) susar: tuvalin imleci ve
+  // tıklaması tek hatta ait olsun (iki hat aynı `style.cursor`a yazmıyor).
+  setStructurePickGate(() => !liveTabActive());
+  bindLiveBodyPick({
+    viewer: $("viewer"),
+    stage,
+    group: () => (state.scene ? liveStructuresGroup(state.scene) : null),
+    // ÇAKIŞMA: boşluk çizim modu kalemindir, ölçüm aracı nokta alır.
+    isEnabled: () => liveTabActive() && !isLiveVoidMode() && !isMeasuring(),
+    // İmleç yalnız listede GÖRÜNEN gövde için işaretçi olur (aynı süzgeç).
+    isSelectable: (body) => bodyRowPositionFor(body) !== null,
+    // Kimlik çipi: satırın listedeki ADI (uydurma kimlik yok — satır metni).
+    hoverLabel: (body) => {
+      const position = bodyRowPositionFor(body);
+      if (position === null) return "";
+      return objectCardTitle(visibleAnalysisRows()[position], position + 1);
+    },
+    // Hover vurgusu sahnenin işi (`liveScene`); `null` hover'ı kaldırır.
+    onHover: (body) => hoverLiveStructure(state.scene, body),
+    onPick: ({ body, ...modifier }) => selectRowForBody(body, modifier),
+  });
   bindLiveVoidDraw({
     viewer: $("viewer"),
     stage,
@@ -5536,6 +6062,7 @@ export function bindLivePanel({
   document.addEventListener("votex:live-scene-cleared", () => {
     setLiveVoidMode(false);
     panel.voidNote = "";
+    paintSelectionFrames();
     renderVoidDraw();
   });
   // Esc çizim modunu kapatır (yörünge yeniden açılır).
@@ -5562,11 +6089,17 @@ export function bindLivePanel({
   $("btn-live-pass-next")?.addEventListener("click", () => declarePass());
   $("btn-live-pass-reset")?.addEventListener("click", () => resetPassPlan());
   // HEDEF ODAĞI (P2): kutu yalnız listeyi süzer; analiz tüm sahnede koşar.
-  $("live-focus-analyze")?.addEventListener("change", () => refreshFocusWindow());
+  $("live-focus-analyze")?.addEventListener("change", () => {
+    refreshFocusWindow();
+    // Süzgeç ANINDA görünsün: liste pencereyle birlikte yeniden kurulur, yoksa
+    // kutu açıkken satırlar eski (süzgeçsiz) sırayı gösteriyordu.
+    renderAnalysis();
+  });
   // 2B harita kipi: metre (kartezyen) ↔ kutup (yön). Karar tek yerde
   // (`setPlanMode`) — düğmeler yalnız o çağrıyı yapar.
   $("btn-live-plan-metric")?.addEventListener("click", () => setPlanMode(PLAN_MODES.METRIC));
   $("btn-live-plan-polar")?.addEventListener("click", () => setPlanMode(PLAN_MODES.POLAR));
+  $("btn-live-plan-scanup")?.addEventListener("click", () => setScanUp(!scanUpOn()));
   // Hız çubuğu: çubuk konumu → tur süresi → görünüm/not/kayıt (tek yol).
   $("live-mini-speed")?.addEventListener("input", (event) => {
     const raw = event?.target?.value ?? $("live-mini-speed")?.value;
@@ -5809,6 +6342,18 @@ export function stopLivePanel() {
   panel.selectionAnchor = null;
   panel.listFocusIndex = null;
   panel.focusReturn = null;
+  // OTONOM HEDEF oturumla biter: eski işaret yeni sahnenin tespitine
+  // yönlendirme yazmasın (pencere + plan + yönlendirme aynı anda düşer).
+  panel.autoSurvey = createAutoSurvey();
+  panel.surveyPlan = refinePlan(null);
+  panel.surveyNavTarget = null;
+  panel.surveyNavKey = null;
+  panel.surveyNavSample = null;
+  panel.surveyNav = null;
+  panel.focusWindow = null;
+  panel.miniTarget = null;
+  // Verilen birim kanalı da oturumla biter (sonraki bağ kendi kanalını verir).
+  panel.readRangeUnit = null;
   panel.autoAnalyzedMs = null;
   // Tercih varsayılana (OTOMATİK) döner: panel yeniden bağlandığında ilk kadrajı
   // yine `viewFit.planDirectionFor` kurar — sabit bir açı yazılmaz.
