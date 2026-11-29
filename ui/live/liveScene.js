@@ -67,6 +67,11 @@ export const LIVE_VECTOR_EDGES_NAME = "liveVectorEdges";
 export const LIVE_VECTOR_GAPS_NAME = "liveVectorGaps";
 /** Güncel konum işaretinin adı. */
 export const LIVE_LAST_MARK_NAME = "liveLastPoint";
+/**
+ * CİHAZ etiketi: son ölçüm işareti (sarı top) etiketsizdi; operatör "hangi
+ * nokta cihaz?" sorusunu 3B'de okuyamıyordu. Etiket topun ÜSTÜNDE durur.
+ */
+export const LIVE_DEVICE_LABEL = "CİHAZ";
 /** Analiz gövdelerinin grubu (🔎 Analiz'in çıktısı). */
 export const LIVE_STRUCTURES_NAME = "liveStructures";
 /** "Üzerine inşa" hayalet önerilerinin grubu — tespit gövdesi DEĞİLDİR. */
@@ -199,6 +204,19 @@ function makeLastMark() {
     new THREE.LineBasicMaterial({ color: MARK_COLOR, transparent: true, opacity: 0.7 }),
   );
   group.add(pole);
+  // CİHAZ yazısı (3B): tuval yoksa (başsız koşum) top yine çizilir, etiket atlanır.
+  if (typeof document !== "undefined" && typeof document.createElement === "function") {
+    try {
+      const label = makeTextSprite(LIVE_DEVICE_LABEL, { color: "#ffd23f", heightM: 0.5 });
+      if (label) {
+        label.name = `${LIVE_LAST_MARK_NAME}Label`;
+        label.position.set(0, MARK_RADIUS_M + 0.3, 0);
+        group.add(label);
+      }
+    } catch {
+      // 2B bağlam yok — etiket çizilemedi; işaret yine görünür.
+    }
+  }
   group.visible = false;
   return group;
 }
@@ -683,6 +701,27 @@ export function liveFacingState(scene) {
     shown: group.userData?.facingShown === true,
     note: group.userData?.facingNote ?? null,
   };
+}
+
+/**
+ * İSTİKAMET SATIRI — iğne çizilemediyse SEBEBİ (tek metin kaynağı).
+ *
+ * Sarı top KONUM işaretidir (`LIVE_LAST_MARK_NAME`): "son ölçüm noktası".
+ * Cihazın BAKTIĞI yön ayrı iğnedir; iğne kanıt yetmediği için çizilmediğinde
+ * sebep ekranda yazılmazsa operatör topu "baktığı yer" sanıyor (ölçüldü:
+ * 0.4.667'de sahadaki okuma buydu). Sebep cümlesi kararı veren modülden
+ * (`heading` / `directionIndicator`) gelir; burada yalnız çerçeve kurulur.
+ *
+ * @param {{shown?:boolean, note?:string|null}|null} state — `liveFacingState`
+ * @returns {string} — iğne çizildiyse BOŞ dize (açı zaten okun üzerinde yazar)
+ */
+export function facingStatusText(state) {
+  if (!state || state.shown === true) return "";
+  const note = String(state.note ?? "").trim();
+  if (!note) return "";
+  // "Ölçülemedi" demek pusulasız cihazda arıza imasıydı; cümle ne olduğunu
+  // söyler (iğne yok) ve sebebi kararı veren modülden alır.
+  return `baktığı yön gösterilmedi — ${note}`;
 }
 
 /**
@@ -1275,22 +1314,28 @@ export function showLiveStructures(scene, detections = [], {
 }
 
 /**
- * Gövdeleri seçili (vurgulu) yap — listede olmayanlar normal görünüme döner.
+ * Gövde vurgusunu yaz — SEÇİM ve ÜZERİNE GELME aynı görünüm payını kullanır.
  *
- * Vurgu TEK yerde: parlama + saydamlık. Yeni bir "seçim" kuralı yazma; gövde
- * seçimi de tespit kimliğiyle yapılır (`userData.structure`). Çoklu seçim bu
- * fonksiyonun bir kopyasını doğurmaz: seçili GÖVDE KÜMESİ verilir.
+ * Tek vurgu kuralı: ikinci bir parlama/saydamlık formülü yok. Hover, "bu gövde
+ * seçilebilir" vaadini gösterir; seçim gelince aynı pay seçim kümesinden
+ * yazılır. Yeni bir sayı UYDURULMADI (`BODY_HIGHLIGHT_*` mevcut değerler).
  *
- * @returns {number} vurgulanan gövde sayısı
+ * @param {THREE.Scene} scene
+ * @param {{selected?:Array|null, hovered?:Array|null}} args — `null` = mevcut
+ *   durumu koru (seçim yazarken hover, hover yazarken seçim korunur).
  */
-function markBodiesSelected(scene, selectedBodies) {
+function applyBodyEmphasis(scene, { selected = null, hovered = null } = {}) {
   const group = liveStructuresGroup(scene);
-  if (!group) return 0;
-  const chosen = new Set((Array.isArray(selectedBodies) ? selectedBodies : []).filter(Boolean));
-  let found = 0;
+  if (!group) return;
+  const asSet = (value) => new Set((Array.isArray(value) ? value : []).filter(Boolean));
+  const fromIndices = (list) => new Set((Array.isArray(list) ? list : [])
+    .map((index) => group.children[index])
+    .filter(Boolean));
+  const chosen = selected === null ? fromIndices(group.userData.selected) : asSet(selected);
+  const hoverSet = hovered === null ? fromIndices(group.userData.hovered) : asSet(hovered);
   for (const body of group.children) {
-    const on = chosen.has(body);
-    if (on) found += 1;
+    const isSelected = chosen.has(body);
+    const isHovered = !isSelected && hoverSet.has(body);
     // Gövde grup olabilir (tel kabuk + hale + çekirdek): vurgu TÜM parçalara
     // uygulanır, taban değerleri kayıttan okunur.
     eachMaterial(body, (mat) => {
@@ -1298,20 +1343,52 @@ function markBodiesSelected(scene, selectedBodies) {
         ? mat.userData.liveBaseOpacity
         : mat.opacity;
       const baseEmissive = mat.userData?.liveBaseEmissiveIntensity;
+      const on = isSelected || isHovered;
       mat.opacity = on ? Math.min(1, Number(baseOpacity) + BODY_HIGHLIGHT_OPACITY) : baseOpacity;
       if (Number.isFinite(baseEmissive)) {
         mat.emissiveIntensity = on ? baseEmissive + BODY_HIGHLIGHT_EMISSIVE : baseEmissive;
       }
     });
-    body.userData = { ...body.userData, highlighted: on };
+    body.userData = { ...body.userData, highlighted: isSelected, hovered: isHovered };
   }
-  group.userData.selected = group.children
-    .map((body, index) => (chosen.has(body) ? index : -1))
+  const indicesOf = (bodies) => group.children
+    .map((body, index) => (bodies.has(body) ? index : -1))
     .filter((index) => index >= 0);
+  group.userData.selected = indicesOf(chosen);
+  group.userData.hovered = indicesOf(hoverSet);
   // ETİKET SEÇİME BAĞLI: seçili olmayan gövdenin yazısı kalkar (kalabalık
   // üretmez), seçilinin yazısı `structureLabelPolicy` izin veriyorsa eklenir.
   syncStructureLabels(group, [...chosen]);
-  return found;
+}
+
+/**
+ * Gövdeleri seçili (vurgulu) yap — listede olmayanlar normal görünüme döner.
+ *
+ * Vurgu TEK yerde: parlama + saydamlık. Yeni bir "seçim" kuralı yazma; gövde
+ * seçimi de tespit kimliğiyle yapılır (`userData.structure`). Çoklu seçim bu
+ * fonksiyonun bir kopyasını doğurmaz: seçili GÖVDE KÜMESİ verilir.
+ *
+ */
+function markBodiesSelected(scene, selectedBodies) {
+  applyBodyEmphasis(scene, {
+    selected: (Array.isArray(selectedBodies) ? selectedBodies : []).filter(Boolean),
+  });
+}
+
+/**
+ * İMLECİN ÜSTÜNDEKİ gövdeyi vurgula (tıklanabilirlik önizlemesi).
+ *
+ * Seçim vurgusunu EZMEZ: seçim kümesi grupta saklanır ve yeniden uygulanır.
+ * Sahne dışındaki nesne veya `null` hover'ı kaldırır.
+ *
+ * @param {THREE.Scene} scene
+ * @param {THREE.Object3D|null} body — `liveStructures` çocuğu
+ */
+export function hoverLiveStructure(scene, body) {
+  const group = liveStructuresGroup(scene);
+  if (!group) return;
+  const target = body && group.children.includes(body) ? body : null;
+  applyBodyEmphasis(scene, { hovered: target ? [target] : [] });
 }
 
 /**
