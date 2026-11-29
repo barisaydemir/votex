@@ -501,14 +501,16 @@ export function linkRecordStatus() {
  *
  * Yol Rust tarafında belirlenir (`session_record::record_dir`); JS `%APPDATA%`
  * tahmini kurmaz. Klasör henüz yoksa `exists: false` döner (hata değil).
- * `recent` YENİDEN ESKİYE sıralıdır ve Rust'ta `RECENT_LIMIT` ile kırpılır —
- * panel kendi sıralamasını/limitini yazmaz (tek kural).
+ * `recent` YENİDEN ESKİYE sıralıdır ve TÜM kayıtları taşır (kesme yok) —
+ * panel kendi sıralamasını/kesmesini yazmaz (tek kural).
  *
  * @returns {Promise<{dir:string, exists:boolean, count:number,
  *   latest:{path:string,fileName:string,bytes:number,modifiedMs:number,
- *     complete:boolean|null}|null,
+ *     complete:boolean|null,name:string|null}|null,
  *   recent:Array<{path:string,fileName:string,bytes:number,modifiedMs:number,
- *     complete:boolean|null}>}>}
+ *     complete:boolean|null,name:string|null}>}>}
+ *   `name`: operatörün kayıt adı — kaydın yanındaki analiz notundan
+ *   (`RecordingAnalysisNote.name`) okunur; not yoksa/adsızsa `null`
  */
 export function sessionRecordingLibrary() {
   return invokeDesktop("session_recording_library");
@@ -555,6 +557,50 @@ export function pickSessionRecording() {
  */
 export function loadSessionRecording(path, maxBytes = null) {
   return invokeDesktop("load_session_recording", { path, maxBytes });
+}
+
+/**
+ * KAYIT ANALİZ NOTUNU yazar: operatör metrajı + analiz özeti kaydın YANINA
+ * (`<kök>.analysis.json`). Ham `.bin`e dokunulmaz.
+ *
+ * Yol, `pickSessionRecording` → `loadSessionRecording` zincirinden gelir; böylece
+ * aynı kayıt sonraki oturumda aynı notu okur. Metraj `{widthM, lengthM}` ve
+ * pozitif değilse Rust yazmayı reddeder (sebep döner).
+ *
+ * @param {string} path kayıt dosyasının TAM yolu
+ * @param {object} note `{file, name, frame, rangeUnit, rangeScale, reference, counts, rows}`
+ *   `name`: operatörün kayda verdiği ad (ölçüm değil); boş/`null` → alan yazılmaz
+ * @returns {Promise<{ok:boolean, path:string}>}
+ */
+export function saveRecordingAnalysis(path, note) {
+  return invokeDesktop("save_recording_analysis", { path, note });
+}
+
+/**
+ * Kaydın yanındaki analiz notunu okur; yoksa `null`.
+ *
+ * Bozuk not sessizce yutulmaz: köprü hata döner, çağıran bunu yazabilir.
+ *
+ * @param {string} path kayıt dosyasının TAM yolu
+ * @returns {Promise<object|null>}
+ */
+export function loadRecordingAnalysis(path) {
+  return invokeDesktop("load_recording_analysis", { path });
+}
+
+/**
+ * SAHA ETİKETİNİ kaydın yanına yazar — TEK yazma yolu.
+ *
+ * Dosya adı panelde KURULMAZ: Rust kaydın kök adını kullanır (`kayit.bin` →
+ * `kayit.json`). Pozitif Δh / şerit metre ve AÇIK nişan onayı Rust'ta doğrulanır;
+ * eksikse yazmaz ve sebebini döner.
+ *
+ * @param {string} path kayıt dosyasının TAM yolu (`.bin`)
+ * @param {{dropM:number, tapeM:number, aimed:boolean, note?:string}} label
+ * @returns {Promise<string>} yazılan `.json` yolunun TAM hali
+ */
+export function saveRecordingLabel(path, label) {
+  return invokeDesktop("save_recording_label", { path, label });
 }
 
 /**
