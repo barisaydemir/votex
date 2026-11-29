@@ -30,6 +30,17 @@ pub const RECORD_EXT: &str = "bin";
 /// Meta yan dosyası soneki.
 pub const META_SUFFIX: &str = ".meta.json";
 
+/// Alım zamanı yan dosyası soneki (her parçanın bilgisayar alım zamanı).
+pub const ARRIVALS_SUFFIX: &str = ".arrivals.csv";
+
+/// KAYIT ANALİZ NOTU soneki: kaydın yanında duran, panelin yazdığı analiz özeti.
+///
+/// Neden: operatörün girdiği metraj (en × boy) ve analiz sonucu yalnız ekranda
+/// kalıyordu; aynı saha sonraki oturumda yeniden ölçülüyordu. Not, kaydın
+/// kimliğine bağlıdır (dosya adı aynı kök) — küresel bir tercih değildir, bu
+/// yüzden `uiMemory`den ayrı yaşar. Ham `.bin`e DOKUNULMAZ.
+pub const ANALYSIS_SUFFIX: &str = ".analysis.json";
+
 /// Kayıt künyesine yazılan ÇÖZÜM İZLERİ.
 ///
 /// Neden: kayıt ham bayttır, sütun adı taşımaz. Oynatma cihaz kapalıyken
@@ -162,6 +173,233 @@ pub fn meta_path_for(data: &Path) -> PathBuf {
     path
 }
 
+/// Alım zamanı yan dosyasının yolu (`cihaz-….bin` → `cihaz-….arrivals.csv`).
+pub fn arrivals_path_for(data: &Path) -> PathBuf {
+    let stem = data
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut path = data.to_path_buf();
+    path.set_file_name(format!("{stem}{ARRIVALS_SUFFIX}"));
+    path
+}
+
+/// Yan dosyadaki SON alım zamanı (epoch ms).
+///
+/// Kayıt düzgün kapanmadıysa künyede `stoppedAt` yoktur; son paketin ALIM anı
+/// çekim sonunun en yakın kanıtıdır (satırların kendisi zaman damgası
+/// taşımıyor). Dosya yok/boş/okunamıyorsa `None` — zaman uydurulmaz.
+pub fn last_arrival_ms(data: &Path) -> Option<u64> {
+    let text = fs::read_to_string(arrivals_path_for(data)).ok()?;
+    text.lines().rev().find_map(|line| {
+        let ms = line.split(',').next()?.trim().parse::<u64>().ok()?;
+        (ms > 0).then_some(ms)
+    })
+}
+
+/// Dosyanın son değişiklik zamanı (epoch ms) — bitiş için SON ÇARE.
+pub fn file_modified_ms(path: &Path) -> Option<u64> {
+    let modified = fs::metadata(path).ok()?.modified().ok()?;
+    modified
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_millis() as u64)
+}
+
+/// Analiz notunun yan dosya yolu (`cihaz-….bin` → `cihaz-….analysis.json`).
+///
+/// TEK kural: panel bu adı yazar, aynı kayıt yeniden açıldığında aynı adı okur.
+pub fn analysis_path_for(data: &Path) -> PathBuf {
+    let stem = data
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut path = data.to_path_buf();
+    path.set_file_name(format!("{stem}{ANALYSIS_SUFFIX}"));
+    path
+}
+
+/// Operatör metrajı (en × boy, metre) — analiz notunun çerçevesi.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalysisFrame {
+    pub width_m: f64,
+    pub length_m: f64,
+}
+
+impl AnalysisFrame {
+    /// Metraj ancak iki POZİTİF sonlu sayıysa geçerlidir (yarım/bozuk ölçü yazılmaz).
+    pub fn valid(&self) -> bool {
+        self.width_m.is_finite()
+            && self.length_m.is_finite()
+            && self.width_m > 0.0
+            && self.length_m > 0.0
+    }
+}
+
+/// Kaydın yanına yazılan analiz notu.
+///
+/// `frame` metrajdır; `counts`/`rows` analiz özetidir (panel kendi şemasını
+/// dayatmaz, JSON olarak taşınır). `savedAt` YAZARKEN Rust tarafından basılır —
+/// istemci saatiyle "ne zaman kaydedildi" iddiası kurulmaz.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingAnalysisNote {
+    #[serde(default)]
+    pub version: u32,
+    #[serde(default)]
+    pub saved_at: String,
+    #[serde(default)]
+    pub file: Option<String>,
+    /// Operatörün kayda verdiği ad — ÖLÇÜM DEĞİL, yalnız kaydı tanıtır.
+    /// Dosya adı cihaz damgasıdır; aynı sahada birden çok çekim ayırt edilsin.
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub frame: Option<AnalysisFrame>,
+    #[serde(default)]
+    pub range_unit: Option<String>,
+    #[serde(default)]
+    pub range_scale: Option<serde_json::Value>,
+    #[serde(default)]
+    pub reference: Option<serde_json::Value>,
+    #[serde(default)]
+    pub counts: Option<serde_json::Value>,
+    #[serde(default)]
+    pub rows: Option<serde_json::Value>,
+}
+
+/// Operatör adının üst sınırı (paneldeki `RECORDING_NAME_MAX_CHARS` ile AYNI).
+pub const NOTE_NAME_MAX_CHARS: usize = 80;
+
+/// Operatör adı: denetim karakterleri atılır, kırpılır, sınırda kesilir.
+///
+/// Boş ad `None` olur — ad UYDURULMAZ (dosya adı zaten künyede duruyor).
+pub fn normalise_note_name(value: Option<String>) -> Option<String> {
+    let text = value.unwrap_or_default();
+    let cleaned: String = text.chars().filter(|ch| !ch.is_control()).collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.chars().take(NOTE_NAME_MAX_CHARS).collect())
+}
+
+impl RecordingAnalysisNote {
+    /// Çerçeve varsa geçerli mi (yoksa `true` — metraj girilmemiş olabilir).
+    pub fn frame_valid(&self) -> bool {
+        self.frame
+            .as_ref()
+            .map(AnalysisFrame::valid)
+            .unwrap_or(true)
+    }
+}
+
+/// Analiz notunu kaydın yanına yazar; yazılan TAM yolu döner.
+///
+/// Kayıt dosyası yoksa yazılmaz (not, var olmayan bir kayda iliştirilmez).
+pub fn write_analysis_note(
+    data: &Path,
+    mut note: RecordingAnalysisNote,
+) -> Result<PathBuf, String> {
+    if !data.is_file() {
+        return Err(format!("Kayıt bulunamadı: {}", data.display()));
+    }
+    if !note.frame_valid() {
+        return Err("Metraj geçersiz (en/boy pozitif olmalı) — not yazılmadı".to_string());
+    }
+    // Ad da yazımda temizlenir: boşluk/denetim karakteri diske taşınmaz.
+    note.name = normalise_note_name(note.name);
+    note.version = 1;
+    note.saved_at = iso_from_secs(unix_ms() / 1000);
+    let raw =
+        serde_json::to_string_pretty(&note).map_err(|e| format!("Analiz notu yazılamadı: {e}"))?;
+    let path = analysis_path_for(data);
+    fs::write(&path, raw).map_err(|e| format!("Analiz notu yazılamadı: {e}"))?;
+    Ok(path)
+}
+
+/// Kaydın yanındaki analiz notunu okur; yoksa `None`.
+///
+/// Bozuk dosya SESSİZCE yutulmaz: hata döner (panel "not okunamadı" diyebilir).
+pub fn read_analysis_note(data: &Path) -> Result<Option<RecordingAnalysisNote>, String> {
+    let path = analysis_path_for(data);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let raw = fs::read_to_string(&path).map_err(|e| format!("Analiz notu okunamadı: {e}"))?;
+    let note: RecordingAnalysisNote = serde_json::from_str(&raw)
+        .map_err(|e| format!("Analiz notu çözülemedi ({}): {e}", path.display()))?;
+    if !note.frame_valid() {
+        return Err("Analiz notundaki metraj geçersiz — yok sayıldı".to_string());
+    }
+    Ok(Some(note))
+}
+
+/// SAHA ETİKETİ — kaydın yanına aynı kök adla yazılan `.json`.
+///
+/// Şema `reports/canli-sinyal/saha-olcumu-protokolu.md` ile AYNI: `dropM`
+/// (dikey baz), `tapeM` (şerit metre menzili), `aimed`, `note`. Sonda bu dosyayı
+/// kaydın kök adından bulur; panel dosya adı/JSON kurmaz.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordLabel {
+    pub drop_m: f64,
+    pub tape_m: f64,
+    #[serde(default)]
+    pub aimed: bool,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Etiket notunun üst sınırı (panel `maxlength` ile AYNI).
+pub const LABEL_NOTE_MAX_CHARS: usize = 200;
+
+/// Etiket yolu: kaydın kök adı + `.json` (`kayit.bin` → `kayit.json`).
+pub fn label_path_for(data: &Path) -> PathBuf {
+    data.with_extension("json")
+}
+
+/// Sahada ölçülen etiketi kaydın yanına yazar; yazılan TAM yolu döner.
+///
+/// Doğrulama TEK yerde: iki ölçüm de pozitif sonlu olmalı ve nişan AÇIKÇA
+/// onaylanmalı (`aimed: true`) — eksik/olmayan nişan etiket olarak yazılmaz,
+/// yoksa "etiket var" görünen kayıt karşılaştırmaya giremezdi.
+pub fn write_record_label(data: &Path, mut label: RecordLabel) -> Result<PathBuf, String> {
+    if !data.is_file() {
+        return Err(format!("Kayıt bulunamadı: {}", data.display()));
+    }
+    let is_bin = data
+        .extension()
+        .map(|ext| ext.eq_ignore_ascii_case("bin"))
+        .unwrap_or(false);
+    if !is_bin {
+        return Err("Etiket yalnız .bin kaydına yazılır".to_string());
+    }
+    if !(label.drop_m.is_finite() && label.drop_m > 0.0) {
+        return Err("Δh (dropM) pozitif bir sayı olmalı — etiket yazılmadı".to_string());
+    }
+    if !(label.tape_m.is_finite() && label.tape_m > 0.0) {
+        return Err("Şerit metre (tapeM) pozitif bir sayı olmalı — etiket yazılmadı".to_string());
+    }
+    if !label.aimed {
+        return Err("Nişan onaylanmadı (aimed) — etiket yazılmadı".to_string());
+    }
+    let cleaned: String = label
+        .note
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .collect();
+    label.note = cleaned.trim().chars().take(LABEL_NOTE_MAX_CHARS).collect();
+    label.drop_m = (label.drop_m * 1000.0).round() / 1000.0;
+    label.tape_m = (label.tape_m * 1000.0).round() / 1000.0;
+    let raw = serde_json::to_string_pretty(&label)
+        .map_err(|e| format!("Etiket yazılamadı: {e}"))?;
+    let path = label_path_for(data);
+    fs::write(&path, raw).map_err(|e| format!("Etiket yazılamadı: {e}"))?;
+    Ok(path)
+}
+
 /// Varsayılan kayıt klasörü: `<veri kökü>/recordings`.
 pub fn record_dir() -> Result<PathBuf, String> {
     let root = crate::app_identity::data_root()
@@ -180,13 +418,11 @@ pub struct RecordingEntry {
     pub modified_ms: u64,
     /// Künyedeki `complete` (meta okunamazsa `None` — "tamam" denmez).
     pub complete: Option<bool>,
+    /// Operatörün kayda verdiği AD — kaydın yanındaki analiz notundan okunur
+    /// (`RecordingAnalysisNote.name`). YENİ DEPO YOK; not yoksa/adsızsa `None`
+    /// (ad UYDURULMAZ, panel dosya adını gösterir).
+    pub name: Option<String>,
 }
-
-/// Panelin "son kayıtlar" listesinde gösterilecek en fazla kayıt.
-///
-/// SINIR BURADADIR: panel kendi kesme/sıralama kuralını yazmaz, Rust'ın
-/// verdiği sırayı (yeniden eskiye) olduğu gibi basar.
-pub const RECENT_LIMIT: usize = 8;
 
 /// Kayıt klasörü + son kayıt — CANLI 3D ekranındaki tek satırın kaynağı.
 ///
@@ -200,8 +436,9 @@ pub struct RecordingLibrary {
     /// Klasördeki `.bin` kayıt sayısı.
     pub count: u64,
     pub latest: Option<RecordingEntry>,
-    /// En yeni kayıtlar (yeniden eskiye, en fazla `RECENT_LIMIT`) — CANLI 3D
-    /// listesinin tek kaynağı. `latest` her zaman `recent[0]`dır.
+    /// Kayıtların TAMAMI (yeniden eskiye) — CANLI 3D listesinin tek kaynağı.
+    /// Kesme YOK: klasördeki her `.bin` listelenir. `latest` her zaman
+    /// `recent[0]`dır.
     pub recent: Vec<RecordingEntry>,
 }
 
@@ -213,7 +450,10 @@ fn modified_ms(meta: &fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
-/// Klasörü tarar: `.bin` dosyalarını sayar, en yenileri sıralar.
+/// Klasörü tarar: `.bin` dosyalarını sayar ve TÜMÜNÜ yeniden eskiye sıralar.
+///
+/// Liste KESİLMEZ: operatör klasördeki her kaydı görür (`count` ile aynı
+/// küme). Kesme/sıralama tek yerde (burası) — panel kendi kuralını yazmaz.
 ///
 /// Klasör yoksa hata DEĞİLDİR: `exists: false` döner (ilk kayıt klasörü
 /// oluşturur) — panel "henüz oluşmadı" yazar, uydurma dosya adı basmaz.
@@ -262,6 +502,7 @@ pub fn scan_library(dir: &Path) -> RecordingLibrary {
             bytes,
             modified_ms: modified,
             complete,
+            name: None,
         });
     }
     library.count = found.len() as u64;
@@ -271,7 +512,15 @@ pub fn scan_library(dir: &Path) -> RecordingLibrary {
             .cmp(&a.modified_ms)
             .then_with(|| b.file_name.cmp(&a.file_name))
     });
-    found.truncate(RECENT_LIMIT);
+    // AD: kaydın yanındaki analiz notundan (TEK depo) — listedeki her kayıt
+    // için okunur; bozuk/eksik not taramayı DÜŞÜRMEZ — ad `None` kalır, panel
+    // dosya adını basar.
+    for entry in &mut found {
+        entry.name = read_analysis_note(Path::new(&entry.path))
+            .ok()
+            .flatten()
+            .and_then(|note| note.name);
+    }
     library.latest = found.first().cloned();
     library.recent = found;
     library
@@ -311,6 +560,10 @@ pub fn open_library() -> Result<String, String> {
 /// Açık bir oturum kaydı.
 pub struct SessionRecorder {
     file: File,
+    /// Alım zamanı yan dosyası (`.arrivals.csv`): her yazılan parça için
+    /// `alım_ms,ofset,bayt`. Ham `.bin` dokunulmaz; eski kayıtlarda yoktur.
+    arrivals: File,
+    arrivals_path: String,
     status: RecordStatus,
     /// Kayıt anındaki çözüm izleri (künyeye yazılır, oynatma okur).
     cues: RecordCues,
@@ -349,9 +602,20 @@ impl SessionRecorder {
             .append(true)
             .open(&path)
             .map_err(|e| format!("Kayıt dosyası açılamadı ({}): {e}", path.display()))?;
+        let arrivals_file = dir.join(format!("{stem}{ARRIVALS_SUFFIX}"));
+        let mut arrivals = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&arrivals_file)
+            .map_err(|e| format!("Alım zamanı dosyası açılamadı ({}): {e}", arrivals_file.display()))?;
+        arrivals
+            .write_all(b"arrived_ms,offset,bytes\n")
+            .map_err(|e| format!("Alım zamanı dosyası yazılamadı: {e}"))?;
         let meta_path = dir.join(format!("{stem}{META_SUFFIX}"));
         let mut recorder = Self {
             file,
+            arrivals,
+            arrivals_path: arrivals_file.display().to_string(),
             cues,
             status: RecordStatus {
                 active: true,
@@ -399,10 +663,18 @@ impl SessionRecorder {
         if bytes.is_empty() {
             return Ok(());
         }
+        let offset = self.status.bytes;
         match self.file.write_all(bytes) {
             Ok(()) => {
                 self.status.bytes += bytes.len() as u64;
                 self.status.chunks += 1;
+                // Alım zamanı: bilgisayar saati, parçanın geldiği AN (cihaz saati değil).
+                let line = format!("{},{},{}\n", unix_ms(), offset, bytes.len());
+                if let Err(e) = self.arrivals.write_all(line.as_bytes()) {
+                    let msg = format!("Alım zamanı yazılamadı: {e}");
+                    self.status.last_error = Some(msg.clone());
+                    return Err(msg);
+                }
                 Ok(())
             }
             Err(e) => {
@@ -422,6 +694,7 @@ impl SessionRecorder {
     pub fn stop(mut self) -> RecordStatus {
         let _ = self.file.flush();
         let _ = self.file.sync_data();
+        let _ = self.arrivals.flush();
         self.status.active = false;
         self.status.stopped_ms = Some(unix_ms());
         let _ = self.write_meta(true);
@@ -444,6 +717,7 @@ impl SessionRecorder {
             "complete": complete,
             "lastError": self.status.last_error,
             "dataFile": self.status.path,
+            "arrivalsFile": self.arrivals_path,
             // ÇÖZÜM İZLERİ: oynatma bunları İLK tercih olarak okur (boşsa eski yol).
             "cues": serde_json::to_value(&self.cues).unwrap_or(serde_json::Value::Null),
         });
@@ -484,6 +758,26 @@ pub fn append(state: &AppState, bytes: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn her_parca_icin_alim_zamani_yazilir() {
+        let dir = temp_dir("arrivals");
+        let mut rec = SessionRecorder::start_in(&dir, "serial", "COM5", Some(115_200)).unwrap();
+        rec.append(&[1, 2, 3]).unwrap();
+        rec.append(&[4, 5]).unwrap();
+        let bin = PathBuf::from(rec.status.path.clone().unwrap());
+        let arr = PathBuf::from(rec.arrivals_path.clone());
+        rec.stop();
+        assert_eq!(fs::read(&bin).unwrap(), vec![1, 2, 3, 4, 5]);
+        let text = fs::read_to_string(&arr).unwrap();
+        let rows: Vec<&str> = text.lines().collect();
+        assert_eq!(rows[0], "arrived_ms,offset,bytes");
+        assert_eq!(rows.len(), 3);
+        let second: Vec<&str> = rows[2].split(',').collect();
+        assert_eq!(second[1], "3");
+        assert_eq!(second[2], "2");
+        assert!(second[0].parse::<u64>().unwrap() > 0);
+    }
 
     #[test]
     fn zaman_damgasi_utc() {
@@ -591,6 +885,60 @@ mod tests {
     }
 
     #[test]
+    fn saha_etiketi_ayni_kok_ada_yazilir() {
+        let dir = temp_dir("label");
+        let rec = SessionRecorder::start_in(&dir, "ble", "", None).unwrap();
+        let data = PathBuf::from(rec.status.path.clone().unwrap());
+        rec.stop();
+        let written = write_record_label(
+            &data,
+            RecordLabel {
+                drop_m: 0.7504,
+                tape_m: 1.5,
+                aimed: true,
+                note: "  sehpa A \u{7}".to_string(),
+            },
+        )
+        .expect("etiket yazılmalı");
+        assert_eq!(written, data.with_extension("json"));
+        assert_eq!(label_path_for(&data), written);
+        let raw = fs::read_to_string(&written).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed["dropM"], 0.75);
+        assert_eq!(parsed["tapeM"], 1.5);
+        assert_eq!(parsed["aimed"], true);
+        assert_eq!(parsed["note"], "sehpa A", "denetim karakteri/boşluk temizlenir");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn saha_etiketi_eksik_nisanda_veya_olmayan_kayitta_yazilmaz() {
+        let dir = temp_dir("label-bad");
+        let rec = SessionRecorder::start_in(&dir, "ble", "", None).unwrap();
+        let data = PathBuf::from(rec.status.path.clone().unwrap());
+        rec.stop();
+        let base = RecordLabel {
+            drop_m: 1.0,
+            tape_m: 1.0,
+            aimed: true,
+            note: String::new(),
+        };
+        let no_aim = write_record_label(&data, RecordLabel { aimed: false, ..base.clone() });
+        assert!(no_aim.is_err(), "nişan onaylanmadan etiket yazılmamalı");
+        let zero = write_record_label(&data, RecordLabel { drop_m: 0.0, ..base.clone() });
+        assert!(zero.is_err(), "Δh 0 etiket olmaz");
+        let nan = write_record_label(&data, RecordLabel { tape_m: f64::NAN, ..base.clone() });
+        assert!(nan.is_err(), "ölçülmemiş menzil etiket olmaz");
+        assert!(!label_path_for(&data).exists(), "reddedilen etiket dosya bırakmaz");
+        let missing = write_record_label(&dir.join("yok.bin"), base.clone());
+        assert!(missing.is_err(), "olmayan kayda etiket yazılmaz");
+        let other = dir.join("notlar.txt");
+        fs::write(&other, b"x").unwrap();
+        assert!(write_record_label(&other, base).is_err(), "yalnız .bin kaydı");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn yan_kunye_yolu_ayni_kurali_okur() {
         let dir = temp_dir("meta");
         let rec = SessionRecorder::start_in(&dir, "serial", "COM7", Some(9600)).unwrap();
@@ -629,9 +977,10 @@ mod tests {
     }
 
     #[test]
-    fn son_kayit_listesi_yeniden_eskiye_ve_sinirli() {
+    fn kayit_listesi_TUM_kayitlari_yeniden_eskiye_verir() {
         let dir = temp_dir("recent");
-        let total = RECENT_LIMIT + 2;
+        // Eski sabit sınırın (8) üstünde: liste hiçbir sayıda kesilmemeli.
+        let total = 12;
         for i in 0..total {
             let path = dir.join(format!("cihaz-ble-20260101-0000{i:02}-000.bin"));
             fs::write(&path, vec![i as u8; 3]).unwrap();
@@ -639,13 +988,14 @@ mod tests {
         }
         let lib = scan_library(&dir);
         assert_eq!(lib.count, total as u64, "count TÜM kayıtları sayar");
-        assert_eq!(lib.recent.len(), RECENT_LIMIT, "liste RECENT_LIMIT ile sınırlı");
+        assert_eq!(lib.recent.len(), total as usize, "liste TÜM kayıtları verir (kesme yok)");
+        assert_eq!(lib.recent.len() as u64, lib.count, "liste ile count aynı küme");
         let newest = format!("cihaz-ble-20260101-0000{:02}-000.bin", total - 1);
+        let oldest = "cihaz-ble-20260101-000000-000.bin".to_string();
         assert_eq!(lib.recent[0].file_name, newest, "en yeni başta");
-        assert_eq!(lib.recent.last().map(|e| e.file_name.clone()),
-            Some(format!("cihaz-ble-20260101-000002-000.bin")), "en eskiler kırpılır");
+        assert_eq!(lib.recent.last().map(|e| e.file_name.clone()), Some(oldest),
+            "en eski kayıt da listede (kırpılmaz)");
         assert_eq!(lib.latest.as_ref().map(|e| e.file_name.clone()), Some(newest));
-        // Kırpma SİLME değildir: dosyaların hepsi klasörde durur.
         assert_eq!(fs::read_dir(&dir).unwrap().count(), total);
         fs::remove_dir_all(&dir).ok();
     }
@@ -678,5 +1028,136 @@ mod tests {
         if let Ok(d) = dir {
             assert!(d.ends_with(RECORD_DIR));
         }
+    }
+
+    #[test]
+    fn analiz_notu_metraji_ve_ozeti_yan_dosyaya_yazar() {
+        let dir = temp_dir("analysis");
+        let data = dir.join("cihaz-ble-20260101-000000-000.bin");
+        fs::write(&data, [1u8, 2, 3]).unwrap();
+        let note = RecordingAnalysisNote {
+            file: Some("cihaz-ble-20260101-000000-000.bin".to_string()),
+            frame: Some(AnalysisFrame {
+                width_m: 11.0,
+                length_m: 6.3,
+            }),
+            range_unit: Some("m".to_string()),
+            counts: Some(serde_json::json!({"draw": 1, "candidate": 2})),
+            rows: Some(serde_json::json!([{"type": "metal", "verdict": "draw"}])),
+            ..Default::default()
+        };
+        let written = write_analysis_note(&data, note).unwrap();
+        assert_eq!(written, analysis_path_for(&data));
+        assert!(written.to_string_lossy().ends_with(ANALYSIS_SUFFIX));
+        assert_ne!(written, meta_path_for(&data), "künyenin üstüne yazılmaz");
+
+        let read = read_analysis_note(&data).unwrap().expect("not okunmalı");
+        assert_eq!(read.version, 1);
+        assert!(!read.saved_at.is_empty(), "yazma zamanı Rust'ta basılır");
+        assert_eq!(
+            read.frame,
+            Some(AnalysisFrame {
+                width_m: 11.0,
+                length_m: 6.3,
+            })
+        );
+        assert_eq!(read.range_unit.as_deref(), Some("m"));
+        assert_eq!(read.counts.as_ref().unwrap()["draw"], 1);
+        assert_eq!(read.rows.as_ref().unwrap()[0]["verdict"], "draw");
+        // Ham kayıt BAYT olarak değişmedi.
+        assert_eq!(fs::read(&data).unwrap(), vec![1, 2, 3]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn kutuphane_kayit_adini_analiz_notundan_okur() {
+        let dir = temp_dir("library-name");
+        let named = dir.join("cihaz-ble-20260101-000000-010.bin");
+        let plain = dir.join("cihaz-ble-20260101-000000-011.bin");
+        fs::write(&named, [1u8]).unwrap();
+        fs::write(&plain, [2u8]).unwrap();
+        write_analysis_note(
+            &named,
+            RecordingAnalysisNote {
+                name: Some("  Kuzey tünel ".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let lib = scan_library(&dir);
+        let name_of = |file: &str| {
+            lib.recent
+                .iter()
+                .find(|entry| entry.file_name == file)
+                .and_then(|entry| entry.name.clone())
+        };
+        assert_eq!(
+            name_of("cihaz-ble-20260101-000000-010.bin").as_deref(),
+            Some("Kuzey tünel"),
+            "ad nottan okunur ve temizlenir"
+        );
+        assert_eq!(
+            name_of("cihaz-ble-20260101-000000-011.bin"),
+            None,
+            "notsuz kayıt adsız kalır (ad uydurulmaz)"
+        );
+        // Bozuk not taramayı DÜŞÜRMEZ: liste durur, ad yalnız kaybolur.
+        fs::write(analysis_path_for(&plain), "{bozuk").unwrap();
+        let again = scan_library(&dir);
+        assert_eq!(again.count, 2, "bozuk not listeyi boşaltmaz");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn analiz_notu_operator_adini_temizler_ve_tasir() {
+        let dir = temp_dir("analysis-name");
+        let data = dir.join("cihaz-ble-20260101-000000-002.bin");
+        fs::write(&data, [0u8; 2]).unwrap();
+        // Ad kırpılır, denetim karakteri (satır sonu) atılır.
+        let note = RecordingAnalysisNote {
+            name: Some("  Kuzey\ntünel  ".to_string()),
+            ..Default::default()
+        };
+        write_analysis_note(&data, note).unwrap();
+        let read = read_analysis_note(&data).unwrap().expect("not okunmalı");
+        assert_eq!(read.name.as_deref(), Some("Kuzeytünel"));
+        // Ham kayıt değişmedi.
+        assert_eq!(fs::read(&data).unwrap(), vec![0u8; 2]);
+
+        // Boş ad `None`; uzun ad sınırda kesilir.
+        assert_eq!(normalise_note_name(Some("   ".to_string())), None);
+        assert_eq!(normalise_note_name(None), None);
+        let long = "a".repeat(NOTE_NAME_MAX_CHARS + 20);
+        assert_eq!(
+            normalise_note_name(Some(long))
+                .expect("ad kalmalı")
+                .chars()
+                .count(),
+            NOTE_NAME_MAX_CHARS
+        );
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn analiz_notu_gecersiz_metraji_reddeder_ve_yoksa_none_doner() {
+        let dir = temp_dir("analysis-bad");
+        let data = dir.join("cihaz-ble-20260101-000000-001.bin");
+        fs::write(&data, [0u8; 2]).unwrap();
+        assert!(read_analysis_note(&data).unwrap().is_none(), "not yoksa None");
+        let bad = RecordingAnalysisNote {
+            frame: Some(AnalysisFrame {
+                width_m: 0.0,
+                length_m: 6.3,
+            }),
+            ..Default::default()
+        };
+        let err = write_analysis_note(&data, bad).expect_err("sıfır metraj yazılmamalı");
+        assert!(err.contains("Metraj geçersiz"));
+        assert!(!analysis_path_for(&data).exists(), "reddedilen not dosya açmaz");
+        // Metraj girilmemiş analiz de yazılabilir (çerçeve `null`).
+        write_analysis_note(&data, RecordingAnalysisNote::default()).unwrap();
+        let read = read_analysis_note(&data).unwrap().unwrap();
+        assert!(read.frame.is_none());
+        fs::remove_dir_all(&dir).ok();
     }
 }

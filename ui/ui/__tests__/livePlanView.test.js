@@ -5,6 +5,7 @@ import { anomalySamples, compassSamples } from "../../hybrid/__tests__/helpers/h
 import { installDomStubs, restoreDomStubs } from "../../hybrid/__tests__/helpers/headlessScene.js";
 import { LOW_FIELD_RGB } from "../../hybrid/lowField.js";
 import { LIVE_PLAN_PAD, LIVE_PLAN_SIZE } from "../../live/livePlanMap.js";
+import { scanUpRotation } from "../../live/scanUp.js";
 import { LIVE_PLAN_MARK_MIN_R_PX, planMarkStyle, renderLivePlan } from "../livePlanView.js";
 
 /**
@@ -42,6 +43,10 @@ function planCanvas() {
     drawImage: (...a) => calls.push(["drawImage", ...a]),
     save: () => calls.push(["save"]),
     restore: () => calls.push(["restore"]),
+    // DÖNME + ÖRTME ÖLÇEĞİ: çağrı sırası "kırpma ekran karesinde mi" sorusunu ölçer.
+    translate: (...a) => calls.push(["translate", ...a]),
+    rotate: (...a) => calls.push(["rotate", ...a]),
+    scale: (...a) => calls.push(["scale", ...a]),
     beginPath: () => calls.push(["beginPath"]),
     rect: (...a) => calls.push(["rect", ...a]),
     clip: () => calls.push(["clip"]),
@@ -117,7 +122,7 @@ describe("renderLivePlan — ölçülen istikamet oku (tuval)", () => {
     expect(inked(canvas.calls, "stroke")).toHaveLength(0);
     expect(inked(canvas.calls, "fill")).toHaveLength(0);
     expect(note.textContent).toContain("yön oku yok —");
-    expect(note.textContent).toContain("pusula alanı yok");
+    expect(note.textContent).toContain("cihazda pusula yok");
     // İmleç yine çizilir: ölçüm var, baş yok.
     expect(model.cursor).not.toBeNull();
   });
@@ -380,5 +385,142 @@ describe("renderLivePlan — ölçüm çubuğu (sol kenar)", () => {
     expect(scaleEl.dataset.state).toBe("empty");
     const empty = scaleEl.children.find((child) => child.className === "scale-empty");
     expect(empty.textContent).toContain("ölçüm yok");
+  });
+});
+
+/** Eğik (45°) SIRA: yürüyüş köşegen — dönme 45° olur. */
+function diagonalWalk(n = 12) {
+  const points = [];
+  for (let index = 0; index < n; index += 1) {
+    const t = index / (n - 1);
+    // Açı VERİ uzayında 45° (x ve y aynı hızda) — dönme 45°, örtme √2.
+    points.push({ x: 100 + 10 * t, y: 200 + 10 * t });
+  }
+  return points;
+}
+
+describe("renderLivePlan — HARİTA ÜSTÜ = ÇEKİM EKSENİ (köşe boşluğu yok)", () => {
+  beforeEach(() => {
+    installDomStubs();
+  });
+
+  afterEach(() => {
+    restoreDomStubs();
+  });
+
+  it("dönen kare örtme ölçeğiyle büyütülür (45° → √2) ve kırpma EKRAN karesinde kalır", () => {
+    const canvas = planCanvas();
+    const ruler = noteSink();
+    const walk = diagonalWalk();
+    renderLivePlan({
+      canvas,
+      note: noteSink(),
+      ruler,
+      cells: CELLS,
+      gridRes: 4,
+      frame: FRAME,
+      origin: ORIGIN,
+      points: walk,
+      // KANIT dışarıdan gelir (panel: haritanın çizdiği liste) — 3B aynı nesneyi okur.
+      scanUp: scanUpRotation(walk, { enabled: true }),
+      size: 320,
+    });
+    const indexOf = (kind) => canvas.calls.findIndex((c) => c[0] === kind);
+    // Kırpma dönüşümden ÖNCE: kırpma bölgesi içerikle birlikte dönmez.
+    expect(indexOf("clip")).toBeGreaterThan(-1);
+    expect(indexOf("clip")).toBeLessThan(indexOf("translate"));
+    expect(indexOf("translate")).toBeLessThan(indexOf("rotate"));
+    expect(indexOf("rotate")).toBeLessThan(indexOf("scale"));
+    const scaleCall = canvas.calls.find((c) => c[0] === "scale");
+    expect(scaleCall[1]).toBeCloseTo(Math.SQRT2, 6);
+    expect(scaleCall[2]).toBeCloseTo(Math.SQRT2, 6);
+    // Eksen künyesi yazılır (kanıt var), cetvel gülü çizilmez.
+    expect(ruler.textContent).toContain("harita üstü = çekim ekseni");
+    expect(ruler.textContent).not.toMatch(/^cetvel: /);
+  });
+
+  it("dönme KANITTAN gelir: `points` başka liste olsa bile verilen eksen uygulanır", () => {
+    // Panel eksenini HARİTANIN ÇİZDİĞİ listeden hesaplar; burada `points`
+    // (ekran listesi) ile kanıt bilerek AYRI: 2B ikinci kez hesap yaparsa
+    // dönme 0° çıkar ve test düşer.
+    const canvas = planCanvas();
+    const ruler = noteSink();
+    const horizontal = [{ x: 100, y: 200 }];
+    for (let index = 1; index < 12; index += 1) horizontal.push({ x: 100 + index, y: 200 });
+    renderLivePlan({
+      canvas,
+      note: noteSink(),
+      ruler,
+      cells: CELLS,
+      gridRes: 4,
+      frame: FRAME,
+      origin: ORIGIN,
+      points: diagonalWalk(),
+      scanUp: scanUpRotation(horizontal, { enabled: true }),
+      size: 320,
+    });
+    const rotate = canvas.calls.find((call) => call[0] === "rotate");
+    expect(rotate).toBeTruthy();
+    expect(rotate[1]).toBeCloseTo(Math.PI / 2, 6);
+    expect(ruler.textContent).toContain("D–B");
+  });
+
+  it("kanıt yoksa dönme/ölçek/işaret/metin YOK — harita olduğu gibi çizilir", () => {
+    const canvas = planCanvas();
+    const ruler = noteSink();
+    // Üç nokta: eksen kanıtı yok (aynı sebep `scanUpRotation` testinde).
+    const points = [{ x: 100, y: 200 }, { x: 105, y: 210 }, { x: 110, y: 220 }];
+    renderLivePlan({
+      canvas,
+      note: noteSink(),
+      ruler,
+      cells: CELLS,
+      gridRes: 4,
+      frame: FRAME,
+      origin: ORIGIN,
+      points,
+      scanUp: scanUpRotation(points, { enabled: true }),
+      size: 320,
+    });
+    expect(canvas.calls.some((c) => c[0] === "translate")).toBe(false);
+    expect(canvas.calls.some((c) => c[0] === "rotate")).toBe(false);
+    expect(canvas.calls.some((c) => c[0] === "scale")).toBe(false);
+    // Çift uçlu işaret de çizilmez (kendi rengi ayrı bir fill).
+    expect(canvas.calls.some((c) => c[0] === "fill" && c[1] === "rgba(242, 247, 250, 0.55)")).toBe(false);
+    expect(ruler.textContent).toMatch(/^cetvel: /);
+    expect(ruler.textContent).not.toContain("harita üstü");
+  });
+});
+
+describe("renderLivePlan — seçili BULUNTU vurgusu (tuval)", () => {
+  beforeEach(() => {
+    installDomStubs();
+  });
+
+  afterEach(() => {
+    restoreDomStubs();
+  });
+
+  it("seçili kare dolu renkle boyanır ve beyaz halka alır; seçili olmayan koyu kalır", () => {
+    const canvas = planCanvas();
+    const detections = [
+      { type: "metal", sign: 1, rowIndex: 0, number: 1, scanX: 102, scanY: 202 },
+      { type: "void", sign: -1, rowIndex: 1, number: 2, scanX: 108, scanY: 218 },
+    ];
+    renderLivePlan({
+      canvas,
+      cells: CELLS,
+      gridRes: 4,
+      frame: FRAME,
+      origin: ORIGIN,
+      points: POINTS,
+      detections,
+      selected: [1],
+    });
+    // Seçili olan void: dolgu 3B gövde rengiyle AYNI (mavi), halka beyaz.
+    expect(canvas.calls.some((c) => c[0] === "fill" && c[1] === "#1f5eff")).toBe(true);
+    expect(canvas.calls.some((c) => c[0] === "stroke" && c[1] === "#f2f7fa")).toBe(true);
+    // Seçili olmayan metal koyu zeminle dolar (dolu renk YOK).
+    expect(canvas.calls.some((c) => c[0] === "fill" && c[1] === "#ff4444")).toBe(false);
   });
 });

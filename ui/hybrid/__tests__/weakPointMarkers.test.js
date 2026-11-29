@@ -221,10 +221,14 @@ describe("zayıf kademe — kadraj okunur kalıyor", () => {
 
   it("güçlü objelerin ayak izi içindeki 200 nokta kadrajı büyütmez", () => {
     // Noktalar ±8.5 m içinde: güçlü objelerin kutusu (±9 m) değişmemeli.
+    // Derinlik de gövdenin İÇİNDE olmalı (y = −2): eski dikey halka y −3,25'e
+    // indiği için noktalar (y −3) yanlışlıkla kutunun içinde sayılıyordu;
+    // halka yatay olunca noktaların derinliği gerçekten kutuyu büyütüyordu.
     const weak = Array.from({ length: 200 }, (_, i) => ({
       ...WEAK(i),
       x: ((i % 20) - 10) * 0.85,
       z: (Math.floor(i / 20) - 5) * 0.85,
+      y: -2,
     }));
     const { stage, sceneGroup, before, after } = frameWith(weak);
 

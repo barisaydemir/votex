@@ -34,6 +34,7 @@ ELIC_TOOLS = (
     "verify_with_thermal",
     "start_survey",
     "mark_survey_corner",
+    "mark_measured_fourth",
     "get_navigation_guidance",
     "get_survey_status",
 )
@@ -100,11 +101,22 @@ def test_elic_capture_path_stays_elic(monkeypatch):
 
 
 def test_votex_capture_path_uses_pose(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    fixed_now = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+
+    class _FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_now if tz is None else fixed_now.astimezone(tz)
+
+    monkeypatch.setattr(survey_nav, "datetime", _FrozenDatetime)
     monkeypatch.setattr(
         survey_nav,
         "last_snapshot",
         lambda: {
             "schema": "votex_live3d",
+            "generatedAt": (fixed_now - timedelta(seconds=5)).isoformat(timespec="seconds"),
             "pose": {"xM": 1.5, "yM": 2.5, "headingDeg": 30.0, "headingOk": True, "frame": "scan-m"},
         },
     )

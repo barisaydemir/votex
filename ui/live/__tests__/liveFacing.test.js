@@ -70,10 +70,10 @@ describe("CANLI 3D istikamet iğnesi", () => {
     });
     const group = liveSceneGroup(scene);
     expect(group.getObjectByName(LIVE_FACING_NAME)).toBeUndefined();
-    // Sebep MODÜLÜN cümlesidir: pusula alanı yok (ölçülen DC oranıyla).
+    // Sebep MODÜLÜN cümlesidir: cihazda pusula yok → harita çerçevesi.
     expect(group.userData.facingNote).toBe(facing.reason);
     expect(liveFacingState(scene)).toEqual({ shown: false, note: facing.reason });
-    expect(facing.reason).toContain("pusula alanı yok");
+    expect(facing.reason).toContain("cihazda pusula yok");
     expect(out.facing).toBe(false);
   });
 
@@ -81,7 +81,7 @@ describe("CANLI 3D istikamet iğnesi", () => {
     const scene = new THREE.Scene();
     const facing = headingIndicator(anomalySamples(), { referenceM: 20 });
     expect(facing.ok).toBe(false);
-    expect(facing.reason).toContain("DC");
+    expect(facing.reason).toContain("|ort|/SD");
     updateLiveScene(scene, {
       cells: [],
       frame: FRAME,
@@ -155,8 +155,12 @@ describe("CANLI 3D istikamet iğnesi", () => {
     const src = readFileSync(join(process.cwd(), "ui", "live", "livePanel.js"), "utf8");
     expect(src).toContain("liveFacingState,");
     expect(src).toContain("const facing = liveFacingState(state.scene);");
-    expect(src).toContain("facing.shown");
-    expect(src).toContain("facing.note");
+    // Cümle TEK kaynaktan (`liveScene.facingStatusText`): panel "iğne çizildi
+    // mi / sebebi ne" kararını yeniden kurmaz, kendi metnini yazmaz.
+    expect(src).toContain('const facingText = miniReady ? facingStatusText(facing) : "";');
+    expect(src).not.toContain("` · istikamet: ");
+    // DURUM SATIRI da aynı kaynağı okur: sarı top konumdur, yön değil.
+    expect(src).toContain("facingStatusText(liveFacingState(state.scene))");
     expect(src).toContain("const miniReady = hasContent && !panel.miniError;");
     // Açı/cümle panelin BU kararında kurulmaz (3B kart notu dışında hesap yok).
     const at = src.indexOf("const facing = liveFacingState(state.scene);");

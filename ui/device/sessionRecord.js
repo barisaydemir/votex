@@ -196,14 +196,17 @@ export function recordRecentLabel(entry) {
 /**
  * "Son kayıtlar" listesinin satırları — SIRA DEĞİŞTİRİLMEZ.
  *
- * Sıralama ve kesme TEK yerde (`session_record::scan_library` → `recent`,
- * yeniden eskiye, en fazla `RECENT_LIMIT`). Burada ikinci bir sıralama/limit
- * kuralı yazılmaz; yalnız yolu ya da adı okunamayan girdi atlanır (uydurma
- * satır basmaz). Tarayıcı derlemesinde köprü yoktur → boş liste.
+ * Sıralama TEK yerde (`session_record::scan_library` → `recent`, yeniden
+ * eskiye) ve liste KESİLMEZ: klasördeki tüm kayıtlar gelir. Burada ikinci bir
+ * sıralama/kesme kuralı yazılmaz; yalnız yolu ya da adı okunamayan girdi
+ * atlanır (uydurma satır basmaz). Tarayıcı derlemesinde köprü yoktur → boş liste.
  *
  * @param {{recent?:Array, bridge?:boolean, error?:string, exists?:boolean}|null} library
- * @returns {Array<{path:string, label:string, fileName:string, bytes:number,
- *   complete:boolean|null}>}
+ * @returns {Array<{path:string, label:string, fileName:string, stamp:string,
+ *   name:string, bytes:number, complete:boolean|null}>}
+ *   `name`: operatörün kayıt adı — Rust `session_record::scan_library`
+ *   kaydın yanındaki analiz notundan okur (`RecordingAnalysisNote.name`),
+ *   ayrı bir depo YOK; ad yoksa boş dize (çağıran dosya adını basar).
  */
 export function recordRecentEntries(library) {
   const lib = library || {};
@@ -218,6 +221,9 @@ export function recordRecentEntries(library) {
       path,
       label,
       fileName: recordFileName(path) || String(entry?.fileName ?? '').trim(),
+      // Tarih: dosya damgası (Rust `modifiedMs`) — kayıt anının kendi izi.
+      stamp: formatRecordStamp(entry?.modifiedMs),
+      name: String(entry?.name ?? '').trim(),
       bytes: Number(entry?.bytes) || 0,
       complete: entry?.complete ?? null,
     });

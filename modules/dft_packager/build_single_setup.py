@@ -56,7 +56,7 @@ def _resolve_release_dir() -> Path:
 RELEASE = _resolve_release_dir()
 BUNDLE_NSIS = RELEASE / "bundle" / "nsis"
 ISS = HERE / "DFT_Suite.iss"
-PACKAGE_VERSION = "0.4.601"
+PACKAGE_VERSION = "0.4.725"
 
 # Her tauri derlemesi kendi ikili kopyasını bırakır (scripts/snapshot_app_binary.mjs):
 #   elic    → votex-elic.exe      (Votex: GÖRÜNTÜ/CSV/HİBRİT)
@@ -138,7 +138,7 @@ UI_LAYOUT_CHILDREN = ("panel-ops", "panel-stage", "panel-intel")
 # (ui/app/__tests__/appMode.test.js) iki tarafın ayrışmasını engeller.
 # Elle güncelleme gerekirse ÖNCE appMode.js, sonra burası.
 RAIL_MODULES_BY_MODE = {
-    APP_MODE_ELIC: ("image", "csv", "hybrid", "live", "radar", "tools", "sys"),
+    APP_MODE_ELIC: ("image", "csv", "hybrid", "live", "radar", "recording", "tools", "sys"),
     # CANLI 3D paylaşılan modüldür (appMode.js: MODULE_OWNER_SHARED) — Artemis'te de
     # ray'da görünür; buradan çıkarılırsa appMode.test.js paket aynasını düşürür.
     APP_MODE_ARTEMIS: ("live", "legacy", "tools", "sys"),
@@ -159,6 +159,7 @@ MODE_REQUIRED_MARKUP = {
         "unified-fold",
         "live-fold",
         "radar-fold",
+        "recording-fold",
     ),
     APP_MODE_ARTEMIS: ("votex-ray", "panel-fold-zone", "legacy-dik-box"),
 }
@@ -167,7 +168,12 @@ MODE_REQUIRED_MARKUP = {
 # Artemis girdileri = modül girişi + appMode.SHARED_CORE.legacy: VOTEX arşivden
 # eski LEGACY3DMAG vakasını açabildiği için o dosyalar ortak çekirdektir.
 MODE_REQUIRED_ENTRIES = {
-    APP_MODE_ELIC: ("ui/ui/csvPanel.js", "ui/hybrid/unifiedPanel.js", "ui/live/livePanel.js"),
+    APP_MODE_ELIC: (
+        "ui/ui/csvPanel.js",
+        "ui/hybrid/unifiedPanel.js",
+        "ui/live/livePanel.js",
+        "ui/recording/recordingPanel.js",
+    ),
     APP_MODE_ARTEMIS: (
         "ui/ui/legacyDikPanel.js",
         # Paylaşılan modül girişi iki modda zorunlu — CANLI 3D. Kapanış parantezli

@@ -35,13 +35,13 @@ describe("legacyGridTemplate", () => {
     const steps = Array.from({ length: 6 }, (_, index) => ({ index: index + 1 }));
     const template = buildLegacyGridTemplate({ rows: 2, cols: 3, widthM: 3, depthM: 2, scanSteps: steps });
     const byPosition = (row, col) => template.cells.find((cell) => cell.row === row && cell.col === col);
-    expect(byPosition(1, 0).stepIndex).toBe(1);
-    expect(byPosition(0, 0).stepIndex).toBe(2);
+    expect(byPosition(0, 0).stepIndex).toBe(1);
+    expect(byPosition(1, 0).stepIndex).toBe(2);
     // İkinci hat ters yönde: 2 ile 3 komşu, 4 ile 5 komşu
-    expect(byPosition(0, 1).stepIndex).toBe(3);
-    expect(byPosition(1, 1).stepIndex).toBe(4);
-    expect(byPosition(1, 2).stepIndex).toBe(5);
-    expect(byPosition(0, 2).stepIndex).toBe(6);
+    expect(byPosition(1, 1).stepIndex).toBe(3);
+    expect(byPosition(0, 1).stepIndex).toBe(4);
+    expect(byPosition(0, 2).stepIndex).toBe(5);
+    expect(byPosition(1, 2).stepIndex).toBe(6);
     expect(byPosition(0, 0).direction).toBe("forward");
     expect(byPosition(0, 1).direction).toBe("return");
   });
@@ -49,14 +49,14 @@ describe("legacyGridTemplate", () => {
   it("5×3 saha operatör dizilişini verir: 1 sol-altta, 5 sol-üstte, 15 sağ-üstte", () => {
     const template = buildLegacyGridTemplate({ rows: 5, cols: 3, widthM: 3, depthM: 5 });
     const byPosition = (row, col) => template.cells.find((cell) => cell.row === row && cell.col === col);
-    // Sol hat: 1..5 aşağıdan yukarı; 5 bittiği yerde 6 hemen yandaki hattın tepesinde
-    expect(byPosition(4, 0).stepIndex).toBe(1);
-    expect(byPosition(0, 0).stepIndex).toBe(5);
-    expect(byPosition(0, 1).stepIndex).toBe(6);
+    // Sol hat: 1..5 alttan yukarı; 5 bittiği yerde 6 hemen yandaki hattın tepesinde
+    expect(byPosition(0, 0).stepIndex).toBe(1);
+    expect(byPosition(4, 0).stepIndex).toBe(5);
+    expect(byPosition(4, 1).stepIndex).toBe(6);
     // Orta hat aşağı döner: 10 bittiği yerde 11 hemen yandaki hattın dibinde
-    expect(byPosition(4, 1).stepIndex).toBe(10);
-    expect(byPosition(4, 2).stepIndex).toBe(11);
-    expect(byPosition(0, 2).stepIndex).toBe(15);
+    expect(byPosition(0, 1).stepIndex).toBe(10);
+    expect(byPosition(0, 2).stepIndex).toBe(11);
+    expect(byPosition(4, 2).stepIndex).toBe(15);
   });
 
   it("ardışık adımlar her zaman fiziksel olarak komşu hücrelerdir (tek/çift sütun)", () => {
@@ -78,10 +78,10 @@ describe("legacyGridTemplate", () => {
   it("başlangıç sabittir: 1 sol sütunun alt ucundadır", () => {
     const template = buildLegacyGridTemplate({ rows: 2, cols: 2, widthM: 2, depthM: 2 });
     const byPosition = (row, col) => template.cells.find((cell) => cell.row === row && cell.col === col);
-    expect(byPosition(1, 0).stepIndex).toBe(1);
-    expect(byPosition(0, 0).stepIndex).toBe(2);
-    expect(byPosition(0, 1).stepIndex).toBe(3);
-    expect(byPosition(1, 1).stepIndex).toBe(4);
+    expect(byPosition(0, 0).stepIndex).toBe(1);
+    expect(byPosition(1, 0).stepIndex).toBe(2);
+    expect(byPosition(1, 1).stepIndex).toBe(3);
+    expect(byPosition(0, 1).stepIndex).toBe(4);
   });
 
   it("aynı fiziksel nokta her çağrıda aynı numarayı alır (ikinci kural yok)", () => {
@@ -97,12 +97,12 @@ describe("legacyGridTemplate", () => {
     const second = applyDisplayStepNumbering(steps, { rows: 2, cols: 3, widthM: 3, depthM: 2 });
     expect(first).toEqual(second);
     const at = (xM, yM, list) => list.find((step) => step.xCenterM === xM && step.yCenterM === yM);
-    expect(at(0.5, 1.5, first).index).toBe(1);
-    expect(at(0.5, 0.5, first).index).toBe(2);
-    expect(at(1.5, 0.5, first).index).toBe(3);
-    expect(at(1.5, 1.5, first).index).toBe(4);
-    expect(at(2.5, 1.5, first).index).toBe(5);
-    expect(at(2.5, 0.5, first).index).toBe(6);
+    expect(at(0.5, 0.5, first).index).toBe(1);
+    expect(at(0.5, 1.5, first).index).toBe(2);
+    expect(at(1.5, 1.5, first).index).toBe(3);
+    expect(at(1.5, 0.5, first).index).toBe(4);
+    expect(at(2.5, 0.5, first).index).toBe(5);
+    expect(at(2.5, 1.5, first).index).toBe(6);
   });
   it("5×3 serpantin sahada panel adım sırası yan yana adımlardan oluşur", () => {
     // Cihaz yürüyüşü: çift hatlar y↑, tek hatlar y↓ (0.4.62 sözleşmesi)
@@ -169,7 +169,7 @@ describe("legacyGridTemplate", () => {
     expect(template.emptyCells).toBe(1);
     const holes = template.cells.filter((cell) => cell.hole);
     expect(holes).toHaveLength(1);
-    expect(holes[0]).toMatchObject({ col: 2, stepIndex: 21 });
+    expect(holes[0]).toMatchObject({ col: 2, row: 9, stepIndex: 30 });
     // Adım numaraları boş hücrenin numarasını ATLAR: kalan hücreler kaymaz.
     const numbered = applyDisplayStepNumbering(steps, {
       rows: 10,
@@ -178,7 +178,7 @@ describe("legacyGridTemplate", () => {
       depthM: 10,
     });
     expect(numbered.map((step) => step.index).sort((a, b) => a - b))
-      .toEqual([...Array.from({ length: 20 }, (_, i) => i + 1), ...Array.from({ length: 9 }, (_, i) => i + 22)]);
+      .toEqual(Array.from({ length: 29 }, (_, i) => i + 1));
   });
 
   it("tespit koordinatını gerçek tarama hücresine bağlar", () => {

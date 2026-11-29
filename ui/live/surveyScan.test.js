@@ -3,6 +3,8 @@ import {
   createSurvey,
   markCorner,
   fourthCorner,
+  markMeasuredFourth,
+  closureErrorM,
   surveyBox,
   surveyCornerPoints,
   surveyBarText,
@@ -104,6 +106,62 @@ describe("fourthCorner — köşe 4 = A + C − B", () => {
     s = markCorner(s, 1, fresh(0, 0), NOW).survey;
     expect(fourthCorner(s)).toBeNull();
     expect(fourthCorner(createSurvey())).toBeNull();
+  });
+});
+
+describe("markMeasuredFourth — ölçülmüş 4. köşe ayrı alanda", () => {
+  const rect = () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    s = markCorner(s, 2, fresh(10, 0), NOW).survey;
+    s = markCorner(s, 3, fresh(10, 5), NOW).survey;
+    return s;
+  };
+
+  it("ölçümü measuredFourth'e yazar; corners ve hesaplanan köşe değişmez", () => {
+    const s = rect();
+    const r = markMeasuredFourth(s, fresh(0.3, 4.8), NOW);
+    expect(r.ok).toBe(true);
+    expect(r.survey.measuredFourth).toEqual({ x: 0.3, y: 4.8 });
+    expect(r.survey.corners).toEqual(s.corners);
+    expect(fourthCorner(r.survey)).toEqual({ index: 4, x: 0, y: 5 });
+    expect(s.measuredFourth).toBeUndefined();
+  });
+
+  it("üç köşe yoksa reddedilir ve oturum değişmez", () => {
+    const s = markCorner(createSurvey(), 1, fresh(0, 0), NOW).survey;
+    const r = markMeasuredFourth(s, fresh(0, 5), NOW);
+    expect(r.ok).toBe(false);
+    expect(r.survey).toBe(s);
+  });
+
+  it("bayat veya okunamayan konumu reddeder", () => {
+    const s = rect();
+    const stale = markMeasuredFourth(s, { x: 0, y: 5, headingDeg: 0, tsMs: NOW - POSE_MAX_AGE_MS - 1 }, NOW);
+    expect(stale.ok).toBe(false);
+    expect(stale.survey.measuredFourth).toBeUndefined();
+    const none = markMeasuredFourth(s, null, NOW);
+    expect(none.ok).toBe(false);
+  });
+});
+
+describe("closureErrorM — kapanma hatası (m)", () => {
+  it("ölçüm yoksa null", () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    s = markCorner(s, 2, fresh(10, 0), NOW).survey;
+    s = markCorner(s, 3, fresh(10, 5), NOW).survey;
+    expect(closureErrorM(s)).toBeNull();
+    expect(closureErrorM(createSurvey())).toBeNull();
+  });
+
+  it("ölçülmüş 4. köşe ile hesaplananın mesafesini metre olarak verir", () => {
+    let s = createSurvey();
+    s = markCorner(s, 1, fresh(0, 0), NOW).survey;
+    s = markCorner(s, 2, fresh(10, 0), NOW).survey;
+    s = markCorner(s, 3, fresh(10, 5), NOW).survey;
+    s = markMeasuredFourth(s, fresh(0.3, 5.4), NOW).survey;
+    expect(closureErrorM(s)).toBeCloseTo(Math.hypot(0.3, 0.4), 9);
   });
 });
 

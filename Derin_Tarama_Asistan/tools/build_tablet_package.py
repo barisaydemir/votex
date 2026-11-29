@@ -16,6 +16,7 @@ ZIP_PATH = DIST / "Derin_Tarama_Asistan_Tablet.zip"
 COPY_FILES = (
     "app_config.py",
     "dta_layout.py",
+    "dta_user_data.py",
     "main.py",
     "ui.py",
     "requirements.txt",
@@ -260,6 +261,25 @@ def build_package(*, with_python: bool = True, force_python: bool = False) -> Pa
 
         print("Gomulu Python 3.12 hazirlaniyor (birkaç dakika sürebilir)...")
         prepare_runtimes(PKG / "runtime", force=force_python, with_pip=True)
+
+        # Gomulu zip tkinter icermez; installer ile ayni tkinter enjeksiyonunu kullan.
+        installer_dir = ROOT.parent / "modules" / "dft_packager"
+        for p in (str(installer_dir), str(ROOT.parent)):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+        from prepare_installer import inject_tkinter
+
+        runtime_dir = PKG / "runtime" / "python312-amd64"
+        inject_tkinter(runtime_dir)
+
+        # Gomulu python312._pth app kokunu icermez (import site kapali); main.py
+        # dta_user_data gibi kok modulleri bulabilmesi icin uygulama kokunu ekle.
+        # Goreli yol python.exe klasorune (runtime\python312-amd64) gore cozulur.
+        pth = runtime_dir / "python312._pth"
+        lines = pth.read_text(encoding="utf-8").splitlines()
+        if "..\\.." not in [ln.strip() for ln in lines]:
+            lines.append("..\\..")
+            pth.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     import json
     from datetime import datetime, timezone

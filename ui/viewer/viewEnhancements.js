@@ -18,8 +18,20 @@ function legacyDetectionIdOf(object) {
   return null;
 }
 function visibleObjects() {
+  // CANLI/RADAR içeriği (hibrit katmanlar ve voksel radar katmanı) köklerde değil
+  // sahnenin doğrudan çocuklarındadır; görünür olanları da çerçeveye al.
   const roots = [state.groundPlane, state.structureGroup, state.legacyDikGroup, state.csvOverlay, state.groundMagneticOverlay]
     .filter(Boolean);
+  const sceneRoots = state.scene?.children || [];
+  for (const child of sceneRoots) {
+    if (child === guideGroup || child.isLight || child.isCamera) continue;
+    // `analysisRoot`: KAYIT ANALİZİ gibi kendi kökünü kuran analizler.
+    // İşaret olmadan bu kök çerçeveye hiç girmiyor ve Üst/Ön/Yan/3D
+    // düğmeleri "Görünür nesne yok" diyordu.
+    if (child.userData?.votexLayer || child.userData?.analysisRoot || child.name === "voxelRadarLayer") {
+      if (child.visible && !roots.includes(child)) roots.push(child);
+    }
+  }
   const objects = [];
   roots.forEach((root) => root.traverse((object) => {
     if (object.visible && (object.isMesh || object.isLine || object.isPoints)) objects.push(object);
@@ -213,6 +225,32 @@ export function setViewProfile(profile) {
   return value;
 }
 
+const NO_OBJECT_TEXT = "Görünür nesne yok";
+let noticeTimer = null;
+
+function showNotice(text) {
+  const host = $("view-camera-fit")?.parentElement || document.body;
+  let note = document.getElementById("view-camera-notice");
+  if (!note) {
+    note = document.createElement("span");
+    note.id = "view-camera-notice";
+    note.setAttribute("role", "status");
+    note.setAttribute("aria-live", "polite");
+    host.appendChild(note);
+  }
+  note.textContent = text;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { note.textContent = ""; }, 2500);
+}
+
+// Kamera komutu başarısız olduğunda ve çerçevelenecek görünür nesne yoksa kısa uyarı verir.
+function cameraCommand(run) {
+  return () => {
+    if (run()) return;
+    if (!fitBox()) showNotice(NO_OBJECT_TEXT);
+  };
+}
+
 function bindButton(id, fn) {
   $(id)?.addEventListener("click", fn);
 }
@@ -220,12 +258,12 @@ function bindButton(id, fn) {
 export function init3DViewEnhancements() {
   if (bound) return;
   bound = true;
-  bindButton("view-camera-top", () => setCameraPreset("top"));
-  bindButton("view-camera-front", () => setCameraPreset("front"));
-  bindButton("view-camera-side", () => setCameraPreset("side"));
-  bindButton("view-camera-3d", () => setCameraPreset("perspective"));
-  bindButton("view-camera-fit", fitAllObjects);
-  bindButton("view-camera-focus", focusSelectedObject);
+  bindButton("view-camera-top", cameraCommand(() => setCameraPreset("top")));
+  bindButton("view-camera-front", cameraCommand(() => setCameraPreset("front")));
+  bindButton("view-camera-side", cameraCommand(() => setCameraPreset("side")));
+  bindButton("view-camera-3d", cameraCommand(() => setCameraPreset("perspective")));
+  bindButton("view-camera-fit", cameraCommand(fitAllObjects));
+  bindButton("view-camera-focus", cameraCommand(focusSelectedObject));
   $("view-profile")?.addEventListener("change", (event) => setViewProfile(event.target.value));
   window.addEventListener("votex:selection-change", (event) => {
     refreshSelectedGuides();

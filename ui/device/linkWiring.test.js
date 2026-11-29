@@ -264,8 +264,12 @@ describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
     const plan = fnBody(liveSrc, "function renderPlanMap()", 12000);
     // Manyetik konum varsa künye onu yazar; yoksa konum kapısının kısa sebebi.
     // Kaynak kipin kendi alanından seçilir (oynatma ↔ canlı ayrı; künye karışmaz).
-    expect(plan).toContain("const magneticPosition = magneticPositionNow()");
-    expect(plan).toContain("const mapNote = magneticActive ? positionNote(magneticPosition) : devicePositionShortNote()");
+    // Liste seçimi TEK yerde: `planDrawPoints` (çekim ekseni de aynı listeden
+    // okunur — 2B ile 3B farklı kanıta dönmesin).
+    const drawList = fnBody(liveSrc, "function planDrawPoints()", 1400);
+    expect(drawList).toContain("const magneticPosition = magneticPositionNow()");
+    expect(drawList).toContain("mapNote: magneticActive ? positionNote(magneticPosition) : devicePositionShortNote(),");
+    expect(plan).toContain("planDrawPoints()");
     // Manyetik iz künyesi ayrı taşınır: `planMapText` onu başa alır ve ızgarayı
     // sona atar (son nokta/hücre cümlesi magnetic modda yazılmaz).
     expect(plan).toContain('positionNote: magneticActive ? "" : mapNote');

@@ -167,6 +167,24 @@ def record_note(text: str) -> str:
     return f"Not kaydedildi ({len(clean)} karakter)."
 
 
+def record_survey_event(event: str, **fields: Any) -> str | None:
+    """Tarama olayını (başlangıç, köşe işareti) aynı günlüğe zaman damgasıyla yazar.
+
+    Ham poz dosyasındaki üç tekrarı zamana göre ayırmak için kullanılır. Hata
+    olursa sessizce None döner: günlük yazımı tarama işaretini bozmaz.
+    """
+    try:
+        SESSION_DIR.mkdir(parents=True, exist_ok=True)
+        path = _session_path()
+        entry: dict[str, Any] = {"kind": "survey", "at": _now(), "event": str(event)}
+        entry.update({k: v for k, v in fields.items() if v is not None})
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        return str(path)
+    except Exception:
+        return None
+
+
 def capture_live_state() -> str | None:
     """Köprüdeki GÜNCEL CANLI 3D durumunu kaydeder (yoksa/boşsa None).
 

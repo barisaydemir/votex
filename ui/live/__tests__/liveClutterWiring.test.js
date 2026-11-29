@@ -88,11 +88,12 @@ describe("kart durumu oturumlar arası kalır", () => {
   });
 });
 
-describe("tek kayıt paneli iki sekmede paylaşılır", () => {
-  it("kayıt/oynatma kartları tek grupta ve CANLI 3D + RADAR modlarında görünür", () => {
+describe("tek kayıt paneli üç sekmede paylaşılır", () => {
+  it("kayıt/oynatma kartları tek grupta ve CANLI 3D + RADAR + KAYIT ANALİZİ modlarında görünür", () => {
     const start = html.indexOf('id="screen-record-group"');
     expect(start).toBeGreaterThan(-1);
-    expect(html.slice(start, start + 300)).toContain('data-mod-show="live,radar"');
+    // Kayıtlar/kayıt oynatma her yerde: aynı grup üç modülde görünür.
+    expect(html.slice(start, start + 300)).toContain('data-mod-show="live,radar,recording"');
     expect(html).not.toContain('id="live-frame-fold"');
     // Sağ panel yapı listesi radar sekmesinde de okunur.
     expect(html).toContain('<div id="intel-live" data-intel-mod="live,radar">');

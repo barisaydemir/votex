@@ -4,6 +4,9 @@ import { enableDualAnalysis, setModuleEnabled, getPackStatus } from "./hybrid/du
 import { setClipEnabled, setClipHeight } from "./viewer/scene.js";
 import { setXray } from "./viewer/xray.js";
 import { initDepthProfile, drawProfile, setProfileMode, getProfileMode, exportProfilePNG } from "./viewer/depthProfile.js";
+// GÖVDE SEÇİMİ KESİT DEĞİLDİR: aynı basışta 3B'de analiz gövdesi seçildiyse bu
+// tıklama kesit/profil çizmez. İşaret tek kaynakta (`liveBodyPick`).
+import { consumeBodyPickClick } from "./live/liveBodyPick.js";
 import { setRotation, setRotationFree, toggleFlipX, toggleFlipZ, setScale, setOffset, autoFit, resetAlignment, getAlignmentStatus, setCompareMode, setBlendOpacity, setSplitPos, compareMode } from "./viewer/mapAlignment.js";
 import { bindColorizer, bindColorizerCycle, applyColorizer, onPaletteChange } from "./viewer/colorizer.js";
 import { bind2DColorizer, bind2DColorizerCycle, applyMapColorizer, undoMapColorizer, redoMapColorizer, resetMapColorizer, getActiveMapPalette, setSyncingFrom3D, updateSwatchUI, bindExportButton, bindOpacitySlider } from "./viewer/mapColorizer.js";
@@ -60,7 +63,7 @@ import { bindAnnotations, toggleAnnotationMode, renderAnnotationPins } from "./u
 import { renderIntelSummary, resetIntelSummary } from "./ui/intelSummary.js";
 import { logLine } from "./ui/telemetry.js";
 import { startScanSweep, stopScanSweep } from "./ui/scanFx.js";
-import { bindModuleRail, setModule } from "./modules/rail.js";
+import { activeModule, bindModuleRail, setModule } from "./modules/rail.js";
 import { initHeartbeat, heartbeatSet } from "./ui/heartbeat.js";
 import { applyRightPanelFoldMemory, initTreeAnimations } from "./ui/treeAnimate.js";
 import { bindTabletCheck } from "./app/tabletCheck.js";
@@ -1359,6 +1362,8 @@ if (depthCanvas) {
     const canvas3d = viewerEl.querySelector("canvas");
     if (canvas3d) {
       canvas3d.addEventListener("click", async (e) => {
+        // Aynı basış gövde seçimiyse kesit/profil çalışmaz (ölçüm yolu ayrı).
+        if (consumeBodyPickClick()) return;
         if (!state.camera || !state.scene) return;
         const rect = canvas3d.getBoundingClientRect();
         const mx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -2123,7 +2128,7 @@ logLine(t("msg.sysReady"), "ok");
 setStatus(t("status.readyHint"));
 initHeartbeat();
 heartbeatSet("GÖRÜNTÜ · DTA");
-bindStagePaneControls({ onLayoutChange: () => import("./viewer/scene.js").then(({ onResize }) => onResize()) }); // 3D alanı için sol/sağ/DTA panellerini aç-kapat
+bindStagePaneControls({ getTab: () => activeModule(), onLayoutChange: () => import("./viewer/scene.js").then(({ onResize }) => onResize()) }); // 3D alanı için sol/sağ/DTA panellerini aç-kapat
 bindVoxelRadarControls({ get: (id) => $(id), setStatus }); // Ultra-HD 3B Voksel / Radar denetleyicisi
 // SAHA KATMANI (K1+K2): yalnız dokunmatik + dar ekranda 3B ilk ekranı alır ve
 // rayda CANLI 3D kalır (`ui/app/fieldMode.js`). Masaüstünde medya eşleşmez →

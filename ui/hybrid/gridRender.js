@@ -737,11 +737,15 @@ export const SURFACE_RISE_M = 0.8;
  * @param {number|{widthM?:number, lengthM?:number}} [frameLike=30] — kare kenar ya da en/boy (m)
  * @param {number} [ntRange=500]
  * @param {number} [gridRes=0]
- * @param {{lowThreshold?:number|null, lowColor?:Array<number>|null}} [options]
+ * @param {{lowThreshold?:number|null, lowColor?:Array<number>|null,
+ *   palette?:string, measuredOnly?:boolean}} [options]
  *   `lowThreshold`: ÖLÇÜLEN düşük alan eşiği (nT). Verilirse bu eşiğin altındaki
  *   hücreler `lowColor` ile boyanır (CANLI 3D'nin mavi alanı —
  *   `lowField.lowFieldSummary`). VERİLMEZSE renkler değişmez: HİBRİT'in manyetik
  *   yüzeyi birebir eskisi gibi çizilir (ikinci bir boyama kuralı yok).
+ *   `measuredOnly`: yalnız ÖLÇÜLEN hücreye değen dörtgenler çizilir; veri
+ *   olmayan alan hiç yüzey taşımaz (boş cam tepsi görünümü). Varsayılan
+ *   `false` — HİBRİT/CANLI yüzeyi değişmez.
  * @returns {THREE.Mesh}
  */
 export function createMagneticSurface(
@@ -753,6 +757,7 @@ export function createMagneticSurface(
     lowThreshold = null,
     lowColor = null,
     palette = SURFACE_PALETTE_MAGNETIC,
+    measuredOnly = false,
   } = {},
 ) {
   const green = palette === SURFACE_PALETTE_GREEN;
@@ -805,6 +810,29 @@ export function createMagneticSurface(
   }
 
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  if (measuredOnly) {
+    // BOŞ CAM TEPSİ (0.4.660): yüzey tüm çerçeveyi kaplıyordu; ölçüm olmayan
+    // hücreler nötr renkte kaldığı için plaka "boş cam tepsi" gibi okunuyordu.
+    // Yalnız ÖLÇÜLEN hücreye değen dörtgenler tutulur: veri olmayan alan
+    // çizilmez, uydurma dolgu yoktur. Vertex'ler/renkler aynı kalır (ölçüm ve
+    // yükseklik korunur), yalnız indeks süzülür.
+    const index = geo.index?.array;
+    if (index) {
+      const kept = [];
+      for (let i = 0; i < index.length; i += 6) {
+        const a = index[i];
+        const b = index[i + 1];
+        const c = index[i + 2];
+        const d = index[i + 3];
+        const e = index[i + 4];
+        const f = index[i + 5];
+        if (filled[a] || filled[b] || filled[c] || filled[d] || filled[e] || filled[f]) {
+          for (let k = 0; k < 6; k += 1) kept.push(index[i + k]);
+        }
+      }
+      geo.setIndex(kept);
+    }
+  }
   geo.computeVertexNormals();
 
   const mat = new THREE.MeshStandardMaterial({
@@ -832,6 +860,8 @@ export function createMagneticSurface(
     palette: green ? SURFACE_PALETTE_GREEN : SURFACE_PALETTE_MAGNETIC,
     // Hangi eşikle mavi tarandığı yüzeyde taşınır (ısı katmanı bunu okumaz).
     lowThreshold: lowOn ? lowLimit : null,
+    // Boş hücrelerin çizilmediği bilgisi yüzeyde taşınır (panel notu okur).
+    measuredOnly: measuredOnly === true,
   };
   return mesh;
 }

@@ -17,16 +17,22 @@
  *      `compact` (keskin) sınıfları arasında AUC hesaplanır. AUC ≈ 0.5 →
  *      alan sınıfları AYIRMIYOR; o alandan eşik türetilmez.
  *   3. Öneri yalnız yeterli ayrıştırma varsa üretilir; yoksa rapor açıkça
- *      "bu veriyle eşik değişikliği desteklenmiyor" der ve `--apply` REDDEDER.
+ *      "bu veriyle eşik değişikliği desteklenmiyor" der.
+ *
+ * KALİBRASYON YALNIZ ÖLÇER — eşik dosyası YAZMAZ (0.4.724). Eski `--apply`
+ * yolu `shared/metalSignature.json` üretiyordu ama o dosyayı OKUYAN hiçbir
+ * modül yoktu (`preciousProbability` eşikleri kendi sabitlerinden okur);
+ * yazıcı kaldırıldı, eşiklerin tek kaynağı `ui/hybrid/metalSignature.js`
+ * sabitleridir. Hale/çekirdek ölçüsü gerçek kayıtlarda sınanır:
+ * `scripts/preciousSpreadProbe.mjs`.
  *
  * Kullanım:
  *   node scripts/metalCalibration.mjs                ← arşivleri tara, rapor yaz
  *   node scripts/metalCalibration.mjs --root <dir>   ← tek arşiv kökü
- *   node scripts/metalCalibration.mjs --apply        ← öneriyi eşik dosyasına yaz
  *   node scripts/metalCalibration.mjs --json         ← özet JSON'u konsola bas
  *
  * Çıktı: reports/metal-calibration/latest.md · latest.json
- * Çıkış: 0 = rapor yazıldı · 2 = veri yok · 1 = --apply reddedildi/başarısız.
+ * Çıkış: 0 = rapor yazıldı · 2 = veri yok · 1 = bilinmeyen argüman.
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -38,8 +44,6 @@ const ROOT = join(import.meta.dirname, "..");
 
 /** Rapor klasörü (repo köküne göre). */
 export const CALIBRATION_DIR = join("reports", "metal-calibration");
-/** Eşiklerin tek kaynağı — `--apply` yalnız buraya yazar. */
-export const THRESHOLD_FILE = join("shared", "metalSignature.json");
 /** Arşiv kökleri (varsayılan). */
 export function defaultRoots(env = process.env) {
   const appData = env.APPDATA || join(homedir(), "AppData", "Roaming");
@@ -249,7 +253,7 @@ export function reportMarkdown({ verdict, roots = [], generatedAt = "" } = {}) {
     "## Karar",
     "",
     v.proposal
-      ? `Öneri: **${v.proposal.field}** alanında eşik ${v.proposal.oxidizedFrom} (AUC ${v.proposal.auc}) — \`--apply\` ile yazılabilir.`
+      ? `Öneri (yalnız ölçüm): **${v.proposal.field}** alanında eşik ${v.proposal.oxidizedFrom} (AUC ${v.proposal.auc}). Eşik dosyası YAZILMAZ — okuyucusu yok; sayı modül sabitlerinde kalır.`
       : "**Bu veriyle eşik değişikliği desteklenmiyor.** Hiçbir aday alan oksitlenme/keskin sınıflarını yeterince ayırmıyor; mevcut eşikler veriyle doğrulanamadı ama veriyle çürütülmedi de — sayı UYDURULUP yazılmaz.",
     "",
     "Not: motorun `morphology:*` etiketi bu veride ayrışan tek sinyaldir (dosya başındaki dağılım); sayısal alanlar iç içedir. Eşik kalibrasyonu için hale genliği/çapı ayrı ÖLÇÜLMELİ (motor hücre bazlı halo çıkarımı yapmıyor).",
@@ -297,10 +301,10 @@ export function calibrate({ roots = [], deps = {} } = {}) {
 
 function printHelp() {
   console.log(
-    "Kullanım: node scripts/metalCalibration.mjs [--root <arşiv>]... [--json] [--apply]\n" +
+    "Kullanım: node scripts/metalCalibration.mjs [--root <arşiv>]... [--json]\n" +
       "  Analiz arşivindeki metal kayıtlarını okur, yayılım eşiklerinin veriyle\n" +
       "  desteklenip desteklenmediğini ölçer ve rapor yazar.\n" +
-      "  --apply: öneri varsa shared/metalSignature.json'a yazar (yoksa REDDEDER).",
+      "  Eşik dosyası YAZMAZ: eşikler ui/hybrid/metalSignature.js sabitleridir.",
   );
 }
 
@@ -308,12 +312,10 @@ function main() {
   const argv = process.argv.slice(2);
   const roots = [];
   let jsonOut = false;
-  let apply = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--root") roots.push(argv[++i] ?? "");
     else if (a === "--json") jsonOut = true;
-    else if (a === "--apply") apply = true;
     else if (a === "-h" || a === "--help") return printHelp();
     else {
       console.error(`❌ Bilinmeyen argüman: ${a}`);
@@ -353,31 +355,6 @@ function main() {
   );
   console.log(`   rapor: ${join(dir, "latest.md")}`);
   if (jsonOut) console.log(JSON.stringify({ verdict, perRoot }, null, 2));
-
-  if (!apply) return;
-  if (!verdict.proposal) {
-    console.error("\n⛔ --apply REDDEDİLDİ: veri eşikleri desteklemiyor (uydurma eşik yazılmaz).");
-    process.exit(1);
-  }
-  const path = join(ROOT, THRESHOLD_FILE);
-  mkdirSync(join(ROOT, "shared"), { recursive: true });
-  writeFileSync(
-    path,
-    `${JSON.stringify(
-      {
-        source: "metalCalibration",
-        generatedAt,
-        field: verdict.proposal.field,
-        auc: verdict.proposal.auc,
-        thresholds: { oxidizedFrom: verdict.proposal.oxidizedFrom },
-        samples: verdict.samples,
-      },
-      null,
-      2,
-    )}\n`,
-    "utf-8",
-  );
-  console.log(`\n✅ eşikler yazıldı: ${path}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

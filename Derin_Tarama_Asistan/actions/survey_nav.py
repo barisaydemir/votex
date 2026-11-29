@@ -22,7 +22,7 @@ from actions.sensor_validation import (
     DEVICE_PROFILE_PROTON_ELIC,
     normalize_device_profile,
 )
-from actions.votex_session import last_snapshot
+from actions.votex_session import last_snapshot, record_survey_event
 from actions.windows_utils import capture_window
 from app_config import get_app_config_value
 from core.license_manager import max_corners_allowed
@@ -49,6 +49,31 @@ class SurveyCorner:
     depth_m: float | None
     surface_ref_ok: bool | None
     marked_at: str
+
+
+# Beyan edilen en/boy ile ölçülen kenar arasındaki izin verilen fark (m).
+SIZE_TOLERANCE_M = 0.5
+
+
+def size_warning(session: dict[str, Any]) -> str | None:
+    # En = |köşe 1 -> köşe 2|, boy = |köşe 2 -> köşe 3|. Üç köşe yoksa None.
+    # Fark SIZE_TOLERANCE_M'den büyükse uyarı metni döner.
+    corners = {int(c["index"]): c for c in (session.get("corners") or [])}
+    if not all(k in corners for k in (1, 2, 3)):
+        return None
+    p1, p2, p3 = corners[1], corners[2], corners[3]
+    measured_en = math.hypot(float(p2["x_m"]) - float(p1["x_m"]), float(p2["y_m"]) - float(p1["y_m"]))
+    measured_boy = math.hypot(float(p3["x_m"]) - float(p2["x_m"]), float(p3["y_m"]) - float(p2["y_m"]))
+    declared_w = float(session.get("width_m", 0) or 0)
+    declared_l = float(session.get("length_m", 0) or 0)
+    issues = []
+    if abs(measured_en - declared_w) > SIZE_TOLERANCE_M:
+        issues.append(f"en beyan {declared_w:.2f} m, ölçülen {measured_en:.2f} m")
+    if abs(measured_boy - declared_l) > SIZE_TOLERANCE_M:
+        issues.append(f"boy beyan {declared_l:.2f} m, ölçülen {measured_boy:.2f} m")
+    if not issues:
+        return None
+    return "Beyan edilen boyut ölçümle uyuşmuyor (" + "; ".join(issues) + f"; tolerans {SIZE_TOLERANCE_M:.2f} m)."
 
 
 def _load_session() -> dict[str, Any]:
@@ -139,6 +164,7 @@ def start_survey(width_m: float, length_m: float) -> str:
         "started_at": datetime.now().isoformat(timespec="seconds"),
     }
     _save_session(data)
+    record_survey_event("start", width_m=w, length_m=l)
     return f"Tarama baslatildi. Saha boyutu {w:.0f} x {l:.0f} metre. Birinci koseye gidip 'kose bir' deyin."
 
 
@@ -193,6 +219,13 @@ def mark_survey_corner(corner_index: int, device_profile: str | None = None) -> 
     )
     corners.append(asdict(corner))
     session["corners"] = corners
+    record_survey_event(
+        "corner",
+        corner=idx,
+        x_m=corner.x_m if measured else None,
+        y_m=corner.y_m if measured else None,
+        measured=measured,
+    )
 
     msg = (
         f"Kose {idx} kaydedildi. Konum ({corner.x_m:.1f}, {corner.y_m:.1f}) m"
@@ -210,6 +243,10 @@ def mark_survey_corner(corner_index: int, device_profile: str | None = None) -> 
     if corner.surface_ref_ok:
         msg += "LiDAR zemin referansi dogrulandi."
 
+    # Beyan-ölçüm uyarısı her işaretlemede yeniden hesaplanır; üç köşe yoksa uyarı yoktur.
+    warning = size_warning(session)
+    if warning:
+        msg += warning + " "
     if len(corners) == 3:
         c4 = compute_fourth_corner(session)
         session["corner4"] = asdict(c4) if c4 else None
@@ -221,6 +258,37 @@ def mark_survey_corner(corner_index: int, device_profile: str | None = None) -> 
 
     _save_session(session)
     return msg.strip()
+
+
+def mark_measured_fourth() -> str:
+    # Ölçülmüş 4. köşe: `corners` listesine YAZILMAZ (1-3 köşe listesi kalır),
+    # ayrı `measured_fourth` alanına {x_m, y_m} olarak yazılır. UI'ye dokunulmaz.
+    session = _load_session()
+    if not session.get("active"):
+        return "Once taramayi baslatin. Ornek: 'Taramayi baslat, on metre on bes metre'."
+
+    corners = {int(c.get("index", 0)) for c in (session.get("corners") or [])}
+    if not all(k in corners for k in (1, 2, 3)):
+        return "Olculmus 4. kose icin once 1, 2 ve 3. kose isaretlenmeli."
+
+    ok, detail, pose = _capture_votex_pose()
+    if not ok:
+        return f"Konum okunamadi; 4. kose olculmedi: {detail}"
+    if pose.get("x_m") is None or pose.get("y_m") is None:
+        return "Konum okunamadi; 4. kose olculmedi (konum yok)."
+
+    session["measured_fourth"] = {
+        "x_m": float(pose["x_m"]),
+        "y_m": float(pose["y_m"]),
+    }
+    _save_session(session)
+    record_survey_event(
+        "corner", corner=4, x_m=float(pose["x_m"]), y_m=float(pose["y_m"]), measured=True
+    )
+    return (
+        f"Olculmus 4. kose kaydedildi. Konum ({float(pose['x_m']):.1f}, "
+        f"{float(pose['y_m']):.1f}) m."
+    )
 
 
 def compute_fourth_corner(session: dict | None = None) -> SurveyCorner | None:

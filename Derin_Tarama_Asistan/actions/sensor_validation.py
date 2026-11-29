@@ -23,6 +23,7 @@ LIVE_TOOLS = frozenset({
 SURVEY_TOOLS = frozenset({
     "start_survey",
     "mark_survey_corner",
+    "mark_measured_fourth",
     "get_navigation_guidance",
     "get_survey_status",
 })

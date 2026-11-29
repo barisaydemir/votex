@@ -9,8 +9,8 @@
  * kuralı yazmayın. Değişecekse tek yer burasıdır — panel/overlay/2D harita
  * numarayı buradan okur.
  *
- * Eksen sözleşmesi: `row 0` 2D planda ÜST kenardır (bkz. `legacy2dMap.planFrame`
- * “Y ekseni aşağı büyür”), bu yüzden “alt uç” `rowCount - 1` satırıdır.
+ * Eksen sözleşmesi: `row 0` = minYM = düşük Y = 2D planda ALT kenar (bkz.
+ * `legacy2dMap.planFrame` “+Y yukarı”). Başlangıç “alt uç” = `row 0`.
  */
 
 function positiveInt(value, fallback = 0) {
@@ -40,19 +40,20 @@ export function findLegacyGridCell(template, xM, yM) {
 }
 
 /**
- * Görünen adım no — SABİT başlangıç: sol sütunun ALT ucu = 1.
+ * Görünen adım no — SABİT başlangıç: sol sütunun düşük Y (alt) ucu = 1.
  *
  * Sütun içinde yukarı doğru artar (1…satır), sonraki sütun komşu uçtan devam
  * eder (yukarıdan aşağı) ve böyle sürer. Ardışık numaralar hat dönüşünde YAN
  * YANA kalır: 5’ten sonra 6 hemen yanındaki hattın üst ucunda, 10’dan sonra 11
  * yine komşu (satır başına geri zıplama yok).
  *
- * @param {number} row — 0 = minYM = plan görünümünde ÜST kenar
+ * @param {number} row — 0 = minYM = düşük Y = plan görünümünde ALT kenar
  * @param {number} col — 0 = sol sütun
  */
 export function displayStepIndexForCell(row, col, rowCount, colCount) {
-  // Çift sütunlar alttan yukarı (rowInRun ters), tek sütunlar yukarıdan aşağı.
-  const rowInRun = col % 2 === 0 ? (rowCount - 1 - row) : row;
+  // row 0 = minYM = ALT (düşük Y, +Y yukarı). Çift sütunlar düşük Y'den
+  // yukarı, tek sütunlar yukarıdan aşağı sayar.
+  const rowInRun = col % 2 === 0 ? row : (rowCount - 1 - row);
   return col * rowCount + rowInRun + 1;
 }
 

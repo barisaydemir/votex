@@ -1,3 +1,5 @@
+import { MODULE_NAMES } from "../app/appMode.js";
+
 export const STAGE_PANE_STORAGE_KEY = "votex-stage-pane-state-v1";
 export const STAGE_PANE_KEYS = Object.freeze(["ops", "intel", "dta"]);
 
@@ -6,26 +8,54 @@ export function normalizeStagePaneState(value) {
   return Object.fromEntries(STAGE_PANE_KEYS.map((key) => [key, source[key] !== false]));
 }
 
+// Sekme başına ayrı düzen: { [sekme]: { ops, intel, dta } }. Aynı depolama
+// anahtarı kullanılır; her sekmenin sahnesi kendi düzenini korur.
+export function normalizeStagePaneStore(value) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return Object.fromEntries(
+    Object.entries(source)
+      .filter(([, pane]) => pane && typeof pane === "object")
+      .map(([tab, pane]) => [tab, normalizeStagePaneState(pane)]),
+  );
+}
+
 export function toggleStagePane(state, pane) {
   const current = normalizeStagePaneState(state);
   if (!STAGE_PANE_KEYS.includes(pane)) return current;
   return { ...current, [pane]: !current[pane] };
 }
 
-function readSavedPaneState() {
+// Artık var olmayan sekmelerin kayıtlarını at (depolama anahtarı küçük kalsın).
+// `keep` ek olarak korunacak sekme adıdır (ör. "default" geri dönüşü).
+export function pruneStagePaneStore(store, keep = null) {
+  const valid = new Set(MODULE_NAMES);
+  return Object.fromEntries(
+    Object.entries(store).filter(([tab]) => valid.has(tab) || tab === keep),
+  );
+}
+
+function readSavedPaneStore(keep) {
   try {
-    return normalizeStagePaneState(JSON.parse(localStorage.getItem(STAGE_PANE_STORAGE_KEY) || "{}"));
+    return pruneStagePaneStore(
+      normalizeStagePaneStore(JSON.parse(localStorage.getItem(STAGE_PANE_STORAGE_KEY) || "{}")),
+      keep,
+    );
   } catch {
-    return normalizeStagePaneState(null);
+    return {};
   }
 }
 
-export function bindStagePaneControls({ onLayoutChange = () => {} } = {}) {
+let activeBinding = null;
+
+export function bindStagePaneControls({ onLayoutChange = () => {}, getTab = () => "default" } = {}) {
   const layout = document.querySelector(".layout");
   if (!layout || layout.dataset.stagePanesBound === "1") return;
   layout.dataset.stagePanesBound = "1";
 
-  let panes = readSavedPaneState();
+  const currentTab = () => String(getTab() || "default");
+  let store = readSavedPaneStore(currentTab());
+  const panesFor = (tab) => normalizeStagePaneState(store[tab]);
+  let panes = panesFor(currentTab());
   const buttons = {
     ops: document.getElementById("stage-toggle-ops"),
     intel: document.getElementById("stage-toggle-intel"),
@@ -59,15 +89,33 @@ export function bindStagePaneControls({ onLayoutChange = () => {} } = {}) {
     requestAnimationFrame(() => requestAnimationFrame(onLayoutChange));
   };
 
+  activeBinding = {
+    syncTab() {
+      panes = panesFor(currentTab());
+      render();
+      resizeAfterLayout();
+    },
+  };
+
   for (const [key, button] of Object.entries(buttons)) {
     button?.addEventListener("click", () => {
       panes = toggleStagePane(panes, key);
+      const tab = currentTab();
+      store = pruneStagePaneStore({ ...store, [tab]: panes }, tab);
       render();
-      try { localStorage.setItem(STAGE_PANE_STORAGE_KEY, JSON.stringify(panes)); } catch { /* ephemeral preference */ }
+      try { localStorage.setItem(STAGE_PANE_STORAGE_KEY, JSON.stringify(store)); } catch { /* ephemeral preference */ }
       resizeAfterLayout();
     });
   }
   render();
   resizeAfterLayout();
-  return () => resizeObserver?.disconnect();
+  return () => {
+    activeBinding = null;
+    resizeObserver?.disconnect();
+  };
+}
+
+// Sekme değişince o sekmenin kayıtlı düzenini uygular (bağlı değilse no-op).
+export function syncStagePaneTab() {
+  activeBinding?.syncTab();
 }

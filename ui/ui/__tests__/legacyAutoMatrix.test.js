@@ -60,7 +60,7 @@ describe("ölçüm → matris → 2D hücre numaralandırma", () => {
       .toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
     const first = plan.cells.find((cell) => cell.stepIndex === 1);
     expect(first.col).toBe(0);
-    expect(first.row).toBe(9);
+    expect(first.row).toBe(0);
     // Hücre kenara kadar uzanır (matris ölçülen sahayı kaplar).
     expect(Math.max(...plan.cells.map((cell) => cell.maxXM))).toBeCloseTo(converted.xMeters, 6);
     expect(Math.max(...plan.cells.map((cell) => cell.maxYM))).toBeCloseTo(converted.yMeters, 6);
@@ -96,7 +96,7 @@ describe("ölçüm → matris → 2D hücre numaralandırma", () => {
       .toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
     const first = plan.cells.find((cell) => cell.stepIndex === 1);
     expect(first.col).toBe(0);
-    expect(first.row).toBe(4);
+    expect(first.row).toBe(0);
   });
 
   it("düzeltme dikdörtgen değilse matris EN UZUN geçişe kurulur, boş hücre sayılır", () => {
@@ -154,9 +154,9 @@ describe("ölçüm → matris → 2D hücre numaralandırma", () => {
     // hücrenin numarası yoktur (21), ölçülen hücreler 22..30 yerinde durur.
     const holes = plan.cells.filter((cell) => cell.hole);
     expect(holes).toHaveLength(1);
-    expect(holes[0]).toMatchObject({ col: 2, stepIndex: 21 });
+    expect(holes[0]).toMatchObject({ col: 2, row: 9, stepIndex: 30 });
     expect(plan.cells.filter((cell) => !cell.hole).map((cell) => cell.stepIndex).sort((a, b) => a - b))
-      .toEqual([...Array.from({ length: 20 }, (_, i) => i + 1), ...Array.from({ length: 9 }, (_, i) => i + 22)]);
+      .toEqual(Array.from({ length: 29 }, (_, i) => i + 1));
     // Boş hücreye tıklamak ölçülmemiş bir adım SEÇMEZ.
     expect(hitTestLegacyPlan(plan, holes[0].centerXM, holes[0].centerYM)).toBeNull();
   });

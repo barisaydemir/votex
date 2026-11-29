@@ -29,6 +29,7 @@ import { createUnified2DMap } from "../hybrid/unifiedAnalysis.js";
 import {
   LIVE_PLAN_PAD,
   LIVE_PLAN_SIZE,
+  PLAN_DETECTION_HALF_PX,
   planCanvasSize,
   planMapModel,
   planMapText,
@@ -40,6 +41,15 @@ import {
   planCompassText,
 } from "../live/planCompass.js";
 import { POLAR_RING_COUNT, polarMapText, polarModel } from "../live/livePolar.js";
+// HARİTA ÜSTÜ = ÇEKİM EKSENİ: dönme açısı + çift uçlu işaret kararı tek yerde.
+// Eksen KANITI dışarıdan gelir (`scanUpRotation` çıktısı): 3B azimut da AYNI
+// nesneyi okur — burada ikinci kez hesaplanmaz (farklı liste → farklı eksen).
+import { scanUpMark } from "../live/scanUp.js";
+
+/** Çekim ekseni kanıtı yokken kullanılan sessiz durum (dönme/ölçek/metin yok). */
+const NO_SCAN_UP = Object.freeze({
+  active: false, rotateDeg: 0, rotateRad: 0, coverScale: 1, note: "",
+});
 
 /** İz rengi: canlı seçimle aynı yeşil aile (uygulama paleti). */
 const TRAIL_RGB = "62, 220, 140";
@@ -127,6 +137,55 @@ function drawMarks(ctx, marks) {
     ctx.fill();
   }
   ctx.setLineDash([]);
+  ctx.restore();
+}
+
+/**
+ * BULUNTU kareleri (2B): 3B gövdelerin üstten görünümü.
+ *
+ * Renk modelden gelir (`detectionBodyColor` — 3B ile aynı kural); numara
+ * listedeki sıra numarasıdır, yani kartta "27. BOŞLUK" diyen satır haritada
+ * 27'dir. İşarette hüküm yoktur: kare "burada bir tespit var" der.
+ */
+function drawDetections(ctx, spots) {
+  if (!Array.isArray(spots) || spots.length === 0) return;
+  const half = PLAN_DETECTION_HALF_PX;
+  ctx.save();
+  ctx.font = "bold 10px monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const spot of spots) {
+    const size = spot.selected ? half + 2 : half;
+    // SEÇİLİ kare: dolu renk + beyaz dış halka + büyük kutu — listedeki 27 ile
+    // haritadaki 27 aynı anda okunur (3B gövde vurgusuyla aynı seçim).
+    if (spot.selected) {
+      ctx.beginPath();
+      ctx.rect(spot.px - size - 3, spot.py - size - 3, (size + 3) * 2, (size + 3) * 2);
+      ctx.strokeStyle = "rgba(242, 247, 250, 0.9)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.rect(spot.px - size, spot.py - size, size * 2, size * 2);
+    ctx.fillStyle = spot.selected ? spot.color : "rgba(8, 12, 16, 0.72)";
+    ctx.fill();
+    ctx.lineWidth = spot.selected ? 2.6 : 2.2;
+    ctx.strokeStyle = spot.selected ? "#f2f7fa" : spot.color;
+    ctx.stroke();
+    // Numara karenin ÜSTÜNDE: kendi hücresini örtmesin.
+    ctx.font = spot.selected ? "bold 12px monospace" : "bold 10px monospace";
+    ctx.fillStyle = spot.selected ? "#f2f7fa" : spot.color;
+    if (spot.selected) {
+      // Seçili numara okunsun diye ince koyu arkalık (genişlik hane sayısından).
+      const width = String(spot.index).length * 7 + 6;
+      ctx.beginPath();
+      ctx.rect(spot.px - width / 2, spot.py - size - 14, width, 13);
+      ctx.fillStyle = "rgba(8, 12, 16, 0.85)";
+      ctx.fill();
+      ctx.fillStyle = "#f2f7fa";
+    }
+    ctx.fillText(String(spot.index), spot.px, spot.py - size - 7);
+  }
   ctx.restore();
 }
 
@@ -243,6 +302,8 @@ function drawPlanCompass(ctx, compass) {
 
 function drawCursor(ctx, cursor) {
   if (!cursor) return;
+  // CİHAZ yazısı halkanın SOLUNDA (sağında harita kenarına taşabilir).
+  const labelDx = -10;
   ctx.save();
   // Hale: halka zeminden ayrışsın (manyetik aralık kırmızıya da gidebilir).
   ctx.strokeStyle = `rgba(${TRAIL_RGB}, 0.55)`;
@@ -270,6 +331,10 @@ function drawCursor(ctx, cursor) {
   ctx.beginPath();
   ctx.arc(cursor.px, cursor.py, 1.8, 0, Math.PI * 2);
   ctx.fill();
+  ctx.font = "bold 10px monospace";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.fillText("CİHAZ", cursor.px + labelDx, cursor.py - 8);
   ctx.restore();
 }
 
@@ -303,11 +368,17 @@ export function renderLivePlan({
   points = [],
   marks = [],
   supported = null,
+  detections = [],
+  selected = null,
   facing = null,
   positionNote = "",
   magneticNote = "",
   size = LIVE_PLAN_SIZE,
   pad = LIVE_PLAN_PAD,
+  // HARİTANIN ÜSTÜ = ÇEKİM EKSENİ (operatör seçeneği): `scanUpRotation` kanıtı
+  // DIŞARIDAN gelir (panel haritanın çizdiği listeden bir kez hesaplar; 3B
+  // azimut aynı nesneyi okur). Kanıt yoksa dönme/işaret/metin YOK.
+  scanUp = null,
 } = {}) {
   const model = planMapModel({
     cells,
@@ -317,6 +388,8 @@ export function renderLivePlan({
     points,
     marks,
     supported,
+    detections,
+    selected,
     facing,
     width: size,
     height: size,
@@ -325,10 +398,16 @@ export function renderLivePlan({
   // Konum kaynağı reddedildiyse künye sebebi yazar (2B harita boş kalırken
   // "ölçüm yok" demek veriyi yok saymak olurdu).
   if (note) note.textContent = planMapText(model, { positionNote, magneticNote });
+  // ÇEKİM EKSENİ: dönme + işaret kararı TEK yerde (`live/scanUp`). Kanıt yoksa
+  // `active:false` ve `note:""` — hiçbir şey yazılmaz, harita dönmez.
+  const orientation = scanUp?.active === true ? scanUp : NO_SCAN_UP;
   // OPERATÖR KARARI (2026-11-17): cetvel metre gösterir; künye notu (positionNote)
-  // metre gösterimini kapatmaz.
+  // metre gösterimini kapatmaz. Harita döndürüldüyse cetvel "K üstte" DEMEZ
+  // (yalan olurdu); yerine çekim ekseni künyesi yazılır.
   if (ruler) {
-    ruler.textContent = planCompassText(model.compass);
+    ruler.textContent = orientation.active
+      ? orientation.note
+      : planCompassText(model.compass);
   }
   if (!canvas) return model;
   const { width, height } = model.canvas || planCanvasSize(size, pad);
@@ -353,24 +432,77 @@ export function renderLivePlan({
     { gridRes: model.gridRes, scale: valueScale },
   );
   ctx.clearRect(0, 0, width, height);
-  // Taban harita yerleşimin KENDİSİNE çizilir: cetvel payı kadar içeride.
-  ctx.drawImage(base, model.layout.ox, model.layout.oy);
   const { layout } = model;
+  // DÖNME: harita karesinin MERKEZİ etrafında. Hücre görüntüsü de aynı
+  // dönüşümle çizilir; böylece ızgara/imleç/işaret/buluntu aynı yöne bakar.
+  const cx = layout.ox + layout.size / 2;
+  const cy = layout.oy + layout.size / 2;
   ctx.save();
+  // KIRPMA EKRAN KARESİNDE: dönüşümden ÖNCE kurulur, yoksa kırpma bölgesi de
+  // içerikle birlikte döner ve kare "haritanın karesi" olmaktan çıkar.
   ctx.beginPath();
   ctx.rect(layout.ox, layout.oy, layout.size, layout.size);
   ctx.clip();
+  if (orientation.active) {
+    // Dönme + ÖRTME ÖLÇEĞİ karenin MERKEZİ etrafında: 45°'de köşeler boş
+    // kalmasın (ölçek `live/scanUp.scanUpCoverScale`, en çok √2). Ölçek aynı
+    // dönüşümde olduğu için hücre/imleç/iz/işaret/buluntu ok aynı oranda büyür —
+    // konumlar birbirine göre kaymaz.
+    ctx.translate(cx, cy);
+    ctx.rotate(orientation.rotateRad);
+    ctx.scale(orientation.coverScale, orientation.coverScale);
+    ctx.translate(-cx, -cy);
+  }
+  // Taban harita yerleşimin KENDİSİNE çizilir: cetvel payı kadar içeride.
+  ctx.drawImage(base, layout.ox, layout.oy);
   // İşaretler (operatör) → iz → imleç → istikamet oku: ok en üstte durur
   // (ölçülen yön hiçbir katmanın altında kalmasın).
   drawMarks(ctx, model.marks);
   drawTrail(ctx, model.trail);
+  // Buluntular izin ÜSTÜNDE, imlecin altında: cihaz her zaman en üstte.
+  drawDetections(ctx, model.detectionSpots);
   drawCursor(ctx, model.cursor);
   drawFacingArrow(ctx, model.facingArrow);
   ctx.restore();
+  if (orientation.active) {
+    // Döndürülmüş haritada cetvel gülü "K üstte" diyemez: gül çizilmez.
+    // İşaret EKRAN uzayında çizilir (ölçeklenmez): karenin ortasında, sabit
+    // uzunlukta ve dikey durur — eksen zaten dikey hizaya getirilmiştir.
+    drawScanUpMark(ctx, scanUpMark({ layout }));
+    return model;
+  }
   // Cetvel KIRPMA DIŞINDA çizilir: tiks ve ölçek çubuğu harita karesinin
   // dışındaki payda durur, harita içeriğini örtmez.
   drawPlanCompass(ctx, model.compass);
   return model;
+}
+
+/**
+ * ÇİFT UÇLU eksen işareti — iki ucunda ok başı.
+ *
+ * Tek ok, ±180 belirsiz olan ekseni "şu yöne gidildi" diye okuturdu; bu işaret
+ * yalnız EKSENİ gösterir (gidiş ve dönüş aynı hattır).
+ */
+function drawScanUpMark(ctx, mark) {
+  if (!mark) return;
+  const head = 5;
+  ctx.save();
+  ctx.strokeStyle = "rgba(242, 247, 250, 0.55)";
+  ctx.fillStyle = "rgba(242, 247, 250, 0.55)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(mark.x, mark.y1);
+  ctx.lineTo(mark.x, mark.y2);
+  ctx.stroke();
+  for (const [y, dir] of [[mark.y1, 1], [mark.y2, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(mark.x, y);
+    ctx.lineTo(mark.x - head, y + dir * head);
+    ctx.lineTo(mark.x + head, y + dir * head);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 // ── KUTUP (YÖN) GÖRÜNÜMÜ ──

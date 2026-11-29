@@ -14,6 +14,7 @@
 
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { breachSpec, reliefSpec, tunnelCollapseSpec, tunnelDebrisSpec } from "./structureDefects.js";
 
 import { unitVaultShape } from "../viewer/vaultProfile.js";
 import { METAL_CLASS } from "./metalSignature.js";
@@ -72,6 +73,33 @@ export function detectionBodyColor(det) {
   }
   return STRUCTURE_COLORS[det?.type] || 0xffffff;
 }
+
+/**
+ * GÖVDE ÇÖZÜNÜRLÜĞÜ — TEK yer (operatör: "bulunan obje yeterince ayrıntı
+ * içermiyor, 3D çizimi daha yüksek çözünürlüklü olabilir").
+ *
+ * Ölçü DEĞİLDİR: yalnız yüzey/pürüzsüzlük çözünürlüğü. Eski değerler kutuları
+ * 2 bölmeyle, küreleri 16×12'yle, kemer profillerini 24 yayla çiziyordu —
+ * yakın planda köşeler kırık, eğriler çok yüzlü görünüyordu. Bu değerler
+ * ölçülen en/boy/yüksekliği DEĞİŞTİRMEZ (gövde yine ölçülen ayak izine oturur).
+ */
+export const STRUCTURE_DETAIL = Object.freeze({
+  /** Yuvarlatılmış kutu bölmesi (köşe yayı bu sayıyla örülür). */
+  boxSegments: 4,
+  /** Küre (hale) enlem/boylam dilimi. */
+  sphereWidthSegments: 32,
+  sphereHeightSegments: 24,
+  /** Taban yayı dilimi (bağımsız kırmızı halkası). */
+  ringSegments: 28,
+  /** Küp/pithos döner profili. */
+  latheSegments: 48,
+  /** Tünel D-kemer profili yayı. */
+  vaultCurveSegments: 48,
+  /** Tünel gövdesi boyunca kesit aralığı (m) — küçük = daha pürüzsüz eğri. */
+  vaultStepM: 0.75,
+  /** Octahedron/ikosahedron alt bölme kademesi. */
+  polyDetail: 2,
+});
 
 /** Türe göre GÖSTERİM yüksekliği (m) — ölçüm değil. */
 export const NOMINAL_HEIGHT_M = {
@@ -134,36 +162,74 @@ function span(value, fallback = 1.2) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-/** Tünel koridor çerçevesi: uçlar varsa onlar, yoksa ölçülen boy. */
+/**
+ * Tünel koridor çerçevesi: uçlar YÖN/merkez verir, ÖLÇÜLEN BOY uzunluğu verir.
+ *
+ * Kök neden (0.4.660, gerçek kayıtta ölçüldü): tespitin `lengthM`si kümenin
+ * hücre MERKEZLERİ aralığı + BİR HÜCRE ADIMIDIR (`structureTiers`:
+ * `spanYm + cellStepL`); `x0..z1` uçları ise yalnız hücre merkezleridir. Gövde
+ * uçlara oturtulunca ölçülen ayak izi bir hücre adımı KISA çiziliyordu
+ * (1,78 m gövde · 2,22 m ayak izi). Uzunluk artık ölçülen boydur; uçlar yönü
+ * ve merkezi verir — ölçü esnetilmez, eksik çizim düzeltilir.
+ */
 export function tunnelFrame({ x0, z0, x1, z1, widthM, lengthM }) {
   const finite = [x0, z0, x1, z1].every((v) => Number.isFinite(Number(v)));
+  const measured = Number(lengthM) > 0 ? Number(lengthM) : null;
   if (finite) {
     const dx = Number(x1) - Number(x0);
     const dz = Number(z1) - Number(z0);
-    const len = Math.hypot(dx, dz);
+    const segment = Math.hypot(dx, dz);
     return {
-      ax: Number(x0),
-      az: Number(z0),
-      len: Math.max(len, 0.45),
+      cx: (Number(x0) + Number(x1)) / 2,
+      cz: (Number(z0) + Number(z1)) / 2,
+      len: Math.max(measured ?? segment, 0.45),
+      segmentLen: segment,
       angle: Math.atan2(dz, dx),
       fromSegment: true,
     };
   }
-  const len = Math.max(span(lengthM, span(widthM, 1.2) * 2), 0.45);
-  return { ax: 0, az: 0, len, angle: 0, fromSegment: false };
+  const len = Math.max(measured ?? span(lengthM, span(widthM, 1.2) * 2), 0.45);
+  return { cx: 0, cz: 0, len, segmentLen: null, angle: 0, fromSegment: false };
 }
 
-/** Tünel: D-kemer gövdesi (taban düz) — ölçülen genişlik ve uzunlukla. */
+/**
+ * Tünel: D-kemer gövdesi (taban düz) — ölçülen genişlik ve uzunlukla.
+ *
+ * EKSEN-FARKINDA ÖLÇÜ (0.4.660): `widthM`/`lengthM` EKSEN yayılımlarıdır (X ve
+ * Z). Tünelde BOY koridor ekseni boyunca olan yayılımdır, KESİT ise dik olan.
+ * Eskiden kesit hep `widthM`, boy hep `lengthM` sayılıyordu: yatay tünelde
+ * ikisi ters düşüyor, gövde ölçülen ayak izinden farklı (kesiti boy kadar,
+ * boyu kesit kadar) çiziliyordu.
+ */
 export function buildTunnelVault({ widthM, lengthM, heightM, x0, z0, x1, z1, material }) {
-  const w = span(widthM, 2);
-  const frame = tunnelFrame({ x0, z0, x1, z1, widthM: w, lengthM });
-  const { heightM: h } = nominalHeightFor("tunnel", { heightM, widthM: w, lengthM });
+  const finite = [x0, z0, x1, z1].every((v) => Number.isFinite(Number(v)));
+  const horizontal = finite
+    ? Math.abs(Number(x1) - Number(x0)) >= Math.abs(Number(z1) - Number(z0))
+    : true;
+  let alongM = lengthM;
+  let crossM = widthM;
+  if (finite) {
+    alongM = horizontal ? widthM : lengthM;
+    crossM = horizontal ? lengthM : widthM;
+  } else {
+    // Uç yoksa eksen bilinmiyor: uzun ölçü koridor boyu, kısa ölçü kesittir
+    // (eski davranış `lengthM`yi boy sayıyordu; 8 × 4 bir alanda ters düşerdi).
+    const a = Number(widthM);
+    const b = Number(lengthM);
+    if (Number.isFinite(a) && a > 0 && Number.isFinite(b) && b > 0) {
+      alongM = Math.max(a, b);
+      crossM = Math.min(a, b);
+    }
+  }
+  const w = span(crossM, 2);
+  const frame = tunnelFrame({ x0, z0, x1, z1, widthM: w, lengthM: alongM });
+  const { heightM: h } = nominalHeightFor("tunnel", { heightM, widthM: w, lengthM: alongM });
   const shape = unitVaultShape(w / 2, h);
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: frame.len,
     bevelEnabled: false,
-    curveSegments: 24,
-    steps: Math.max(1, Math.floor(frame.len / 1.5)),
+    curveSegments: STRUCTURE_DETAIL.vaultCurveSegments,
+    steps: Math.max(1, Math.floor(frame.len / STRUCTURE_DETAIL.vaultStepM)),
   });
   geo.translate(0, 0, -frame.len / 2);
 
@@ -183,53 +249,155 @@ export function buildTunnelVault({ widthM, lengthM, heightM, x0, z0, x1, z1, mat
   edge.position.y = -h / 2;
   group.add(edge);
 
-  group.position.set(frame.ax + Math.cos(frame.angle) * frame.len * 0.5, 0, frame.az + Math.sin(frame.angle) * frame.len * 0.5);
+  // TÜNEL İÇİ DÖKÜNTÜ (yapısal bozulma): moloz parçaları tabanda, ölçülen
+  // uzunluk boyunca deterministik yerleşir (`structureDefects.tunnelDebrisSpec`).
+  // Ayak izi BÜYÜMEZ: parçalar kemerin içinde kalır.
+  const debris = tunnelDebrisSpec({ widthM: w, lengthM: frame.len, heightM: h });
+  if (debris?.length) {
+    const base = material?.color ? new THREE.Color(material.color) : new THREE.Color(0x4ec0d4);
+    const debrisMat = new THREE.MeshBasicMaterial({
+      color: base.clone().multiplyScalar(0.45),
+      transparent: true,
+      opacity: 0.85,
+    });
+    for (const piece of debris) {
+      const chunk = new THREE.Mesh(new THREE.IcosahedronGeometry(piece.r, 1), debrisMat);
+      chunk.position.set(piece.side, -h / 2 + piece.r * 0.9, piece.along * frame.len);
+      chunk.rotation.y = piece.along * 3;
+      chunk.userData.debris = true;
+      group.add(chunk);
+    }
+  }
+
+  // TAVAN GÖÇÜĞÜ: kemerin iç yüzeyine oturan koyu oyuklar (yapı bozulması).
+  // Tepe ÖLÇÜLEN yüksekliği aşmaz (merkez `h/2 − r`).
+  for (const patch of tunnelCollapseSpec({ widthM: w, lengthM: frame.len, heightM: h }) || []) {
+    const hole = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(patch.r, 1),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0x0b1418),
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+      }),
+    );
+    hole.position.set(0, h / 2 - patch.r, patch.along * frame.len);
+    hole.scale.set(1, 0.6, 1.25);
+    hole.userData.relief = "collapse";
+    group.add(hole);
+  }
+
+  // MERKEZ uçların ortasıdır: ölçülen boy uçların iki yanına eşit taşar
+  // (uçlardan tek yana büyütmek gövdeyi ayak izinden kaydırırdı).
+  group.position.set(frame.cx, 0, frame.cz);
   // Extrude +Z boyunca gider; segment yönüne çevirmek için Y ekseni
   // döndürmesi π/2 − açıdır (+Z → (sin θ, 0, cos θ)).
   group.rotation.y = Math.PI / 2 - frame.angle;
-  group.userData.vault = { widthM: w, heightM: h, lengthM: frame.len, fromSegment: frame.fromSegment };
+  group.userData.vault = {
+    widthM: w,
+    heightM: h,
+    lengthM: frame.len,
+    segmentLengthM: frame.segmentLen,
+    fromSegment: frame.fromSegment,
+  };
   return group;
 }
 
-/** Mezar: alçak, yuvarlatılmış dikdörtgen çukur + kapak çizgisi. */
+/**
+ * Yüzey kusurlarını gövdeye ekle (girinti + çıkıntı).
+ *
+ * Konumlar `structureDefects.reliefSpec`ten gelir (deterministik, ölçüden
+ * türetilmiş); burada ikinci bir kusur kuralı YOK. Çekirdek gövde `shrinkM`
+ * kadar küçültülmüş olduğu için çıkıntılar ölçülen zarfı AŞMAZ.
+ */
+function applyRelief(group, relief, material) {
+  if (!relief) return 0;
+  let added = 0;
+  for (const bump of relief.bumps) {
+    const mesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(bump.r, 1),
+      material,
+    );
+    mesh.position.set(bump.x, bump.y, bump.z);
+    mesh.userData.relief = "bump";
+    group.add(mesh);
+    added += 1;
+  }
+  // Girinti: gövde içine gömülü koyu oyuk — okunur "delik", ölçü değişmez.
+  const base = material?.color ? new THREE.Color(material.color) : new THREE.Color(0x8899aa);
+  const dentMat = new THREE.MeshBasicMaterial({
+    color: base.clone().multiplyScalar(0.35),
+    transparent: true,
+    opacity: Math.min(0.85, (material?.opacity ?? 0.6) + 0.2),
+    depthWrite: false,
+  });
+  for (const dent of relief.dents) {
+    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(dent.r, 1), dentMat);
+    mesh.position.set(dent.x, dent.y, dent.z);
+    mesh.userData.relief = "dent";
+    group.add(mesh);
+    added += 1;
+  }
+  return added;
+}
+
+/** Mezar: alçak, yuvarlatılmış dikdörtgen çukur + kapak çizgisi + yüzey kusurları. */
 function buildGrave({ widthM, lengthM, heightM, material }) {
   const w = span(widthM, 2);
   const l = span(lengthM, 0.7);
   const { heightM: h } = nominalHeightFor("grave", { heightM, widthM: w, lengthM: l });
+  const relief = reliefSpec({ shape: "grave", widthM: w, lengthM: l, heightM: h });
+  const s = relief?.shrinkM ?? 0;
+  const cw = Math.max(w - 2 * s, w * 0.5);
+  const cl = Math.max(l - 2 * s, l * 0.5);
+  const ch = Math.max(h - 2 * s, h * 0.5);
   const group = new THREE.Group();
-  const body = new THREE.Mesh(new RoundedBoxGeometry(w, h, l, 2, Math.min(0.08, h * 0.3)), material);
+  const body = new THREE.Mesh(
+    new RoundedBoxGeometry(cw, ch, cl, STRUCTURE_DETAIL.boxSegments, Math.min(0.08, ch * 0.3, cw * 0.5, cl * 0.5)),
+    material,
+  );
   group.add(body);
   // Kapak çizgisi: mezarı "kutu"dan ayıran tek çizgi (dekoratif ışık yok).
   const seam = new THREE.Mesh(
-    new THREE.BoxGeometry(w * 0.94, 0.02, l * 0.94),
+    new THREE.BoxGeometry(cw * 0.94, 0.02, cl * 0.94),
     new THREE.MeshBasicMaterial({
       color: material?.color ?? 0xffffff,
       transparent: true,
       opacity: 0.35,
     }),
   );
-  seam.position.y = h * 0.5;
+  seam.position.y = ch * 0.5;
   group.add(seam);
+  applyRelief(group, relief, material);
   return group;
 }
 
-/** Sandık: yuvarlatılmış kutu + iki kuşak çizgisi. */
+/** Sandık: yuvarlatılmış kutu + iki kuşak çizgisi + yüzey kusurları. */
 function buildChest({ widthM, lengthM, heightM, material }) {
   const w = span(widthM, 1);
   const l = span(lengthM, 0.5);
   const { heightM: h } = nominalHeightFor("chest", { heightM, widthM: w, lengthM: l });
+  const relief = reliefSpec({ shape: "chest", widthM: w, lengthM: l, heightM: h });
+  const s = relief?.shrinkM ?? 0;
+  const cw = Math.max(w - 2 * s, w * 0.5);
+  const cl = Math.max(l - 2 * s, l * 0.5);
+  const ch = Math.max(h - 2 * s, h * 0.5);
   const group = new THREE.Group();
-  group.add(new THREE.Mesh(new RoundedBoxGeometry(w, h, l, 2, Math.min(0.05, h * 0.25)), material));
+  group.add(new THREE.Mesh(
+    new RoundedBoxGeometry(cw, ch, cl, STRUCTURE_DETAIL.boxSegments, Math.min(0.05, ch * 0.25, cw * 0.5, cl * 0.5)),
+    material,
+  ));
   const bandMat = new THREE.MeshBasicMaterial({
     color: material?.color ?? 0xffffff,
     transparent: true,
     opacity: 0.4,
   });
   for (const t of [-0.28, 0.28]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(w * 0.06, h * 1.01, l * 0.98), bandMat);
-    band.position.x = w * t;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.06, ch * 1.01, cl * 0.98), bandMat);
+    band.position.x = cw * t;
     group.add(band);
   }
+  applyRelief(group, relief, material);
   return group;
 }
 
@@ -246,37 +414,84 @@ function buildJar({ widthM, lengthM, heightM, material }) {
   profile.push(new THREE.Vector2(radius * 0.92, h * 0.68));
   profile.push(new THREE.Vector2(radius * 0.55, h * 0.84));
   profile.push(new THREE.Vector2(radius * 0.42, h)); // ağız
-  const geo = new THREE.LatheGeometry(profile, 20);
+  const geo = new THREE.LatheGeometry(profile, STRUCTURE_DETAIL.latheSegments);
   geo.translate(0, -h / 2, 0);
   const group = new THREE.Group();
   group.add(new THREE.Mesh(geo, material));
   return group;
 }
 
-/** Oda-mezar: duvarlar + taban (üstü açık) — ölçülen ayak izi kadar. */
+/**
+ * Oda-mezar: duvarlar + taban (üstü açık), bir duvarda YAPISAL BOZULMA.
+ *
+ * Delik (açıklık) `structureDefects.breachSpec`ten gelir: duvar iki parçaya
+ * ayrılır, üstünde lento kalır ve ağızda moloz durur — "içindeki boşluk/delik
+ * yapısal bozulma gibi" okunur. Duvar uçları ve dolayısıyla ÖLÇÜLEN ayak izi
+ * DEĞİŞMEZ; açıklığın yeri/boyu deterministik gösterim oranıdır.
+ */
 function buildTombRoom({ widthM, lengthM, heightM, material }) {
   const w = span(widthM, 3);
   const l = span(lengthM, 3);
   const { heightM: h } = nominalHeightFor("tombRoom", { heightM, widthM: w, lengthM: l });
   const wall = Math.min(0.18, Math.max(0.08, Math.min(w, l) * 0.05));
   const group = new THREE.Group();
+  const breach = breachSpec({ shape: "tombRoom", widthM: w, lengthM: l, heightM: h });
+  // Duvar tanımları: uzun eksen boyunca uçtan uca; `along` = X mi Z mi.
   const walls = [
-    { geo: new THREE.BoxGeometry(w, h, wall), x: 0, z: -l / 2 + wall / 2 },
-    { geo: new THREE.BoxGeometry(w, h, wall), x: 0, z: l / 2 - wall / 2 },
-    { geo: new THREE.BoxGeometry(wall, h, l), x: -w / 2 + wall / 2, z: 0 },
-    { geo: new THREE.BoxGeometry(wall, h, l), x: w / 2 - wall / 2, z: 0 },
+    { id: "north", along: "x", span: w, x: 0, z: -l / 2 + wall / 2 },
+    { id: "south", along: "x", span: w, x: 0, z: l / 2 - wall / 2 },
+    { id: "west", along: "z", span: l, x: -w / 2 + wall / 2, z: 0 },
+    { id: "east", along: "z", span: l, x: w / 2 - wall / 2, z: 0 },
   ];
+  const addPiece = (along, len, at, y, height, x, z) => {
+    if (!(len > 0.001) || !(height > 0.001)) return;
+    const geo = along === "x"
+      ? new THREE.BoxGeometry(len, height, wall)
+      : new THREE.BoxGeometry(wall, height, len);
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.position.set(along === "x" ? at : x, y, along === "x" ? z : at);
+    group.add(mesh);
+  };
+  for (const spec of walls) {
+    const hit = breach && breach.wall === spec.id ? breach : null;
+    if (!hit) {
+      addPiece(spec.along, spec.span, 0, 0, h, spec.x, spec.z);
+      continue;
+    }
+    // Duvar iki yana ayrılır; açıklık tabandan `hit.height`e kadar boş kalır.
+    const half = spec.span / 2;
+    const leftLen = Math.max(0, hit.from + half);
+    const rightLen = Math.max(0, half - hit.to);
+    addPiece(spec.along, leftLen, -half + leftLen / 2, 0, h, spec.x, spec.z);
+    addPiece(spec.along, rightLen, half - rightLen / 2, 0, h, spec.x, spec.z);
+    const openingLen = Math.max(0, hit.to - hit.from);
+    const lintelH = Math.max(0, h - hit.height);
+    addPiece(spec.along, openingLen, (hit.from + hit.to) / 2, -h / 2 + hit.height + lintelH / 2, lintelH, spec.x, spec.z);
+    // Moloz: açıklığın ağzında, tabanın hemen üstünde (ölçünün dışına çıkmaz).
+    const rubbleMat = new THREE.MeshBasicMaterial({
+      color: material?.color ?? 0x8899aa,
+      transparent: true,
+      opacity: Math.min(0.9, (material?.opacity ?? 0.6) + 0.15),
+    });
+    const chunk = Math.min(0.22, Math.max(0.05, Math.min(w, l) * 0.05));
+    for (let i = 0; i < 3; i += 1) {
+      const at = (hit.from + (hit.to - hit.from) * (0.25 + i * 0.25)) * 0.85;
+      const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(chunk * (0.7 + i * 0.12), 0), rubbleMat);
+      const inward = spec.id === "north" ? wall * 1.6 : spec.id === "south" ? -wall * 1.6 : 0;
+      const sideward = spec.id === "west" ? wall * 1.6 : spec.id === "east" ? -wall * 1.6 : 0;
+      if (spec.along === "x") mesh.position.set(at, -h / 2 + chunk * 0.8, spec.z + inward);
+      else mesh.position.set(spec.x + sideward, -h / 2 + chunk * 0.8, at);
+      mesh.userData.rubble = true;
+      group.add(mesh);
+    }
+  }
   // ÇAPA = GÖVDENİN MERKEZİ (2026-11-17): duvarlar `−h/2`de dururken odanın
   // TAMAMI çapanın altında kalıyordu (aşağı sarkan gövde). Diğer tüm biçimler
   // gibi merkezlenir → çapadan en fazla h/2 aşağı iner; ölçü değişmez.
-  for (const spec of walls) {
-    const mesh = new THREE.Mesh(spec.geo, material);
-    mesh.position.set(spec.x, 0, spec.z);
-    group.add(mesh);
-  }
   const floor = new THREE.Mesh(new THREE.BoxGeometry(w, wall, l), material);
   floor.position.y = -h / 2 + wall / 2;
   group.add(floor);
+  group.userData.breach = breach;
   return group;
 }
 
@@ -304,7 +519,7 @@ function buildMetal({ widthM, lengthM, heightM, material, metalClass, metalSprea
     // Tel kabuk: birim ikosahedron ÖLÇÜLEN kutuya (w × h × l) oturtulur —
     // köşe noktaları eksenlere tam değmediği için sabit yarıçap bbox'ı
     // küçültürdü; ölçü kendi geometrisinden ölçeklenir (uydurma esnetme yok).
-    const unit = new THREE.IcosahedronGeometry(1, 1);
+    const unit = new THREE.IcosahedronGeometry(1, STRUCTURE_DETAIL.polyDetail);
     unit.computeBoundingBox();
     const u = unit.boundingBox.getSize(new THREE.Vector3());
     const shell = new THREE.Mesh(
@@ -329,7 +544,7 @@ function buildMetal({ widthM, lengthM, heightM, material, metalClass, metalSprea
         new THREE.RingGeometry(
           ringR * 0.86,
           ringR,
-          10,
+          STRUCTURE_DETAIL.ringSegments,
           1,
           (i * Math.PI * 2) / arcs + 0.18,
           (Math.PI * 2) / arcs - 0.36,
@@ -347,14 +562,14 @@ function buildMetal({ widthM, lengthM, heightM, material, metalClass, metalSprea
 
   if (metalClass === METAL_CLASS.PRECIOUS) {
     // Keskin, yönlü gövde: yayılımın yokluğunu şekil de anlatır.
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(Math.max(r, 0.12), 0), material);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(Math.max(r, 0.12), STRUCTURE_DETAIL.polyDetail), material);
     core.scale.set(1, h / Math.max(r * 2, 0.01), 1);
     group.add(core);
     return group;
   }
 
   if (metalClass === METAL_CLASS.OXIDIZED) {
-    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(Math.max(r * 0.75, 0.1), 1), material);
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(Math.max(r * 0.75, 0.1), STRUCTURE_DETAIL.polyDetail), material);
     group.add(core);
     // Hale: ÖLÇÜLEN yayılım oranıyla büyür (uydurma sabit yarıçap yok).
     const spread = Number.isFinite(Number(metalSpread)) ? Math.max(0, Number(metalSpread)) : 1;
@@ -366,13 +581,16 @@ function buildMetal({ widthM, lengthM, heightM, material, metalClass, metalSprea
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const halo = new THREE.Mesh(new THREE.SphereGeometry(haloR, 16, 12), haloMat);
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(haloR, STRUCTURE_DETAIL.sphereWidthSegments, STRUCTURE_DETAIL.sphereHeightSegments),
+      haloMat,
+    );
     halo.scale.set(1, Math.max(0.35, h / (haloR * 2)), 1);
     group.add(halo);
     return group;
   }
 
-  const core = new THREE.Mesh(new RoundedBoxGeometry(w, h, l, 2, 0.05), material);
+  const core = new THREE.Mesh(new RoundedBoxGeometry(w, h, l, STRUCTURE_DETAIL.boxSegments, 0.05), material);
   group.add(core);
   return group;
 }
@@ -412,12 +630,25 @@ export function buildStructureMesh({
     const w = span(widthM, 1.2);
     const l = span(lengthM, w);
     const h = nominalHeightFor("unknown", dims).heightM;
-    object = new THREE.Mesh(new RoundedBoxGeometry(w, h, l, 2, 0.04), mat);
+    // Bilinmeyen tür: ölçülen kutu + yüzey kusurları (girinti/çıkıntı).
+    const relief = reliefSpec({ shape: "unknown", widthM: w, lengthM: l, heightM: h });
+    const s = relief?.shrinkM ?? 0;
+    const cw = Math.max(w - 2 * s, w * 0.5);
+    const cl = Math.max(l - 2 * s, l * 0.5);
+    const ch = Math.max(h - 2 * s, h * 0.5);
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(
+      new RoundedBoxGeometry(cw, ch, cl, STRUCTURE_DETAIL.boxSegments, Math.min(0.04, cw * 0.5, cl * 0.5, ch * 0.5)),
+      mat,
+    ));
+    applyRelief(group, relief, mat);
+    object = group;
   }
   const height = nominalHeightFor(shape === "tunnel" ? "tunnel" : shape, dims);
   object.userData = {
     ...(object.userData || {}),
     shape,
+    heightM: height.heightM,
     heightMeasured: height.measured,
     independent: independent === true,
   };

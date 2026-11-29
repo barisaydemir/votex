@@ -17,6 +17,8 @@ import { FRAME_FALLBACK_M } from "../../hybrid/frameScale.js";
 import { buildDataGrid } from "../../hybrid/dataGrid.js";
 import { LOW_FIELD_RGB } from "../../hybrid/lowField.js";
 import { createRecording, recordingSlice } from "../liveRecording.js";
+import { scanUpRotation } from "../scanUp.js";
+import { releaseScanUp } from "../liveSurface.js";
 import {
   clearHybridStage,
   flushFrames,
@@ -216,6 +218,38 @@ describe("drawSurface", () => {
       source: "measured",
     });
     expect(camera.position.equals(afterFirst)).toBe(true);
+  });
+
+  it("tuval ORANI değişince kadraj tazelenir (harita kırpılmaz)", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(6, 6)], frame: { widthM: 7, lengthM: 7 }, source: "measured" });
+    expect(surface.framedAspect).toBeCloseTo(camera.aspect, 3);
+    flushFrames(4, performance.now() + 5000);
+    // Pencere AYNI kalır, yalnız panel daralır (mini kart açıldı / pencere yeniden boyutlandı).
+    camera.aspect = 0.62;
+    camera.updateProjectionMatrix();
+    const out = drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(6, 6)],
+      frame: { widthM: 7, lengthM: 7 },
+      source: "measured",
+    });
+    expect(out.reframed).toBe(true);
+    expect(surface.framedAspect).toBeCloseTo(0.62, 3);
+    // Geniş orana DÖNÜŞ de tazeler (tek yönlü kilit yok).
+    camera.aspect = 1.78;
+    camera.updateProjectionMatrix();
+    const back = drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(6, 6)],
+      frame: { widthM: 7, lengthM: 7 },
+      source: "measured",
+    });
+    expect(back.reframed).toBe(true);
   });
 
   it("İLK kadraj yükselişi İÇERİKTEN türetilir, büyüme o yönü korur", () => {
@@ -548,6 +582,159 @@ describe("refitSurface", () => {
 
   it("sahne yoksa false döner (uydurma kadraj yok)", () => {
     expect(refitSurface({ surface: emptySurface(), stage: null })).toBe(false);
+  });
+});
+
+describe("HARİTA ÜSTÜ = ÇEKİM EKSENİ (3B azimut)", () => {
+  /** Yatay yürüyüş (D–B ekseni): 12 adım, y sabit. */
+  const walk = (n = 12) => Array.from({ length: n }, (_, index) => point(index * 0.5, 0));
+  const directionOf = (camera, controls) => camera.position.clone()
+    .sub(controls.target)
+    .normalize();
+
+  it("seçenek açıkken kamera eksene (ters tarafına) kurulur, yükseliş korunur", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const before = directionOf(camera, controls);
+    drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: walk(),
+      frame: { widthM: 10, lengthM: 4 },
+      source: "measured",
+      scanUp: true,
+      // KANIT panelden: haritanın çizdiği liste (burada aynı liste verilir).
+      scanUpEvidence: scanUpRotation(walk(), { enabled: true }),
+    });
+    flushFrames(4, performance.now() + 5000);
+    const after = directionOf(camera, controls);
+    // Yatay gidiş (0°) → kamera −x tarafında, eksen ekranda dikey.
+    expect(after.x).toBeLessThan(-0.5);
+    expect(Math.abs(after.z)).toBeLessThan(0.05);
+    // Yükseliş KORUNDU: dikey bileşen sıfıra düşmedi (yan görünüm ezilmedi).
+    expect(after.y).toBeGreaterThan(0.1);
+    expect(before.y).toBeGreaterThan(0.1);
+  });
+
+  it("azimut KANITTAN gelir: çizilen liste başka olsa bile verilen eksen uygulanır", () => {
+    // 2B harita manyetik yola düşüp başka liste çizse bile eksen TEK nesneden
+    // gelir; 3B ikinci kez hesaplasaydı köşegen yürüyüşe dönerdi.
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const diagonal = Array.from({ length: 12 }, (_, index) => point(index * 0.5, index * 0.5));
+    drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: diagonal,
+      frame: { widthM: 8, lengthM: 8 },
+      source: "measured",
+      scanUp: true,
+      scanUpEvidence: scanUpRotation(walk(), { enabled: true }),
+    });
+    flushFrames(4, performance.now() + 5000);
+    const after = directionOf(camera, controls);
+    expect(after.x).toBeLessThan(-0.5);
+    expect(Math.abs(after.z)).toBeLessThan(0.05);
+  });
+
+  it("seçenek KAPANINCA kamera ÖNCEKİ yöne döner, açıkken kamera eksende kalır", () => {
+    // Kural: 2B harita kapanınca kendi çerçevesine döner; 3B de açılmadan
+    // önceki (ÖLÇÜLÜP saklanan) yöne döner — iki görünüm aynı çerçeveyi anlatır.
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    const first = drawSurface({
+      surface,
+      stage,
+      points: walk(),
+      frame: { widthM: 10, lengthM: 4 },
+      source: "measured",
+    });
+    flushFrames(4, performance.now() + 5000);
+    const previous = directionOf(camera, controls);
+    // Açık: eksene kurulur (yatay yürüyüş → kamera −x'te).
+    const evidence = scanUpRotation(walk(), { enabled: true });
+    expect(refitSurface({ surface, stage, scanUp: true, scanUpEvidence: evidence })).toBe(true);
+    const onAxis = directionOf(camera, controls);
+    expect(onAxis.x).toBeLessThan(-0.5);
+    expect(Math.abs(onAxis.z)).toBeLessThan(0.05);
+    // Kapat: ÖNCEKİ yön geri gelir.
+    expect(releaseScanUp({ surface, stage })).toBe(true);
+    const restored = directionOf(camera, controls);
+    expect(restored.x).toBeCloseTo(previous.x, 6);
+    expect(restored.y).toBeCloseTo(previous.y, 6);
+    expect(restored.z).toBeCloseTo(previous.z, 6);
+    // Kayıt tüketildi: ikinci kapatma hiçbir şey yazmaz.
+    expect(releaseScanUp({ surface, stage })).toBe(false);
+    expect(first.reframed).toBe(true);
+  });
+
+  it("kanıt hiç uygulanmadıysa kapatmak kameraya dokunmaz (uydurma yön yok)", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(1, 0)],
+      frame: { widthM: 7, lengthM: 3 },
+      source: "measured",
+    });
+    flushFrames(4, performance.now() + 5000);
+    const position = camera.position.clone();
+    // Eksen kadrajı hiç kurulmadı → kayıt yok → `false`, kamera aynı.
+    expect(releaseScanUp({ surface, stage })).toBe(false);
+    expect(camera.position.distanceTo(position)).toBeLessThan(1e-9);
+  });
+
+  it("operatör açıkken ELLE döndürdüyse kapatmak onun yönünü EZMEZ", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({
+      surface,
+      stage,
+      points: walk(),
+      frame: { widthM: 10, lengthM: 4 },
+      source: "measured",
+    });
+    flushFrames(4, performance.now() + 5000);
+    const evidence = scanUpRotation(walk(), { enabled: true });
+    refitSurface({ surface, stage, scanUp: true, scanUpEvidence: evidence });
+    // Operatör sahneyi ellesin: kamera kendi kurduğumuz yönden ayrıldı.
+    camera.position.set(controls.target.x, 8, controls.target.z + 6);
+    camera.lookAt(controls.target);
+    const manual = directionOf(camera, controls);
+    expect(releaseScanUp({ surface, stage })).toBe(false);
+    const after = directionOf(camera, controls);
+    expect(after.x).toBeCloseTo(manual.x, 6);
+    expect(after.y).toBeCloseTo(manual.y, 6);
+    expect(after.z).toBeCloseTo(manual.z, 6);
+  });
+
+  it("kanıt yoksa 3B KENDİ ÇERÇEVESİNDE kalır (kamera kıpırdamaz)", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: [point(0, 0), point(1, 0)],
+      frame: { widthM: 7, lengthM: 3 },
+      source: "measured",
+    });
+    flushFrames(4, performance.now() + 5000);
+    const position = camera.position.clone();
+    const before = directionOf(camera, controls);
+    // Üç nokta: eksen kanıtı yok → `false`, kamera pozu DEĞİŞMEZ.
+    const thin = [point(0, 0), point(1, 0), point(2, 0)];
+    expect(refitSurface({
+      surface,
+      stage: { scene, camera, controls },
+      scanUp: true,
+      scanUpEvidence: scanUpRotation(thin, { enabled: true }),
+    })).toBe(false);
+    expect(camera.position.distanceTo(position)).toBeLessThan(1e-9);
+    expect(directionOf(camera, controls).equals(before)).toBe(true);
   });
 });
 

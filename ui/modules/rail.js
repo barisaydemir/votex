@@ -8,6 +8,7 @@
  *   tools   → ARAÇLAR (analiz, rapor, dışa aktarma, ölçüm)
  *   hybrid  → HİBRİT analiz (image + csv)
  *   live    → CANLI 3D (cihaz akışı + kayıt/oynatma; ağır analiz yapmaz)
+ *   recording → KAYIT ANALİZİ (tek çekim, tek analiz: çiz/aday/ele)
  *   sys     → SİSTEM (lisans, DTA/VPE, arşiv, güncelleme)
  *
  * Davranış:
@@ -46,6 +47,7 @@ import {
 import { applyIntelGroups } from "../app/intelPanels.js";
 import { readUiMemory, rememberModule, resolveStartModule } from "../app/uiMemory.js";
 import { ANALYTICS_EVENTS, trackEvent } from "../app/analytics.js";
+import { syncStagePaneTab } from "../ui/stageLayout.js";
 
 // Tüm modüllerin sözlüğü ve her modülün gösterdiği üst içerik, modül
 // sahipliğinin TEK kaynağından gelir (ui/app/appMode.js → MODULE_REGISTRY).
@@ -79,6 +81,10 @@ const LAZY_LOADERS = {
   live: async (current = () => true) => {
     const { bindLivePanel } = await import("../live/livePanel.js");
     if (current()) bindLivePanel();
+  },
+  recording: async (current = () => true) => {
+    const { bindRecordingPanel } = await import("../recording/recordingPanel.js");
+    if (current()) bindRecordingPanel();
   },
   // RADAR sekmesi TEK kayıt/oynatma panelini paylaşır: aynı bağlayıcı koşar
   // (ikinci bir dinleyici/ID yok), böylece kayıt düğmeleri burada da çalışır.
@@ -259,6 +265,40 @@ export async function setModule(name) {
   active = name;
   const epoch = ++_moduleEpoch;
   const current = () => epoch === _moduleEpoch && active === name;
+
+  // MODÜL DAMGASI HEMEN: `await`den ÖNCE yazılır. Gecikirse aynı sekmeye
+  // yapılan ikinci çağrı (hızlı çift tıklama/ölçüm aracı) yeni nesil açar ve
+  // ilk çağrının lazy bağlaması `current()` kapısında düşer — panel bir daha
+  // bağlanmaz (0.4.713'te ölçüldü: KAYIT ANALİZİ listesi boş kaldı).
+  const switched = document.body.dataset.module !== name;
+  document.body.dataset.module = name;
+  applyScreen();
+
+  // HUD KAPANIŞI — TEK YOL. HUD (pusula + derinlik cetveli + ray üzerindeki
+  // "şimdi" kutusu) çizilen 3B çıktının parçasıdır: sekme değişince kapanır.
+  // Kapatılmazsa yeni sekmede eski modülün ölçeği "hâlâ buradayım" gibi okunur
+  // (0.4.713'te gerçek uygulamada ölçüldü: CANLI 3B → GÖRÜNTÜ/ARAÇLAR ve
+  // HİBRİT → GÖRÜNTÜ geçişlerinde görünür kalıyordu). Sekmeye giren modül
+  // kendi HUD'unu kendi durumundan geri kurar (KAYIT ANALİZİ redraw, 3D RADAR
+  // açılış, GÖRÜNTÜ yüzeyi) — bu yüzden gizleme tek yerde ve KOŞULSUZdur;
+  // modül dalları kendi gizleme kopyasını YAZMAZ.
+  if (switched) {
+    try {
+      const { hideStageDepthFocus } = await import("../ui/stageDepthFocus.js");
+      // HOVER de sekmenin çıktısıdır: imleç kıpırdamadan sekme değişirse çip
+      // eski sekmenin gövdesini gösteriyordu (ölçüldü: pointerleave ateşlenmez).
+      // Bırakma tek yerde — paneller kendi kopyasını yazmaz.
+      const { releaseLiveBodyPickHover } = await import("../live/liveBodyPick.js");
+      // Sekme bu chunk çözülürken yine değiştiyse karar YENİ çağrınındır.
+      if (current()) {
+        hideStageDepthFocus();
+        releaseLiveBodyPickHover();
+      }
+    } catch (e) {
+      console.warn("[Rail] HUD kapanışı:", e);
+    }
+  }
+
   // Son seçilen sekme oturumlar arası hatırlanır (arayüz belleği TEK kaynak:
   // ui/app/uiMemory.js). Sekmeyi değiştiren tek yol burasıdır.
   rememberModule(name);
@@ -272,8 +312,8 @@ export async function setModule(name) {
     b.setAttribute("aria-selected", selected ? "true" : "false");
   });
 
-  document.body.dataset.module = name;
-  applyScreen();
+  // SOL/SAĞ/DTA düzeni sekme başına hatırlanır: yeni sekmenin kendi düzenini uygula.
+  syncStagePaneTab();
   heartbeatSet(`${MODULES[name].label} · ${MODULES[name].note}`);
 
   // HİBRİT'ten çıkınca birleşik analiz sahnesini tamamen kaldır (gizlemek yerine).
@@ -311,6 +351,19 @@ export async function setModule(name) {
       if (clearLiveScene(state.scene)) console.log("[Rail] CANLI 3D sahnesi temizlendi");
     } catch (e) {
       console.warn("[Rail] CANLI 3D sahne temizliği:", e);
+    }
+  }
+
+  // KAYIT ANALİZİ kendi 3B çıktısını (ölçülen yüzey + gövdeler + cihaz izi)
+  // ortak sahnede tutar; sekmeden çıkınca kaldırılır — canlı/hibrit sahnesine
+  // karışmaz. Geri dönüşte panel ELDEKİ sonuçtan yeniden çizer (analiz
+  // tekrar koşmaz) — bu yüzden temizlik güvenlidir.
+  if (prev === "recording" && name !== "recording") {
+    try {
+      const { clearRecordingStructures } = await import("../recording/recordingScene.js");
+      if (clearRecordingStructures(state.scene)) console.log("[Rail] KAYIT ANALİZİ sahnesi temizlendi");
+    } catch (e) {
+      console.warn("[Rail] KAYIT ANALİZİ sahne temizliği:", e);
     }
   }
 
@@ -362,7 +415,29 @@ export async function setModule(name) {
     }
     if (!current()) return;
   }
+  // Kayıt sekmesine dönüş: çıkışta kaldırılan 3B çıktıyı eldeki sonuçtan geri
+  // kur (yeni analiz YOK; sadece aynı tespitlerin sahnesi).
+  if (name === "recording") {
+    try {
+      const { redrawRecordingScene } = await import("../recording/recordingPanel.js");
+      if (current()) redrawRecordingScene();
+    } catch (e) {
+      console.warn("[Rail] KAYIT ANALİZİ sahnesi yeniden çizilemedi:", e);
+    }
+  }
+
   if (current()) applyLayerVisibility();
+  // GÖRÜNTÜ'nün HUD'u kendi yüzeyine bağlıdır: sekmeden dönünce son uygulanan
+  // yüzeyden geri kurulur (yeni kural değil — `main.js` yüzey uygularken aynı
+  // fonksiyonu çağırıyor). Yüzey yoksa HUD kapalı kalır.
+  if (name === "image" && state.surfaceState) {
+    try {
+      const { syncStageHudFromSurface } = await import("../ui/stageHud.js");
+      if (current()) syncStageHudFromSurface(state.surfaceState);
+    } catch (e) {
+      console.warn("[Rail] GÖRÜNTÜ HUD geri kurulumu:", e);
+    }
+  }
 }
 
 export function activeModule() {

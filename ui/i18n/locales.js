@@ -269,7 +269,6 @@ export const tr = {
   },
   stage: {
     hint: "Sürükle: döndür · tekerlek: zoom",
-    placeholder: "JPG / PNG yükle → çekim tipi seç → <strong>Analizi Başlat</strong>",
     showHints: "İpuçları",
     showHintsTitle: "3D'de yapı ipuçlarını göster/gizle",
   },
@@ -862,7 +861,6 @@ export const en = {
   },
   stage: {
     hint: "Drag: rotate · wheel: zoom",
-    placeholder: "Load JPG / PNG → choose view type → <strong>Start Analysis</strong>",
     showHints: "Hints",
     showHintsTitle: "Show/hide structure hints in 3D",
   },

@@ -31,11 +31,19 @@ import {
   rememberHeatOpacity,
   rememberHybridFrame,
   rememberHybridWorld,
+  rememberRecordingFrame,
+  normaliseRecordingAutoFrame,
+  normaliseRecordingSurface,
+  RECORDING_APPROVAL_MAX_RECORDINGS,
+  rememberRecordingApprovals,
+  rememberRecordingAutoFrame,
+  rememberRecordingSurface,
   normaliseLiveMiniTurnSec,
   rememberIntelFold,
   rememberLiveMiniMode,
   rememberLiveMiniTurnSeconds,
   rememberLivePlanAzimuth,
+  rememberLiveScanUp,
   rememberTierFilter,
   rememberModule,
   resolveStartModule,
@@ -63,9 +71,15 @@ const EMPTY_MEMORY = Object.freeze({
   intelFolds: {},
   hybridWorld: null,
   hybridFrame: null,
+  recordingFrame: null,
+  // KAYIT ANALİZİ otomatik kadraj; kayıt yoksa AÇIK.
+  recordingAutoFrame: true,
+  // KAYIT ANALİZİ manyetik yüzey görünürlüğü; kayıt yoksa AÇIK.
+  recordingSurface: true,
   hybridTierFilter: null,
   hybridHeatOpacity: null,
   livePlanAzimuth: null,
+  liveScanUp: false,
   liveMiniTurnSeconds: null,
   // CANLI 3D 3B önizleme kipi (`side` · `orbit` · `target`); kayıt yoksa `null`.
   liveMiniMode: null,
@@ -334,6 +348,81 @@ describe("uiMemory — HİBRİT görünüm belleği (3B dünya + metraj çerçev
     expect(normalizeUiMemory({ hybridFrame: { widthM: 44 } }).hybridFrame).toBe(null);
   });
 
+  it("kayıt analizi metrajı ayrı anahtarda hatırlanır", () => {
+    const storage = fakeStorage();
+    rememberRecordingFrame({ widthM: 11, lengthM: 6.3 }, storage);
+    expect(readUiMemory(storage).recordingFrame).toEqual({ widthM: 11, lengthM: 6.3 });
+    // HİBRİT çerçevesi bu yazmadan etkilenmez (iki sekme ayrı tercih).
+    expect(readUiMemory(storage).hybridFrame).toBe(null);
+    // Yarım kayıt ölçü uydurmaz; null kaydı TEMİZLER.
+    expect(rememberRecordingFrame({ widthM: 11 }, storage).recordingFrame).toBe(null);
+    expect(rememberRecordingFrame({ widthM: 11, lengthM: 6.3 }, storage).recordingFrame)
+      .toEqual({ widthM: 11, lengthM: 6.3 });
+    expect(rememberRecordingFrame(null, storage).recordingFrame).toBe(null);
+  });
+
+  it("kayıt otomatik kadrajı varsayılan AÇIK; yalnız gerçek false kapatır", () => {
+    const storage = fakeStorage();
+    expect(readUiMemory(storage).recordingAutoFrame).toBe(true);
+    // Bozuk/eski değer kadrajı sessizce kapatmaz.
+    expect(normaliseRecordingAutoFrame("false")).toBe(true);
+    expect(normaliseRecordingAutoFrame(0)).toBe(true);
+    expect(normaliseRecordingAutoFrame(undefined)).toBe(true);
+    expect(normaliseRecordingAutoFrame(false)).toBe(false);
+    rememberRecordingAutoFrame(false, storage);
+    expect(readUiMemory(storage).recordingAutoFrame).toBe(false);
+    rememberRecordingAutoFrame(true, storage);
+    expect(readUiMemory(storage).recordingAutoFrame).toBe(true);
+    // KAYIT tercihi HİBRİT/çerçeve kayıtlarını değiştirmez.
+    expect(readUiMemory(storage).recordingFrame).toBe(null);
+    expect(readUiMemory(storage).hybridFrame).toBe(null);
+  });
+
+  it("kayıt yüzeyi varsayılan AÇIK; yalnız gerçek false gizler", () => {
+    const storage = fakeStorage();
+    expect(readUiMemory(storage).recordingSurface).toBe(true);
+    expect(normaliseRecordingSurface("false")).toBe(true);
+    expect(normaliseRecordingSurface(0)).toBe(true);
+    expect(normaliseRecordingSurface(false)).toBe(false);
+    rememberRecordingSurface(false, storage);
+    expect(readUiMemory(storage).recordingSurface).toBe(false);
+    rememberRecordingSurface(true, storage);
+    expect(readUiMemory(storage).recordingSurface).toBe(true);
+    // Yüzey tercihi kadraj tercihini DEĞİŞTİRMEZ (ayrı anahtarlar).
+    expect(readUiMemory(storage).recordingAutoFrame).toBe(true);
+  });
+
+  it("kayıt onayları kayıt kimliği altında TEK depoda saklanır", () => {
+    const storage = fakeStorage();
+    expect(readUiMemory(storage).recordingApprovals || {}).toEqual({});
+    rememberRecordingApprovals("name:A.bin", ["void|1.00|2.00"], storage);
+    rememberRecordingApprovals("name:B.bin", ["void|3.00|4.00"], storage);
+    expect(readUiMemory(storage).recordingApprovals).toEqual({
+      "name:A.bin": ["void|1.00|2.00"],
+      "name:B.bin": ["void|3.00|4.00"],
+    });
+    // Boş liste girdiyi SİLER; bozuk imza yazılmaz.
+    rememberRecordingApprovals("name:A.bin", [], storage);
+    rememberRecordingApprovals("name:B.bin", [7, "", "  "], storage);
+    expect(readUiMemory(storage).recordingApprovals || {}).toEqual({});
+    // Aynı depo diğer tercihleri SİLMEZ.
+    rememberRecordingSurface(false, storage);
+    rememberRecordingApprovals("name:A.bin", ["k"], storage);
+    expect(readUiMemory(storage).recordingSurface).toBe(false);
+  });
+
+  it("kayıt onayları sınırlı tutulur: en eski kayıt düşer", () => {
+    const storage = fakeStorage();
+    for (let i = 0; i < RECORDING_APPROVAL_MAX_RECORDINGS + 3; i += 1) {
+      rememberRecordingApprovals(`id-${i}`, [`key-${i}`], storage);
+    }
+    const store = readUiMemory(storage).recordingApprovals;
+    expect(Object.keys(store)).toHaveLength(RECORDING_APPROVAL_MAX_RECORDINGS);
+    expect(store["id-0"]).toBeUndefined();
+    expect(store[`id-${RECORDING_APPROVAL_MAX_RECORDINGS + 2}`])
+      .toEqual([`key-${RECORDING_APPROVAL_MAX_RECORDINGS + 2}`]);
+  });
+
   it("dünya ve çerçeve gidiş-dönüş yapar; null kaydı TEMİZLER", () => {
     const storage = fakeStorage();
     rememberHybridWorld("CSV", storage);
@@ -408,6 +497,18 @@ describe("uiMemory — HİBRİT görünüm belleği (3B dünya + metraj çerçev
     expect(readUiMemory(storage).livePlanAzimuth).toEqual({ x: 0, z: 1 });
     // Bozuk yazma yönü TEMİZLER: donmuş yanlış yön, dönen haritadan kötüdür.
     expect(rememberLivePlanAzimuth({ x: 0, z: 0 }, storage).livePlanAzimuth).toBe(null);
+  });
+
+  it("haritanın üstü = çekim ekseni tercihi yalnız gerçek true ile açılır", () => {
+    expect(normalizeUiMemory({ liveScanUp: "true" }).liveScanUp).toBe(false);
+    expect(normalizeUiMemory({ liveScanUp: 1 }).liveScanUp).toBe(false);
+    expect(normalizeUiMemory({ liveScanUp: true }).liveScanUp).toBe(true);
+
+    const storage = fakeStorage();
+    expect(rememberLiveScanUp(true, storage).liveScanUp).toBe(true);
+    expect(readUiMemory(storage).liveScanUp).toBe(true);
+    expect(rememberLiveScanUp(false, storage).liveScanUp).toBe(false);
+    expect(readUiMemory(storage).liveScanUp).toBe(false);
   });
 
   it("CANLI 3B tur süresi pozitif sayı olarak saklanır; bozuk kayıt tur uydurmaz", () => {

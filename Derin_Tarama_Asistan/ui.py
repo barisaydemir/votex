@@ -1569,6 +1569,21 @@ class JarvisUI:
                 y=y, width=btn_w, height=INPUT_H,
             )
 
+    def _place_survey_row(self, width: int) -> None:
+        """DTA tarama düğmeleri — eylem satırının altında beş düğme."""
+        gap = 6 if self._tablet_mode else 8
+        survey_btns = (
+            self._corner1_btn, self._corner2_btn, self._corner3_btn,
+            self._corner4_btn, self._survey_finish_btn,
+        )
+        btn_w = max(48, (int(width) - gap * (len(survey_btns) - 1)) // len(survey_btns))
+        y = self.CHAT_INPUT_Y + INPUT_H * 2 + CHAT_ROW_GAP * 2
+        for index, btn in enumerate(survey_btns):
+            btn.place(
+                x=self.CHAT_X + index * (btn_w + gap),
+                y=y, width=btn_w, height=INPUT_H,
+            )
+
     def _build_input_bar(self):
         """Giriş ve eylem düğmelerini kurar; yerleştirmeyi _place_layout_widgets yapar."""
         self._input_var   = tk.StringVar()
@@ -1605,6 +1620,29 @@ class JarvisUI:
             activeforeground=C_BG, activebackground=C_ORG2,
             font=font_body_bold(10), borderwidth=0, cursor="hand2",
             highlightthickness=1, highlightbackground=C_ORG2)
+
+        survey_style = dict(
+            fg=C_BLUE, bg=C_PANEL,
+            activeforeground=C_BG, activebackground=C_BLUE,
+            font=font_body_bold(9), borderwidth=0, cursor="hand2",
+            highlightthickness=1, highlightbackground=C_BLUE)
+        self._corner1_btn = tk.Button(
+            self.root, text="KÖŞE 1 ▸",
+            command=lambda: self._on_survey_click("Kose bir", "KÖŞE 1"), **survey_style)
+        self._corner2_btn = tk.Button(
+            self.root, text="KÖŞE 2 ▸",
+            command=lambda: self._on_survey_click("Kose iki", "KÖŞE 2"), **survey_style)
+        self._corner3_btn = tk.Button(
+            self.root, text="KÖŞE 3 ▸",
+            command=lambda: self._on_survey_click("Kose uc", "KÖŞE 3"), **survey_style)
+        self._corner4_btn = tk.Button(
+            self.root, text="KÖŞE 4 ▸",
+            command=lambda: self._on_survey_click("Dorduncu koseye yonlendir", "KÖŞE 4"),
+            **survey_style)
+        self._survey_finish_btn = tk.Button(
+            self.root, text="TARAMA BİTİR ▸",
+            command=lambda: self._on_survey_click("Raporu cikar", "TARAMA BİTİR"),
+            **survey_style)
 
 
     def _place_layout_widgets(self):
@@ -1662,6 +1700,7 @@ class JarvisUI:
             x=self.CHAT_X, y=self.CHAT_INPUT_Y, width=self.CHAT_W, height=INPUT_H
         )
         self._place_action_row(self.CHAT_W)
+        self._place_survey_row(self.CHAT_W)
 
     def _on_votex_report_click(self, event=None):
         """VOTEX oturum raporu (CANLI 3D kayıtlarından) — yol log'a yazılır."""
@@ -1750,6 +1789,19 @@ class JarvisUI:
             threading.Thread(
                 target=self.on_text_command,
                 args=("Dorduncu koseye yonlendir",),
+                daemon=True,
+            ).start()
+
+    def _on_survey_click(self, phrase: str, label: str):
+        if self.paused:
+            self.write_log(f"SYS: {_assistant_name()} duraklatilmis durumda.")
+            return
+        self.write_log(f"USR: {label}")
+        self.write_debug(f"[survey] {label} tiklandi -> \"{phrase}\"")
+        if self.on_text_command:
+            threading.Thread(
+                target=self.on_text_command,
+                args=(phrase,),
                 daemon=True,
             ).start()
 

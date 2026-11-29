@@ -256,6 +256,7 @@
           <button type="button" class="vr-btn" data-mod="hybrid" data-i18n-title="rail.hybrid" title="Hibrit analiz (ELIC görüntü + CSV)">🔀 <span>HİBRİT</span></button>
           <button type="button" class="vr-btn" data-mod="live" title="Canlı 3D: cihaz akışını kaydet ve tekrar oynat">⚡ <span>CANLI 3D</span></button>
           <button type="button" class="vr-btn" data-mod="radar" title="3D Radar: ölçülen derinlik haritası (ayrı bakış açısı)">⬡ <span>3D RADAR</span></button>
+          <button type="button" class="vr-btn" data-mod="recording" title="Kayıt analizi: tek çekim, tek analiz — tekrar eden ve onaylı yapılar">🗂 <span>KAYIT ANALİZİ</span></button>
           <button type="button" class="vr-btn" data-mod="sys" data-i18n-title="rail.sys" title="Sistem (lisans, DTA/VPE, arşiv)">⚙ <span>SİSTEM</span></button>
         </div>
         <!-- SAHA ÇİPİ: yalnız dokunmatik + dar ekranda görünür (CSS + `ui/app/fieldMode.js`).
@@ -2020,10 +2021,12 @@
               </div>
             </div>
           </details>
-              <!-- TEK KAYIT PANELİ: aynı kayıt/oynatma kartları CANLI 3D ve
-                   RADAR sekmelerinde birlikte görünür (`data-mod-show`).
-                   İkinci bir kopya/ID yok; radarın ayrı yükleyicisi kaldırıldı. -->
-              <div id="screen-record-group" data-mod-show="live,radar">
+              <!-- TEK KAYIT PANELİ: aynı kayıt/oynatma kartları CANLI 3D, RADAR
+                   ve KAYIT ANALİZİ sekmelerinde birlikte görünür
+                   (`data-mod-show`). İkinci bir kopya/ID yok; radarın ayrı
+                   yükleyicisi kaldırıldı. Kayıt listesi de bu karttadır:
+                   "kayıtlar her yerde" = aynı liste, üç sekmede. -->
+              <div id="screen-record-group" data-mod-show="live,radar,recording">
               <!-- Kayıt: ham baytlar Rust tarafında (session_record) diske yazılır;
                    durum metni tek kaynaktan (sessionRecord.recordStatusText).
                    KATLANIR (operatör: "gereksiz kalabalık kalksın"): durum ÖZETTE
@@ -2055,6 +2058,21 @@
                 </div>
                 <div id="live-record-folder-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <div id="live-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- SAHA ETİKETİ: kayıt DURUNCA açılır. Dosya adını/JSON'u panel
+                     kurmaz — Rust aynı kök adla `.json` yazar (tek yol). -->
+                <div id="live-record-label" style="margin-top:0.35rem;padding-top:0.3rem;border-top:1px solid rgba(255,255,255,0.12);font-size:0.6rem;color:var(--text);" hidden>
+                  <div style="font-weight:600;margin-bottom:0.2rem;">🏷️ Saha etiketi · kaydın yanına .json</div>
+                  <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+                    <label>Δh (m) <input id="live-label-drop" type="number" step="0.01" min="0" inputmode="decimal" style="width:5rem;font-size:0.6rem;"></label>
+                    <label>Şerit metre (m) <input id="live-label-tape" type="number" step="0.01" min="0" inputmode="decimal" style="width:5rem;font-size:0.6rem;"></label>
+                    <label style="white-space:nowrap;"><input id="live-label-aimed" type="checkbox"> nişan doğrulandı</label>
+                  </div>
+                  <div style="display:flex;gap:0.3rem;margin-top:0.2rem;">
+                    <input id="live-label-note" type="text" maxlength="200" placeholder="not (isteğe bağlı)" style="flex:1;min-width:0;font-size:0.6rem;">
+                    <button type="button" id="btn-live-label-save" class="mil" style="flex:none;font-size:0.58rem;padding:0.2rem 0.45rem;" title="Etiketi kaydın yanına aynı kök adla .json olarak yaz">💾 Etiketi kaydet</button>
+                  </div>
+                  <div id="live-label-note-msg" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                </div>
                 </div>
               </details>
               <!-- Tarama köşeleri (DTA'dan bağımsız, saf mantık: ui/live/surveyScan.js).
@@ -2075,10 +2093,11 @@
                   <span id="live-replay-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">oynatılacak kayıt yok</span>
                 </summary>
                 <div class="dta-settings">
-                <!-- Son kayıtlar: liste Rust taramasından gelir (yeniden eskiye);
-                     seçip yükle dosya seçiciyi açmaz. Sıra/limit JS'te YAZILMAZ. -->
+                <!-- Kayıt listesi: Rust taramasından gelir (yeniden eskiye, TÜM
+                     kayıtlar); seçip yükle dosya seçiciyi açmaz. Sıra/limit JS'te
+                     YAZILMAZ. -->
                 <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
-                  <select id="live-record-recent" class="legacy-select" style="flex:1;min-width:0;font-size:0.58rem;" title="Son kayıtlar (yeniden eskiye)" disabled>
+                  <select id="live-record-recent" class="legacy-select" style="flex:1;min-width:0;font-size:0.58rem;" title="Tüm kayıtlar (yeniden eskiye)" disabled>
                     <option value="">kayıtlar okunuyor…</option>
                   </select>
                   <button type="button" id="btn-live-replay-recent" class="mil" style="flex:none;font-size:0.62rem;padding:0.25rem 0.5rem;" title="" disabled>↧ Bu kaydı yükle</button>
@@ -2130,6 +2149,112 @@
               </details>
 
               </div>
+
+          <!-- KAYIT ANALİZİ · AYRI SEKME: tek çekim, tek analiz. Kayıt seçilir,
+               üretim zinciri BİR kez koşar (`recordingAnalysis` → aynı çözücü/
+               ızgara/tespit yolu) ve tespitler `recordingVerdict` hükümlerine
+               bölünür: tekrar eden + onaylı → ÇİZ, tek koşullu → ADAY, yoksa ELE.
+               Konum kapısı kaydı reddederse birim tarama sırasıdır; metre yazılmaz. -->
+          <details class="dta-settings-fold" id="recording-fold" data-fold="recording">
+            <summary>
+              <span class="panel-tag" style="background:#a78bfa;">KAYIT</span>
+              <span>Kayıt analizi · tek çekim / tek analiz</span>
+            </summary>
+            <div class="dta-settings" id="recording-panel">
+              <div id="recording-status" style="font-size:0.62rem;color:var(--muted);">Kayıt seçilmedi — kayıt dosyası seçin (.bin)</div>
+              <div class="btn-row" style="margin-top:0.3rem;">
+                <button type="button" id="recording-pick" class="mil compact">Kayıt seç</button>
+                <input type="file" id="recording-file-input" accept=".bin" hidden />
+              </div>
+              <!-- SON KAYITLAR: klasördeki son kayıtlar (Rust taraması) —
+                   AD kaydın yanındaki analiz notundan (`RecordingAnalysisNote.
+                   name`) okunur, YENİ DEPO YOK; ad yoksa dosya adı yazılır.
+                   Satıra tıklamak kaydı açar (seçiciyle AYNI açma zinciri) ve
+                   hüküm/ölçüm DEĞİŞMEZ: liste yalnız hangi kaydın açılacağını
+                   seçer. Sıra/kesme `session_record::scan_library`de. -->
+              <div class="rec-recent" id="recording-recent">
+                <div class="rec-recent-head">
+                  <span>kayıtlar</span>
+                  <button type="button" id="recording-recent-refresh" class="mil compact" title="Kayıt klasörünü yeniden tara (adlar analiz notundan okunur)">⟳</button>
+                </div>
+                <div id="recording-recent-rows" class="rec-recent-rows"></div>
+                <div id="recording-recent-note" class="rec-recent-note"></div>
+              </div>
+              <!-- KAYIT ADI: operatörün kaydı tanıtan adı (ÖLÇÜM DEĞİL). Dosya
+                   adı cihaz damgasıdır; aynı sahada birden çok çekim ayırt
+                   edilsin. Ad kaydın yanındaki analiz notunda durur. -->
+              <div class="btn-row" style="margin-top:0.3rem;align-items:center;gap:0.5rem;">
+                <label for="recording-name" style="font-size:0.6rem;color:var(--muted);">kayıt adı</label>
+                <input type="text" id="recording-name" maxlength="80" placeholder="ör. kuzey tünel" autocomplete="off" style="flex:1;min-width:6rem;font-size:0.62rem;" />
+              </div>
+              <!-- OPERATÖR METRAJI: boş bırakılırsa çerçeve kayıttan kurulur ve
+                   uzaklıklar "birim" yazılır; ikisi de doluysa metre. -->
+              <div class="btn-row" style="margin-top:0.3rem;align-items:center;gap:0.5rem;">
+                <label for="recording-frame-width" style="font-size:0.6rem;color:var(--muted);">metraj en (m)</label>
+                <input type="number" id="recording-frame-width" min="0" step="0.1" placeholder="—" style="width:4.2rem;font-size:0.62rem;" />
+                <label for="recording-frame-length" style="font-size:0.6rem;color:var(--muted);">boy (m)</label>
+                <input type="number" id="recording-frame-length" min="0" step="0.1" placeholder="—" style="width:4.2rem;font-size:0.62rem;" />
+              </div>
+              <!-- REFERANS NOKTASI: varsayılan kaydın İLK ölçümü; operatör 2B
+                   plandan ya da tablo satırından seçer. Uzaklıklar bu noktaya
+                   göredir — seçim yoksa davranış değişmez. -->
+              <div class="btn-row" style="margin-top:0.3rem;align-items:center;gap:0.5rem;">
+                <span id="recording-reference" style="font-size:0.6rem;color:var(--muted);">referans: ilk ölçüm</span>
+                <button type="button" id="recording-reference-reset" class="mil compact">İlk ölçüm</button>
+              </div>
+              <!-- KADRAJ: yeni analizde kamera çizilen yapılara otomatik oturur
+                   (varsayılan AÇIK — 0.4.658 "dar alan" düzeltmesi). Anahtar
+                   KAPATILINCA yeni analiz kameraya DOKUNMAZ: elle döndürülen
+                   görünüm korunur; tek seferlik kadraj ⛶ düğmesindedir. Karar
+                   `recordingScene.recordingFramePlan`te; panel kural yazmaz. -->
+              <div class="btn-row" style="margin-top:0.3rem;align-items:center;gap:0.5rem;">
+                <button type="button" id="recording-fit-view" class="mil compact" title="Kamerayı çizilen tüm yapılara sığdır (tek seferlik)" disabled>⛶ Tümünü sığdır</button>
+                <label class="live-auto-check" title="Yeni analizde kadrajı kendiliğinden kurar — kapatınca elle döndürdüğünüz kamera korunur"><input type="checkbox" id="recording-auto-frame" checked /> ⛶ otomatik</label>
+                <!-- YÜZEY ANAHTARI: yüzey gizlenince yalnız yapılar kalır. -->
+                <label class="live-auto-check" title="Ölçülen manyetik yüzeyi göster/gizle — kapatınca yalnız yapılar kalır"><input type="checkbox" id="recording-surface-toggle" checked /> yüzey</label>
+              </div>
+              <div id="recording-summary" style="font-size:0.62rem;color:var(--text);margin-top:0.3rem;font-weight:600;"></div>
+              <!-- HÜKÜM SÜZGECİ: tablo + gerekçe listesini süzer; 3B çizim ve
+                   cihaz animasyonu değişmez (süzgeç görünüm, ölçüm değil). -->
+              <div id="recording-verdict-filters" class="recording-filters" hidden></div>
+              <div id="recording-rows" style="margin-top:0.3rem;"></div>
+              <!-- NESNE OLUŞUM NEDENLERİ: hüküm iki şarttan doğar (tekrar bandı +
+                   kademe); liste kapalı başlar, tablo 8 sütunda kalır. -->
+              <div class="btn-row" style="margin-top:0.3rem;">
+                <button type="button" id="recording-reasons-toggle" class="mil compact" aria-expanded="false" aria-controls="recording-reasons" disabled>Nedenler</button>
+                <button type="button" id="recording-export-csv" class="mil compact" title="Görünen tabloyu CSV olarak indir" disabled>CSV</button>
+                <button type="button" id="recording-save-frame" class="mil compact" title="3B görünümü PNG olarak kaydet — vaka klasörüne konabilir" disabled>3B kare</button>
+              </div>
+              <div id="recording-reasons" class="recording-reasons" hidden></div>
+              <canvas id="recording-plan" width="360" height="240" aria-label="Kayıt analizi 2B planı" style="width:100%;max-width:420px;height:auto;margin-top:0.4rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.02);"></canvas>
+              <!-- CİHAZ TAŞIMA: oynat/duraklat · durdur · geri/ileri sar · zaman
+                   akışı. Süre GÖSTERİMDİR: kayıt zaman damgası taşımaz, süre iz
+                   uzunluğu / gösterim hızıyla türetilir (sınır `TRANSPORT_NOTE`). -->
+              <div class="recording-transport" id="recording-transport" aria-label="Cihaz izi oynatma">
+                <div class="recording-transport-buttons">
+                  <button type="button" id="recording-transport-back" class="mil compact" title="1 gösterim saniyesi geri sar" disabled>◀ Geri</button>
+                  <button type="button" id="recording-transport-play" class="mil compact" aria-pressed="false" title="Cihaz izini oynat / duraklat" disabled>▶ Oynat</button>
+                  <button type="button" id="recording-transport-stop" class="mil compact" title="Durdur ve izin başına dön" disabled>■ Durdur</button>
+                  <button type="button" id="recording-transport-forward" class="mil compact" title="1 gösterim saniyesi ileri sar" disabled>İleri ▶</button>
+                </div>
+                <div class="recording-transport-speed">
+                  <label for="recording-transport-speed">hız</label>
+                  <select id="recording-transport-speed" title="Gösterim hızı — süre bu çarpanla yeniden türetilir" disabled>
+                    <option value="0.5">0,5×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="2">2×</option>
+                  </select>
+                </div>
+                <input type="range" id="recording-transport-seek" min="0" max="1000" step="1" value="0" aria-label="Zaman akışı" disabled />
+                <!-- GEÇİŞ İŞARETLERİ: her yapının prob yanından geçtiği an;
+                     işarete basmak zaman akışını o ana sarar (ikinci saat yok). -->
+                <div id="recording-transport-marks" style="position:relative;height:0.85rem;margin-top:-0.15rem;"></div>
+                <div id="recording-transport-clock" class="recording-transport-clock">gösterim 0:00,0 / 0:00,0</div>
+                <div id="recording-reveal" class="recording-transport-clock">geçilen —</div>
+              </div>
+              <div id="recording-note" class="recording-note"></div>
+            </div>
+          </details>
 
           <!-- 3D RADAR · AYRI SEKME (CANLI 3D'ye dokunmaz): noktalar ÖLÇÜLEN
                derinlik hücreleridir (X/Z tarama konumu, Y derinlik). Kontroller
@@ -2763,15 +2888,18 @@
           </div>
           <div class="frame-wrap viewer-3d hud-frame" id="viewer">
             <div class="viewer-depth-ruler" id="viewer-depth-ruler" hidden></div>
+            <!-- 3B SAAT (sol üst): ÇEKİM zamanı — kayıt aralığı oynatma konumuna
+                 ölçeklenir, saat akar. Bilgisayarın şu anki saati gösterilmez;
+                 süre bilinmiyorsa saat ilerlemez (`recordingClock` sınırı yazar). -->
+            <div class="stage-clock" id="stage-clock" aria-live="off">
+              <span class="stage-clock-time" id="stage-clock-time">--:--:--</span>
+              <span class="stage-clock-note" id="stage-clock-note">kayıt yok</span>
+            </div>
             <div class="hud-corners" aria-hidden="true">
               <span class="hc tl"></span>
               <span class="hc tr"></span>
               <span class="hc bl"></span>
               <span class="hc br"></span>
-            </div>
-            <!-- Ultra-HD 3B Voksel / Radar HUD & Kontrol Paneli -->
-            <div class="placeholder" id="placeholder" data-i18n-html="stage.placeholder">
-              JPG / PNG yükle → çekim tipi seç → <strong>Analizi Başlat</strong>
             </div>
           </div>
           <!-- DTA sohbet paneli: 3D altında yarı saydam şerit (localhost köprüsü) -->
@@ -3291,6 +3419,7 @@
                 <div class="live-mini-modes">
                   <button type="button" id="btn-live-plan-metric" class="mil accent" aria-pressed="true" title="#2/#3 metre koordinat olarak çizilir (kartezyen)">Metre</button>
                   <button type="button" id="btn-live-plan-polar" class="mil" aria-pressed="false" title="#2/#3 yön olarak çizilir: açı = atan2(#3,#2), yarıçap = ölçülen |B|">Kutup</button>
+                  <button type="button" id="btn-live-plan-scanup" class="mil" aria-pressed="false" title="Haritanın üstünü ölçüm sırasından çıkan çekim eksenine çevirir; eksen ±180 belirsiz olduğu için çift uçlu işaret çizilir, kanıt yoksa harita dönmez">↕ Üst = çekim</button>
                 </div>
               </div>
               <!-- CETVEL: tuval karenin ÇEVRESİNİ de taşır — pusula taksimatı
@@ -3306,9 +3435,13 @@
                    `#live-plan-scale` (dolduran: `ui/scaleBar.renderScaleBar`). -->
               <div class="live-plan-body">
                 <div id="live-plan-scale" class="live-plan-scale" role="img" aria-label="ölçüm yok — ölçek çizilmedi"></div>
-                <canvas id="live-plan-canvas" width="376" height="400" aria-label="Canlı taramanın üstten görünümü; imleç son ölçüm noktası; solunda ölçüm çubuğu, çevresinde pusula cetveli (K üstte) ve ölçek çubuğu" title="Pusula cetveli: K üstte · 0° = D (haritanın sağı) · ölçek çubuğu ölçülen çerçeveden · pusula kuzeyi değil"></canvas>
+                <canvas id="live-plan-canvas" width="376" height="400" aria-label="Canlı taramanın üstten görünümü: CİHAZ (son ölçüm, beyaz halka) ve BULUNTU kareleri (numaralı); solunda ölçüm çubuğu, çevresinde pusula cetveli (K üstte) ve ölçek çubuğu" title="CİHAZ = son ölçüm noktası · BULUNTU = numaralı kare (kırmızı metal, mavi boşluk) · pusula cetveli: K üstte, 0° = D, pusula kuzeyi değil"></canvas>
               </div>
               <div id="live-plan-note" class="live-plan-note">canlı ölçüm yok — imleç yok</div>
+              <!-- OKUMA ANAHTARI: iki sorunun cevabı iki işaret — CİHAZ (beyaz
+                   halka + yazı) ve BULUNTU (numaralı kare, renk 3B gövdeyle
+                   aynı: kırmızı metal · mavi boşluk). Sayılar listedeki sıradır. -->
+              <div class="live-plan-note live-plan-legend">beyaz halka = CİHAZ · numaralı kare = BULUNTU (kırmızı metal · mavi boşluk)</div>
               <div id="live-plan-ruler-note" class="live-plan-note live-plan-ruler-note"></div>
               <!-- 🎯 TEK ÇEKİM: tek nokta ölçüsünün özeti (harita değil).
                    Yüklü kayıtta çözümün özeti, canlıda biriken ölçümler; metin

@@ -929,14 +929,6 @@ export function focusLegacyDetection(detectionId) {
   const target = id && state.structureTargets?.[id];
   if (!target) return null;
 
-  // Viewer hazır değilse / placeholder üstteyse odak boş ekran gibi görünür.
-  try {
-    const ph = typeof document !== "undefined" ? document.getElementById("placeholder") : null;
-    if (ph) ph.style.display = "none";
-  } catch {
-    /* ignore */
-  }
-
   const step = target.object?.userData?.legacyStepIndex
     ?? target.badge?.userData?.legacyStepIndex
     ?? null;
@@ -2309,12 +2301,6 @@ export function addLegacyDikShapesToScene(result, options = {}) {
     refreshLegacyCasePackage(state, fieldModel, modelOptions);
   }
   addLegacyLateralEvidenceLayer(group);
-  try {
-    const ph = typeof document !== "undefined" ? document.getElementById("placeholder") : null;
-    if (ph) ph.style.display = "none";
-  } catch {
-    /* ignore */
-  }
   applyLegacyStepVisibility(selectedStep, selectedDetectionOf(state.legacyTargetSession));
   applyLegacySceneViewMode(state.legacySceneViewMode);
   syncClipRange(-depthMax, 3);

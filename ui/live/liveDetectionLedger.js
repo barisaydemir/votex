@@ -145,6 +145,16 @@ export function updateDetectionLedger(ledger, detections = [], {
   // Geri çekme penceresi SONDADAN ayarlanabilir; varsayılan üretim sabitidir
   // (`LEDGER_RETRACT_PASSES`). Kural burada kalır — ikinci eşik yazılmaz.
   retractPasses = LEDGER_RETRACT_PASSES,
+  // KİMLİK ÇAPASI (0.4.675): eşleştirme satırın İLK ölçü kutusuna göre yapılır;
+  // ölçü yine tazelenir. Varsayılan KAPALI (canlı yol değişmez).
+  //
+  // Neden: ölçüldü (`scripts/recordingPassMergeProbe.test.js`, 1761 noktalı
+  // kayıt) — satır her turda son ölçüyle TAŞININCA komşu tespitleri yutuyordu:
+  // tur sayısı 12 → 48 olunca görünür yapı 76 → 42'ye düşüyordu (ölçü
+  // tazelenirken kutu 3 hücre medyan, 10 hücre p90 kayıyor). İlk kutuya
+  // sabitlenen eşleştirmede aynı süpürme 76 → 100 veriyor (düşüş yok);
+  // "merkez kutunun içinde" adayı 186'ya şişirdiği için seçilmedi.
+  matchAnchor = false,
 } = {}) {
   const deck = ledger && typeof ledger === "object" ? ledger : createDetectionLedger();
   if (!Array.isArray(deck.entries)) deck.entries = [];
@@ -166,7 +176,9 @@ export function updateDetectionLedger(ledger, detections = [], {
     if (box) {
       for (const entry of deck.entries) {
         if (!entry || detectionPolarity(entry.detection) !== polarity) continue;
-        const area = overlapArea(detectionBoxOf(entry.detection), box);
+        // Çapa AÇIKKEN eşleşme ilk ölçü kutusuyla: satır kimliği kaymaz.
+        const matchOn = matchAnchor === true && entry.anchor ? entry.anchor : entry.detection;
+        const area = overlapArea(detectionBoxOf(matchOn), box);
         if (area > bestOverlap) {
           best = entry;
           bestOverlap = area;
@@ -185,6 +197,8 @@ export function updateDetectionLedger(ledger, detections = [], {
     deck.entries.push({
       id: `${pass}.${deck.entries.length + 1}`,
       detection,
+      // Çapa yalnız açıkken saklanır (kapalı yolda defter kaydı değişmez).
+      ...(matchAnchor === true ? { anchor: detection } : {}),
       firstPass: pass,
       lastPass: pass,
       misses: 0,

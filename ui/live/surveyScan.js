@@ -58,6 +58,39 @@ export function markCorner(survey, index, pose, nowMs, maxCorners = 0) {
 }
 
 /**
+ * Ölçülmüş 4. köşeyi AYRI bir alanda saklar (`survey.measuredFourth`).
+ * `corners` ve hesaplanan `fourthCorner` değişmez; bu alan yalnız kapanma
+ * hatasını (`closureErrorM`) besler. Üç köşe (1–3) yoksa reddedilir.
+ * Döndürür: { ok, survey, error }. Hata durumunda `survey` aynı nesnedir.
+ */
+export function markMeasuredFourth(survey, pose, nowMs) {
+  const current = survey && Array.isArray(survey.corners) ? survey : createSurvey();
+  if (!fourthCorner(current)) {
+    return fail(current, "Ölçülmüş 4. köşe için önce 1, 2 ve 3. köşeler işaretlenmeli.");
+  }
+  const ageMs = poseAgeMs(pose, nowMs);
+  if (ageMs === null) {
+    return fail(current, "Konum okunamadı; 4. köşe ölçülmedi.");
+  }
+  if (ageMs > POSE_MAX_AGE_MS) {
+    return fail(current, "Konum bayat (60 saniyeden eski); yeniden okuyup tekrar deneyin.");
+  }
+  const measuredFourth = { x: Number(pose.x), y: Number(pose.y) };
+  return { ok: true, survey: { ...current, measuredFourth }, error: null };
+}
+
+/**
+ * Ölçülmüş 4. köşe ile hesaplanan 4. köşe arasındaki kapanma hatası (m).
+ * Biri yoksa `null`. Arayüze bağlı değildir; yalnız saf ölçüm.
+ */
+export function closureErrorM(survey) {
+  const computed = fourthCorner(survey);
+  const measured = survey?.measuredFourth;
+  if (!computed || !measured) return null;
+  return Math.hypot(measured.x - computed.x, measured.y - computed.y);
+}
+
+/**
  * Köşe 4 = A + C − B. Üç köşe yoksa `null`.
  * Döndürür: { index: 4, x, y } veya null.
  */

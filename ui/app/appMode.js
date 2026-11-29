@@ -114,6 +114,18 @@ export const MODULE_REGISTRY = Object.freeze({
     bind: null,
     lazy: false,
   }),
+  recording: Object.freeze({
+    // KAYIT ANALİZİ: tek çekim · tek analiz. Kayıt oynatma CANLI 3D'de zaten
+    // var; bu sekme analizi BİR kez koşup tespitleri hükme böler (çiz/aday/ele).
+    // VOTEX tarafındadır: kayıtlar `%APPDATA%\Votex` altındadır.
+    owner: APP_MODE_ELIC,
+    label: "KAYIT ANALİZİ",
+    note: "TEK ÇEKİM / TEK ANALİZ",
+    fold: Object.freeze(["recording-fold"]),
+    entry: "ui/recording/recordingPanel.js",
+    bind: "bindRecordingPanel",
+    lazy: true,
+  }),
   legacy: Object.freeze({
     owner: APP_MODE_ARTEMIS,
     label: "LEGACY3DMAG",

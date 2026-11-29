@@ -62,8 +62,10 @@ describe("headingEvidence — pusula alanı / yerçekimi / tekrarlanabilirlik", 
     expect(out.ok).toBe(false);
     expect(out.gates.field).toBe(false);
     expect(out.dcRatio).toBeLessThan(HEADING_MIN_FIELD_DC);
-    expect(out.reason).toContain("pusula alanı yok");
-    expect(out.reason).toContain("DC");
+    // Pusulasız cihazda yokluk ARIZA gibi yazılmaz: harita cihaz çerçevesinde.
+    expect(out.reason).toContain("cihazda pusula yok");
+    expect(out.reason).toContain("harita çerçevesine göre");
+    expect(out.deviceFrame).toBe(true);
     // Ölçülen oran sebebe yazılır (uydurma cümle değil).
     expect(out.reason).toContain(String(out.dcRatio).replace(".", ","));
   });
@@ -101,7 +103,7 @@ describe("headingEvidence — pusula alanı / yerçekimi / tekrarlanabilirlik", 
     expect(out.ok).toBe(false);
     expect(out.gates.field).toBe(false);
     expect(out.spreadDeg).toBeGreaterThan(60);
-    expect(out.reason).toContain("pusula alanı yok");
+    expect(out.reason).toContain("cihazda pusula yok");
   });
 
   it("örnek yetmezse kanıt kurulmaz (tek örnek yayılım/DC taşımaz)", () => {

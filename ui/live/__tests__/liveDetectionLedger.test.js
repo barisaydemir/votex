@@ -187,6 +187,48 @@ describe("tespit defteri — analiz hattı", () => {
   });
 });
 
+describe("tespit defteri — kimlik çapası (kayıt analizi)", () => {
+  // ÖLÇÜLEN SORUN (0.4.675): satır her turda son ölçüyle taşınınca komşu
+  // tespitleri yutuyor; zincir A → B → C tek satırda kalıyor ve tur sayısı
+  // arttıkça görünür yapı düşüyor. Çapa AÇIKKEN eşleşme İLK ölçü kutusuyla.
+  const shiftedRun = (ledger, detections, matchAnchor) => updateDetectionLedger(ledger, detections, {
+    frame: FRAME,
+    gridRes: GRID,
+    cells: [],
+    ...(matchAnchor ? { matchAnchor: true } : {}),
+  });
+
+  it("çapasız defter satır zinciri kurar (kayma) — çapalı kurmaz", () => {
+    const chain = createDetectionLedger();
+    shiftedRun(chain, [voidAt(0, 0, { widthM: 2, lengthM: 2 })], false);
+    shiftedRun(chain, [voidAt(1.5, 0, { widthM: 2, lengthM: 2 })], false);
+    const chained = shiftedRun(chain, [voidAt(2.2, 0, { widthM: 2, lengthM: 2 })], false);
+    // Zincir: üç ayrı konum TEK satırda temsil edilir (kayma).
+    expect(chained.detections).toHaveLength(1);
+
+    const anchored = createDetectionLedger();
+    shiftedRun(anchored, [voidAt(0, 0, { widthM: 2, lengthM: 2 })], true);
+    const refreshed = shiftedRun(anchored, [voidAt(1.5, 0, { widthM: 2, lengthM: 2 })], true);
+    // Aynı bölge örtüşüyor: satır TAZELENİR (kopya açılmaz).
+    expect(refreshed.detections).toHaveLength(1);
+    expect(refreshed.refreshed).toBe(1);
+    const added = shiftedRun(anchored, [voidAt(2.2, 0, { widthM: 2, lengthM: 2 })], true);
+    // Çapa kutusu (0 ± 1) ile örtüşmeyen ölçüm YENİ satır olur — yutulmaz.
+    expect(added.detections).toHaveLength(2);
+  });
+
+  it("çapalı satırda ÖLÇÜ bu turunkidir, kimlik ilk ölçüde kalır", () => {
+    const ledger = createDetectionLedger();
+    shiftedRun(ledger, [voidAt(0, 0, { widthM: 2, lengthM: 2 })], true);
+    const out = shiftedRun(ledger, [voidAt(0.4, 0, { widthM: 3, lengthM: 2 })], true);
+    expect(out.detections).toHaveLength(1);
+    // Gösterilen ölçü tazelenir (canlı ölçüm modeli korunur).
+    expect(out.detections[0].widthM).toBe(3);
+    // Kimlik aynı satırdır: yeniden doğmadı.
+    expect(out.detections[0].ledger.id).toBe("1.1");
+  });
+});
+
 describe("tespit defteri — listede işaret", () => {
   it("bu turda yeniden bulunmayan tespit satırda 'önceki turdan' yazar", () => {
     const fresh = objectRows([voidAt(0, 0)]).rows[0];

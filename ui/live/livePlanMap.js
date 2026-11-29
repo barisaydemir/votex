@@ -28,6 +28,7 @@
 import { facingPlaneVector } from "../hybrid/directionIndicator.js";
 import { projectToMap, unifiedMapLayout } from "../hybrid/gridRender.js";
 import { formatObjectScanPosition } from "../hybrid/objectSummary.js";
+import { detectionBodyColor } from "../hybrid/structureMeshes.js";
 import { planCompassModel } from "./planCompass.js";
 
 /** Harita KARESİ (px; CSS `width:100%` ile kare kalır — HİBRİT haritasıyla aynı). */
@@ -72,6 +73,9 @@ export const LIVE_PLAN_TRAIL_M = 3;
  * kısaltmak açıyı bozmaz (izdüşüm eksen başına afin).
  */
 export const PLAN_FACING_EDGE_SHARE = 0.94;
+
+/** Buluntu işaretinin yarı kenarı (px) — tuval 0,5× küçüldüğü için okunur sınır. */
+export const PLAN_DETECTION_HALF_PX = 5;
 
 /**
  * Çerçevenin CİHAZ uzayındaki sınırları (m) — `buildDataGrid`in `stats.origin`i
@@ -275,12 +279,75 @@ export function planFacingArrow({ facing = null, last = null, bounds = null, lay
 }
 
 /**
+ * BULUNTU İŞARETLERİ (2B): tespitlerin SAHADAKİ konumlarını haritaya koyar.
+ *
+ * "Cihaz nerede, buluntu nerede" sorusunun iki yarısı: imleç cihazı, bu
+ * işaretler buluntuları gösterir. Konum dönüşümü YENİDEN YAZILMAZ: tespit
+ * `liveAnalysis.withScanPosition`ten `scanX/scanY` taşır (üretim dönüşümü) ve
+ * burada yalnız haritanın kendi izdüşümünden geçer. `scanX` yoksa işaret
+ * ÇİZİLMEZ (çerçeve göreli sayıyı "sahadaki buluntu" diye sunma).
+ *
+ * Renk 3B gövdeyle AYNI kuraldan (`structureMeshes.detectionBodyColor`):
+ * kutupluluk ölçüldüyse mavi/kırmızı, yoksa tür rengi. Numaralar listedeki
+ * sırayla aynıdır (`1..N`) — kartta "27. BOŞLUK" diyen satır haritada 27'dir.
+ *
+ * @param {Array} detections — `panel.analysis.detections` (scanX/scanY taşır;
+ *   panel `rowIndex` + `number` ekler)
+ * @param {{bounds?:object|null, layout?:object|null,
+ *   selected?:Set|Array|null}} [input] — `selected`: SEÇİLİ tespit indeksleri
+ *   (`panel.selectedIndices` — 3B gövde vurgusuyla AYNI kaynak). Karar
+ *   burada VERİLMEZ, yalnız taşınır; verilmezse hiçbir kare seçili sayılmaz.
+ * @returns {Array<{index:number, px:number, py:number, inside:boolean,
+ *   color:string, sign:number|null, type:string, selected:boolean}>}
+ */
+export function planDetectionSpots(detections = [], {
+  bounds = null, layout = null, selected = null,
+} = {}) {
+  const list = Array.isArray(detections) ? detections : [];
+  if (list.length === 0 || !bounds || !layout) return [];
+  const picked = selected instanceof Set
+    ? selected
+    : new Set(Array.isArray(selected) ? selected : []);
+  const spots = [];
+  list.forEach((det, position) => {
+    const x = num(det?.scanX);
+    const y = num(det?.scanY);
+    if (x === null || y === null) return;
+    const spot = projectToMap(x, y, bounds, layout);
+    const sign = num(det?.sign);
+    const number = num(det?.number);
+    spots.push({
+      // Numara LİSTENİN numarasıdır (`row.number`); yoksa tespit sırası.
+      index: number !== null ? number : position + 1,
+      px: spot.px,
+      py: spot.py,
+      inside: spot.u >= 0 && spot.u <= 1 && spot.v >= 0 && spot.v <= 1,
+      color: cssHex(detectionBodyColor(det)),
+      sign,
+      type: String(det?.type || ""),
+      selected: picked.has(num(det?.rowIndex)),
+    });
+  });
+  return spots;
+}
+
+/** three.js hex rengi (0xRRGGBB) → CSS dizesi. */
+function cssHex(value) {
+  const hex = Math.max(0, Math.min(0xffffff, Math.round(Number(value) || 0)));
+  return `#${hex.toString(16).padStart(6, "0")}`;
+}
+
+/**
  * Haritanın TEK modeli: hücre düzeni + imleç + iz + operatör işaretleri.
  *
  * @param {{cells?:Array, gridRes?:number, frame?:object|null,
  *   origin?:{x:number,y:number}|null, points?:Array, marks?:Array,
- *   supported?:Set|Array|null, facing?:object|null,
+ *   supported?:Set|Array|null, facing?:object|null, detections?:Array,
  *   width?:number, height?:number, trailM?:number, pad?:object|null}} [input]
+ *   `detections`: `panel.analysis.detections` — `scanX/scanY` taşıyan BULUNTULAR;
+ *   harita yalnız onların yerini gösterir, tespit hükmü vermez.
+ *   `selected`: seçili tespit indeksleri — listedeki numara ile haritadaki kare
+ *   AYNI ANDA vurgulanır (3B gövde vurgusuyla tek kaynak: `selectedIndices`).
  *   `facing`: son ölçümün iğnesi (`liveSurface.drawSurface` → surface modeli);
  *   verilmezse istikamet satırı da yazılmaz (uydurma ok yok).
  *   `pad`: cetvel payı — verilirse kare bu kadar İÇERİ kayar ve tuval büyür;
@@ -301,6 +368,8 @@ export function planMapModel({
   marks = [],
   supported = null,
   facing = null,
+  detections = [],
+  selected = null,
   width = LIVE_PLAN_SIZE,
   height = LIVE_PLAN_SIZE,
   trailM = LIVE_PLAN_TRAIL_M,
@@ -355,6 +424,8 @@ export function planMapModel({
     facingArrow: planFacingArrow({ facing, last, bounds, layout }),
     // İşaretler de AYNI çerçeveden yerleşir; çerçeve yoksa konumlanmaz.
     marks: planMarkSpots(marks, { bounds, layout, supported }),
+    // BULUNTULAR: 3B'de çizilen tespitlerin 2B karşılığı (aynı sahada konum).
+    detectionSpots: planDetectionSpots(detections, { bounds, layout, selected }),
     last,
     cells: layout.filledCount,
     gridRes: layout.res,
@@ -415,7 +486,10 @@ export function planMapText(model = null, { positionNote = "", magneticNote = ""
   if (!model) return "";
   const markText = planMarkText(model.marks);
   const facingText = planFacingText(model.facingArrow);
-  const withMarks = (base) => [base, markText, facingText].filter(Boolean).join(" · ");
+  // BULUNTU sayısı: haritadaki karelerin kaçı çizildi (listeyle aynı sayı).
+  const found = Array.isArray(model.detectionSpots) ? model.detectionSpots.length : 0;
+  const foundText = found > 0 ? `${found} buluntu` : "";
+  const withMarks = (base) => [base, foundText, markText, facingText].filter(Boolean).join(" · ");
   const cells = Math.max(0, Math.floor(Number(model.cells) || 0));
   const gridText = cells > 0 ? `tarama: ${cells} hücre` : "";
   const magnetic = String(magneticNote || "").trim();

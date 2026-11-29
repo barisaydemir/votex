@@ -34,6 +34,8 @@ import {
 import { depthBandLegendText, depthCellsFromAnalysis, frameExtent, measuredExtent } from "../viewer/voxelDepthCloud.js";
 // Derinlik birimi sözcüğü TEK kaynak ("m" yalnız metre kanıtı varsa).
 import { depthUnitWord, normaliseDepthUnit } from "../hybrid/objectSummary.js";
+// MODÜL STANDARDI: HUD + odak derinlik ölçeği CANLI 3B ile aynı kapıdan.
+import { showStageDepthFocus } from "./stageDepthFocus.js";
 import { createRadarDepthLedger, resetRadarDepthLedger, updateRadarDepthLedger } from "../live/radarDepthLedger.js";
 import { fieldModeOn } from "../app/fieldMode.js";
 import {
@@ -237,18 +239,6 @@ export function syncVoxelRadarUi(get = (id) => document.getElementById(id)) {
   const layerBtn = get("radar-layer-toggle");
   if (layerBtn) layerBtn.textContent = active ? "Katmanı kapat" : "Katmanı aç";
 
-  // Placeholder gizleme/gösterme (boş sahnede simülatör açılınca yer tutucuyu gizle)
-  const placeholder = get("placeholder");
-  if (placeholder) {
-    if (active) {
-      placeholder.dataset.hiddenByVoxel = "1";
-      placeholder.style.display = "none";
-    } else if (placeholder.dataset.hiddenByVoxel === "1") {
-      delete placeholder.dataset.hiddenByVoxel;
-      placeholder.style.display = "";
-    }
-  }
-
   // SAHA derinlik skalası + odak modu: masaüstünde gizli, karar tek yerde.
   syncRadarFieldControls(get);
 }
@@ -402,6 +392,24 @@ export function radarFitPose({ widthM, lengthM, peakDepthM } = {}) {
  * @param {string} [unit] — "m" | "frame"
  * @returns {{min:number, max:number, text:string}|null}
  */
+/**
+ * HUD ölçeğini radarın ÖLÇÜLEN derinlik hücrelerinden kur.
+ *
+ * Tek kaynak `state.voxelRadarDepthCells` (defterin yayınladığı hücreler);
+ * radar kendi derinlik listesini yeniden hesaplamaz. Hücre yoksa `show`
+ * çağrılmaz — HUD görünürlüğüne dokunulmaz (uydurma ölçek yok).
+ */
+function setRadarStageDepthFocus() {
+  const depths = (Array.isArray(state.voxelRadarDepthCells) ? state.voxelRadarDepthCells : [])
+    .map((cell) => Number(cell?.depth))
+    .filter((depth) => Number.isFinite(depth) && depth > 0);
+  // ÖLÇÜM YOKSA HUD AÇILMAZ: modül kapısı `show` görünürlüğü her zaman yazar,
+  // bu yüzden boş veriyle çağrılırsa radar sekmesinde ölçüsüz bir HUD açılırdı.
+  // Kapı burada tutulur (ölçülen: veri yokken HUD gizli kalır).
+  if (depths.length === 0) return null;
+  return showStageDepthFocus(depths);
+}
+
 export function radarDepthRange(cells = [], unit = "m") {
   const values = (Array.isArray(cells) ? cells : [])
     .map((cell) => Number(cell?.depth))
@@ -557,6 +565,8 @@ export function syncVoxelRadarDepth(analysis, { reset = false, smoothing = 0, re
   if (isVoxelRadarActive() && state.voxelRadarSource === "live") {
     addVoxelRadar(addOptions({ keepCamera: true }));
     syncVoxelRadarUi();
+    // HUD ölçeği her tazelemede güncellenir (aynı hücre kaynağı).
+    if (isVoxelRadarActive()) setRadarStageDepthFocus();
     invalidate();
   }
   return cells.length;
@@ -590,6 +600,9 @@ export function openVoxelRadarPanel(get = (id) => document.getElementById(id)) {
   ensureViewer();
   addVoxelRadar(addOptions());
   syncVoxelRadarUi(get);
+  // HUD STANDARDI: pusula/derinlik cetveli/"şimdi" kutusu radar sekmesinde de
+  // görünür; ölçek eldeki ÖLÇÜLEN derinlik hücrelerinden kurulur.
+  setRadarStageDepthFocus();
   // RADAR GÖRÜNÜMÜ: ölçülen veri varsa kamera VERİYE sığdırılır — sabit uzak
   // açı sığ derinlikleri (ör. 0,7–1,5 m) düzleştirip "derinlik yok" gösteriyordu.
   // Veri yoksa canlı sekmeden kalan kadraj devralınmaz; kısa kilit sabit açıya
@@ -633,6 +646,8 @@ export function closeVoxelRadarPanel(get = (id) => document.getElementById(id)) 
     _cameraLockTimer = null;
   }
   syncVoxelRadarUi(get);
+  // HUD kapanışı TEK yoldan yapılır (`modules/rail.js` sekme kapısı); burada
+  // ikinci bir gizleme yazma — radar katmanı yalnız kendi sahnesini kaldırır.
   return false;
 }
 
@@ -705,6 +720,13 @@ function pickRadarAnomaly(event, get = (id) => document.getElementById(id)) {
     }
   }
   showRadarSelection(best, get);
+  // SEÇİM HUD'u da yönetir (üç modülde aynı kural): seçilen tespitin ÖLÇÜLEN
+  // derinliği ölçeğe girer; derinliği yoksa tüm hücrelerin ölçeği kalır.
+  if (best) {
+    const depth = Number(best.depth);
+    if (best.depthKnown !== false && Number.isFinite(depth)) showStageDepthFocus([depth]);
+    else setRadarStageDepthFocus();
+  }
 }
 
 function bindRadarSelection(get = (id) => document.getElementById(id)) {

@@ -4,6 +4,20 @@ const mocks = vi.hoisted(() => ({
   openRadar: vi.fn(),
   closeRadar: vi.fn(),
   bindLive: vi.fn(),
+  hideHud: vi.fn(),
+  syncHud: vi.fn(),
+  releaseHover: vi.fn(),
+}));
+
+vi.mock("../../ui/stageDepthFocus.js", () => ({
+  hideStageDepthFocus: mocks.hideHud,
+  showStageDepthFocus: vi.fn(),
+}));
+vi.mock("../../ui/stageHud.js", () => ({
+  syncStageHudFromSurface: mocks.syncHud,
+}));
+vi.mock("../../live/liveBodyPick.js", () => ({
+  releaseLiveBodyPickHover: mocks.releaseHover,
 }));
 
 vi.mock("../../ui/voxelRadarController.js", () => ({
@@ -56,6 +70,61 @@ beforeEach(() => {
 
 afterEach(() => {
   delete globalThis.document;
+});
+
+describe("rail — sekme geçişinde HUD tek kapanış yolundan kapatılır", () => {
+  it("her sekme değişimi HUD'u kapatır, aynı sekme kapatmaz", async () => {
+    const rail = await import("../../modules/rail.js");
+    await rail.setModule("image");
+    mocks.hideHud.mockClear();
+
+    await rail.setModule("live");
+    await rail.setModule("radar");
+    await rail.setModule("image");
+    await rail.setModule("sys");
+    expect(mocks.hideHud).toHaveBeenCalledTimes(4);
+    // Aynı sekmeye yeniden basmak HUD'u kapatmaz (yeniden çizim kendi kararı).
+    await rail.setModule("sys");
+    expect(mocks.hideHud).toHaveBeenCalledTimes(4);
+  });
+
+  it("her sekme değişimi hover'ı bırakır (çip eski gövdede kalmaz)", async () => {
+    const rail = await import("../../modules/rail.js");
+    await rail.setModule("image");
+    mocks.releaseHover.mockClear();
+
+    await rail.setModule("live");
+    await rail.setModule("image");
+    expect(mocks.releaseHover).toHaveBeenCalledTimes(2);
+    // Aynı sekmeye yeniden basmak hover'ı bırakmaz (yeniden çizim kendi kararı).
+    await rail.setModule("image");
+    expect(mocks.releaseHover).toHaveBeenCalledTimes(2);
+  });
+
+  it("GÖRÜNTÜ'ye dönüş HUD'u son uygulanan yüzeyden geri kurar", async () => {
+    const { state } = await import("../../app/state.js");
+    const rail = await import("../../modules/rail.js");
+    await rail.setModule("sys");
+    mocks.syncHud.mockClear();
+    const surface = { mapWidthM: 10, mapDepthM: 10 };
+    state.surfaceState = surface;
+    try {
+      await rail.setModule("image");
+      expect(mocks.syncHud).toHaveBeenCalledWith(surface);
+    } finally {
+      state.surfaceState = null;
+    }
+  });
+
+  it("yüzey yokken GÖRÜNTÜ'ye dönüş HUD'u uydurmaz", async () => {
+    const { state } = await import("../../app/state.js");
+    const rail = await import("../../modules/rail.js");
+    await rail.setModule("sys");
+    mocks.syncHud.mockClear();
+    state.surfaceState = null;
+    await rail.setModule("image");
+    expect(mocks.syncHud).not.toHaveBeenCalled();
+  });
 });
 
 describe("rail — sekme geçişi yarım kalan modül işini sahneye taşımaz", () => {

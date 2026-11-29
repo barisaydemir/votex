@@ -18,6 +18,7 @@ import {
   clearLiveScene,
   clearLiveStructureFocus,
   clearLiveStructures,
+  facingStatusText,
   focusLiveStructure,
   focusLiveStructures,
   frameLiveScene,
@@ -903,5 +904,44 @@ describe("showLivePool", () => {
     showLivePool(scene, frameOf(), []);
     clearLiveScene(scene);
     expect(liveSceneGroup(scene)).toBeNull();
+  });
+});
+
+describe("CİHAZ etiketi (3B)", () => {
+  it("son ölçüm işareti CİHAZ yazısını taşır, topun üstünde durur", () => {
+    // Etiket tuval ister: başsız taklit (makeTextSprite bu olmadan atlanıyor).
+    installDomStubs();
+    const { scene } = makeHybridStage();
+    const out = updateLiveScene(scene, {
+      cells: [cell(0, 0, 4)],
+      frame,
+      gridRes: 4,
+      lastCell: { x: 0.25, y: 0.75 },
+    });
+    const mark = out.group.getObjectByName(LIVE_LAST_MARK_NAME);
+    const label = mark?.getObjectByName?.(`${LIVE_LAST_MARK_NAME}Label`);
+    expect(label).toBeTruthy();
+    expect(label.position.y).toBeGreaterThan(0);
+    // Etiket işaretin ÇOCUĞU: işaret taşınınca yazı da taşınır.
+    expect(label.parent).toBe(mark);
+    restoreDomStubs();
+  });
+});
+
+describe("facingStatusText — iğne çizilemediyse sebebi ekranda", () => {
+  it("iğne çizildiyse satır yazılmaz (açı zaten okun üstünde)", () => {
+    expect(facingStatusText({ shown: true, note: null })).toBe("");
+    expect(facingStatusText({ shown: true, note: "kanıt yok" })).toBe("");
+  });
+
+  it("sebep varsa 'baktığı yön gösterilmedi' + kararın cümlesi", () => {
+    expect(facingStatusText({ shown: false, note: "kanıt için örnek yetmiyor (3 < 12)" }))
+      .toBe("baktığı yön gösterilmedi — kanıt için örnek yetmiyor (3 < 12)");
+  });
+
+  it("sahne/sebep yoksa uydurma cümle yazılmaz", () => {
+    expect(facingStatusText(null)).toBe("");
+    expect(facingStatusText({ shown: false, note: null })).toBe("");
+    expect(facingStatusText({ shown: false, note: "   " })).toBe("");
   });
 });

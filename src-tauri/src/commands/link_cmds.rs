@@ -404,17 +404,33 @@ pub fn session_recording_export(
         return Err(format!("kopya eksik: {written}/{bytes} bayt"));
     }
 
-    // Yan künye (varsa) AYNI adla gider: masaüstü kaydı kendi çözümüyle açar.
+    // Yan dosyalar (künye + analiz notu) AYNI kökle gider: masaüstü kaydı kendi
+    // çözümüyle açar, metrajı/analiz özetiyle birlikte taşınır.
     let mut meta: Option<String> = None;
+    let mut analysis: Option<String> = None;
+    let stem = source
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
     if let Some(parent) = source.parent() {
         if let Ok(entries) = std::fs::read_dir(parent) {
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with(&file_name) && name.ends_with("meta.json") {
-                    let dst = target_dir.join(&name);
-                    std::fs::copy(entry.path(), &dst)
-                        .map_err(|e| format!("künye kopyalanamadı: {e}"))?;
+                if !name.starts_with(&format!("{stem}.")) {
+                    continue;
+                }
+                let is_meta = name.ends_with(crate::session_record::META_SUFFIX);
+                let is_analysis = name.ends_with(crate::session_record::ANALYSIS_SUFFIX);
+                if !is_meta && !is_analysis {
+                    continue;
+                }
+                let dst = target_dir.join(&name);
+                std::fs::copy(entry.path(), &dst)
+                    .map_err(|e| format!("yan dosya kopyalanamadı ({name}): {e}"))?;
+                if is_meta {
                     meta = Some(dst.to_string_lossy().to_string());
+                } else {
+                    analysis = Some(dst.to_string_lossy().to_string());
                 }
             }
         }
@@ -425,6 +441,7 @@ pub fn session_recording_export(
         "target": target.to_string_lossy(),
         "bytes": written,
         "meta": meta,
+        "analysis": analysis,
     }))
 }
 
@@ -484,6 +501,14 @@ pub struct RecordingBytes {
     pub transport: Option<String>,
     /// Seri port (BLE kaydında `None`) — cihaz anahtarının (`serial:COM5`) parçası.
     pub port: Option<String>,
+    /// ÇEKİM başlangıç/bitiş zamanı (UTC ISO). Başlangıç künyeden; bitiş
+    /// künyeden, yoksa son `arrived_ms`, o da yoksa dosya mtime'ından türetilir.
+    /// 3B saat bunları oynatma konumuna ölçekler; hiçbiri yoksa `None`.
+    pub started_at: Option<String>,
+    pub stopped_at: Option<String>,
+    /// Bitişin KAYNAĞI: `meta` · `arrivals` · `mtime` · `None` (bitiş yok).
+    /// Arayüz "bitiş: son alım" gibi etiketi buradan yazar — tahmin gizlenmez.
+    pub stop_source: Option<String>,
     /// KAYIT KÜNYESİNDEKİ ÇÖZÜM İZLERİ (0.4.531): alan eşlemesi · birim ·
     /// çerçeve · eşleme anahtarı. Oynatma bunları İLK tercih olarak kullanır;
     /// eski kayıtlarda `None` → eski davranış (kayıtlı profillerden çözüm).
@@ -504,13 +529,15 @@ fn meta_cues(
     Option<String>,
     Option<String>,
     crate::session_record::RecordCues,
+    Option<String>,
+    Option<String>,
 ) {
     let empty = crate::session_record::RecordCues::default();
     let Ok(text) = std::fs::read_to_string(crate::session_record::meta_path_for(path)) else {
-        return (None, None, empty);
+        return (None, None, empty, None, None);
     };
     let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return (None, None, empty);
+        return (None, None, empty, None, None);
     };
     let read = |key: &str| {
         value
@@ -525,7 +552,13 @@ fn meta_cues(
         .cloned()
         .and_then(|raw| serde_json::from_value::<crate::session_record::RecordCues>(raw).ok())
         .unwrap_or_default();
-    (read("transport"), read("port"), cues)
+    (
+        read("transport"),
+        read("port"),
+        cues,
+        read("startedAt"),
+        read("stoppedAt"),
+    )
 }
 
 /// Kayıt dosyasının ilk `max_bytes` baytını okur (oynatma girdisi).
@@ -553,7 +586,26 @@ pub fn read_recording_capped(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let (transport, port, cues) = meta_cues(path);
+    let (transport, port, cues, started_at, stopped_at) = meta_cues(path);
+    // BİTİŞ SIRASI ÖLÇÜMLE: son alım → künye → dosya mtime.
+    //
+    // Künye `stoppedAt` "durdur düğmesine basıldı" anıdır, verinin sonu değil:
+    // gerçek arşivde 3 kayıtta son alımdan 1 852–11 521 s SONRA yazılmış (kayıt
+    // saatlerce açık kaldı) — künye bitişi saati saatlerce yavaşlatıyordu.
+    // Son alım damgası VERİYLE aynı yan dosyadan gelir ve verinin gerçek sonudur;
+    // künye ancak alım dosyası yoksa, mtime en son çare olarak kullanılır.
+    let meta_stop = stopped_at;
+    let (stopped_at, stop_source) = if let Some(ms) =
+        crate::session_record::last_arrival_ms(path)
+    {
+        (Some(crate::session_record::iso_from_secs(ms / 1000)), Some("arrivals".to_string()))
+    } else if meta_stop.is_some() {
+        (meta_stop, Some("meta".to_string()))
+    } else if let Some(ms) = crate::session_record::file_modified_ms(path) {
+        (Some(crate::session_record::iso_from_secs(ms / 1000)), Some("mtime".to_string()))
+    } else {
+        (None, None)
+    };
     Ok(RecordingBytes {
         path: path.display().to_string(),
         file_name,
@@ -563,6 +615,9 @@ pub fn read_recording_capped(
         truncated: (data.len() as u64) < meta.len(),
         transport,
         port,
+        started_at,
+        stopped_at,
+        stop_source,
         field_roles: cues.field_roles,
         unit: cues.unit,
         frame: cues.frame,
@@ -581,8 +636,9 @@ pub fn pick_session_recording() -> Result<Option<String>, String> {
     let path = rfd::FileDialog::new()
         .set_title("Votex — Oturum kaydı seç")
         .set_file_name("")
-        .add_filter("Oturum kaydı (BIN)", &["bin"])
-        .add_filter("Tüm dosyalar", &["*"])
+        // YALNIZ oturum kaydı (.bin): operatör "kayıt aç"ta başka tür
+        // görmesin (0.4.645 isteği).
+        .add_filter("Oturum kaydı (.bin)", &["bin"])
         .pick_file();
     Ok(path.map(|p| p.display().to_string()))
 }
@@ -601,6 +657,58 @@ pub fn load_session_recording(
         std::path::Path::new(text),
         max_bytes.unwrap_or(RECORDING_READ_MAX_BYTES),
     )
+}
+
+/// KAYIT ANALİZ NOTUNU yazar: operatör metrajı + analiz özeti kaydın yanına.
+///
+/// Yol panelden gelir (`pick_session_recording` → `load_session_recording`),
+/// yani aynı kayıt sonraki oturumda AYNI dosyadan aynı notu okur. Ham `.bin`
+/// değişmez; yazım/doğrulama tek yerde (`session_record::write_analysis_note`).
+#[tauri::command]
+pub fn save_recording_analysis(
+    path: String,
+    note: crate::session_record::RecordingAnalysisNote,
+) -> Result<serde_json::Value, String> {
+    let data = std::path::PathBuf::from(path.trim());
+    if path.trim().is_empty() {
+        return Err("Kayıt yolu boş".to_string());
+    }
+    let written = crate::session_record::write_analysis_note(&data, note)?;
+    Ok(serde_json::json!({
+        "ok": true,
+        "path": written.display().to_string(),
+    }))
+}
+
+/// SAHA ETİKETİNİ kaydın yanına aynı kök adla yazar (`kayit.bin` →
+/// `kayit.json`) ve yazılan TAM yolu döner.
+///
+/// Panel dosya adı/JSON kurmaz; doğrulama (pozitif Δh · şerit metre · AÇIK
+/// nişan onayı) `session_record::write_record_label` içinde TEK yerde.
+#[tauri::command]
+pub fn save_recording_label(
+    path: String,
+    label: crate::session_record::RecordLabel,
+) -> Result<String, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Kayıt yolu boş".to_string());
+    }
+    let data = std::path::PathBuf::from(trimmed);
+    let written = crate::session_record::write_record_label(&data, label)?;
+    Ok(written.display().to_string())
+}
+
+/// Kaydın yanındaki analiz notunu okur (yoksa `null`).
+#[tauri::command]
+pub fn load_recording_analysis(
+    path: String,
+) -> Result<Option<crate::session_record::RecordingAnalysisNote>, String> {
+    let data = std::path::PathBuf::from(path.trim());
+    if path.trim().is_empty() {
+        return Err("Kayıt yolu boş".to_string());
+    }
+    crate::session_record::read_analysis_note(&data)
 }
 
 /// CANLI 3D'de bir bulgunun SAHA etiketini yazar (doğrulandı / reddedildi).
@@ -810,7 +918,7 @@ mod tests {
         let meta = crate::session_record::meta_path_for(&path);
         std::fs::write(
             &meta,
-            r#"{"transport":"serial","port":"COM5","complete":true,"cues":{"anchors":[{"id":"A","x":0,"y":0}],"measurements":[{"anchorId":"A","distanceM":4.2}]}}"#,
+            r#"{"transport":"serial","port":"COM5","complete":true,"startedAt":"2026-11-06T14:25:25Z","stoppedAt":"2026-11-06T14:41:02Z","cues":{"anchors":[{"id":"A","x":0,"y":0}],"measurements":[{"anchorId":"A","distanceM":4.2}]}}"#,
         )
         .unwrap();
         let read = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
@@ -818,6 +926,9 @@ mod tests {
         assert_eq!(read.port.as_deref(), Some("COM5"));
         assert_eq!(read.anchors.as_ref().unwrap()[0]["id"], "A");
         assert_eq!(read.measurements.as_ref().unwrap()[0]["distanceM"], 4.2);
+        assert_eq!(read.started_at.as_deref(), Some("2026-11-06T14:25:25Z"));
+        assert_eq!(read.stopped_at.as_deref(), Some("2026-11-06T14:41:02Z"));
+        assert_eq!(read.stop_source.as_deref(), Some("meta"));
 
         // BLE künyesi: port null → None (boş dize kimlik sayılmaz).
         std::fs::write(&meta, r#"{"transport":"ble","port":null}"#).unwrap();
@@ -829,6 +940,32 @@ mod tests {
         std::fs::write(&meta, "{bozuk").unwrap();
         let bozuk = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
         assert_eq!(bozuk.transport, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kapanmamis_kayitta_bitis_son_alimdan_turetilir() {
+        let dir = std::env::temp_dir().join(format!("votex-live-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cihaz-ble-1.bin");
+        std::fs::write(&path, b"1,2,3\r\n").unwrap();
+        // Kapanmamış kayıt: künyede stoppedAt yok, ama alım yan dosyası var.
+        let arrivals = crate::session_record::arrivals_path_for(&path);
+        std::fs::write(
+            &arrivals,
+            "arrived_ms,offset,bytes\n1000,0,24\n61000,24,24\n61020,48,24\n",
+        )
+        .unwrap();
+        let read = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
+        assert_eq!(read.started_at, None, "künye yok — başlangıç uydurulmaz");
+        assert_eq!(read.stopped_at.as_deref(), Some("1970-01-01T00:01:01Z"));
+        assert_eq!(read.stop_source.as_deref(), Some("arrivals"));
+
+        // Alım dosyası da yoksa yalnız dosya zamanı kalır — kaynağı yazılır.
+        std::fs::remove_file(&arrivals).unwrap();
+        let mtime_only = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
+        assert_eq!(mtime_only.stop_source.as_deref(), Some("mtime"));
+        assert!(mtime_only.stopped_at.is_some(), "mtime'dan bitiş yazılır");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

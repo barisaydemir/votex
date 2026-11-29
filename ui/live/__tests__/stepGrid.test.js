@@ -65,18 +65,18 @@ describe("stepGridPoints", () => {
     expect(grid.colCount).toBe(4);
     expect(grid.rowCount).toBe(2);
     // 4×2 ızgarada hücre numarası: 1 sol sütunun ALT ucunda.
-    expect(displayStepIndexForCell(1, 0, 2, 4)).toBe(1);
+    expect(displayStepIndexForCell(0, 0, 2, 4)).toBe(1);
     const first = grid.points.find((p) => p.step === 1);
     expect(first.x).toBe(0.5); // sol sütun merkezi
-    expect(first.y).toBe(1.5); // alt satır merkezi
+    expect(first.y).toBe(0.5); // alt satır merkezi (+Y yukarı)
     // 2. adım aynı sütunda bir üst hücre.
     const second = grid.points.find((p) => p.step === 2);
     expect(second.x).toBe(0.5);
-    expect(second.y).toBe(0.5);
+    expect(second.y).toBe(1.5);
     // 3. adım komşu sütunun ÜST ucundan devam eder (serpantin).
     const third = grid.points.find((p) => p.step === 3);
     expect(third.x).toBe(1.5);
-    expect(third.y).toBe(0.5);
+    expect(third.y).toBe(1.5);
   });
 
   it("ölçülen değeri noktaya taşır ve tüm hücreler tekil", () => {

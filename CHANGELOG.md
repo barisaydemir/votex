@@ -1,3 +1,647 @@
+## 0.4.725 — 30 Kasım 2026
+
+### Alt künye Hedef/Değerli hücreleri panel seviyesinde ölçülüyor
+
+- livePanel testi seçim sonrası Hedef hücresinin listedeki tür sayımıyla, Değerli hücresinin ölçülen en düşük yayılımla (eşik modülün kendi sabitinden) dolduğunu doğrular; temizlemede iki hücre '—'ya döner. Test artık dosya içi sıradan bağımsız (hücre varsayılanına yaslanmaz).
+
+## 0.4.724 — 30 Kasım 2026
+
+### Değerli metal yayılımı gerçek kayıtlarda ölçüldü; okuyucusuz eşik dosyası yazıcısı kaldırıldı
+
+- preciousProbability eşikleri kendi girdisiyle (hale/çekirdek oranı) 170 gerçek kayıtta ölçüldü: 3359 metalin %93'ü oksitlenmiş bandında, %3'ü keskin; dosya rozetinin 14/32 'yüksek' kararı yayılım 0'dan geliyor ve modülün 'yokluk kanıt değildir' kapısıyla çelişiyor. Eşikler doğru eksende ve inert değil, ancak bağımsız etiket yok. metalCalibration'ın okuyucusu olmayan shared/metalSignature.json yazıcısı (--apply) kaldırıldı; kalibrasyon yalnız ölçüyor.
+
+## 0.4.723 — 30 Kasım 2026
+
+### Değerli metal eşik ölçümü
+
+- preciousProbability eşikleri 50 vaka/117 metal gerçek arşivle sınandı: motor spreadRatio'su ile morfoloji ayrışmıyor (AUC 0,651); eşik dosyası hiçbir modülde okunmuyor (runtime 0 okuma), eşik değiştirilmedi.
+
+## 0.4.722 — 29 Kasım 2026
+
+### Alt künye panel testleri
+
+- CANLI 3D seçimi ve kayıt analizi, Hedef/Değerli hücrelerinin panelden gelen metni bastığını panel seviyesinde ölçer; temizlemede hücreler '—'ya döner.
+
+## 0.4.721 — 29 Kasım 2026
+
+### Alt künye: mesafe ölçeği, hedef kutusu, değerli metal olasılığı
+
+- Alt gösterge mesafesi derinlikle aynı ölçekten okunur (64,2 yerine 6,4 m mümkün); tünel/metal/oda/mezar sayımı ve düşük metal yayılımından değerli metal olasılığı aynı şeride eklendi.
+
+## 0.4.720 — 29 Kasım 2026
+
+### Hover çipi satır kimliğini taşıyor (#n · tür · hüküm)
+
+- 3B hover çipi artık yalnız numara değil, tablonun okuduğu satırın kimliğini yazar: #n · tür · HÜKÜM (ör. #1 · metal · ÇİZ). Tek kaynak recordingRowCardLabel; satır bulunamazsa yalnız numara kalır. Gerçek uygulama ölçümü: çip metni tablo satırıyla birebir aynı, çip hâlâ tuval içinde ve tabloya binmiyor (19/19 kontrol).
+
+## 0.4.719 — 29 Kasım 2026
+
+### Kayıt analizinde hover gövdeyi ışımayla vurguluyor
+
+- İmlecin üstündeki gövde CANLI 3B'nin ışıma payıyla (+0,85) belirginleşir; hover bitince, seçim değişince ve sekme kapanınca taban ışıma geri yazılır. Opaklık nakil (reveal) kanalında kalır — gerçek ölçümde hover'ın opaklık artışı eziliyordu (0,3325 sabit), bu yüzden yalnız ışıma kullanılır (0,8 → 1,65 → 0,8). Seçili satır hover'a verilmez. Gerçek uygulama: 27 tespitli kayıt, 17/17 kontrol.
+
+## 0.4.718 — 29 Kasım 2026
+
+### Bayat hover bırakılıyor — çip eski gövdede kalmıyor
+
+- Kayıt analizinde yeni analiz ve sekme değişiminde hover bırakılır; çip eski #n ile ekranda kalmıyor. Gerçek uygulamada 16/16 ölçüldü.
+
+## 0.4.717 — 29 Kasım 2026
+
+### Hover çipi kenarda kırpılmıyor — konum kuralı ölçüldü
+
+- Gerçek uygulamada ekran görüntüsüyle doğrulandı: çip imlecin yanında okunur; tuval altı viewport'a yakın olduğu için sabit +14 kuralı çipi taşırıyordu, hoverChipPosition kenara sığmayınca sol/üst tarafa geçiyor.
+
+## 0.4.716 — 29 Kasım 2026
+
+### KAYIT ANALİZİ 3B hover çipi + Escape — ortak gövde seçici
+
+- Kayıt analizi jesti CANLI 3B bağlayıcısına taşındı (owner'lı çoklu bağ); hover imleci/çipi ve Escape seçim bırakma eklendi, elle pointer hattı silindi.
+
+## 0.4.715 — 29 Kasım 2026
+
+### HUD modul siniri netlesti, olu hideHud dali kalkti
+
+- stageHud yalniz cizer, stageDepthFocus modul yasam dongusunu yonetir; show HUD'u her zaman acar, olcek olcume bagli. Kayit panelindeki ikinci gorunurluk cagrisi ve seceneksiz hide yolu tek kapiya indi.
+
+## 0.4.714 — 29 Kasım 2026
+
+### Kayit analizi 3B secimi tek kurala alindi
+
+- Tiklama satiri secer, surukleme secmez, satirsiz govde secilmez; karar recordingBodyPick'te ve surukleme payi liveBodyPick'te tek yerde.
+
+## 0.4.713 — 29 Kasım 2026
+
+### Sekme degisiminde HUD tek kapidan kapanir
+
+- CANLI 3B ve HIBRIT'ten cikista pusula/derinlik cetveli yeni sekmede kalmiyor; kapanis rail'de tek yolda, modul damgasi await oncesi yazilir.
+
+## 0.4.712 — 29 Kasım 2026
+
+### KAYIT ANALİZİ 3B tıklama + HUD çıkışı
+
+- pickedBody üyeliği alt ağaç oldu (kayıt kovalarındaki gövdeler seçilir); KAYIT ANALİZİ'nden çıkışta HUD gizlenir.
+
+## 0.4.711 — 29 Kasım 2026
+
+### Sahne standardı: HUD, gövde seçimi ve kayıt üç modülde
+
+- KAYIT ANALİZİ ve 3D RADAR artık CANLI 3B'nin HUD'ını (pusula, derinlik cetveli, ray üzerindeki şimdi kutusu, alt künye) ve odak derinlik ölçeğini kullanıyor; zincir tek yerde: ui/ui/stageDepthFocus.js.
+- 3B ekran tıklaması kayıt analizinde de tablo satırını seçiyor (CANLI 3B'nin liveBodyPick seçicisi; sürükleme elenir, satırı olmayan gövde seçilmez). Radar seçimi HUD ölçeğini seçilen tespitin derinliğine odaklıyor.
+- Kayıt/oynatma kartları ve kayıt listesi (tek #screen-record-group) artık live, radar ve recording modlarında görünür — kayıt her yerde aynı panelden.
+- Test: yeni stageDepthFocus 5; ui/live + ui/recording + ui/ui 1797 test (151 dosya). Başsız DOM'da HUD çizilmez (classList yoksa sessizce atlanır).
+
+## 0.4.710 — 29 Kasım 2026
+
+### Dar tuval eşiği kutu eşiği değil: kapsam düzeltildi
+
+- NARROW_CANVAS_PX yalnız odak etiketlerini kısaltıyordu, 'şimdi' kutusunu gizlemiyordu; sabit LABEL_COMPACT_CANVAS_PX olarak kapsamına göre adlandırıldı ve yorumda iki sınırın ölçümü yazıldı.
+- Ölçüldü (gerçek uygulama, 1 px adım): kutu sığma sınırı 103 px tuval (102'de gizli, 103'te 0,1 px payla açık; kutu sabit konumda sağ 125,4 · tuval solu 22,5), etiket kısaltma sınırı 230 px (231 kısa, 232 tam). 230 kutu sınırına çekilmedi: 103-229 px arasında tam etiket kaydırılınca tuvale sığmaz ve yazı düşerdi.
+- Test: stageHudDepthFocus 15 (229/230 kısaltma sınırı, 150 px tuvalde etiket kısa + kutu açık).
+
+## 0.4.709 — 29 Kasım 2026
+
+### Sürüm tazeleme — kod değişmedi
+
+- İşlevsel değişiklik yok: 0.4.708'de yayınlanan kod aynen taşınır, sürüm operatör talebiyle tazelendi.
+- Önceki turda ray üzerindeki şimdi kutusu gerçek uygulamada ölçüldü (çakışmada 6,1 px boşluk, uçlarda 1 px içeri kayma, dar tuvalde ~100 px'te gizlenme); bu ölçüm kod değişikliği gerektirmedi.
+
+## 0.4.708 — 29 Kasım 2026
+
+### HUD: tek sığdırma yardımcısı
+
+- Ray üzerindeki şimdi kutusu ile kısa form açıklaması tek fitInCanvas yardımcısına indirildi; odak anahtarındaki ölü t terimi kaldırıldı. Davranış aynı.
+
+## 0.4.707 — 29 Kasım 2026
+
+### HUD: ray üzerinde şimdi değeri
+
+- Canlı 3B derinlik çubuğunda marker hizasına kutulu şimdi okuması eklendi; uç kaydırma, etiket çakışma şeridi ve dar tuval gizlemesiyle.
+
+## 0.4.706 — 29 Kasım 2026
+
+### Seçim köşe parantezleri ve alt künye şeridi
+
+- CANLI 3B'de seçili gövde dört köşe paranteziyle işaretleniyor (ekran sınırından, kamera içinde/ekran dışında çizilmez) ve HUD'un ayağına üç hücreli künye şeridi geldi: derinlik, kamera mesafesi, ekrandaki görünüm açısı.
+
+## 0.4.705 — 29 Kasım 2026
+
+### Canlı 3B seçim hattı sadeleştirildi
+
+- Hover temizliği tek fonksiyonda, çip düğüm olarak veriliyor ve yalnız metin varken kuruluyor; modifier'lar basıştan okunuyor, sürükleme payı tek dal, sahne hover API'si dönüşsüz, liste kaydırma tek yerde. Davranış ve eşikler değişmedi.
+
+## 0.4.704 — 29 Kasım 2026
+
+### Tüketicisiz kimlik denetimi ve jest numunesi kaldırıldı
+
+- Panelde görünür bir satıra bağlanmayan, hiçbir karar üretmeyen kimlik denetimi ve dokunmatik jest numunesi kodu kaldırıldı; sürükleme payı, hover ve seçim yolları değişmedi.
+
+## 0.4.703 — 29 Kasım 2026
+
+### Çift tıklama kilidi modifier'lı seçimi yutmaz
+
+- Canlı 3B gövde seçiminde 280 ms kilit yalnız modifiersız basışa uygulanıyor; Ctrl/Cmd ile seçime ekleme ve Shift ile aralık her zaman geçiyor, modifier'lı basış kilidi kurmuyor.
+
+## 0.4.702 — 29 Kasım 2026
+
+### Canlı 3B seçim hattı: kilit, modifier, hover ve süzgeç
+
+- Tuvalde çift tıklama kilidi, Ctrl/Cmd/Shift taşıma, seçilen satırı görünüre getirme, analizde bayat hover bırakma, canlı sekmede genel seçim hattını susturma, hover gövde vurgusu ve kimlik çipi, görünen satır süzgeci önbelleği, dokunmatik jest numunesi ve süzgeç açıkken doğru satırı seçme.
+
+## 0.4.701 — 28 Kasım 2026
+
+### Canlı 3B'de gövde üstünde imleç işaretçi
+
+- Seçilebilir analiz gövdesinin üzerine gelince imleç işaretçiye döner, gövde yokken normal kalır. Tarama kare başına en fazla bir ışın ve yalnız gövde grubunda; modül yalnız kendi yazdığı imleç değerini geri alır.
+
+## 0.4.700 — 28 Kasım 2026
+
+### 3B gövde seçimi: kesit çakışması sadeleştirildi
+
+- Gövdeye tıklama kesit/profil çizmez; eşleştirme artık yalnız satır sırası döndürür (bodyRowPosition) — kullanılmayan dönüş alanları, okunmayan boolean ve yinelenen test kurulumu kaldırıldı. Davranış değişmedi.
+
+## 0.4.699 — 28 Kasım 2026
+
+### Canlı 3B'de gövde tıklaması kesit çizmesin
+
+- CANLI 3B'de analiz gövdesine denk gelen basış yalnız hedef seçer: aynı tıklamada derinlik kesiti/profili çizilmez (kesit yolu tek seferlik işareti okur). Boş alana tıklama ve ölçüm aracı davranışı değişmedi.
+
+## 0.4.698 — 28 Kasım 2026
+
+### 3B'de gövdeye tıklayarak hedef seçimi
+
+- Canlı 3B tuvalinde gövde→satır eşleşmesi eklendi (kimlik: userData.structure; birleşik gövde üye listesinden); seçim listedeki tek girişten (activateRowAt → applySelection) geçiyor, boşluk çizim modu/ölçüm tıkı/sürükleme kapılarıyla çakışmıyor.
+
+## 0.4.697 — 28 Kasım 2026
+
+### Seçenek kapanınca 3B kamera eski yönüne dönüyor
+
+- Çekim ekseni seçeneği kapatılınca 2B harita kendi çerçevesine dönüyor ama 3B kamera eksende bıraktığı yönde kalıyordu; iki görünüm farklı çerçeve anlatıyordu. Artık seçenek açılırken kameranın ÖNCEKİ yönü ölçülüp saklanıyor ve kapatılınca oraya dönülüyor (releaseScanUp); eksen kadrajı hiç uygulanmadıysa ya da operatör bu arada elle döndürdüyse kameraya dokunulmuyor ve hiçbir şey yazılmıyor.
+
+## 0.4.696 — 28 Kasım 2026
+
+### Çekim ekseni tek listeden: 2B ve 3B aynı kanıt
+
+- 2B harita manyetik iz yoluna düştüğünde eksen mapPoints'ten, 3B ise panel.scene.points'ten okunuyordu; iki görünüm farklı eksene dönebiliyordu. Liste seçimi artık panelde tek yerde (planDrawPoints) ve eksen kanıtı bir kez scanUpEvidenceNow ile haritanın gerçekten çizdiği listeden hesaplanıp hem renderLivePlan'a hem 3B kadraja aynı nesne olarak veriliyor. 3B/çizim ikinci bir eksen hesabı yapmıyor.
+
+## 0.4.695 — 28 Kasım 2026
+
+### 3B azimut da çekim eksenine kuruluyor
+
+- Harita üstü = çekim ekseni seçeneği 2B haritayı döndürüyordu ama 3B sahne kendi azimutunda kalıyordu; iki görünüm farklı yön anlatıyordu. Artık seçenek açıkken 3B kameranın yatay yönü aynı ölçülmüş eksenden kuruluyor (kamera eksenin tersinde, eksen ekranda dikey; yükseliş operatörün açısından korunur), kaynak tek yer: ui/live/scanUp.scanUpAzimuth. Kanıt yoksa kamera kıpırdamıyor ve hiçbir şey yazılmıyor.
+
+## 0.4.694 — 28 Kasım 2026
+
+### Harita dönerken köşeler kapanıyor
+
+- 2B harita çekim eksenine döndürülünce kare 45° gibi açılarda köşeleri boş bırakıyordu. Dönme artık örtme ölçeğiyle birlikte uygulanıyor (0°/90° → 1, 45° → √2, tek kaynak ui/live/scanUp.scanUpCoverScale) ve kırpma ekran karesinde kuruluyor; imleç/iz/işaret/buluntu/ok aynı dönüşümden geçtiği için konumları tutarlı kalıyor. Kanıt yoksa dönme, ölçek, işaret ve metin yine yazılmıyor.
+
+## 0.4.693 — 28 Kasım 2026
+
+### Harita üstü = çekim ekseni
+
+- 2B haritaya 'Üst = çekim' seçeneği: eksen ölçüm sırasından (scanDirection), dönme + çift uçlu işaret; kanıt yoksa dönme/işaret/metin yok.
+
+## 0.4.692 — 28 Kasım 2026
+
+### Pusulasız cihazda 'pusula alanı yok' arıza gibi yazılmıyor: harita cihaz çerçevesinde
+
+- Baş kapısı sebebi artık 'cihazda pusula yok — yön harita çerçevesine göre' diyor (ölçülen |ort|/SD oranıyla) ve satır 'baktığı yön gösterilmedi' diye başlıyor; ok/iğne yine çizilmez, mutlak kerteriz uydurulmaz.
+
+## 0.4.691 — 28 Kasım 2026
+
+### Kayıt bitince saha etiketi formu açılıyor; .jsonu uygulama aynı kök adla yazıyor
+
+- Form: Δh, şerit metre, nişan onayı, not. Yazma tek yoldan Rust'ta (save_recording_label): dosya adı kaydın kökünden türer, ölçümler ve açık nişan onayı doğrulanır; eksikse dosya yazılmaz ve sebebi satırda görünür.
+
+## 0.4.690 — 28 Kasım 2026
+
+### Sonda etiketsiz kayıtları sessizce geçmiyor: kayıtsız/bozuk/yanlış adlı etiketler raporun başında sayılıyor
+
+- Klasördeki tüm .json dosyaları beşe ayrılır: kayda bağlı etiket, bozuk (nedeniyle), kaydı yok, sınanan küme dışında, kayıt yan dosyası (.meta.json — etiket değil).
+- Adı bir kayda benzeyen kayıtsız etiket 'ADAY, bağlanmadı' olarak yazılır; sonda onu kendiliğinden bağlamaz, o kayıt 'etiket yok' demeye devam eder.
+
+## 0.4.689 — 28 Kasım 2026
+
+### Nişansız kalibrasyon kolu protokole ve sondanın etiket şemasına eklendi
+
+- Kol B: sensör sehpaya sabit, açıölçerle 30/45/60°, hedef huzme izine konur ve şerit metreyle ölçülür — α ile d mekanik bağlı olmadığı için model hatası açı hatasından ayrılır.
+- Etikete arm/angleDeg girdi; nişansız kolda nişan aranmaz, d_model ölçer açısıyla hesaplanır ve |kayıt α − ölçer α| raporda ayrı medyan/en kötü olarak yazılır.
+
+## 0.4.688 — 28 Kasım 2026
+
+### Etikette aimed eksikse nişan doğrulanmış sayılmıyor
+
+- readLabel artık aimed alanını üç durumlu okuyor: yalnız açık true doğrulanmış nişan sayılıyor; alan yoksa kayıt karşılaştırmaya girmiyor ve raporda 'nişan beyan edilmedi (aimed yok)' yazıyor.
+
+## 0.4.687 — 28 Kasım 2026
+
+### Saha etiketleri eğim-menzil sondasına bağlandı
+
+- Kaydın yanındaki etiket JSON'undan dropM ve tapeM okunup d_model = Δh·tan α ile karşılaştırılıyor; rapora hata tablosu yazılıyor, etiketsiz kayıtta 'etiket yok' deniyor ve sayı uydurulmuyor.
+
+## 0.4.686 — 28 Kasım 2026
+
+### Eğim-menzil sondası sadeleşti + saha ölçüm protokolü
+
+- tiltRangeProbe: kullanılmayan senaryo/varsayım kodu ve kopya sütunlar kaldırıldı, sayılar değişmedi; etiketli saha ölçümü protokolü eklendi.
+
+## 0.4.685 — 28 Kasım 2026
+
+### Eğimden menzil sondası: açı ölçülüyor, dikey baz ölçülmüyor
+
+- Eğimden menzil aday modeli (d = Δh·tan α) gerçek kayıtlarda ölçüldü: eğim 0,1–0,6° gürültüyle okunuyor ama 8/14 kayıtta sabit (montaj açısı), dikey baz ve huzme nişanı hiçbir yerde ölçülmüyor, referans menzil yok — bu yüzden üretime alınmadı; sonda ve rapor eklendi.
+
+## 0.4.684 — 28 Kasım 2026
+
+### Hedef menzili birimle, sıcak/soğuk ve 'yanlış yöne gidiyorsun'
+
+- Metre kanıtı yoksa menzil birim olarak yazılır; iki ardışık menzil ölçümü bir ölçülen hücre eşiğiyle kıyaslanıp 'ısınıyorsun / soğuyorsun' denir, uzaklaşırken 'yanlış yöne gidiyorsun' eklenir; yönlendirme satırı her turda tazelenir ve aynı ölçüm noktası önbellekten okunur.
+
+## 0.4.683 — 28 Kasım 2026
+
+### Odak satırı ile otonom işaret aynı hedefi anlatıyor
+
+- Pencere artık işaretli hedefin kendi penceresinden gelir; hedef adı odak satırında yazılır; stopLivePanel otonom hedefi sıfırlar; panel testi metre kanıtlı 'hedef üzerindesin' satırını ve çoklu seçimde aynı hedefin korunmasını doğrular.
+
+## 0.4.682 — 28 Kasım 2026
+
+### Otonom tarama panele bağlandı
+
+- Tek seçili bulgu hedef olur: odak satırında ayrıntılı geçiş planı, yönlendirme satırında hedef menzili/dönüşü ve 'hedef üzerindesin' yazar. Seçim okuması ve plan türetmesi sadeleştirildi; eşik ve analiz davranışı değişmedi.
+
+## 0.4.681 — 28 Kasım 2026
+
+### Doygunluk ölçümü ve otonom tarama karar katmanı
+
+- Doygunluk sinyalleri gerçek kayıtlarda opt-in sonda ile ölçüldü (keşif, tekrar, sigma/max|B|); üretim eşiği ve davranışı değişmedi. Otonom tarama için sınıflandırma, hedef işaretleme, ayrıntılı geçiş planı ve navigasyon cümlelerini kuran saf modül eklendi.
+
+## 0.4.680 — 28 Kasım 2026
+
+### Kayıt analizi özetinde tur sayısı ve kaynağı
+
+- Operatör liste neden kısaldı diye sormasın: kayıt analizi özetine tur satırı eklendi. Metin tek kaynakta recordingPassNote: ölçülmüşse 'tur N · kaynak: canlı benzetimi (hedef M yapı)', süre yoksa 'tur N · kaynak: yedek (süre okunmadı)', tur yoksa satır yazılmaz. Panel yalnız özet birleşimine ekliyor, kendi cümlesini kurmuyor. 4 birim testi + gerçek panel testi (özet satırı) + 5154 tam paket geçti.
+
+## 0.4.679 — 28 Kasım 2026
+
+### Tur hedefi canlı son liste; önek vekili kaldırıldı
+
+- Soru: önek tepesi doğru hedef mi? Aynı 10 kayıtta kurallar kıyaslandı (rapor tur-kurallari.md): sabit 2 8/10 kapsıyor, sabit 5 10/10 ama canlı son listeden sapma 77, sabit 8 sapma 160, nokta eşiği 1 kaydı kaçırıyor, önek+canlı sapma 39, yalnız canlı son sapma 17. Karar: ayarla — önek üretimden kaldırıldı; hedef canlı benzetiminin son listesi. Süre yoksa yedek 5 (ölçüldü; 8'in sapması 160 idi). Seçim 5-2-2-2-2-2-2-2-4-2; 1836 -> 4 tur/75 ve 1761 -> 2 tur/32 değişmedi; maliyet 52-440 ms. 5153 test geçti.
+
+## 0.4.678 — 28 Kasım 2026
+
+### Tur seçimi kodu sadeleşti (davranış aynı)
+
+- Taze gözle inceleme: karar kuralı iki kez yazılıydı (döngü + chooseRecordingPasses), görünür sayımı her seferinde panel hükmü satırlarını kuruyordu, üç yerde gereksiz duyarlılık koruması ve ölü bir yedek dal vardı. Tek karar selectCoveringPass (ölçüm dışarıdan, ilk kapsayanda durur), sayım recordingVerdict.visibleCount (aynı iki şart, metin yok), korumalar ve ölü dal kaldırıldı; sonda üretim önek oranlarını import ediyor. Oturum tepesini hedefe katma alternatifi ölçüldü ve reddedildi (tepe != son liste: 1867 38/1, 247 11/3) cunku operatorun 75 dedigi sayi son liste. Secim degismedi: 5-2-2-4-3-3-2-2-4-2, 1836 -> 4 tur/75; maliyet 58-527 ms, tam paket 5153 gecti.
+
+## 0.4.677 — 28 Kasım 2026
+
+### Tur hedefi canlı benzetimini de kapsıyor
+
+- Önek tepesi tek başına canlı oturumun son listesini kapsamıyordu: 1836 noktalı kayıtta seçilen 2 tur 43 yapı verirken canlı benzetimi 75 veriyor. Hedef artık max(önek tepesi, canlı benzetimi); canlı benzetimi üretimde (liveTickPoints/liveSessionSimulation, süre künyeden) ve sonda aynı fonksiyonu kullanıyor. 10 kayıtta hedef 6-2-1-7-6-15-2-7-75-32, seçilen tur 5-2-2-4-3-3-2-2-4-2; 1836 kaydı 4 turla 75 (canlı benzetimiyle eşit), 10/10 hedef karşılanıyor. Maliyet 49-521 ms. Süre okunamazsa benzetim yapılmaz, hedef önek tepesinde kalır.
+
+## 0.4.676 — 28 Kasım 2026
+
+### Kayıt analizi tur sayısını veriden tespit ediyor
+
+- Sabit 8 tur yerine kayıt başına seçim: canlı vekilini (önek tepesi, 10 nokta dilimi) karşılayan en küçük tur (2-8) ölçülüp kullanılıyor. 10 gerçek kayıtta seçilen tur 5-2-2-4-3-3-2-2-2-2; hepsi canlı vekilini kapsıyor, toplam görünür yapı 287 -> 146, maliyet 34-108 ms. Süre/2,5 s (28-168 tur) canlı defter benzetimiyle uyuşmadığı için kullanılmadı; küçük tur sayıları oynak olduğu için sabit küçültme yerine kayıt başına tespit seçildi. Sabit passes veren sondalar ve eşik/hüküm kuralı değişmedi.
+
+## 0.4.675 — 28 Kasım 2026
+
+### Kayıt analizi: tur artınca yapı düşmesi giderildi
+
+- İlerlemeli kayıt analizinde tespit defteri satırı her turda son ölçüye taşınıyor, komşu yapıları yutuyordu; 1761 noktalı kayıtta 12 tur 76 yapıdan 48 turda 42'ye düşüyordu (satır kayması medyan 3 hücre, p90 10; 12 turun satırlarından yalnız 43/76 konumca duruyordu). Deftere matchAnchor seçeneği eklendi: eşleştirme satırın ilk ölçü kutusuna göre, ölçü yine tazelenir; kayıt analizi bu yolu açar, canlı varsayılanı değişmedi. Önce/sonra: 4/8/12/16/24/32/48 tur 47-76-77-85-93-98-99 (düşüş yok), 12 turun satırları 48 turda 76/77 (%99). Tur sayısı 8, eşik ve hüküm kuralı değişmedi.
+
+## 0.4.674 — 27 Kasım 2026
+
+### Kayıt analizi 8 tur
+
+- Kayıt analizinde ilerlemeli tarama 4 turdan 8 tura çıktı: en yeni kayıtta 3 yapı yerine 6, 10 kayıtta görünür yapı 179 → 283.
+- Ölçüm: canlı vekilini (önek tepesi) 4 tur 9/10, 8 tur 10/10 karşılıyor; en yavaş koşu 75 ms. Eşik, hassasiyet ve hüküm kuralı değişmedi.
+
+## 0.4.673 — 27 Kasım 2026
+
+### Kayıt analizi ilerlemeli tarar
+
+- Canlı 3D'de görülen yapılar kayıt analizinde de kalsın diye kayıt zinciri veriyi dört dilimde büyüterek ve üretim tespit defterini paylaşarak koşar; güven eşiği değişmedi çünkü ölçüm eşiğin tespit eklemediğini gösterdi (40 kayıt: %50 285 → %100 242) ve kayıp tek geçişte tohum birleşmesinden geliyordu (88 → 70).
+
+## 0.4.672 — 27 Kasım 2026
+
+### Kayıt listesi tüm kayıtları listeler
+
+- RECENT_LIMIT kırpması kaldırıldı: scan_library klasördeki her .bin kaydı yeniden eskiye verir (recent.len == count); panel ve canlı liste istemcide kesmez, başlıklar 'kayıtlar' oldu. Testler: Rust 17, test:js 5139.
+
+## 0.4.671 — 27 Kasım 2026
+
+### KAYIT ANALİZİ: planda tablo numaraları ve satır seçimi işareti
+
+- 2B plan her tespitin TABLO numarasını yazar (sayı kaynağı tablo indeksi; planda ikinci numaralandırma yok).
+- Tablo satırı seçilince plandaki şekil ve 3B gövde aynı renkle işaretlenir; analiz koşmaz, kamera oynamaz, hüküm/ölçüm değişmez.
+- Referans seçimi ayrı ⌖ düğmesine taşındı: satır tıklaması artık yalnız işaretler.
+
+## 0.4.670 — 27 Kasım 2026
+
+### Son kayıtlar tıklaması testle kilitlendi
+
+- KAYIT ANALİZİ'nde son kayıtlar satırına tıklamak seçiciyle aynı açma zincirine girer; test iki yolu da gerçek panel modülüyle koşup loadSessionRecording → loadRecordingAnalysis → analyzeRecording çağrı dizilerini birebir karşılaştırır (tek openDesktopRecording).
+- Ad kaydın yanındaki analiz notundan okunur (RecordingAnalysisNote.name); notta ad yoksa ad uydurulmaz — başlık dosya adı, ad alanı boş kalır. Hüküm/eşik/ölçüm değişmedi.
+- Ölçüm: recordingRecentOpen 5 test (gerçek panel + taklit köprü) · test:js 5122 geçti / 49 atlandı · build ✓ · git diff --check ✓.
+
+## 0.4.669 — 27 Kasım 2026
+
+### KAYIT ANALİZİ'nde son kayıtlar listesi
+
+- KAYIT ANALİZİ'ne son kayıtlar bölümü eklendi: her satırda ad (kaydın yanındaki analiz notundan), dosya adı ve tarih; satıra tıklamak kaydı seçiciyle AYNI açma zincirinden açar.
+- Yeni depo yok: adlar RecordingAnalysisNote.name'den okunur; sıra/kesme Rust'ta (RECENT_LIMIT=8). Hüküm, eşik ve CSV yolu değişmedi.
+- Test: recordingRecent 5, Rust session_record 16, test:js 5117 geçti / 49 atlandı, build ✓, git diff --check ✓.
+
+## 0.4.668 — 27 Kasım 2026
+
+### Sarı top konumdur: yön ölçülemediyse sebebi yazılır
+
+- CANLI 3D'de sarı top son ölçüm KONUMUDUR, baktığı yön değil: istikamet iğnesi kanıt yetmediği için çizilmediğinde sebebi artık durum satırında ve 3B mini kart notunda yazar (tek metin kaynağı liveScene.facingStatusText).
+- Topun tarama işaretinin arkasına kaydırılması yapılmadı: gövde-sensör ofseti ölçülmüyor, uydurma ofset yazılmaz.
+- Test: liveScene +3, kaynak kilitleri (liveFacing, liveMagSignalWiring) güncellendi; test:js 5112 geçti / 49 atlandı, build ✓, git diff --check ✓.
+
+## 0.4.667 — 27 Kasım 2026
+
+### Kayıtlara ad verilebilir
+
+- KAYIT ANALİZİ'ne 'kayıt adı' alanı eklendi; ad kaydın yanındaki analiz notunda (RecordingAnalysisNote.name) durur, metraj/özet korunur, boş ad null olur (ad uydurulmaz).
+- Ad durum satırında 'ad · dosya' olarak, 3B kare künyesinde ve indirilen CSV/PNG dosya adında görünür; ad ölçüm değildir, hüküm/eşik değişmedi.
+- Test: recordingName 3, recordingAnalysis birleştirme, Rust session_record 15; test:js 5109 geçti / 49 atlandı, build ✓, cargo check ✓, git diff --check ✓.
+
+## 0.4.666 — 27 Kasım 2026
+
+### Başarısız analiz onayları silmez
+
+- render(!ok) dalı onay kümesini boşaltıyordu; kalıcı depo eklenince bu, depoda duran imzaların sonraki yazmayla kalıcı silinmesine yol açabilirdi. Budama artık yalnız başarılı analizde koşar.
+- Test: test:js 5106 geçti / 49 atlandı, build ✓, git diff --check ✓. Panel DOM testi yok: bu dal ekranda yeniden üretilmedi.
+
+## 0.4.665 — 27 Kasım 2026
+
+### Operatör onayı kalıcı + CSV onay sütunu
+
+- Onay imzaları kayıt kimliği (masaüstünde tam yol, tarayıcıda dosya adı) altında tek depoda (uiMemory.recordingApprovals) saklanır; aynı kayıt yeniden açılınca onaylar geri gelir, sonuçta olmayan imza budanıp depodan da düşer.
+- CSV'ye son sütun olarak 'onay' eklendi; hücre APPROVAL_LABEL ('operatör onayı') yazar. Satır→imza eşlemesi tek yerde (approvedRowIndices): tablo ✓, künye sayısı ve CSV aynı kümeyi okur; hüküm/ölçüm değişmedi.
+- Test: recordingApproval +2, recordingCsv +1, uiMemory +2; uçtan uca tarayıcı kontrolü (onay → yenile → geri geldi; CSV satır #2 'operatör onayı'); test:js 5106 geçti / 49 atlandı, build ✓, git diff --check ✓.
+
+## 0.4.664 — 27 Kasım 2026
+
+### Künye birim adını yazar (birim: birim düzeltildi)
+
+- 3B kare künyesi metrajsız yolda 'birim: birim' yazıyordu; künye artık birim ADINI yazar ('birim: tarama birimi'), metre yolu ('birim: m') değişmedi.
+- Bulgu gerçek kayıtla yapılan görsel kontrolde çıktı: boş hücre iskeleti (1295/1296 kapsama, 1 hücre) ve derinlik cetveli (6 çentik, 0…-11,39) sahnede çiziliyor, künyeli 2× kare 1134×1338 üretiliyor.
+- Test: recordingFrame +1 (künye 'birim: birim' yazmaz); test:js 5100 geçti / 49 atlandı (setupPrune afterEach Windows ENOTEMPTY flake, tek başına 22/22), build ✓, git diff --check ✓.
+
+## 0.4.663 — 27 Kasım 2026
+
+### Kayıt analizi: onay kimliği metrajdan bağımsız
+
+- approvalKey imzası veri çerçevesinde kurulur ve metraj ölçeğinden önce tespitin üstüne yazılır (withApprovalId); metraj girip çıkınca onay tablodan düşmez.
+- Her analizde elde bulunmayan onay imzaları budanır; 3B kare künyesindeki onay sayısı _approved.size yerine ✓ görünen aday satırlardan okunur.
+- Test: gerçek withMetricGeometry ile ölçek değişiminde imza sabit, budama ve görünen sayı; test:js 5100 geçti / 49 atlandı, build ✓, git diff --check ✓.
+
+## 0.4.662 — 27 Kasım 2026
+
+### KAYIT ANALİZİ 3B: sekiz iyileştirme
+
+- Reveal çizim anında + geçilen N/M · yüzey anahtarı · kamera presetleri · kapsama N/M + boş hücre iskeleti · geçiş işaretleri ve satır→geçiş anı · derinlik cetveli + 2B ölçek çubuğu · künyeli 2× 3B kare · köken etiketli aday onayı
+
+## 0.4.661 — 27 Kasım 2026
+
+### KAYIT ANALİZİ 3B: reveal tüm parçalara
+
+- Kesikli kenar, gömülme kılavuzları ve ayak izi halkası da reveal çarpanıyla soluyor; paylaşılan malzeme tek kez çarpılıyor (en güçlü aday görünür).
+
+## 0.4.660 — 27 Kasım 2026
+
+### KAYIT ANALİZİ 3B: on madde
+
+- Halka yatay, tünel boyu eksen-farkında, tek kesikli kenar, gömülme kılavuzu, eşzamanlı buluntu, boş hücresiz yüzey, derinlik ipucu ve 3B kare eklendi; sonda gerçek kayıtlarla ölçtü.
+
+## 0.4.659 — 26 Kasım 2026
+
+### KAYIT ANALİZİ kadrajı: otomatik kaldı, tümünü sığdır ve kamera koruma anahtarı eklendi
+
+- Otomatik kadraj varsayılan kaldı (dar alan düzeltmesi korunur); tek seferlik Tümünü sığdır düğmesi ve kapatılabilir otomatik anahtarı eklendi — kapalıyken yeni analiz kameraya dokunmaz. Kadraj seçim halkası bırakmıyor (flyCameraToPose).
+
+## 0.4.658 — 26 Kasım 2026
+
+### Kayit analizi kadraji, alan iskeleti ve daha fazla govde kusuru
+
+- KAYIT ANALIZI artik cizimden sonra kamerayi olculen 3B cerceveye (ayak izi + derinlik) oturtuyor; derinde kalan govdeler gorunur alana giriyor. Turu bilinen BOLGE tespitleri duz plaka yerine tel kafes iskelet (delik/dokuntu/tavan gocugu ile). Govde kusurlari: 8 cikinti, 6 girinti, tunelde 3-8 moloz + tavan gocugu.
+
+## 0.4.657 — 26 Kasım 2026
+
+### Govde kusurlari, tunel dokuntusu ve bosluktaki metal (kayit analizi)
+
+- Govde yuzeyine girinti/cikinti, duvarli bosluklarda delik+lento+moloz, tunel icinde dokuntu; metal bosluk ayak izinin icindeyse govdenin cocugu olarak cizilir. drawStructures gövde userData'sini artik ezmiyor. Ayni cizici KAYIT ANALIZI'nde de kosar.
+
+## 0.4.656 — 26 Kasım 2026
+
+### 3B govde cozunurlugu ve oran degisiminde kadraj
+
+- Gövde geometrileri daha yüksek çözünürlükle (STRUCTURE_DETAIL); tuval oranı değişince canlı harita kadrajı tazelenir.
+
+## 0.4.655 — 26 Kasım 2026
+
+### Liste secimi 2B haritadaki kareyi de vurgular
+
+- 2B haritadaki BULUNTU kareleri artik secimi biliyor: liste/3B vurgusuyla AYNI kaynak (panel.selectedIndices). Eslestirme numarayla degil rowIndex ile yapilir, haritadaki sayi row.numberdan gelir. Secili kare dolu govde rengi + beyaz halka + buyuk numara; secim kalkinca vurgu kalkar. Secim degisince harita aninda tazelenir (applySelection/clearLiveFocus -> renderPlanMap, secim planKeyde).
+
+## 0.4.654 — 26 Kasım 2026
+
+### Cihaz ve buluntu hem 2B hem 3B haritada
+
+- 2B harita artik yalniz hucre+imlec degil: BULUNTU kareleri (liste numarasi, renk 3B govdeyle ayni kuraldan) ve imlecin yaninda CIHAZ yazisi. Tespit konumu uretim donusumunun scanX/scanYsi ile haritanin kendi izdusumunden gecer; scanX yoksa isaret cizilmez. Kunye buluntu sayisini yazar, index.html okuma anahtari tasir. 3B son olcum isareti CIHAZ etiketini aldi (isaretin cocugu, tuval yoksa atlanir). Buluntu etiket politikasi degismedi.
+
+## 0.4.653 — 26 Kasım 2026
+
+### Metal ölçümü ters yönden de yapıldı: metaller izin uğramadığı hücrelerde
+
+- Sonda sadeleştirildi (tek hücre bölmesi, kullanılmayan persentil alanları atıldı) ve ters yön eklendi: iz hücrelerinin kaç ayrı ziyareti olduğu sayılıp metal tespitlerinin düştüğü hücrelerin ziyaret sayısı okunuyor; şans tabanı aynı sayıda deterministik hücre çekilişi. 55 kayıt, 1733 ziyaretli hücre, 37 metal: 35 metal izin hiç uğramadığı hücrede; ziyaret edilen 2 metal hücresi de tam 1 ziyaret, >=2 ziyaret 0 (şans >=2 0,01, şans ortalama 0,11). İleri yön değişmedi: 94 geçiş, 39 dönüş, dönüşte metal 0/0/0/0. Üretim kuralı değişmedi.
+
+## 0.4.652 — 26 Kasım 2026
+
+### Metal tekrarı ziyaret tabanlı ölçüldü: dönüşlerde metal yok
+
+- Geçiş artık göreli izin aynı noktaya 1 hücre yarıçapında dönüşüne bağlı (birebir hücre eşitliği ızgara fazına bağlıydı, faz kayınca ziyaret kayboluyordu). İz üretimin kendi dönüşümüyle ızgara uzayına taşınıyor; her dönüş için üretim metal tespitlerine en yakın mesafe ölçülüyor, şans tabanı aynı tabloda. 133 kaydın 55inde iz var: 94 geçiş, 39 dönüş, 37 metal; dönüşte metal <=1/2/3/5 hücre 0/0/0/0, şans 0/0/0/0, en yakın metal medyanı 22,8 hücre (~9,8 m). Geçiş başına ayrı analiz yapılmadı: üretim ızgarası hücreyi birleştiriyor, birleşik değeri iki geçişe yazmak tekrarı üretirdi. Üretim kuralı değişmedi.
+
+## 0.4.651 — 26 Kasım 2026
+
+### Metalde tekrar ölçüldü: şans tabanından ayrışmıyor (kural değişmedi)
+
+- Sonda: kayıt eşit pencerelere bölündü, her pencere aynı ızgarayla ayrı analiz edildi, yalnız metal tespitleri pencereler arası merkez uzaklığıyla eşleştirildi (ölçü bandı şartı yok) ve aynı tabloda şans tabanı (koordinatlar karıştırılmış) verildi. 133 kayıt, 1062 pencere, 1355 metal: yeniden ölçülen tespit <=1 hücre 243 (şans 223), <=2 704 (661), <=3 1026 (1026), <=5 1254 (1276) - her kesitte gerçek sayı şans tabanıyla aynı, yani yakınlık yoğunluktan. Üretim hükmü değişmedi; metal tekrar kuralı alınmadı.
+
+## 0.4.650 — 26 Kasım 2026
+
+### En güçlü aday işareti (adaylar arasından kademe skoru en yüksek)
+
+- Tekrar kuralı değişmedi: 0 çiz / 3 aday, çünkü üç metalin ölçüsü farklı (tekrar bandı 0). Adaylar arasından en güçlü olan artık işaretli: ölçüt tespitin kendi kademe skoru (sensitivity.detectionScore 0..1), eşitlikte güven, yeni eşik yok; skor yoksa seçim yapılmaz. 3B ayrı grup amber emissive, 2B amber kalın kontur, tabloda yıldız + amber satır, durum cümlesinde adıyla. Gerçek kayıtta (cihaz-ble-20261126-093456-917) skorlar 0,57 / 0,80 / 0,65 -> #2 metal işaretlendi.
+
+## 0.4.649 — 26 Kasım 2026
+
+### Saat: ölçülen x/y yok -> satır sırası (göreli iz korunur)
+
+- Etiket ve kural düzeltildi: kayıtta iz VAR (göreli yürüyüş izi — panel manyetik konum (2B) diyor, adım çarpanı varsayımı), olmayan ÖLÇÜLEN x/y. Saat artık yalnız ölçülen x/y yokken satır sırasından akıyor; title satır sırasından ölçeklendi (ölçülen x/y yok). Arşiv 32 kayıt: 20 göreli yürüyüş izi, 12 tarama sırası, ölçülen x/y 0. Ölçüm: havuz medyan 1,88 -> 2,15 s ama en kötü p95 31,05 -> 25,13 ve maks 36,19 -> 26,10; göreli izli 20 kayıtta 2,45 -> 2,97 (medyan) ve 31,05 -> 25,13 / 36,19 -> 26,10 (kuyruk); tarama sırası 12 kayıtta iki eksen birebir aynı (0,22 s), ızgara satırda tekdüze.
+
+## 0.4.648 — 26 Kasım 2026
+
+### Saat ekseni etiketi: ölçülen x/y yok (iz göreli)
+
+- Saat notu/title yanlış konuşuyordu: iz VAR (manyetik/göreli yol — panel onu manyetik konum (2B) diye gösterir), olmayan ÖLÇÜLEN x/y konumdur. Etiket satır sırasından ölçeklendi (ölçülen x/y yok · iz göreli) oldu; eksen kuralı ve ölçüm değişmedi (en kötü p95 31,05 -> 25,13 s, en kötü maks 36,19 -> 26,10 s, medyan 1,88 s). Sonda ve rapor aynı sözlüğe çekildi: points = ölçülen x/y, radarPoints = göreli iz.
+
+## 0.4.647 — 26 Kasım 2026
+
+### Saat satır sırasından akıyor (konum izi yokken)
+
+- 3B saatin ilerlemesi konum izi yokken mesafe oranı yerine satır sırasına bağlandı; konum izi varsa mesafe oranı değişmedi. Arşivdeki 30 alım dosyalı kaydın 30unda da konum noktası 0 olduğu (iz = manyetik yol) için kural hepsine uygulanıyor. Aynı sondayla önce/sonra: en kötü p95 31,05 -> 25,13 s, en kötü maks 36,19 -> 26,10 s, medyan 1,88 s sabit; 12 kayıt iyileşti, 6 kötüleşti, 12 değişmedi (değişmeyenlerde radar yolu sabit adımlı). Saat notu ekseni saat: satır sırası diye etiketler. Rapor reports/kayit-analizi/saat-alim-sapmasi.md.
+
+## 0.4.646 — 26 Kasım 2026
+
+### Saat bitişi son alımdan türetildi; alım zamanı sapması ölçüldü
+
+- 3B saatin bitişi artık son arrived_ms, yoksa künye stoppedAt, o da yoksa dosya mtime'dan gelir ve kaynak saat notunda 'bitiş: son alım' / 'bitiş: dosya zamanı' diye etiketlenir; künye bitişi verinin sonu sayılmaz (ölçüldü: 30 kaydın 5'inde son alımdan 1 852-11 521 s sonra yazılmış). Yeni sonda scripts/clockArrivalProbe.mjs arrivals.csv'yi okuyup mesafe oranı ile gerçek alım zamanını karşılaştırır: 30/30 kayıtta ölçüldü, medyan sapma 1,88 s, en kötü p95 31,05 s; nokta sayısı alım satırına eşit 12 kayıtta medyan 0,14-0,22 s. Rapor reports/kayit-analizi/saat-alim-sapmasi.md.
+
+## 0.4.645 — 26 Kasım 2026
+
+### 3B saati çekim zamanına bağlandı; kayıt seçici yalnız .bin
+
+- 3B sol üstteki saat artık bilgisayarın şu anki saatini değil ÇEKİM zamanını gösteriyor: kaydın başlangıç/bitiş zamanı künyeden (startedAt/stoppedAt) okunur, oynatma konumuna orantılı ölçeklenir ve cihaz izi ilerledikçe saat akar; süre bilinmiyorsa saat ilerlemez. Kayıt künyesi bu iki zamanı RecordingBytes ile döndürür; dosya adı damgası UTC olduğu için ayrıştırma düzeltildi. Kayıt seç dialogu ve tarayıcı dosya girişi yalnız .bin gösterir.
+
+## 0.4.644 — 26 Kasım 2026
+
+### 3B sol üstte kayıt saati
+
+- 3B sahnenin sol üst köşesine saat eklendi: üst satır bilgisayarın canlı yerel saati, alt satır yüklü kaydın başlangıç zamanı (dosya adındaki YYYYMMDD-HHMMSS damgası, ör. 'kayıt 14:25:25 · 06.11.2026'). Kayıt seçilince panel saati günceller, temizlikte 'kayıt saati'ye döner. Oynatma konumu gerçek saate eşlenmedi: kayıt satırları zaman damgası taşımıyor, bu sınır modelde ve saat başlığında yazıyor.
+
+## 0.4.643 — 26 Kasım 2026
+
+### Kayıt analizi: hız, süzgeç, 3B odak ve CSV
+
+- Kayıt analizi taşımasına gösterim hızı seçimi (0,5× / 1× / 2×) eklendi; süre ve saat bu çarpanla yeniden türetilir, ölçüm değişmez. Hüküm süzgeci çipleri (tümü/çiz/aday/ele) tabloyu ve gerekçe listesini süzer, analiz yeniden koşmaz; 3B çizim değişmez. Tablodaki satır numarasının yanındaki ◎ düğmesi kamerayı tespitin ölçülen konumuna uçurur (yeni sütun açmadan). Görünen tablo CSV olarak indirilebilir (noktalı virgül ayırıcı, BOM, gerekçe sütunu). Gerçek zaman ekseni ve tespitin iz üzerinde oluştuğu an eklenmedi: kayıt satırları zaman damgası taşımıyor ve tespitler yürüyüş noktasına bağlı değil.
+
+## 0.4.642 — 26 Kasım 2026
+
+### Kayıt analizi: taşıma kontrolleri ve oluşum nedenleri
+
+- Kayıt analizine cihaz izi taşıması eklendi: oynat/duraklat, durdur (başa sar), 1 gösterim saniyesi geri/ileri sar, zaman akışı kaydırıcısı ve saat. Süre gösterimdir: kayıt zaman damgası taşımadığı için iz uzunluğu / 2,4 m/s gösterim hızıyla türetilir ve sayaçta 'gösterim' yazar. Animasyon tek geçişte biter (3 tur kaldırıldı), 30 fps kare kapısı korunur. Her tespit için oluşum gerekçesi eklendi (tekrar bandı sayısı + kademe → hüküm); tablo 8 sütunda kaldı, gerekçeler açılır listede ve hüküm hücresinin başlığında.
+
+## 0.4.641 — 26 Kasım 2026
+
+### Kayıt analizi: cihaz animasyonu sınırlı
+
+- Cihaz animasyonu sahneyi en fazla 30 fps yeniden çiziyor ve 3 turdan sonra duruyor; kayıt sekmesi açıkken GPU sürekli çalışmıyor.
+
+## 0.4.640 — 26 Kasım 2026
+
+### Kayıt analizi: ölçü tek sütunda
+
+- Kayıt analizi tablosunda en/boy/yükseklik tek "en × boy × y" sütununda birleşti (10 → 8 sütun); yüksekliğin gösterim sınırı hücre başlığında ve notta korunuyor.
+
+## 0.4.639 — 26 Kasım 2026
+
+### Kayıt analizi: ölçü tek sütunda
+
+- Kayıt analizi tablosunda en/boy/yükseklik tek "en × boy × y" sütununda birleşti (10 → 8 sütun); yüksekliğin gösterim sınırı hücre başlığında ve notta korunuyor.
+
+## 0.4.638 — 26 Kasım 2026
+
+### Kayıt analizinde 3B yüzey ve cihaz animasyonu
+
+- Kayıt analizi ortak 3B sahnede ölçülen manyetik yüzeyi, yapı gövdelerini ve kaydın yürüyüş izindeki cihaz animasyonunu çiziyor; tabloda en, boy ve yükseklik ayrı sütunlarda.
+
+## 0.4.637 — 26 Kasım 2026
+
+### Kayıt notu okunur, birim etiketi açık
+
+- Not 8 px'ten 11 px'e çıkarıldı; 'frame' yerine 'tarama birimi (metre değil)' / 'metre (m)' yazılıyor; çekim noktası hücresi tekrar eden çerçeve kuyruğu olmadan mesafe ve yön olarak sarılıyor.
+
+## 0.4.636 — 26 Kasım 2026
+
+### Kayıt analizi: metraj hatırlanır ve kayda yazılır
+
+- Kayıt sekmesine girilen en/boy arayüz belleğinde tutulur; masaüstünde seçilen kaydın yanına analiz notu (metraj + hüküm özeti) yazılır, aynı kayıt sonraki oturumda aynı ölçekle açılır.
+
+## 0.4.635 — 26 Kasım 2026
+
+### Kayıt analizi: seçilebilir referans noktası
+
+- Uzaklıklar varsayılan olarak kaydın ilk ölçümüne göre kalır; operatör 2B plandan tıklayarak ya da tablo satırını seçerek referansı değiştirebilir, 'İlk ölçüm' düğmesi varsayılana döndürür.
+
+## 0.4.634 — 26 Kasım 2026
+
+### Kayıt analizi: metrajda ölçü, derinlik ve çizim metre
+
+- Operatör metrajı girilince tespit ölçüsü, derinliği ve 2B/3B geometrisi aynı eksen ölçeğinden metreye çevrilir; metraj yokken davranış değişmez.
+
+## 0.4.633 — 26 Kasım 2026
+
+### Kayıt analizi: ele ve boş kayıt ölçümü
+
+- 10 gerçek kayıtta kademe×tekrar dağılımı ve 3 boş kaydın süre/satır/sinyal aralığı ölçüldü; üretim kuralı ve eşikler değişmedi.
+
+## 0.4.632 — 26 Kasım 2026
+
+### Kayıt analizi: operatör metrajı (en/boy) girilebiliyor — uzaklıklar metre yazılıyor
+
+- Panele 'metraj en (m)' ve 'boy (m)' alanları eklendi; ikisi de doluyken çekim noktası uzaklıkları metre, boşken mevcut 'birim' davranışı aynen kalıyor. Ölçek = kaydın veri sınırı / metraj (eksen başına), targetRange'in kalibrasyon ölçeğinden geçiyor — çerçeveyi metraja eşitlemek veriyi büyütüp sahte metre üretirdi. Metraj değişince aynı dosya aynı yoldan yeniden analiz edilir. Ölçüldü (gerçek kayıt, tarayıcı): 11×6,3 m → 3,1 / 10,6 / 10,7 m; alanlar boşaltılınca 14,3 / 28,3 / 33 birim (önceki davranış).
+
+## 0.4.631 — 25 Kasım 2026
+
+### Kayıt analizi: çekim noktası alan dışıysa satırda ve notta işaretlenir; notta çerçeve ölçüsü
+
+- captureOriginOf artık 'inside' döndürür (çerçeve sınırlarına göre); dışındaysa satırda 'alan dışı' etiketi, notta 'çekim noktası taranan alanın DIŞINDA — uzaklık bu noktadan ölçülür' cümlesi yazılır. Ayrıca notta çekim noktasının koordinatı ve çerçeve boyu basılıyor: 28,3 birim çıkan kayıtta nokta (-14,75 · -14,75) köşesinde, tespit karşı tarafta — büyük değerin sebebi bu, alan dışı değil. Ölçüm (10 kayıt): alan dışı vaka 0, çünkü tespitler ızgara hücrelerinden geliyor; bayrak sentetik testle kilitli.
+
+## 0.4.630 — 25 Kasım 2026
+
+### Kayıt analizi: her satırda çekim noktasına uzaklık ve yön
+
+- Hüküm tablosuna 'çekim noktası' sütunu eklendi: kaydın İLK ölçümü referans, uzaklık/kerteriz mevcut hybrid/targetRange kuralından (ikinci hesap yok). Çekim noktası buildDataGrid'in stats.origin yerleştirmesiyle tespit uzayına çevriliyor (ızgara indeksi ile çerçeve koordinatı karışmıyor). Birim yalnız operatör metrajı varsa metre, aksi hâlde 'birim' — metre iddiası yok. Ölçüm (10 kayıt): 9 çiz satırının 3'ünde menzil yazıldı (2,52 birim · 75,6°; 28,3 birim · 1,4°; 4,28 birim · 0,3°).
+
+## 0.4.629 — 25 Kasım 2026
+
+### Kayıt analizi: zaman penceresi ölçümü — kare kare tekrar bu kayıtlarda 0 çıktı
+
+- Zaman penceresi değerlendirmesi ölçüldü (8/4/2/16 pencere × 0 ve 0.5 örtüşme): 10 gerçek kayıtta zaman tekrarı 0 çiz üretti; ölçü bandı şartı kaldırılıp merkez ≤2 hücreye indirildiğinde de 0. Sebep eşleştirme kuralı değil VERİ: bu çekimlerde her alan bir kez taranıyor, pencere başına tespit 1-3 ve hiçbir tespit iki ayrı pencerede yeniden ölçülmüyor. Zaman kuralı üretime alınmadı; mevcut kural (tekrar bandı + onay) aynen duruyor. Rapor: reports/kayit-analizi/zaman-penceresi.md.
+
+## 0.4.628 — 25 Kasım 2026
+
+### Kayıt analizi: eşik süpürmesi (hassasiyet × ölçü toleransı) — üretim eşiği değişmedi
+
+- Sonda 10 gerçek kayıtta hassasiyet (%20/35/50/65/80) × ölçü toleransı (0.10/0.25/0.40/0.55) ızgarasını ölçüyor; recordingVerdict'e yalnız ÖLÇÜM için sizeTolerance parametresi eklendi, üretim varsayılanı MERGE.SIZE_TOLERANCE=0.25 ve hassasiyet %50 aynı kaldı (test kilitler). Bulgu: kapsamı belirleyen hassasiyet değil tolerans — üretim 0.25'te 9 çiz/3 kayıt, 0.40'ta 12 çiz/4 kayıt, 0.55'te 12-15 çiz/5 kayıt. Rapor: reports/kayit-analizi/esik-supurme.md.
+
+## 0.4.627 — 25 Kasım 2026
+
+### Kayıt analizi: aday yapılar soluk/kesikli çiziliyor, ele çizilmiyor
+
+- Görsel dil tek kaynaktan (ui/recording/recordingStyle.js): çiz dolu, aday soluk + kesikli kenar (3B LineDashedMaterial, 2B setLineDash), ele hiçbir yüzeye girmez. 3B ve 2B aynı tabloyu okur. Gerçek 10 kayıtta ölçüldü: 18 tespit → 9 dolu + 9 soluk/kesikli = 18 yapı çizildi (3B 50 nesne, 2B 18 kutu), ele 0 — bu kayıtlarda hassasiyet kapısı bütün tespitleri onaylı işaretliyor. Rapor: reports/kayit-analizi/hukum-dagilimi.md.
+
+## 0.4.626 — 25 Kasım 2026
+
+### Kayıt analizi: çiz hükmündeki yapılar 3B sahneye ve 2B plana çiziliyor
+
+- Kayıt Analizi sekmesi artık yalnız tablo üretmiyor: tekrar+onay hükmündeki yapılar üretim çizicisiyle (unifiedAnalysis.drawStructures) 3B sahneye ve ölçülen ayak iziyle 2B plana çizilir; aday/ele hiçbir yüzeye girmez, sayıları yazılır. Yeni girdi ve temizlik sahneyi de kaldırır. Gerçek 10 kayıtta ölçüldü: 9 yapı çizildi (3 kayıt), 7 kayıtta çizilecek yapı yok — rapor reports/kayit-analizi/hukum-dagilimi.md.
+
+## 0.4.625 — 25 Kasım 2026
+
+### Kayıt analizi sekmesi: tek çekim tek analiz — tekrar + onay → çiz / aday / ele
+
+- Kayıt Analizi sekmesi eklendi: seçilen kayıt üretim zinciriyle BİR kez analiz edilir; tespitler structureMerge.recurringSizeBands (tekrar) ve tespitin kendi tier'ı (onay) ile çiz/aday/ele hükümlerine bölünür. Yeni eşik yazılmadı. Konum kapısı kaydı reddederse birim tarama sırasıdır, metre iddia edilmez.
+
+## 0.4.624 — 24 Kasım 2026
+
+### Canlı 2B harita ve adım numarası: +Y yukarı, adım 1 sol altta
+
+- Tüm çekimlerde ızgara ve adım numaraları tarama yönüyle eşleşir: adım 1 düşük Y (sol alt) köşesinde, +Y yukarı çizilir. Test, build ve diff kontrolleri geçti.
+
+## 0.4.623 — 24 Kasım 2026
+
+### Canlı 2B harita ve adım numarası: +Y yukarı, adım 1 sol altta
+
+- Tüm çekimlerde ızgara ve adım numaraları tarama yönüyle eşleşir: adım 1 düşük Y (sol alt) köşesinde, +Y yukarı çizilir. Test, build ve diff kontrolleri geçti.
+
 ## 0.4.622 — 23 Kasım 2026
 
 ### Survey tarama kodunu sadeleştir

@@ -27,6 +27,9 @@ import { buildStructureDetections } from './structureTiers.js';
 import { classifyObjectShape } from './objectShape.js';
 // Gövde kurucusu + palet: HİBRİT dünyasının tek kaynağı (`structureMeshes`).
 import { detectionBodyColor, buildStructureMesh } from './structureMeshes.js';
+// "Boşluğun içindeki metal" kuralı SAF modülde (tek kaynak; kayıt analizi de
+// aynı çiziciyi kullanır) — ikinci bir kapsama kuralı yazma.
+import { metalInsideRule } from './structureDefects.js';
 import { normaliseFrame, framePointFromBounds, resolveHybridDepth, deepestDepthMeter, boundsSpan } from './frameScale.js';
 // Zayıf (gürültü) nokta stili TEK kaynaktan: sayıya göre kademelenir (yarıçap +
 // saydamlık). Sahne HEPSİNİ çizer; sınır yalnız `targetMarks`taki NUMARALI
@@ -782,6 +785,12 @@ export function drawStructures(group, structures, poolSizeM) {
   // ONAYLI en sağlam çizilsin: sıralama confirmed → candidate → noise
   const order = { confirmed: 0, candidate: 1, noise: 2 };
   const sorted = [...structures].sort((a, b) => (order[a.tier] ?? 1) - (order[b.tier] ?? 1));
+  // "BOŞLUĞUN İÇİNDEKİ METAL": kural TEK yerde (`structureDefects`). Ölçülen
+  // ayak izi kapsama tutmuyorsa hiçbir şey taşınmaz; taşınan metal kendi
+  // başına İKİNCİ kez çizilmez (çift çizim yok).
+  const innerOrder = new Map(sorted.map((item) => [item, structures.indexOf(item)]));
+  const { contents, insideOf } = metalInsideRule(structures);
+  const meshByIndex = new Map();
 
   // Zayıf (gürültü) kademe: SAYI SINIRI YOK — hepsi çizilir (eski 24 nokta
   // sınırı noktaları gizliyordu, panel ise satırlarını yazıyordu). Okunurluk
@@ -796,6 +805,7 @@ export function drawStructures(group, structures, poolSizeM) {
     // Renk TEK kuraldan: ölçülen kutupluluk (negatif MAVİ / pozitif KIRMIZI),
     // yoksa tür rengi — HİBRİT 3B'si ile CANLI 3D aynı kuralı okur.
     const color = detectionBodyColor(s);
+    const sourceIndex = innerOrder.get(s);
     const st = TIER_STYLES[s.tier] || TIER_STYLES.candidate;
     const fp = objectFootprint(s);
     // Host'u geri çekilen kırmızı: gövdesi açık tel kabuk + kesikli halkadır
@@ -817,12 +827,49 @@ export function drawStructures(group, structures, poolSizeM) {
       mesh = new THREE.Mesh(weakGeometry, mat);
       mesh.position.set(s.x, s.y, s.z);
     } else if (s.region) {
-      // Anomali ALANI (obje değil): ince, soluk zemin plakası — ölçülen ayak
-      // izi kadar, ama gövdeli kutu değil; 22 m'lik "oda" görünmesin.
-      mat.opacity = st.opacity * 0.35;
-      const geo = new THREE.BoxGeometry(fp.width, 0.12, fp.length);
-      mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(s.x, s.y, s.z);
+      // Anomali ALANI (obje değil): gövde KATI çizilmez (22 m'lik "oda"
+      // görünmesin). Ama türü bilinen alan (tünel/oda/mezar) TEL KAFES
+      // iskeletiyle çizilir: biçim + delik/döküntü okunur, doluluk iddiası yok
+      // (0.4.658 operatör geri bildirimi: "yapı ayrıntıları daha fazla").
+      // `shape: "region"` TÜR DEĞİL: alan işareti. Türü (tünel/oda) `type`tan
+      // sınıflandır — aksi hâlde tünel alanı iskeletsiz plaka kalıyordu.
+      const rawShape = String(s.shape || "").toLowerCase();
+      const regionShape = rawShape && rawShape !== "region"
+        ? s.shape
+        : classifyObjectShape({ type: s.type, widthM: fp.width, lengthM: fp.length }).shape;
+      const shaped = ["tunnel", "tombroom", "void", "room", "grave", "chest"].includes(String(regionShape).toLowerCase());
+      if (!shaped) {
+        mat.opacity = st.opacity * 0.35;
+        const geo = new THREE.BoxGeometry(fp.width, 0.12, fp.length);
+        mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(s.x, s.y, s.z);
+      } else {
+        mesh = buildStructureMesh({
+          shape: regionShape,
+          widthM: fp.width,
+          lengthM: fp.length,
+          heightM: s.heightM ?? null,
+          material: mat,
+          x0: s.x0,
+          z0: s.z0,
+          x1: s.x1,
+          z1: s.z1,
+        });
+        // Kabuk TEL KAFES: alan "dolu gövde" diye okunmaz. Döküntü/göçük
+        // parçaları (küçük, koyu) katı kalır — bozulmayı onlar gösterir.
+        const wireMat = new THREE.MeshBasicMaterial({
+          color,
+          wireframe: true,
+          transparent: true,
+          opacity: Math.min(0.85, st.opacity * 0.9),
+        });
+        mesh.traverse((node) => {
+          if (!node.isMesh) return;
+          if (node.userData?.debris || node.userData?.relief === "collapse") return;
+          node.material = wireMat;
+        });
+        mesh.position.set(s.x, s.y, s.z);
+      }
     } else {
       // Obje: TÜRÜNE göre orantılı gövde (tünel D-kemer, mezar alçak dikdörtgen,
       // sandık bantlı kutu, küp döner gövde, oda-mezar duvarlar). Ölçülen ayak
@@ -847,11 +894,15 @@ export function drawStructures(group, structures, poolSizeM) {
     // `structure` = SATIRIN kaynak ölçüm nesnesi (`ref`): obje listesi satırı
     // sahne mesh'ini böyle bulur. `drawn` = çizilen (çerçeveye eşlenmiş) kopya —
     // kamera yarıçapı ölçülen değil ÇİZİLEN ölçüden okunur.
-    mesh.userData = { structure: s.ref ?? s, drawn: s };
-    group.add(mesh);
+    // Gövde kurucusunun yazdığı `userData` KORUNUR (`shape`, `breach`,
+    // `heightM`, `relief`): baştan yazmak delik/kusur bilgisini siliyordu.
+    mesh.userData = { ...(mesh.userData || {}), structure: s.ref ?? s, drawn: s };
+    meshByIndex.set(sourceIndex, mesh);
+    // Bu gövdenin İÇİNE çizilecek metaller (kural yukarıda bir kez çözüldü).
+    if (!insideOf.has(sourceIndex)) group.add(mesh);
 
     // Halka (gürültüde ve anomali alanında yok — yalnız ONAYLI/ADAY objede)
-    if (st.ring > 0 && !s.region && !independent) {
+    if (st.ring > 0 && !s.region && !independent && !insideOf.has(sourceIndex)) {
       const radius = Math.max(fp.width, fp.length) / 2;
       const ringGeo = new THREE.RingGeometry(radius * 1.0, radius * 1.25, 20);
       const ringMat = new THREE.MeshBasicMaterial({
@@ -861,10 +912,64 @@ export function drawStructures(group, structures, poolSizeM) {
         side: THREE.DoubleSide,
       });
       const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.position.set(s.x, s.y, s.z);
-      ring.lookAt(0, s.y, 0);
+      // İşaret: halka yapının PARÇASI değildir (kesikli kenar/gömülme ondan
+      // okunmaz) — çiziciler bu bayrakla atlar. `footprintRingFor` ise reveal
+      // çarpanının halkaya da uygulanması için sahibini taşır.
+      ring.userData.footprintRing = true;
+      ring.userData.footprintRingFor = mesh;
+      // AYAK İZİ HALKASI YATAYDIR (0.4.660): `lookAt(0, s.y, 0)` halkayı dünya
+      // merkezine çeviriyordu — eksende olmayan her gövdede halka dikeyleşiyor
+      // ve gövdenin çevresinde dikey bir çember gibi görünüyordu (gerçek
+      // kayıtta ölçüldü: 2,6 × 2,8 × 0,8 kutu). RingGeometry XY düzleminde
+      // doğar; yatay ayak izi için X ekseninde −90° döner.
+      const bodyHeight = Number(mesh.userData?.heightM) || 0;
+      ring.rotation.x = -Math.PI / 2;
+      // Halka gövdenin TABANINA oturur (merkezdeyse gövdenin içinden geçer).
+      ring.position.set(s.x, s.y - bodyHeight / 2 + 0.02, s.z);
       group.add(ring);
     }
+  }
+
+  // ── Boşluğun içine metal ───────────────────────────────────────
+  // Metal gövdesi, onu KAPSAYAN odanın ÇOCUĞU olarak kurulur: konumu gövdeye
+  // GÖRELİDİR (ölçülen x/z farkı) ve oda yüksekliğinin içine kırpılır — metal
+  // duvarın dışına taşmaz. Renk yine tek kuraldan (`detectionBodyColor`).
+  for (const [bodyIndex, members] of contents) {
+    const host = meshByIndex.get(bodyIndex);
+    if (!host) continue;
+    const body = structures[bodyIndex];
+    const hostHeight = Number(host.userData?.heightM) || 0;
+    for (const metalIndex of members) {
+      const item = structures[metalIndex];
+      if (!item) continue;
+      const mfp = objectFootprint(item);
+      const memberMat = new THREE.MeshStandardMaterial({
+        color: detectionBodyColor(item),
+        emissive: detectionBodyColor(item),
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: Math.min(1, (TIER_STYLES[item.tier] || TIER_STYLES.candidate).opacity + 0.15),
+      });
+      const member = buildStructureMesh({
+        shape: "metal",
+        widthM: mfp.width,
+        lengthM: mfp.length,
+        heightM: item.heightM ?? null,
+        material: memberMat,
+        metalClass: item.metalClass ?? null,
+        metalSpread: item.metalSpread ?? null,
+      });
+      const relX = Number(item.x) - Number(body.x);
+      const relZ = Number(item.z) - Number(body.z);
+      const limit = Math.max(0, hostHeight / 2 - (Number(member.userData?.heightM) || 0) / 2);
+      const relY = Math.max(-limit, Math.min(limit, Number(item.y) - Number(body.y) || 0));
+      member.position.set(relX, relY, relZ);
+      member.userData = { ...member.userData, structure: item.ref ?? item, drawn: item, insideBody: true };
+      host.add(member);
+    }
+    host.userData.insideMembers = members.length;
+    // `group.add(host)` YOK: gövde zaten grupta. Yeniden eklemek three'de
+    // çocuğu listeye SONA taşır (sıra → çizim sırası değişirdi).
   }
 }
 

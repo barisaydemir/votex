@@ -43,7 +43,7 @@ function numberOf(value, fallback = 0) {
 
 /**
  * Harita dikdörtgenini tuvale oturtan projeksiyon.
- * Y ekseni aşağı büyür: satır 0 (minYM) haritanın üstünde görünür.
+ * +Y yukarı büyür (saha operatörü görümü): minYM haritanın ALTında, maxYM üstünde görünür.
  */
 export function planFrame({
   widthM,
@@ -86,10 +86,10 @@ export function planFrame({
     left,
     top,
     toPx(xM, yM) {
-      return [left + (numberOf(xM, 0) - ox) * scale, top + (numberOf(yM, 0) - oy) * scale];
+      return [left + (numberOf(xM, 0) - ox) * scale, top + (oy + h - numberOf(yM, 0)) * scale];
     },
     toMeter(px, py) {
-      return { x: ox + (numberOf(px, 0) - left) / scale, y: oy + (numberOf(py, 0) - top) / scale };
+      return { x: ox + (numberOf(px, 0) - left) / scale, y: oy + h - (numberOf(py, 0) - top) / scale };
     },
   };
 }
@@ -248,7 +248,7 @@ export function zoomLegacyPlanView(view = {}, options = {}) {
   const anchor = before.toMeter(numberOf(options.px, canvasW / 2), numberOf(options.py, canvasH / 2));
   const after = planFrame({ ...geometry, zoom: nextScale });
   const wantLeft = numberOf(options.px, canvasW / 2) - (anchor.x - after.originXM) * after.scale;
-  const wantTop = numberOf(options.py, canvasH / 2) - (anchor.y - after.originYM) * after.scale;
+  const wantTop = numberOf(options.py, canvasH / 2) - (after.originYM + after.depthM - anchor.y) * after.scale;
   const x = wantLeft - (canvasW / 2 - after.drawnW / 2);
   const y = wantTop - (canvasH / 2 - after.drawnH / 2);
   return clampLegacyPlanView({ scale: nextScale, x, y }, geometry);

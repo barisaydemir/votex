@@ -53,9 +53,10 @@ describe("legacy2dMap plan projeksiyonu", () => {
   it("harita dikdörtgenini tuval ortasına oturtur ve metre↔piksel döngüsü tutarlıdır", () => {
     const frame = planFrame({ widthM: 3, depthM: 5, canvasW: 320, canvasH: 260, padPx: 20 });
     expect(frame.scale).toBeCloseTo(44, 6);
-    expect(frame.toPx(0, 0)).toEqual([94, 20]);
+    // +Y yukarı: minY (0) ekranın altında, maxY (5) üstte
+    expect(frame.toPx(0, 0)).toEqual([94, 240]);
     expect(frame.toPx(3, 5)[0]).toBeCloseTo(226, 6);
-    expect(frame.toPx(3, 5)[1]).toBeCloseTo(240, 6);
+    expect(frame.toPx(3, 5)[1]).toBeCloseTo(20, 6);
     const meter = frame.toMeter(150, 130);
     expect(meter.x).toBeCloseTo(1.2727, 3);
     expect(meter.y).toBeCloseTo(2.5, 6);
@@ -64,11 +65,11 @@ describe("legacy2dMap plan projeksiyonu", () => {
     expect(py).toBeCloseTo(130, 6);
   });
 
-  it("Y ekseni aşağı büyür: satır 0 üstte kalır", () => {
+  it("+Y yukarı büyür: yüksek Y ekranın üstünde kalır", () => {
     const frame = planFrame({ widthM: 2, depthM: 4, canvasW: 300, canvasH: 300, padPx: 20 });
-    const top = frame.toPx(1, 0.5);
-    const bottom = frame.toPx(1, 3.5);
-    expect(top[1]).toBeLessThan(bottom[1]);
+    const low = frame.toPx(1, 0.5);
+    const high = frame.toPx(1, 3.5);
+    expect(high[1]).toBeLessThan(low[1]);
   });
 
   it("zoom çarpanı ölçeği büyütür, pan dikdörtgeni kaydırır", () => {
@@ -88,13 +89,13 @@ describe("legacy2dMap plan modeli", () => {
     expect(model.cells.map((cell) => cell.stepIndex).sort((a, b) => a - b)).toEqual(
       Array.from({ length: 15 }, (_, i) => i + 1),
     );
-    // Başlangıç sabittir: 1 sol-altta (y büyür = haritanın altı), 15 sağ-üstte
+    // Başlangıç sabittir: 1 sol-altta (düşük Y = haritanın altı, +Y yukarı), 15 sağ-üstte
     const cellAt = (xM, yM) => model.cells.find((cell) => (
       xM >= cell.minXM && xM <= cell.maxXM && yM >= cell.minYM && yM <= cell.maxYM
     ));
-    expect(cellAt(0.5, 4.5).stepIndex).toBe(1);
-    expect(cellAt(0.5, 0.5).stepIndex).toBe(5);
-    expect(cellAt(2.5, 0.5).stepIndex).toBe(15);
+    expect(cellAt(0.5, 0.5).stepIndex).toBe(1);
+    expect(cellAt(0.5, 4.5).stepIndex).toBe(5);
+    expect(cellAt(2.5, 4.5).stepIndex).toBe(15);
     expect(model.steps).toHaveLength(15);
     expect(model.detections).toHaveLength(2);
     expect(model.detections[0]).toMatchObject({ kind: "metal", num: 1, stepIndex: 3 });

@@ -439,10 +439,12 @@ def _load_heavy_runtime() -> None:
     from actions.survey_nav import (
         get_navigation_guidance as _gng,
         get_survey_status as _gss,
+        mark_measured_fourth as _mmf,
         mark_survey_corner as _msc,
         start_survey as _ss,
     )
     get_navigation_guidance, get_survey_status, mark_survey_corner, start_survey = _gng, _gss, _msc, _ss
+    mark_measured_fourth = _mmf
 
     from core.license_manager import check_tool_allowed as _cta, record_tool_usage as _rtu
     check_tool_allowed, record_tool_usage = _cta, _rtu
@@ -499,6 +501,7 @@ LICENSE_GATED_TOOLS = frozenset({
     "guide_votex",
     "start_survey",
     "mark_survey_corner",
+    "mark_measured_fourth",
     "get_navigation_guidance",
     "get_survey_status",
 })
@@ -648,6 +651,14 @@ TOOL_DECLARATIONS = [
             },
             "required": ["corner_index"],
         },
+    },
+    {
+        "name": "mark_measured_fourth",
+        "description": (
+            "VOTEX canli taramada olculmus 4. koseyi kaydeder (survey.measuredFourth). "
+            "Yalniz 1, 2, 3. kose isaretlendikten sonra kullanilir; arayuze yansimaz."
+        ),
+        "parameters": {"type": "OBJECT", "properties": {}},
     },
     {
         "name": "get_navigation_guidance",
@@ -1609,6 +1620,17 @@ class JarvisLive:
                     ),
                 )
                 result = r or "Kose isaretlendi."
+
+            elif name == "mark_measured_fourth":
+                r = await loop.run_in_executor(
+                    None,
+                    lambda: self._run_profile_tool(
+                        _generation,
+                        lambda: mark_measured_fourth(),
+                        mutating=True,
+                    ),
+                )
+                result = r or "Olculmus 4. kose kaydedildi."
 
             elif name == "get_navigation_guidance":
                 r = await loop.run_in_executor(

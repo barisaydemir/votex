@@ -65,6 +65,13 @@ Derin_Tarama_Asistan/memory/__pycache__/
 Derin_Tarama_Asistan/config/api_keys.json
 Derin_Tarama_Asistan/config/license.dat
 Derin_Tarama_Asistan/memory/memory.json
+# DTA oturum hafızası: çalışma zamanı kullanıcı verisi (sohbet kayıtları)
+Derin_Tarama_Asistan/memory/votex_sessions/
+
+# Kök ekran görüntüsü artefaktları (rapor PNG'leri reports/ altında izlenmez)
+/tablet-status-bind-failure.png
+# Araç/ajan geçici sayaç dosyası
+/.ship6.counts
 
 # Yerel ortam dosyalari (gercek anahtarlar commit edilmez; ornek: .env.example)
 .env

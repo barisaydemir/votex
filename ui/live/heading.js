@@ -50,6 +50,14 @@ export const HEADING_LENGTH_SHARE = 0.18;
 /** Etiketin çerçeve uyarısı — kuzey ölçüldü ama dünya çerçevesi iddiası yok. */
 export const HEADING_FRAME_NOTE = "manyetik kuzey · cihaz çerçevesi";
 
+/**
+ * PUSULASIZ CİHAZ — bu akışta pusula kanalı YOKTUR (operatör: "cihazda pusula
+ * yok, cihazın baktığı yöne göre ayarla"). Yokluk bir arıza değildir: harita
+ * zaten cihazın kendi çerçevesinde kurulur, mutlak kerteriz iddia edilmez.
+ */
+export const HEADING_DEVICE_FRAME_NOTE =
+  "cihazda pusula yok — yön harita çerçevesine göre (mutlak kerteriz iddiası yok)";
+
 /** `Number(null) = 0` tuzağı kapalı: yokluk ölçüm sayılmaz. */
 function num(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -189,6 +197,7 @@ export function headingEvidence(samples) {
     gravityCv,
     points: list.length,
     gates,
+    deviceFrame: false,
   };
   if (list.length < HEADING_MIN_SAMPLES) {
     return {
@@ -203,15 +212,18 @@ export function headingEvidence(samples) {
       : `|ort|/SD ${String(dcRatio).replace(".", ",")} < ${HEADING_MIN_FIELD_DC}`;
     return {
       ok: false,
-      reason: `pusula alanı yok — manyetik kanal DC bileşeni taşımıyor (${measured})`,
+      // Yokluk ARIZA gibi yazılmaz: bu akışta pusula kanalı yoktur ve harita
+      // cihazın kendi çerçevesinde kurulur. Ölçülen oran yine yazılır.
+      reason: `${HEADING_DEVICE_FRAME_NOTE} (${measured})`,
       ...base,
+      deviceFrame: true,
     };
   }
   if (!gates.gravity) {
     const measured = gravityCv === null
       ? "ivmeölçer üçlüsü yok"
       : `|g| CV %${Math.round(gravityCv * 1000) / 10} > %${HEADING_MAX_GRAVITY_CV * 100}`;
-    return { ok: false, reason: `yerçekimi referansı geçersiz (${measured})`, ...base };
+    return { ok: false, reason: `yerçekimi referansı geçersiz (${measured})`, ...base, deviceFrame: false };
   }
   // Kanıt tamam: son örneğin başı raporlanır (açı YENİDEN hesaplanmaz).
   const deg = headings[headings.length - 1];
@@ -245,12 +257,15 @@ export function headingIndicator(samples, options = {}) {
       spreadDeg: evidence.spreadDeg,
       dcRatio: evidence.dcRatio,
       gravityCv: evidence.gravityCv,
+      // true: bu akışta pusula kanalı YOK — harita cihaz çerçevesinde.
+      deviceFrame: evidence.deviceFrame === true,
     };
   }
   const rad = (evidence.deg * Math.PI) / 180;
   return {
     ok: true,
     reason: null,
+    deviceFrame: false,
     deg: evidence.deg,
     // Harita düzlemi: 0° = +x (sağ/D), 90° = +y (aşağı/G) — cetvelle aynı dil.
     direction: [Math.cos(rad), 0, Math.sin(rad)],

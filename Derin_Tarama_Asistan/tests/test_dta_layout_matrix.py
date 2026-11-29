@@ -64,8 +64,8 @@ def test_chat_panel_stays_inside_window_and_above_footer(width, height, tablet):
 @pytest.mark.parametrize("width,height,tablet", MATRIX)
 def test_action_row_sits_below_input_with_one_gap(width, height, tablet):
     m = compute_layout(width, height, tablet=tablet)
-    # Giriş satırı panelin dibine sabit: iki satır (giriş + düğmeler) + 8px pay.
-    assert m.chat_panel_bottom - m.chat_input_y == INPUT_H * 2 + CHAT_ROW_GAP + 8
+    # Giriş satırı panelin dibine sabit: üç satır (giriş + eylem + DTA tarama) + 8px pay.
+    assert m.chat_panel_bottom - m.chat_input_y == INPUT_H * 3 + CHAT_ROW_GAP * 2 + 8
     # Metin alanı girişe 8px pay bırakır (kırpılmadığı sürece: matriste kırpma yok).
     assert m.chat_input_y - m.chat_y == m.chat_h + 8
     assert m.chat_w >= 200, f"{width}x{height}: sohbet genişliği {m.chat_w}px çok dar"
@@ -105,7 +105,7 @@ def test_ui_delegates_layout_to_pure_module():
     src = inspect.getsource(ui.JarvisUI._set_layout_metrics)
     assert "compute_layout(" in src
     assert "self._tablet_mode" in src
-    for leak in ("orb_area_h", "0.23", "0.25", "* 2 + CHAT_ROW_GAP"):
+    for leak in ("orb_area_h", "0.23", "0.25", "* 3 + CHAT_ROW_GAP"):
         assert leak not in src, f"yerleşim formülü ui.py'ye geri sızmış: {leak}"
 
 

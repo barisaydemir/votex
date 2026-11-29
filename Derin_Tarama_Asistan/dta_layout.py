@@ -85,8 +85,8 @@ class LayoutMetrics:
 
     @property
     def action_row_bottom(self) -> int:
-        """Giriş + eylem satırı (iki satır) bittiğinde panelin içinde kalmalı."""
-        return self.chat_input_y + INPUT_H * 2 + CHAT_ROW_GAP
+        """Giriş + eylem + tarama satırı (üç satır) bittiğinde panelin içinde kalmalı."""
+        return self.chat_input_y + INPUT_H * 3 + CHAT_ROW_GAP * 2
 
     @property
     def ctrl_bottom(self) -> int:
@@ -147,9 +147,10 @@ def compute_layout(width: int, height: int, tablet: bool = False) -> LayoutMetri
     chat_x = chat_panel_x + 8
     chat_y = chat_panel_y + (28 if tablet else 34)
     chat_w = chat_panel_w - 16
-    # Alt iki satır: tam genişlik giriş + NAV / VOTEX / RAPOR / GÖNDER.
+    # Alt üç satır: tam genişlik giriş + NAV / VOTEX / RAPOR / GÖNDER +
+    # tarama düğmeleri (köşe1-4 / tarama bitir).
     # Dört düğme tek satırda paneli taşırıyordu (GÖNDER kesiliyordu).
-    rows_h = INPUT_H * 2 + CHAT_ROW_GAP
+    rows_h = INPUT_H * 3 + CHAT_ROW_GAP * 2
     chat_input_y = chat_panel_y + chat_panel_h - rows_h - 8
     chat_h = max(60, chat_input_y - chat_y - 8)
 

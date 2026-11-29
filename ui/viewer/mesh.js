@@ -127,7 +127,6 @@ export function separateBadges(root) {
 export function buildMesh(surface, vertExag, wireframe, depressionScale) {
   ensureViewer();
   bindStructurePicking();
-  $("placeholder").style.display = "none";
   clearStructures();
 
   const viewMode = surface.viewMode || surface.view_mode || "top";

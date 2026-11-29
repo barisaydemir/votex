@@ -232,9 +232,9 @@ describe("planFacingArrow / planFacingText", () => {
     const facing = headingIndicator(anomalySamples(), { referenceM: 20 });
     const arrow = planFacingArrow({ facing, last: LAST, bounds, layout });
     expect(arrow.ok).toBe(false);
-    // Sebep İĞNENİN cümlesidir (pusula kanıtı ölçülmüş ve yok).
+    // Sebep İĞNENİN cümlesidir (pusula kanalı yok — harita cihaz çerçevesinde).
     expect(arrow.reason).toBe(facing.reason);
-    expect(arrow.reason).toContain("pusula alanı yok");
+    expect(arrow.reason).toContain("cihazda pusula yok");
     expect(arrow.from).toBeNull();
     expect(arrow.to).toBeNull();
     expect(arrow.deg).toBeNull();
@@ -417,5 +417,98 @@ describe("planMapText", () => {
     });
     expect(planMapText(withoutCursor))
       .toBe("canlı ölçüm yok — imleç yok · 1 işaret");
+  });
+});
+
+describe("planDetectionSpots — BULUNTU haritada nerede", () => {
+  const frame = { widthM: 10, lengthM: 10 };
+
+  it("kareyi tespitin SAHADAKİ konumuna koyar, numara listedeki sıradır", () => {
+    const model = planMapModel({
+      cells: [cell(0, 0, 120)],
+      gridRes: 4,
+      frame,
+      origin: { x: 0, y: 0 },
+      points: [{ x: 1, y: 1 }],
+      detections: [
+        { type: "metal", sign: 1, x: 0, z: 0, scanX: 5, scanY: 5 },
+        { type: "void", sign: -1, x: 1, z: 1, scanX: 9, scanY: 9 },
+      ],
+    });
+    expect(model.detectionSpots).toHaveLength(2);
+    expect(model.detectionSpots.map((spot) => spot.index)).toEqual([1, 2]);
+    // Renk 3B gövdeyle AYNI kuraldan (kutupluluk): +1 kırmızı, −1 mavi.
+    expect(model.detectionSpots[0].color).toBe("#ff4444");
+    expect(model.detectionSpots[1].color).toBe("#1f5eff");
+    // Sahadaki (5,5) ve (9,9) köşelere yakın: kare olan haritada x büyükse px büyük.
+    expect(model.detectionSpots[1].px).toBeGreaterThan(model.detectionSpots[0].px);
+    expect(model.detectionSpots[1].py).toBeGreaterThan(model.detectionSpots[0].py);
+  });
+
+  it("scanX/scanY yoksa işaret ÇİZİLMEZ (çerçeve göreli sayı saha konumu değildir)", () => {
+    const model = planMapModel({
+      cells: [cell(0, 0, 120)],
+      gridRes: 4,
+      frame,
+      origin: { x: 0, y: 0 },
+      points: [],
+      detections: [{ type: "metal", sign: 1, x: 1, z: 1 }],
+    });
+    expect(model.detectionSpots).toEqual([]);
+    // Çerçeve/origin yoksa da konumlanmaz.
+    expect(planMapModel({ detections: [{ scanX: 1, scanY: 1 }] }).detectionSpots).toEqual([]);
+  });
+
+  it("künye buluntu SAYISINI yazar, yoksa susar", () => {
+    const base = {
+      cells: [cell(0, 0, 120)],
+      gridRes: 4,
+      frame,
+      origin: { x: 0, y: 0 },
+      points: [{ x: 5, y: 5 }],
+    };
+    expect(planMapText(planMapModel(base))).toBe("son nokta: x 5.0 · y 5.0 m · 1 hücre");
+    expect(planMapText(planMapModel({
+      ...base,
+      detections: [{ type: "metal", sign: 1, x: 0, z: 0, scanX: 5, scanY: 5 }],
+    }))).toBe("son nokta: x 5.0 · y 5.0 m · 1 hücre · 1 buluntu");
+  });
+
+  it("index.html'de CİHAZ/BULUNTU okuma anahtarı var (harita dili belgede)", () => {
+    const html = readFileSync(join(process.cwd(), "index.html"), "utf8");
+    expect(html).toContain("beyaz halka = CİHAZ · numaralı kare = BULUNTU");
+    expect(html).toContain("aria-label=\"Canlı taramanın üstten görünümü: CİHAZ");
+  });
+});
+
+describe("seçim vurgusu — listedeki numara haritadaki kare", () => {
+  const base = {
+    cells: [cell(0, 0, 120)],
+    gridRes: 4,
+    frame: { widthM: 10, lengthM: 10 },
+    origin: { x: 0, y: 0 },
+    points: [{ x: 5, y: 5 }],
+    detections: [
+      { type: "metal", sign: 1, rowIndex: 0, number: 1, scanX: 2, scanY: 2 },
+      { type: "void", sign: -1, rowIndex: 1, number: 2, scanX: 8, scanY: 8 },
+    ],
+  };
+
+  it("seçili indeks YALNIZ kendi karesini işaretler", () => {
+    const model = planMapModel({ ...base, selected: [1] });
+    expect(model.detectionSpots.map((spot) => spot.selected)).toEqual([false, true]);
+    // Seçim kalkınca vurgu kalmaz.
+    expect(planMapModel(base).detectionSpots.some((spot) => spot.selected)).toBe(false);
+  });
+
+  it("seçim `rowIndex` ile eşleşir (numara değil): liste sırası kayarsa da doğru kare", () => {
+    // Numara 9, indeks 1 → seçim indeksle yapılır.
+    const model = planMapModel({
+      ...base,
+      detections: [{ type: "void", sign: -1, rowIndex: 1, number: 9, scanX: 8, scanY: 8 }],
+      selected: [1],
+    });
+    expect(model.detectionSpots[0].selected).toBe(true);
+    expect(model.detectionSpots[0].index).toBe(9);
   });
 });

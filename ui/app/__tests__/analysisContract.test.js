@@ -49,6 +49,7 @@ beforeAll(async () => {
   await import("../../hybrid/unifiedPanel.js");
   await import("../../ui/legacyDikPanel.js");
   await import("../../ui/csvPanel.js");
+  await import("../../recording/recordingPanel.js");
 });
 
 // ── DOM taklidi: yazılabilir yuvalar ─────────────────────────
@@ -144,8 +145,8 @@ describe("kapsam — her sekme kayıtlı ya da GEREKÇELİ istisna", () => {
     }
   });
 
-  it("dört analiz sekmesi kayıtlı: image · hybrid · legacy · csv", () => {
-    expect(new Set(analysisTabs())).toEqual(new Set(["image", "hybrid", "legacy", "csv"]));
+  it("beş analiz sekmesi kayıtlı: image · hybrid · legacy · csv · recording", () => {
+    expect(new Set(analysisTabs())).toEqual(new Set(["image", "hybrid", "legacy", "csv", "recording"]));
   });
 });
 
@@ -304,18 +305,20 @@ describe("davranış — her sekmede önceki analiz gerçekten kalkar", () => {
     expect(sink("csv-result-state").textContent).toBe("Bekleniyor");
   });
 
-  it("dört sekme de kendi modülünün temizleyicisini kaydeder (kopya yok)", () => {
+  it("her sekme kendi modülünün temizleyicisini kaydeder (kopya yok)", () => {
     const expected = {
       image: read("ui", "viewer", "analysisReset.js"),
       hybrid: read("ui", "hybrid", "unifiedPanel.js"),
       legacy: read("ui", "ui", "legacyDikPanel.js"),
       csv: read("ui", "ui", "csvPanel.js"),
+      recording: read("ui", "recording", "recordingPanel.js"),
     };
     const clearNames = {
       image: "clear: clearPreviousImageAnalysis",
       hybrid: "clear: invalidateAnalysisDisplay",
       legacy: "clear: clearLegacyDikPanel",
       csv: "clear: clearCsvAnalysis",
+      recording: "clear: clearRecordingAnalysis",
     };
     for (const [tab, src] of Object.entries(expected)) {
       expect(src, tab).toContain("registerAnalysisSurface({");
@@ -355,6 +358,15 @@ describe("girdi yolu — temizlik okumadan/analizden ÖNCE ve tek kapıdan", () 
       clear: 'clearAnalysisSurface("csv")',
       after: "analyzeCsv(content, fileName)",
     },
+    {
+      tab: "recording",
+      file: ["ui", "recording", "recordingPanel.js"],
+      fn: 'input.addEventListener("change"',
+      clear: 'clearAnalysisSurface("recording")',
+      // Girdi işleyicisi paylaşılan koşucuya devreder (metraj değişiminde de
+      // aynı yol koşar); koşucunun `analyzeRecording` çağırdığı ayrıca kilitli.
+      after: "runAnalysis(",
+    },
   ];
 
   for (const path of paths) {
@@ -370,6 +382,14 @@ describe("girdi yolu — temizlik okumadan/analizden ÖNCE ve tek kapıdan", () 
       expect(clearAt).toBeLessThan(afterAt);
     });
   }
+
+  it("kayıt analizi koşucusu üretim zincirini çağırır (ikinci yol yok)", () => {
+    const src = read("ui", "recording", "recordingPanel.js");
+    const at = src.indexOf("async function runAnalysis(");
+    expect(at).toBeGreaterThan(-1);
+    const body = src.slice(at, at + 700);
+    expect(body).toContain("analyzeRecording({");
+  });
 
   it("görüntü girdisi HİBRİT'i de geçersiz kılar (aynı kareyi okur)", () => {
     // HİBRİT aynı görüntüyü girdi olarak okur: yalnız GÖRÜNTÜ temizlenince

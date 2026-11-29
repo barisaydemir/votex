@@ -183,7 +183,6 @@ describe("voxelRadarController", () => {
       "radar-depth-scale-range": makeMockElement("radar-depth-scale-range"),
       "radar-depth-scale-bands": makeMockElement("radar-depth-scale-bands"),
       "radar-depth-all": makeMockElement("radar-depth-all"),
-      "placeholder": makeMockElement("placeholder"),
       "viewer": makeMockElement("viewer"),
     };
 

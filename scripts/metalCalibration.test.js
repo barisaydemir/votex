@@ -4,7 +4,7 @@
  * Kilitlenen kurallar:
  *   • türetilmiş/sabit bir alan (saha verisinde `spreadM` = uzun kenar/2)
  *     ayrıştırma sayılmaz → ondan eşik türetilmez;
- *   • iki sınıfı ayırmayan alan (AUC < eşik) elenir, `--apply` reddeder;
+ *   • iki sınıfı ayırmayan alan (AUC < eşik) elenir, öneri üretilmez;
  *   • ölçü yoksa 0'a çevrilmez (yokluk "0 m" diye okunmaz);
  *   • rapor sayıları ölçümlerden gelir; öneri yoksa "desteklenmiyor" yazar.
  */
@@ -103,7 +103,7 @@ describe("metalCalibration — alan seçimi", () => {
 });
 
 describe("metalCalibration — hüküm", () => {
-  it("türetilmiş alan + iç içe dağılım → ÖNERİ YOK, --apply reddedilir", () => {
+  it("türetilmiş alan + iç içe dağılım → ÖNERİ YOK (eşik yazılmaz)", () => {
     const samples = [];
     for (let i = 0; i < 6; i++) {
       const list = metalSamplesFromSurface(surface([

@@ -34,6 +34,7 @@ import { sliderFromTurnSeconds } from "../liveMiniView.js";
 import { POLAR_SCENE_OFF_NOTE } from "../livePolar.js";
 import { deviceSession } from "../../device/deviceSession.js";
 import { STALE_DETECTION_NOTE } from "../../hybrid/objectSummary.js";
+import { SPREAD_OXIDIZED, SPREAD_SHARP } from "../../hybrid/metalSignature.js";
 import { localizeRows } from "../../konum/localizer.js";
 import { PATTERN_CARD_TITLE, PATTERN_CONSISTENCY_NOTE } from "../cellPattern.js";
 import { LIVE_SURFACE_NAME, clearLiveScene, liveSceneGroup, liveStructuresGroup } from "../liveScene.js";
@@ -154,6 +155,8 @@ const LIVE_IDS = [
   "btn-live-mode-radar",
   "btn-live-mode-grid",
   "live-auto-analyze",
+  // HEDEF ODAĞI (P2) kutusu: liste süzgeci. Satır TIKLAMASI bu süzgeçle sınanır.
+  "live-focus-analyze",
   "live-auto-interval",
   "live-replay-speed",
   "live-replay-speed-value",
@@ -180,6 +183,9 @@ const LIVE_IDS = [
   "btn-live-angle-oblique",
   "btn-live-angle-side",
   "live-analysis-note",
+  // OTONOM TARAMA satırları: odak planı + hedef yönlendirmesi (gerçek yuvalar).
+  "live-focus-note",
+  "live-target-guidance",
   // KONUM TAHMİNİ satırı + tespit başına konum listesi: iz geçmişinden konum + belirsizlik.
   "live-position-note",
   "live-position-list",
@@ -230,8 +236,11 @@ const LIVE_IDS = [
   "stage-depth-focus-ticks",
   "stage-focus-caption",
   "stage-depth-marker",
+  "stage-depth-now",
   "stage-depth-readout",
-  "placeholder",
+  // ALT KÜNYE: Hedef/Değerli hücreleri panelin verdiği metni basar.
+  "stage-foot-targets",
+  "stage-foot-precious",
 ];
 
 let els = {};
@@ -1279,6 +1288,59 @@ describe("CANLI 3D paneli", () => {
     globalThis.document.body.dataset.module = "hybrid";
     globalThis.window.dispatchEvent({ type: "keydown", key: "Escape", preventDefault: () => { prevented = true; } });
     expect(els["live-structure-list"].children[0].classList.contains("active")).toBe(true);
+  });
+
+  it("alt künye Hedef/Değerli hücreleri SEÇİM sonrası analizin metnini basar", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    const scan = [];
+    for (let y = -3; y <= 3 + 1e-9; y += 0.25) {
+      for (let x = -3; x <= 3 + 1e-9; x += 0.25) {
+        const d = Math.hypot(x - 1, y - 1);
+        scan.push(point(x, y, 100 + 900 * Math.exp(-(d * d) / (2 * 0.5 * 0.5))));
+      }
+    }
+    points = scan;
+    tickLivePanel();
+    els["btn-live-analyze"].click();
+    const list = els["live-structure-list"];
+    expect(list.children.length).toBeGreaterThan(0);
+    // Seçimden ÖNCE künye analiz metni TAŞIMAZ (hücre boş ya da "—"): test
+    // kendi başına karar verir, önceki testin bıraktığı DOM'a yaslanmaz.
+    expect(els["stage-foot-targets"].textContent).not.toMatch(/\d+ (metal|tünel|oda|mezar)/);
+    expect(els["stage-foot-precious"].textContent).not.toMatch(/yüksek|düşük|belirsiz/);
+
+    // Operatör satıra basar → künye AYNI analizden beslenir.
+    list.children[0].click();
+    // Hedef hücresi listedeki tespitlerin tür sayımıdır: satırlar ile hücre
+    // AYNI kümeyi anlatır (panel kendi sayımını yazmaz).
+    const counts = { tunnel: 0, metal: 0, room: 0, tomb: 0 };
+    for (const row of list.children) {
+      const text = row.textContent;
+      if (text.includes("TÜNEL")) counts.tunnel += 1;
+      else if (text.includes("METAL")) counts.metal += 1;
+      else if (text.includes("MEZAR")) counts.tomb += 1;
+      else if (text.includes("ODA")) counts.room += 1;
+    }
+    expect(counts.metal).toBe(list.children.length);
+    expect(els["stage-foot-targets"].textContent).toBe(
+      `0 tünel · ${counts.metal} metal · 0 oda · 0 mezar`,
+    );
+    // Değerli hücresi metalin ÖLÇÜLEN en düşük yayılımından okunur: sentetik
+    // tepe keskindir (yayılım ≤ %60) → "yüksek"; gerekçe `title`da durur.
+    expect(els["stage-foot-precious"].textContent).toBe("yüksek");
+    expect(els["stage-foot-precious"].title).toMatch(/^en düşük metal yayılımı %\d+/);
+    // "yüksek" metni ÖLÇÜLEN sayıyla tutarlı olmalı: title'daki yayılım keskin
+    // bandın içinde. Eşik modülün kendi sabitinden okunur (test ikinci eşik yazmaz).
+    const spreadPct = Number((els["stage-foot-precious"].title.match(/%([\d.]+)/) || [])[1]);
+    expect(Number.isFinite(spreadPct)).toBe(true);
+    expect(spreadPct).toBeLessThanOrEqual(Math.round(SPREAD_SHARP * 100));
+    expect(spreadPct).toBeLessThan(SPREAD_OXIDIZED * 100);
+
+    // 🧹 Temizle: künye eski analizin sayılarını taşımaz.
+    els["btn-live-clear"].click();
+    expect(els["stage-foot-targets"].textContent).toBe("—");
+    expect(els["stage-foot-precious"].textContent).toBe("—");
   });
 
   it("liste KLAVYEYLE gezilir: ok tuşları imleç, Enter seçer, Escape bırakır", async () => {
@@ -3247,6 +3309,159 @@ describe("CANLI 3D paneli", () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 0));
   };
+
+  /**
+   * METRE FİKSTÜRÜ: 20 × 10 m çerçevenin merkezinde tarama (7…13 × 2…8).
+   * `last` son ölçüm noktasıdır — operatörün durduğu yer (`lastMeasurementPoint`).
+   */
+  const centreScan = (dips = [], last = null) => {
+    const mag = (x, y) => {
+      let value = 100 + (((Math.round(x * 8) + Math.round(y * 8)) % 3) - 1);
+      for (const dip of dips) {
+        const d = Math.hypot(x - dip.x, y - dip.y);
+        value += dip.peak * Math.exp(-(d * d) / (2 * dip.sigma * dip.sigma));
+      }
+      return value;
+    };
+    const out = [];
+    for (let y = 2; y <= 8 + 1e-9; y += 0.25) {
+      for (let x = 7; x <= 13 + 1e-9; x += 0.25) out.push(point(x, y, mag(x, y)));
+    }
+    if (last) out.push(point(last.x, last.y, mag(last.x, last.y)));
+    return out;
+  };
+  /** Birim kanalı metreyi söyleyen okuyucuyla paneli yeniden bağla. */
+  const bindMeterPanel = (bindLivePanel) => {
+    bindLivePanel({
+      readPoints,
+      readRecording,
+      readLibrary,
+      openFolder,
+      readSavedRoles,
+      saveLabel,
+      readLabels,
+      readLabelSummary,
+      createMiniView,
+      // ÜRETİM DALI: menzil birimi okuyucunun birim kanalından okunur.
+      readRangeUnit: () => "m",
+    });
+  };
+
+  it("tek seçili bulgu otonom hedef olur: metre kanıtlı 'hedef üzerindesin' satırı yazılır", async () => {
+    const { tickLivePanel, stopLivePanel, bindLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    stopLivePanel();
+    bindMeterPanel(bindLivePanel);
+    // Hedef çerçevenin merkezinde; SON ölçüm noktası hedefin 0,22 m yanında →
+    // menzil ölçülen kısa kenarın yarısından küçük ("üzerindesin" kanıtı).
+    points = centreScan([{ x: 10, y: 5, peak: 900, sigma: 0.5 }], { x: 10.2, y: 5.1 });
+    tickLivePanel();
+    await flushAutoAnalyze();
+    const rows = listRowsOf();
+    expect(rows.length).toBeGreaterThan(0);
+    rows[0].click();
+    const note = els["live-focus-note"].textContent;
+    const guidance = els["live-target-guidance"].textContent;
+    // Hedef = TEK seçili bulgu; geçiş sayısı ölçülen ayak izi / hücre boyu.
+    expect(note).toContain("ayrıntılı tarama");
+    expect(note).toContain("geçiş");
+    // ODAK SATIRI hedefi ADIYLA yazar: pencere ile işaret aynı bulgu.
+    expect(note).toContain("hedef ");
+    // Yönlendirme satırı İŞARETLİ hedefi yazar ve menzil kanıtlıysa "üzerindesin".
+    expect(els["live-target-guidance"].hidden).toBe(false);
+    expect(guidance).toContain("hedef üzerindesin");
+    const label = (guidance.match(/hedef üzerindesin — (\S+)/) || [])[1];
+    expect(label).toBeTruthy();
+    expect(note).toContain(`hedef ${label}`);
+  });
+
+  it("seçim çoklu olunca odak penceresi ile işaret AYNI hedefi anlatmaya devam eder", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    points = centreScan([
+      { x: 10, y: 5, peak: -800, sigma: 0.9 },
+      { x: 7.8, y: 2.6, peak: -900, sigma: 0.25 },
+    ], { x: 10.4, y: 5.4 });
+    tickLivePanel();
+    await flushAutoAnalyze();
+    const rows = listRowsOf();
+    expect(rows.length).toBeGreaterThan(1);
+    rows[0].click();
+    const before = els["live-focus-note"].textContent;
+    const targetLabel = (before.match(/hedef (\S+)/) || [])[1];
+    expect(targetLabel).toBeTruthy();
+    // Ctrl: ikinci satır seçime eklenir (seçim artık TEK değil).
+    rows[1].dispatch("click", { target: rows[1], ctrlKey: true });
+    const after = els["live-focus-note"].textContent;
+    // Pencere mini hedefe kaymaz: satır AYNI işaretli hedefi ve planını yazar.
+    expect(after).toContain(`hedef ${targetLabel}`);
+    expect(after).toContain("ayrıntılı tarama");
+    expect(els["live-target-guidance"].textContent).toContain(targetLabel);
+  });
+
+  it("odak süzgeci açıkken satır tıklaması GÖRÜNEN satırı seçer (sıra kaymaz)", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    points = centreScan([
+      { x: 10, y: 5, peak: -800, sigma: 0.9 },
+      { x: 6.2, y: 1.4, peak: -900, sigma: 0.25 },
+    ], { x: 10.4, y: 5.4 });
+    tickLivePanel();
+    await flushAutoAnalyze();
+    expect(listRowsOf().length).toBeGreaterThan(1);
+    // Tek seçim otonom hedefi kurar; kutu açılınca liste o pencereye süzülür.
+    listRowsOf()[0].click();
+    els["live-focus-analyze"].checked = true;
+    els["live-focus-analyze"].dispatch("change", { target: els["live-focus-analyze"] });
+    const filtered = listRowsOf();
+    const target = filtered[filtered.length - 1];
+    const text = target.textContent;
+    target.click();
+    // Tıklanan satır, listede GÖRÜNEN sırasıyla seçilir: başka tespit seçilmez.
+    const active = listRowsOf().filter((row) => row.classList.contains("active"));
+    expect(active.length).toBe(1);
+    // SIRA NUMARASI süzgeçli listede yeniden başlar; kimlik ölçünün kendisidir.
+    const strip = (value) => String(value).replace(/^\d+ · /, "");
+    expect(strip(active[0].textContent)).toBe(strip(text));
+  });
+
+  it("metre kanıtı yoksa menzil BİRİM olarak yazılır (metre/üzerindesin iddiası yok)", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    // Bu bağda birim kanalı YOK (varsayılan panel): menzil ham birimdir.
+    points = centreScan([{ x: 10, y: 5, peak: 900, sigma: 0.5 }], { x: 10.2, y: 5.1 });
+    tickLivePanel();
+    await flushAutoAnalyze();
+    listRowsOf()[0].click();
+    const guidance = els["live-target-guidance"].textContent;
+    expect(guidance).toContain("birim");
+    // Birim kanıtsızken yakınlık iddiası kurulmaz.
+    expect(guidance).not.toContain("hedef üzerindesin");
+  });
+
+  it("hedefe yürürken 'ısınıyorsun', ters yönde 'yanlış yöne gidiyorsun' yazar", async () => {
+    const { tickLivePanel, stopLivePanel, bindLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    stopLivePanel();
+    bindMeterPanel(bindLivePanel);
+    const scan = centreScan([{ x: 10, y: 5, peak: 900, sigma: 0.5 }]);
+    // Hedef işaretlenirken operatör hedeften ~3 m uzakta.
+    points = [...scan, point(12.5, 7, 100)];
+    tickLivePanel();
+    await flushAutoAnalyze();
+    listRowsOf()[0].click();
+    expect(els["live-target-guidance"].textContent).toContain(" m ");
+    // Operatör hedefe doğru yürür (son ölçüm noktası yaklaşır) → ısınıyorsun.
+    points = [...points, point(11.6, 6.4, 100)];
+    tickLivePanel();
+    expect(els["live-target-guidance"].textContent).toContain("ısınıyorsun");
+    // Ters yönde uzaklaşır → soğuyorsun + yanlış yöne gidiyorsun.
+    points = [...points, point(13, 8, 100)];
+    tickLivePanel();
+    const guidance = els["live-target-guidance"].textContent;
+    expect(guidance).toContain("soğuyorsun");
+    expect(guidance).toContain("yanlış yöne gidiyorsun");
+  });
 
   it("seçili boşluk doğrulandı olarak konumuyla etiket dosyasına yazılır", async () => {
     const { tickLivePanel } = await loadPanel();

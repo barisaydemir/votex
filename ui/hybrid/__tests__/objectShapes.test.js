@@ -267,7 +267,10 @@ describe("structureMeshes — orantı ölçülen kalır", () => {
     const size = bboxOf(room);
     expect(size.x).toBeCloseTo(3.2, 2);
     expect(size.z).toBeCloseTo(2.8, 2);
-    expect(room.children.length).toBe(5); // 4 duvar + taban
+    // 4 duvar (biri YAPISAL BOZULMA ile 3 parça) + 3 moloz + taban = 10
+    // (delik kuralı `structureDefects.breachSpec`, 0.4.657).
+    expect(room.children.length).toBe(10);
+    expect(room.userData.breach).toBeTruthy();
     // Çapa gövdenin MERKEZİ: tamamı çapanın altında kalmaz (aşağı sarkma yok).
     const box = new THREE.Box3().setFromObject(room);
     expect(Math.abs((box.min.y + box.max.y) / 2)).toBeLessThan(0.02);
@@ -284,10 +287,12 @@ describe("structureMeshes — orantı ölçülen kalır", () => {
   });
 
   it("tünel D-KEMER olarak çizilir (silindir değil) ve boyu ölçülen", () => {
+    // ÜRETİM SÖZLEŞMESİ: `widthM`/`lengthM` EKSEN yayılımlarıdır (X/Z). Yatay
+    // koridorda boy X yayılımı (6), kesit Z yayılımıdır (2,4).
     const tunnel = buildStructureMesh({
       shape: "tunnel",
-      widthM: 2.4,
-      lengthM: 6,
+      widthM: 6,
+      lengthM: 2.4,
       x0: -3,
       z0: 0,
       x1: 3,
@@ -308,6 +313,51 @@ describe("structureMeshes — orantı ölçülen kalır", () => {
     const frame = tunnelFrame({ widthM: 2, lengthM: 7 });
     expect(frame.fromSegment).toBe(false);
     expect(frame.len).toBeCloseTo(7, 6);
+  });
+
+  it("tünel gövdesi ÖLÇÜLEN boyu çizer (uçlar hücre merkezi, boy +1 hücre adımı)", () => {
+    // Gerçek kayıtta uçlar 1,78 m, ölçülen boy 2,22 m idi; gövde 1,78 m
+    // çiziliyordu. Uzunluk ölçülen ayak izidir; uçlar yalnız yön/merkez verir.
+    // DÜŞEY koridor: boy Z yayılımı (lengthM), kesit X yayılımı (widthM).
+    const group = buildStructureMesh({
+      shape: "tunnel",
+      widthM: 1.01,
+      lengthM: 2.22,
+      heightM: 1.5,
+      x0: 0,
+      z0: -0.89,
+      x1: 0,
+      z1: 0.89,
+      material: material(),
+    });
+    expect(group.userData.vault.lengthM).toBeCloseTo(2.22, 6);
+    expect(group.userData.vault.segmentLengthM).toBeCloseTo(1.78, 6);
+    expect(group.userData.vault.widthM).toBeCloseTo(1.01, 6);
+    const size = bboxOf(group);
+    expect(size.z).toBeCloseTo(2.22, 1);
+    // Ölçü iki yana eşit taşar: merkez uçların ortasında kalır.
+    expect(group.position.z).toBeCloseTo(0, 6);
+  });
+
+  it("yatay tünelde kesit/boy EKSENDEN okunur (ters düşmez)", () => {
+    // Üretim `widthM` = X yayılımı, `lengthM` = Z yayılımı verir. Yatay
+    // koridorda boy X, kesit Z olmalı; eski kod kesiti X'ten alıyordu.
+    const group = buildStructureMesh({
+      shape: "tunnel",
+      widthM: 3.64,
+      lengthM: 1.2,
+      x0: -2.525,
+      z0: 0,
+      x1: 2.525,
+      z1: 0,
+      material: material(),
+    });
+    expect(group.userData.vault.lengthM).toBeCloseTo(3.64, 6);
+    expect(group.userData.vault.segmentLengthM).toBeCloseTo(5.05, 6);
+    expect(group.userData.vault.widthM).toBeCloseTo(1.2, 6);
+    const size = bboxOf(group);
+    expect(size.x).toBeCloseTo(3.64, 1);
+    expect(size.z).toBeCloseTo(1.2, 1);
   });
 
   it("küçük ayak izli metal sütun değil: yükseklik kısa kenarla sınırlı", () => {

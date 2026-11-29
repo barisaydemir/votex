@@ -184,6 +184,19 @@ describe('gridRender', () => {
       expect(mesh.geometry.attributes.position.count).toBe(gridRes * gridRes);
     });
 
+    it('measuredOnly: veri olmayan dörtgenler çizilmez (boş cam tepsi yok)', () => {
+      const full = createMagneticSurface(cells, poolSizeM, ntRange, gridRes);
+      const measured = createMagneticSurface(cells, poolSizeM, ntRange, gridRes, {
+        measuredOnly: true,
+      });
+      // Vertex/renk/ölçüm AYNI kalır; yalnız indeks süzülür.
+      expect(measured.geometry.attributes.position.count).toBe(full.geometry.attributes.position.count);
+      expect(measured.geometry.index.count).toBeLessThan(full.geometry.index.count);
+      expect(measured.geometry.index.count).toBeGreaterThan(0);
+      expect(measured.userData.surfaceView.measuredOnly).toBe(true);
+      expect(full.userData.surfaceView.measuredOnly).toBe(false);
+    });
+
     // CANLI 3D operatör isteği: "harita yüzeyi yeşil olsun ve yarı saydam olsun
     // altında oluşan yapılar görünür olsun".
     it('yeşil palet: yarı saydam, DERİNLİK YAZMAZ, renk ölçülen değerden yeşile gider', () => {

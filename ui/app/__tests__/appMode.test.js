@@ -78,6 +78,7 @@ describe("modül sahiplik kaydı — tek kaynak", () => {
       "hybrid",
       "live",
       "radar",
+      "recording",
       "tools",
       "sys",
     ]);
@@ -94,7 +95,7 @@ describe("modül sahiplik kaydı — tek kaynak", () => {
     // canlı 3B'de görür — sahip değişti, hat değişmedi.
     expect(modulesOwnedBy(MODULE_OWNER_SHARED)).toEqual(["live", "tools", "sys"]);
     // 3D RADAR ayrı bakış açısıdır (ölçülen derinlik haritası) ve yalnız VOTEX'te.
-    expect(modulesOwnedBy(APP_MODE_ELIC)).toEqual(["image", "csv", "hybrid", "radar"]);
+    expect(modulesOwnedBy(APP_MODE_ELIC)).toEqual(["image", "csv", "hybrid", "radar", "recording"]);
     expect(modulesOwnedBy(APP_MODE_ARTEMIS)).toEqual(["legacy"]);
     for (const name of modulesOwnedBy(APP_MODE_ELIC)) {
       expect(isModuleAllowed(name, APP_MODE_ARTEMIS), name).toBe(false);
@@ -145,7 +146,7 @@ describe("modül sahiplik kaydı — tek kaynak", () => {
 
   it("lazy modüllerin statik importu kayıttaki dosyayı gösterir", () => {
     const lazies = lazyModuleNames();
-    expect(sorted(lazies)).toEqual(["csv", "hybrid", "live"]);
+    expect(sorted(lazies)).toEqual(["csv", "hybrid", "live", "recording"]);
     const specifiers = new Set(
       [...RAIL_SRC.matchAll(/import\(\s*"([^"]+)"\s*\)/g)].map((m) =>
         resolve(ROOT, "ui/modules", m[1])

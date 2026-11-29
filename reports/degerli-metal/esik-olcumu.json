@@ -1,0 +1,1013 @@
+{
+  "generatedAt": "30 Kasım 2026 00:59",
+  "roots": [
+    "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\archive",
+    "C:\\Users\\cpbar\\AppData\\Roaming\\VotexArtemis\\archive"
+  ],
+  "perRoot": [
+    {
+      "root": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\archive",
+      "cases": 50,
+      "samples": 117,
+      "broken": 0
+    },
+    {
+      "root": "C:\\Users\\cpbar\\AppData\\Roaming\\VotexArtemis\\archive",
+      "cases": 0,
+      "samples": 0,
+      "broken": 0
+    }
+  ],
+  "auc": {
+    "auc": 0.651,
+    "pos": 13,
+    "neg": 104
+  },
+  "tables": [
+    {
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "n": 13,
+      "stats": {
+        "n": 13,
+        "min": 0.61,
+        "p10": 0.61,
+        "p25": 0.71,
+        "median": 0.73,
+        "p75": 1,
+        "p90": 1,
+        "max": 1
+      },
+      "extent": {
+        "n": 13,
+        "min": 1,
+        "p10": 1,
+        "p25": 1,
+        "median": 1,
+        "p75": 1,
+        "p90": 1,
+        "max": 1
+      }
+    },
+    {
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "n": 65,
+      "stats": {
+        "n": 65,
+        "min": 0.59,
+        "p10": 0.64,
+        "p25": 0.67,
+        "median": 0.72,
+        "p75": 0.82,
+        "p90": 1,
+        "max": 1
+      },
+      "extent": {
+        "n": 65,
+        "min": 1,
+        "p10": 1,
+        "p25": 1,
+        "median": 1,
+        "p75": 1,
+        "p90": 1,
+        "max": 1.57
+      }
+    },
+    {
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "n": 39,
+      "stats": {
+        "n": 39,
+        "min": 0.6,
+        "p10": 0.6,
+        "p25": 0.63,
+        "median": 0.67,
+        "p75": 0.72,
+        "p90": 1,
+        "max": 1
+      },
+      "extent": {
+        "n": 39,
+        "min": 1,
+        "p10": 1,
+        "p25": 1,
+        "median": 1,
+        "p75": 1,
+        "p90": 1.49,
+        "max": 3.17
+      }
+    }
+  ],
+  "overlay": {
+    "levels": {
+      "morphology:compact": {
+        "uncertain": 35,
+        "high": 4
+      },
+      "morphology:diffuse": {
+        "uncertain": 61,
+        "high": 4
+      },
+      "morphology:core_halo": {
+        "uncertain": 13
+      }
+    },
+    "bands": {
+      "sharp": 7,
+      "between": 110,
+      "oxidized": 0,
+      "unmeasured": 0
+    }
+  },
+  "audit": {
+    "file": "shared/metalSignature.json",
+    "exists": false,
+    "references": [
+      {
+        "file": "scripts/metalCalibration.mjs",
+        "line": 23,
+        "text": "* yolu `shared/metalSignature.json` üretiyordu ama o dosyayı OKUYAN hiçbir"
+      },
+      {
+        "file": "scripts/preciousSpreadProbe.mjs",
+        "line": 488,
+        "text": "\"- `shared/metalSignature.json` **yok**; kalibrasyon artık bu dosyayı YAZMIYOR (yazıcı 0.4.724'te kaldırıldı: okuyucusu yoktu).\","
+      },
+      {
+        "file": "scripts/preciousSpreadProbe.test.js",
+        "line": 225,
+        "text": "expect(md).toContain(\"shared/metalSignature.json\");"
+      },
+      {
+        "file": "scripts/preciousThresholdProbe.mjs",
+        "line": 24,
+        "text": "* Eşik dosyası denetimi: `shared/metalSignature.json` yalnız `--apply` yolunda"
+      },
+      {
+        "file": "scripts/preciousThresholdProbe.mjs",
+        "line": 64,
+        "text": "export const THRESHOLD_FILE = join(\"shared\", \"metalSignature.json\");"
+      },
+      {
+        "file": "scripts/preciousThresholdProbe.mjs",
+        "line": 193,
+        "text": "if (!line.includes(\"metalSignature.json\")) return;"
+      },
+      {
+        "file": "scripts/preciousThresholdProbe.mjs",
+        "line": 220,
+        "text": "if (String(path).includes(\"metalSignature.json\")) hits.push(String(path));"
+      },
+      {
+        "file": "scripts/preciousThresholdProbe.test.js",
+        "line": 94,
+        "text": "'readFileSync(join(ROOT, \"shared\", \"metalSignature.json\"))\\n',"
+      },
+      {
+        "file": "scripts/preciousThresholdProbe.test.js",
+        "line": 99,
+        "text": "'// shared/metalSignature.json yalnız yazılır\\n',"
+      },
+      {
+        "file": "scripts/preciousThresholdProbe.test.js",
+        "line": 138,
+        "text": "audit: { file: \"shared/metalSignature.json\", exists: false, references: [], readers: [], runtime: { reads: 0 } },"
+      }
+    ],
+    "readers": [],
+    "writers": [],
+    "runtime": {
+      "reads": 0,
+      "paths": [],
+      "sourceClean": true
+    },
+    "constants": {
+      "sharp": 0.6,
+      "oxidized": 1.5,
+      "preciousClass": "precious"
+    }
+  },
+  "samples": [
+    {
+      "caseId": "1792420124-a82ce8",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.72074926,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420146-608396",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.72074926,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420171-33c92",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.72074926,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420221-4931db",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.68354034,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420266-4261a9",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6696402,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420266-4261a9",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6714777,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420285-9563b7",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6696402,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420285-9563b7",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6714777,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420319-372139",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 0.7336252,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420319-372139",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.73525107,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420319-372139",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.5948404,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420398-b167e",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.73151577,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420398-b167e",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.7466165,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792420398-b167e",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.5858951,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792713982-e72aa",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714043-745bee",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714043-745bee",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714084-fecd92",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.72074926,
+      "extentRatio": 1.24
+    },
+    {
+      "caseId": "1792714183-d8a64d",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714272-5d69dd",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714272-5d69dd",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6902093,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714296-8d7f54",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714363-d7d2d",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6836305,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714363-d7d2d",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6506746,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714414-b87e9b",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.665106,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714414-b87e9b",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.65015036,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714414-b87e9b",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6623975,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714617-efa222",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 0.69606197,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714626-f4426",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71610343,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714665-201231",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71043944,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714665-201231",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.72722745,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714669-d04fd2",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71593493,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714669-d04fd2",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.59675896,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714699-dda7a1",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71043944,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714699-dda7a1",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.72722745,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714734-6c3ac8",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6575814,
+      "extentRatio": 3.171
+    },
+    {
+      "caseId": "1792714734-6c3ac8",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.63412476,
+      "extentRatio": 1.489
+    },
+    {
+      "caseId": "1792714734-6c3ac8",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.75596464,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714734-6c3ac8",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.69043106,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714771-20f05c",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714771-20f05c",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714771-20f05c",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 0.72961783,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714771-20f05c",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714771-20f05c",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714771-20f05c",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6909536,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714877-ad75f1",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6558844,
+      "extentRatio": 2.286
+    },
+    {
+      "caseId": "1792714902-1d26ac",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792714902-1d26ac",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751058-8d6da",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71043944,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751058-8d6da",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.72722745,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751107-3969f6",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71593493,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751107-3969f6",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.59675896,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751153-ec29b4",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71043944,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751153-ec29b4",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.72722745,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751162-3982ff",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 0.7093616,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751162-3982ff",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751162-3982ff",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 0.6100007,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751162-3982ff",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.59908134,
+      "extentRatio": 1.569
+    },
+    {
+      "caseId": "1792751162-3982ff",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.7179899,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751162-3982ff",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.7364075,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751162-3982ff",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.7209617,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751162-3982ff",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.68831563,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751162-3982ff",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.67551273,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751803-9f1989",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 0.7093616,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751803-9f1989",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6628995,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751803-9f1989",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.7052294,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751803-9f1989",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 0.6100007,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1792751803-9f1989",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.59908134,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793124185-65f5e1",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793124185-65f5e1",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6902093,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793124233-b6b210",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793198511-9884b",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793198511-9884b",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6902093,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793198591-2039",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793198591-2039",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6902093,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793198608-79812e",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284371-29ffcf",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.7446816,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284371-29ffcf",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71687186,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284371-29ffcf",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6281493,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284371-29ffcf",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284371-29ffcf",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6549523,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284409-516ffd",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.8181001,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284463-549316",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.8181001,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284571-7fcba7",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.8181001,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284601-f92863",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.8181001,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284700-3b45be",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.7446816,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284700-3b45be",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71687186,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284700-3b45be",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6281493,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284700-3b45be",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793284700-3b45be",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6549523,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.64308834,
+      "extentRatio": 1.963
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6258228,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.62683,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.62646544,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6438757,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6502534,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6076553,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.82300925,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6317634,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.60712624,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.60309666,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.5959185,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6871113,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793561451-201dea",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706183-8ef61c",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.665106,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706183-8ef61c",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.65015036,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706183-8ef61c",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6623975,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706237-5cfe63",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6527888,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706255-6df47a",
+      "morphology": "morphology:compact",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.7058366,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706255-6df47a",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.71516466,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706255-6df47a",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.72831076,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706283-3c11dc",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706384-debbc9",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706384-debbc9",
+      "morphology": "morphology:diffuse",
+      "morphologyClass": "oxidized",
+      "spreadRatio": 0.6902093,
+      "extentRatio": 1
+    },
+    {
+      "caseId": "1793706411-43d262",
+      "morphology": "morphology:core_halo",
+      "morphologyClass": "precious",
+      "spreadRatio": 1,
+      "extentRatio": 1
+    }
+  ]
+}

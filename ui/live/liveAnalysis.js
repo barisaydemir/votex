@@ -424,6 +424,9 @@ export function analyzeLiveCells({
   // Geri çekme penceresi (kare sayısı). Oynatma daha uzun verir; canlı
   // varsayılanı DEĞİŞTİRMEZ.
   ledgerRetractPasses = null,
+  // KİMLİK ÇAPASI: eşleştirme defter satırının İLK ölçüsüne göre (kayıt
+  // analizinin ilerlemeli koşusu açar; canlı varsayılanı DEĞİŞMEZ).
+  matchAnchor = false,
   // İZ KATMANI (isteğe bağlı): verilirse defterin yerine kare-kare takip
   // kullanılır (`liveDetectionTrack`): iz kimliği/yaş/güven + konum-kanıt
   // yakınlığı + onay penceresi. Defterle birlikte verilirse iz kazanır.
@@ -502,6 +505,7 @@ export function analyzeLiveCells({
         gridRes: res,
         cells: [],
         ...(Number.isFinite(Number(ledgerRetractPasses)) ? { retractPasses: Number(ledgerRetractPasses) } : {}),
+        ...(matchAnchor === true ? { matchAnchor: true } : {}),
       })
       : null;
     const held = trackingUpdate?.detections || ledgerUpdate?.detections || [];
@@ -573,6 +577,7 @@ export function analyzeLiveCells({
       gridRes: res,
       cells: list,
       ...(Number.isFinite(Number(ledgerRetractPasses)) ? { retractPasses: Number(ledgerRetractPasses) } : {}),
+      ...(matchAnchor === true ? { matchAnchor: true } : {}),
     })
     : null;
   // İZ KATMANI: defterden BAĞIMSIZ, bu turun HAM tespitleri üzerinde koşar.

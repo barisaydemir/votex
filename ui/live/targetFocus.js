@@ -148,7 +148,9 @@ export function focusCells(cells, window) {
  * Odak özeti: tüm sahne ↔ pencere (SAYI; "aynı cisim" iddiası yok).
  *
  * @param {{allCells?:number, focusCells?:number, allDetections?:number,
- *   focusDetections?:number, window?:object|null}} input
+ *   focusDetections?:number, window?:object|null, target?:object|null}} input
+ *   `target`: işaretli otonom hedef (`autoSurveyPlan`) — varsa satır HANGİ bulguyu
+ *   anlattığını adlandırır; pencere kapalıyken "seçilmedi" denmez.
  */
 export function focusSummary({
   allCells = 0,
@@ -156,14 +158,22 @@ export function focusSummary({
   allDetections = 0,
   focusDetections = 0,
   window = null,
+  target = null,
 } = {}) {
+  const total = Math.max(0, Math.floor(Number(allCells) || 0));
+  const label = typeof target?.label === "string" && target.label ? target.label : null;
   if (!window) {
-    return `odak penceresi yok — hedef (ölçülmüş ayak izi) seçilmedi · toplam ${Math.max(0, Math.floor(Number(allCells) || 0))} hücre`;
+    // İşaret VARSA pencere yalnız KAPALI: "hedef seçilmedi" yazmak işaretli
+    // hedefle çelişirdi.
+    return label
+      ? `odak penceresi kapalı — hedef ${label} · toplam ${total} hücre`
+      : `odak penceresi yok — hedef (ölçülmüş ayak izi) seçilmedi · toplam ${total} hücre`;
   }
   const share = Number(allCells) > 0
     ? `%${Math.round((Number(focusCellCount) / Number(allCells)) * 100)}`
     : "—";
   return `odak: ${Math.floor(Number(focusCellCount) || 0)}/${Math.floor(Number(allCells) || 0)} hücre (${share})`
     + ` · tespit ${Math.floor(Number(focusDetections) || 0)} (tüm sahne ${Math.floor(Number(allDetections) || 0)})`
-    + ` · ${FOCUS_SOURCE_NOTE}`;
+    + ` · ${FOCUS_SOURCE_NOTE}`
+    + (label ? ` · hedef ${label}` : "");
 }
