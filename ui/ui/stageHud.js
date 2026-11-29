@@ -212,10 +212,6 @@ export function setStageFootTargets(model = null) {
     ? precious
     : (typeof precious?.text === "string" ? precious.text : "");
   const preciousWhy = typeof precious?.why === "string" ? precious.why : "";
-  if (targets === _footTargetsText && preciousText === _footPreciousText && preciousWhy === _footPreciousWhy) {
-    // Değişmeyen hücre her turda yeniden yazılmaz (DOM kimliği korunur).
-    return;
-  }
   _footTargetsText = targets;
   _footPreciousText = preciousText;
   _footPreciousWhy = preciousWhy;

@@ -1,18 +1,17 @@
 /**
  * stageFootOverflow.mjs — ALT KÜNYENİN gerçek yerleşimini ölçer.
  *
- * Neden tarayıcı: test ortamı sahte DOM'dur (`globalThis.document` elle kurulur),
- * orada genişlik/yükseklik YOKTUR — `getBoundingClientRect()` her zaman 0 döner,
- * yani "taşmıyor" iddiası orada kurulamaz. Bu sonda gerçek `ui/styles.css`i ve
- * ÜRETİM markup'ını (`ui/ui/stageHud.js` içindeki `.stage-foot` bloğu) Chromium'a
- * yükler, en kötü durum metinlerini basar ve ÖLÇER:
+ * Sahte DOM'da `getBoundingClientRect()` sıfır döner, yani "taşmıyor" iddiası
+ * orada kurulamaz. Bu sonda gerçek `ui/styles.css`i ve ÜRETİM markup'ını
+ * (`ui/ui/stageHud.js` → `.stage-foot`) Chromium'a yükler, en kötü durum
+ * metinlerini basar ve ÖLÇER:
  *
  *   - `clipped`     : değer kutusunda metin kırpılıyor mu (`scrollWidth > clientWidth`)
  *   - `spillsViewer`: hücre tuvalin dışına çıkıyor mu (sol < 0 ya da sağ > tuval)
- *   - `footOverflow`: hücre şeridin kendi kutusundan taşıyor mu (`scrollWidth > clientWidth`)
+ *   - `footOverflow`: şerit kendi kutusundan taşıyor mu (`scrollWidth > clientWidth`)
  *
- * Markup kopyalanmaz: `stageHud.js` kaynağından çıkarılır (kopya sürüklenmesin).
- * Tarayıcı yoksa `null` döner — "geçti" DENMEZ.
+ * Markup kopyalanmaz: `stageHud.js` kaynağından çıkarılır. Tarayıcı yoksa
+ * `null` döner — "geçti" DENMEZ.
  */
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -56,11 +55,10 @@ export function stageFootMarkup() {
   return match[0];
 }
 
-function probeHtml(markup, width) {
-  const css = pathToFileURL(CSS.pathname.replace(/^\/([A-Za-z]:)/, "$1")).href;
+function probeHtml(markup, width, css) {
   return `<!doctype html>
 <html><head><meta charset="utf-8">
-<link rel="stylesheet" href="${css}">
+<style>${css}</style>
 <style>
   html, body { margin: 0; padding: 0; background: #000; }
   #viewer { position: relative; width: ${width}px; height: 480px; overflow: hidden; }
@@ -81,7 +79,6 @@ function probeHtml(markup, width) {
   const cells = Array.from(foot.querySelectorAll(".stage-foot-cell")).map((cell) => {
     const r = cell.getBoundingClientRect();
     const value = cell.querySelector(".stage-foot-value");
-    const v = value.getBoundingClientRect();
     return {
       id: value.id,
       left: Math.round(r.left * 10) / 10,
@@ -89,7 +86,6 @@ function probeHtml(markup, width) {
       width: Math.round(r.width * 10) / 10,
       valueClient: value.clientWidth,
       valueScroll: value.scrollWidth,
-      valueRight: Math.round(v.right * 10) / 10,
       clipped: value.scrollWidth > value.clientWidth + 1,
       spillsViewer: r.left < -0.5 || r.right > vw + 0.5,
     };
@@ -133,18 +129,19 @@ function runBrowser(browser, file, width) {
 
 /**
  * Verilen tuval genişliklerinde ölçer.
- * @returns {Promise<null|{browser:string, widths:number[], results:object[]}>}
- *   Tarayıcı yoksa `null` (çağıran "ölçülemedi" der, geçti saymaz).
+ * @returns {Promise<null|{results:object[]}>} Tarayıcı yoksa `null` (çağıran
+ *   "ölçülemedi" der, geçti saymaz).
  */
-export async function measureStageFoot({ widths = [320, 360, 412, 480], browser = findBrowser() } = {}) {
+export async function measureStageFoot({ widths, browser = findBrowser() }) {
   if (!browser) return null;
   const markup = stageFootMarkup();
+  const css = readFileSync(CSS, "utf8");
   const dir = mkdtempSync(join(tmpdir(), "votex-foot-"));
   const results = [];
   try {
     for (const width of widths) {
       const file = join(dir, `foot-${width}.html`);
-      writeFileSync(file, probeHtml(markup, width), "utf8");
+      writeFileSync(file, probeHtml(markup, width, css), "utf8");
       const { error, stdout } = await runBrowser(browser, file, width);
       const match = stdout.match(/<pre id="probe">([\s\S]*?)<\/pre>/);
       if (!match) {
@@ -157,7 +154,7 @@ export async function measureStageFoot({ widths = [320, 360, 412, 480], browser 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  return { browser, widths, results };
+  return { results };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

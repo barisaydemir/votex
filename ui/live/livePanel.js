@@ -2755,16 +2755,6 @@ function activateRowAt(position, modifier = {}) {
 }
 
 /**
- * 3B gövde tıklaması → listedeki satır (seçimin MEVCUT tek girişi).
- *
- * Eşleşme gövdenin KENDİ tespit kimliğinden gelir (`liveBodyPick.bodyRowPosition`):
- * geometri/koordinat tahmini yok. Gövdenin satırı listede görünmüyorsa (odak
- * penceresi süzgeci) seçim YAPILMAZ ve sebebi durum satırına yazılır — sessizce
- * başka satır seçilmez, tuvalde "tıkladım ama olmadı" da kalmaz.
- *
- * @param {THREE.Object3D} body — `liveStructures` gövdesi
- */
-/**
  * Gövdenin listede GÖRÜNEN satırının sırası (`null` = seçilemez).
  *
  * Tek tüketici değil: tıklama seçimi ve imleç geri bildirimi AYNI soruyu
@@ -2778,6 +2768,16 @@ function bodyRowPositionFor(body) {
   });
 }
 
+/**
+ * 3B gövde tıklaması → listedeki satır (seçimin MEVCUT tek girişi).
+ *
+ * Eşleşme gövdenin KENDİ tespit kimliğinden gelir (`liveBodyPick.bodyRowPosition`):
+ * geometri/koordinat tahmini yok. Gövdenin satırı listede görünmüyorsa (odak
+ * penceresi süzgeci) seçim YAPILMAZ ve sebebi durum satırına yazılır — sessizce
+ * başka satır seçilmez, tuvalde "tıkladım ama olmadı" da kalmaz.
+ *
+ * @param {THREE.Object3D} body — `liveStructures` gövdesi
+ */
 function selectRowForBody(body, modifier = {}) {
   const position = bodyRowPositionFor(body);
   if (position === null) {
