@@ -175,12 +175,24 @@ export function normalizeUiMemory(value) {
     // burada yalnız okunur bir dizge saklanır, uydurma dünya yazılmaz.
     hybridWorld: rawWorld || null,
     hybridFrame: normaliseHybridFrame(source.hybridFrame),
+    // KAYIT ANALİZİ metrajı — HİBRİT çerçevesinden AYRI tercih: kayıt sekmesine
+    // girilen en/boy sonraki açılışta geri gelir. Aynı saklama biçimi kuralı
+    // (iki pozitif sonlu sayı, `normaliseHybridFrame`).
+    recordingFrame: normaliseHybridFrame(source.recordingFrame),
+    // KAYIT ANALİZİ otomatik kadraj (yeni analizde kamera yapılara oturur);
+    // kayıt yoksa AÇIK — 0.4.658 "dar alan" düzeltmesi varsayılan kalır.
+    recordingAutoFrame: normaliseRecordingAutoFrame(source.recordingAutoFrame),
+    // KAYIT ANALİZİ manyetik yüzey görünürlüğü (gösterim tercihi); yoksa AÇIK.
+    recordingSurface: normaliseRecordingSurface(source.recordingSurface),
+
     // HİBRİT kademe süzgeci tercihi (güçlü/orta/zayıf); kayıt yoksa `null`.
     hybridTierFilter: normaliseHybridTierFilter(source.hybridTierFilter),
     // HİBRİT ısı katmanı saydamlığı (0–1 kesir); kayıt yok/bozuksa `null`.
     hybridHeatOpacity: normaliseHybridHeatOpacity(source.hybridHeatOpacity),
     // CANLI 3D harita yönü (birim yatay vektör); kayıt yok/bozuksa `null`.
     livePlanAzimuth: normaliseLivePlanAzimuth(source.livePlanAzimuth),
+    // CANLI 3D haritanın üstü = çekim ekseni mi? (yalnız `true` açık sayılır)
+    liveScanUp: source.liveScanUp === true,
     // CANLI 3D 3B önizleme tur süresi (sn); kayıt yok/bozuksa `null`.
     liveMiniTurnSeconds: normaliseLiveMiniTurnSec(source.liveMiniTurnSeconds),
     // CANLI 3D 3B önizleme KİPİ (`side` · `orbit` · `target`); kayıt yoksa `null`.
@@ -200,6 +212,10 @@ export function normalizeUiMemory(value) {
     // LİTE tablet aktarım klasörü (USB); kayıt yok/bozuksa `null`.
     exportFolder: normaliseExportFolder(source.exportFolder),
   };
+  // KAYIT ANALİZİ onayları: kayıt YOKSA alan da yazılmaz — eski kayıtların
+  // biçimi birebir korunur, boş depo localStorage'a yazılmaz.
+  const recordingApprovals = normaliseRecordingApprovals(source.recordingApprovals);
+  if (Object.keys(recordingApprovals).length) normalized.recordingApprovals = recordingApprovals;
   // CANLI 3D kartları (açık/kapalı + son durum): kayıt YOKSA alan da yazılmaz —
   // eski kayıtların biçimi birebir korunur (boş alan uydurulmaz).
   const liveFolds = normaliseLiveFolds(source.liveFolds);
@@ -305,6 +321,116 @@ export function rememberHybridFrame(frame, storage = globalThis.localStorage) {
 }
 
 /**
+ * KAYIT ANALİZİ metrajını hatırla (en × boy, metre); `null` kaydı TEMİZLER.
+ *
+ * Yazma tek yoldan: kayıt sekmesinin metraj alanları. HİBRİT çerçevesiyle
+ * (`hybridFrame`) karıştırılmaz — iki sekme aynı sahayı farklı ölçekle
+ * açabilir; burada yalnız KAYIT sekmesinin girdisi saklanır.
+ */
+export function rememberRecordingFrame(frame, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory({ ...current, recordingFrame: normaliseHybridFrame(frame) }, storage);
+}
+
+/**
+ * KAYIT ANALİZİ otomatik kadraj (`recordingAutoFrame`).
+ *
+ * Kayıt YOKSA AÇIK: her yeni analizde kamera çizilen yapılara oturur — 0.4.658
+ * "dar alan" düzeltmesi varsayılan kalır. Yalnız GERÇEK `false` kapatır;
+ * `"false"`/`0` gibi bozuk kayıt kadrajı sessizce kapatmaz. Kapalıyken
+ * operatörün elle döndürdüğü kamera yeni analizde KORUNUR, tek seferlik kadraj
+ * `⛶` düğmesindedir. Karar `recordingScene.recordingFramePlan`te — burada
+ * ikinci bir kadraj kuralı yok.
+ */
+export function normaliseRecordingAutoFrame(value) {
+  return value !== false;
+}
+
+/** Otomatik kadraj tercihini hatırla (tek yazma yolu: KAYIT paneli anahtarı). */
+export function rememberRecordingAutoFrame(on, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, recordingAutoFrame: normaliseRecordingAutoFrame(on) },
+    storage
+  );
+}
+
+/**
+ * KAYIT ANALİZİ yüzey görünürlüğü (`recordingSurface`).
+ *
+ * Kayıt YOKSA AÇIK: ölçülen manyetik yüzey varsayılan görünürdür. Yalnız
+ * GERÇEK `false` gizler; `"false"`/`0` gibi bozuk kayıt yüzeyi sessizce
+ * kapatmaz. Karar `recordingScene`in yüzey çizicisindedir — burada ikinci
+ * bir görünürlük kuralı yok.
+ */
+export function normaliseRecordingSurface(value) {
+  return value !== false;
+}
+
+export function rememberRecordingSurface(on, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, recordingSurface: normaliseRecordingSurface(on) },
+    storage
+  );
+}
+
+/**
+ * KAYIT ANALİZİ operatör onayları (`recordingApprovals`): kayıt kimliği →
+ * onay imzaları.
+ *
+ * Neden saklanır: onay oturumluktu, uygulama kapanınca operatörün işaretlediği
+ * adaylar kayboluyordu. Onay bir HÜKÜM DEĞİLDİR (`ui/recording/recordingApproval`):
+ * burada yalnız imza listesi durur — ölçüm/eşik/hüküm yazılmaz.
+ *
+ * Sınırlar: en çok `RECORDING_APPROVAL_MAX_RECORDINGS` kayıt ve kayıt başına
+ * `RECORDING_APPROVAL_MAX_KEYS` imza (localStorage şişmesin). Sınır aşılınca EN
+ * ESKİ kayıt düşer; imza listesi baştan kesilir. Bozuk girdi (dizi olmayan,
+ * dizge olmayan imza) sessizce düşer — depodaki çöpten onay uydurulmaz.
+ */
+export const RECORDING_APPROVAL_MAX_RECORDINGS = 40;
+export const RECORDING_APPROVAL_MAX_KEYS = 200;
+
+export function normaliseRecordingApprovals(value) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const entries = [];
+  for (const [rawId, rawKeys] of Object.entries(source)) {
+    const id = typeof rawId === "string" ? rawId.trim() : "";
+    if (!id || !Array.isArray(rawKeys)) continue;
+    const keys = [];
+    for (const raw of rawKeys) {
+      const key = typeof raw === "string" ? raw.trim() : "";
+      if (!key || keys.includes(key)) continue;
+      keys.push(key);
+      if (keys.length >= RECORDING_APPROVAL_MAX_KEYS) break;
+    }
+    if (keys.length) entries.push([id, keys]);
+  }
+  // EN YENİ kayıtlar kalır: nesne sırası yazma sırasıdır.
+  const out = {};
+  for (const [id, keys] of entries.slice(-RECORDING_APPROVAL_MAX_RECORDINGS)) out[id] = keys;
+  return out;
+}
+
+/**
+ * Bir kaydın onay imzalarını yaz; BOŞ liste o kaydın girdisini SİLER.
+ * Yazma tek yoldan gider: KAYIT paneli (onay düğmesi + budama).
+ */
+export function rememberRecordingApprovals(recordingId, keys, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  const id = String(recordingId ?? "").trim();
+  if (!id) return current;
+  const store = { ...current.recordingApprovals };
+  const list = normaliseRecordingApprovals({ [id]: keys })[id] || [];
+  if (list.length) store[id] = list;
+  else delete store[id];
+  return writeUiMemory(
+    { ...current, recordingApprovals: normaliseRecordingApprovals(store) },
+    storage
+  );
+}
+
+/**
  * HİBRİT kademe süzgecini hatırla (`hybridTierFilter`).
  *
  * Yazma TEK yoldan gider: panel `toggleTierFilter` → burası. Değer geçersizse
@@ -347,6 +473,17 @@ export function rememberLivePlanAzimuth(azimuth, storage = globalThis.localStora
     { ...current, livePlanAzimuth: normaliseLivePlanAzimuth(azimuth) },
     storage
   );
+}
+
+/**
+ * CANLI 3D harita yönü tercihi: üst = çekim ekseni mi?
+ *
+ * Yazma TEK yoldan gider (panel düğmesi). Yalnız `true` açık sayılır — bozuk/
+ * eksik değer kapalıdır (harita kendiliğinden dönmez).
+ */
+export function rememberLiveScanUp(on, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory({ ...current, liveScanUp: on === true }, storage);
 }
 
 /**
