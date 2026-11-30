@@ -1,3 +1,9 @@
+## 0.4.730 — 30 Kasım 2026
+
+### 3D radar kadrajı cihaz izini ve tespitleri birlikte alsın
+
+- Radar sekmesinde konum işareti ve tespitler içeriğin sınır kutusuna göre kadrajlanır; ilk veride ve tarama büyürken tazelenir, operatörün elle kurduğu kamera korunur.
+
 ## 0.4.729 — 30 Kasım 2026
 
 ### CSV 3B kadrajı içeriği kapsıyor

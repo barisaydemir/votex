@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.729",
-  "votexVersion": "0.4.729",
+  "version": "0.4.730",
+  "votexVersion": "0.4.730",
   "vpeVersion": "",
   "releasedAt": "2026-11-30",
   "notes": [
-    "CSV 3B kadrajı içeriği kapsıyor",
-    "CSV yüklenince varsayılan kamera havuzun 2 köşesini görüş hacminin dışında bırakıyordu; addCsvOverlayToScene artık kapsamayı NDC projeksiyonuyla ölçüp gerekirse HİBRİT'in kadraj kuralını (frameHybridContent) uyguluyor. Kapsıyorsa kamera kımıldamıyor. Regresyon: ui/viewer/__tests__/csvFraming.test.js. Ölçüm: scripts/framingCoverageProbe.test.js."
+    "3D radar kadrajı cihaz izini ve tespitleri birlikte alsın",
+    "Radar sekmesinde konum işareti ve tespitler içeriğin sınır kutusuna göre kadrajlanır; ilk veride ve tarama büyürken tazelenir, operatörün elle kurduğu kamera korunur."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "821616b97ca2c8992a1ac67b54d5afba4420c750",
+    "gitSha": "ba8600962acd5a05beaffc60c44940c65ec859c8",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 13,
+    "dirtyCount": 9,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
@@ -25,19 +25,15 @@
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
-      "M reports/kayit-analizi/3b-yerlesim.md",
       "M src-tauri/Cargo.toml",
       "M src-tauri/tauri.artemis.conf.json",
-      "M src-tauri/tauri.conf.json",
-      "M ui/viewer/csvOverlay.js",
-      "?? scripts/framingCoverageProbe.test.js",
-      "?? ui/viewer/__tests__/csvFraming.test.js"
+      "M src-tauri/tauri.conf.json"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.729",
+  "dtaVersion": "0.4.730",
   "dtaUi": {
-    "version": "0.4.729",
+    "version": "0.4.730",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
