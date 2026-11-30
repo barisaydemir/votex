@@ -1,3 +1,9 @@
+## 0.4.729 — 30 Kasım 2026
+
+### CSV 3B kadrajı içeriği kapsıyor
+
+- CSV yüklenince varsayılan kamera havuzun 2 köşesini görüş hacminin dışında bırakıyordu; addCsvOverlayToScene artık kapsamayı NDC projeksiyonuyla ölçüp gerekirse HİBRİT'in kadraj kuralını (frameHybridContent) uyguluyor. Kapsıyorsa kamera kımıldamıyor. Regresyon: ui/viewer/__tests__/csvFraming.test.js. Ölçüm: scripts/framingCoverageProbe.test.js.
+
 ## 0.4.728 — 30 Kasım 2026
 
 ### Cihaz ve objeler 3B kadrajda birlikte görünsün

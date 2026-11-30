@@ -27,6 +27,7 @@ import { makeBadgeSprite } from "./labels.js";
 import { structureBadgeText } from "./structureLabel.js";
 import { computeBounds, filterUnderground, sliceDepths, sliceBandY } from "./csvFilter.js";
 import { WORLD_CSV, worldForModule } from "../app/worldLayers.js";
+import { contentBoxForWorld, frameHybridContent } from "../hybrid/viewFit.js";
 
 
 import { build2DGrid, detectStructuresFromTerrain, markStructuresNew } from "./csvAnalysis.js";
@@ -1151,6 +1152,11 @@ export function addCsvOverlayToScene(csvData, options = {}) {
   // çizilir — hibrit metraj çerçevesiyle üst üste binmez.
   const activeMod = document.querySelector("#votex-ray .vr-btn.active")?.dataset?.mod || "image";
   overlay.visible = worldForModule(activeMod, state.hybridWorld) === WORLD_CSV;
+  // CSV içeriği VARSAYILAN kamera pozuyla ekran dışında kalabiliyordu (varsayılan
+  // poz (26,18,30), 30 m'lik havuzun köşeleri NDC |x|,|y| > 1). HİBRİT analizi
+  // kendi kadrajını kuruyor (`frameHybridContent`); CSV aynı kuralı ALMIYORDU.
+  // Kapsamayan varsa kur — kapsıyorsa operatörün görünümü EZİLMEZ.
+  frameCsvIfNeeded(overlay);
 
   const s = overlay.userData.anomalyStats;
   if (s) {
@@ -1162,6 +1168,60 @@ export function addCsvOverlayToScene(csvData, options = {}) {
   renderCsvHeatmap(csvData, options);
 
   return overlay;
+}
+
+/**
+ * Kutu köşeleri — kadraj kapsaması bu 8 noktadan ölçülür (uydurma sayı yok).
+ * @param {THREE.Box3} box
+ * @returns {THREE.Vector3[]}
+ */
+function boxCornersOf(box) {
+  const { min, max } = box;
+  const out = [];
+  for (const x of [min.x, max.x]) {
+    for (const y of [min.y, max.y]) {
+      for (const z of [min.z, max.z]) out.push(new THREE.Vector3(x, y, z));
+    }
+  }
+  return out;
+}
+
+/**
+ * CSV içeriği mevcut kameranın görüş hacminde mi? Değilse CSV kadrajını kurar.
+ *
+ * Kural TEK kaynaktan: kapsama `Vector3.project` ile ÖLÇÜLÜR (|x|,|y| ≤ 1 ve
+ * 0 ≤ z ≤ 1), kadraj da HİBRİT'in kullandığı `frameHybridContent` ile kurulur —
+ * ikinci bir kadraj formülü yok. İçerik zaten kapsanıyorsa kamera KIPIRDAMAZ
+ * (filtre/derinlik kaydırıcısı her oynatıldığında görünüm ezilmesin).
+ *
+ * @param {THREE.Object3D|null} overlay — CSV katmanı (görünmüyorsa kadraj kurulmaz)
+ * @returns {boolean} kadraj kuruldu mu
+ */
+export function frameCsvIfNeeded(overlay = state.csvOverlay) {
+  const scene = state.scene;
+  const camera = state.camera;
+  if (!scene || !camera || !overlay || overlay.visible === false) return false;
+  const box = contentBoxForWorld(scene, WORLD_CSV);
+  if (!box || box.isEmpty()) return false;
+  camera.updateMatrixWorld(true);
+  camera.updateProjectionMatrix();
+  const corners = boxCornersOf(box);
+  const outside = corners.some((corner) => {
+    const ndc = corner.project(camera);
+    return !Number.isFinite(ndc.x) || !Number.isFinite(ndc.y) || !Number.isFinite(ndc.z)
+      || Math.abs(ndc.x) > 1 || Math.abs(ndc.y) > 1 || ndc.z < 0 || ndc.z > 1;
+  });
+  if (!outside) return false;
+  const info = frameHybridContent({
+    camera,
+    controls: state.controls,
+    root: scene,
+    world: WORLD_CSV,
+  });
+  if (!info?.fitted) return false;
+  state.controls?.update?.();
+  invalidate();
+  return true;
 }
 
 // ──────────────────────────────────────────────────────────

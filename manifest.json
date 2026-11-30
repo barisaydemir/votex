@@ -1,24 +1,23 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.728",
-  "votexVersion": "0.4.728",
+  "version": "0.4.729",
+  "votexVersion": "0.4.729",
   "vpeVersion": "",
   "releasedAt": "2026-11-30",
   "notes": [
-    "Cihaz ve objeler 3B kadrajda birlikte görünsün",
-    "Kayıt analizinde kamera yalnız tespit kutularına oturuyor, cihaz izi (22–30 m) ekran dışında kalıyordu: kadraj artık cihaz izini de kapsıyor (5 gerçek kayıtta yapı kadrajı r 3,2–22,9 → cihazla 6,8–23,7, iz kadrajda 5/5).",
-    "Tespit koordinatları zaten ölçülen yerdeydi (orijinde 1/236 tespit, en yakın cihaz izi medyan 0,18–0,28 m); canlı 3B tüm sahneyi parça parça kadrajladığı için cihaz işareti orada zaten görünüyor."
+    "CSV 3B kadrajı içeriği kapsıyor",
+    "CSV yüklenince varsayılan kamera havuzun 2 köşesini görüş hacminin dışında bırakıyordu; addCsvOverlayToScene artık kapsamayı NDC projeksiyonuyla ölçüp gerekirse HİBRİT'in kadraj kuralını (frameHybridContent) uyguluyor. Kapsıyorsa kamera kımıldamıyor. Regresyon: ui/viewer/__tests__/csvFraming.test.js. Ölçüm: scripts/framingCoverageProbe.test.js."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "aabb82d44253cfa09feee4666685c32043384f1e",
+    "gitSha": "821616b97ca2c8992a1ac67b54d5afba4420c750",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 14,
+    "dirtyCount": 13,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
@@ -26,20 +25,19 @@
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
+      "M reports/kayit-analizi/3b-yerlesim.md",
       "M src-tauri/Cargo.toml",
       "M src-tauri/tauri.artemis.conf.json",
       "M src-tauri/tauri.conf.json",
-      "M ui/recording/recordingPanel.js",
-      "M ui/recording/recordingScene.js",
-      "M ui/recording/recordingScene.test.js",
-      "?? reports/kayit-analizi/3b-yerlesim.md",
-      "?? scripts/recordingPlacementProbe.test.js"
+      "M ui/viewer/csvOverlay.js",
+      "?? scripts/framingCoverageProbe.test.js",
+      "?? ui/viewer/__tests__/csvFraming.test.js"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.728",
+  "dtaVersion": "0.4.729",
   "dtaUi": {
-    "version": "0.4.728",
+    "version": "0.4.729",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

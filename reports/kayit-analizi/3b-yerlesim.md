@@ -38,8 +38,95 @@ Canlı 3B zaten tüm sahne kökünü parça parça kadrajladığı için
 (`liveScene.liveFraming` → `perPart`) cihaz işareti kadrajın içinde; kayıt
 analizi bu eşitliğe getirildi.
 
-## Sınır
+## Sınır (0.4.728)
 
 Ölçüm başsız (headless) koordinat/kadraj hesabıdır; gerçek tarayıcıda görsel
 onay yapılmadı. Kamera yüksekliği/açısı `flyCameraPose` kuralından gelir,
 değiştirilmedi.
+
+# Tüm 3B yüzeylerde kadraj kanıtı (0.4.729)
+
+Talep: cihaz izi ve objelerin AYNI kadrajda görünmesi kayıt analizi, canlı 3B,
+HİBRİT ve CSV için kanıtlanmalı; "zaten kadrajlıyor" / "konum yok" iddiaları
+koddan ve gerçek veriyle doğrulanmalı.
+
+## Yöntem (ölçüm, varsayım değil)
+
+`scripts/framingCoverageProbe.test.js` (opt-in) her yüzeyin **üretim kadraj
+fonksiyonunu** koşar, sonra cihaz/tespit noktalarını kameranın gerçek
+projeksiyonundan geçirir (`THREE.Vector3.project` → NDC). "Görüş hacminde"
+ölçütü: `|NDC.x| ≤ 1`, `|NDC.y| ≤ 1`, `0 ≤ NDC.z ≤ 1`.
+
+```
+VOTEX_FRAMING_AUDIT=1 VOTEX_FRAMING_LIMIT=5 npx vitest run scripts/framingCoverageProbe.test.js
+```
+
+Yüzey başına üretim yolu:
+
+| Yüzey | Kadraj kuralı (üretim) | Cihaz noktası |
+|---|---|---|
+| Kayıt analizi | `recordingFramePlan(dets, {track})` + `flyCameraPose` (2,6 / 0,95) | izin TÜM noktaları |
+| Canlı 3B | `liveFraming` → `applyLiveFraming` (içerik parçaları) | izin SON noktasındaki prob işareti (y = 1,15/2 + 0,95) |
+| HİBRİT | `frameHybridContent({world:"hybrid"})` → `contentPartsForWorld` | ayrı işaret YOK (şema: örnek noktalar) |
+| CSV | `frameCsvIfNeeded` → `frameHybridContent({world:"csv"})` | ayrı işaret YOK (şema: örnek noktalar) |
+
+## Sonuç — 5 gerçek kayıt (aynı veri kümesi)
+
+| Kayıt | Nokta | Tespit | Kayıt izi | Kayıt tespit | Canlı işaret | Canlı tespit | HİBRİT 8 köşe | CSV 8 köşe |
+|---|---:|---:|---|---|---|---|---|---|
+| …155134-197 | 216 | 7 | 216/216 | 7/7 | 1/1 | 7/7 | 8/8 | **6/8 → 8/8** |
+| …154722-590 | 289 | 15 | 289/289 | 15/15 | 1/1 | 15/15 | 8/8 | **6/8 → 8/8** |
+| …135453-039 | 3 220 | 32 | 3220/3220 | 32/32 | 1/1 | 32/32 | 8/8 | **6/8 → 8/8** |
+| …122836-148 | 113 | 6 | 113/113 | 6/6 | 1/1 | 6/6 | 8/8 | **6/8 → 8/8** |
+| …122343-611 | 2 694 | 176 | 2694/2694 | 176/176 | 1/1 | 176/176 | 8/8 | **6/8 → 8/8** |
+
+NDC'de en büyük sapma (kadraj payı):
+
+| Kayıt | Kayıt izi max \|x\|,\|y\| | Kayıt tespit max \|x\|,\|y\| | Canlı tespit max \|x\|,\|y\| | CSV/HİBRİT köşe max \|x\|,\|y\| |
+|---|---|---|---|
+| …155134-197 | 0,114 / 0,330 | 0,089 / 0,351 | 0,601 / 0,412 | 0,539 / 0,873 |
+| …154722-590 | 0,301 / 0,262 | 0,182 / 0,175 | 0,380 / 0,351 | 0,539 / 0,873 |
+| …135453-039 | 0,358 / 0,347 | 0,309 / 0,345 | 0,687 / 0,440 | 0,535 / 0,869 |
+| …122836-148 | 0,236 / 0,220 | 0,143 / 0,267 | 0,482 / 0,397 | 0,539 / 0,873 |
+| …122343-611 | 0,357 / 0,357 | 0,325 / 0,330 | 0,805 / 0,705 | 0,536 / 0,869 |
+
+## Bulunan gerçek hata (CSV) ve düzeltme
+
+**Ölçüm:** CSV 3B'de varsayılan kamera pozu `(26, 18, 30)`
+(`ui/viewer/scene.js`) 30 m'lik havuzun **2 köşesini görüş hacminin dışında**
+bırakıyordu (8 köşeden 6'sı içeride; max `|NDC.y|` > 1). HİBRİT analizi
+uygulanınca kendi kadrajını kuruyor (`frameWorldView` → `frameHybridContent`),
+CSV bu kuralı HİÇ almıyordu (`rebuildCsvIfNeeded` → `addCsvOverlayToScene`,
+kadraj çağrısı yok). Yani CSV yüklenince içerik "3D" düğmesine basılana kadar
+ekran dışında kalabiliyordu.
+
+**Düzeltme:** `csvOverlay.frameCsvIfNeeded` — çizilen CSV içeriğinin 8 köşesini
+`Vector3.project` ile ölçer; kapsamıyorsa HİBRİT'in kadraj kuralını
+(`frameHybridContent({world:"csv"})`) kurar. İçerik zaten kapsanıyorsa kamera
+KIPIRDAMAZ (filtre/derinlik kaydırıcısı yeniden kurulumlarında görünüm ezilmez);
+gizli CSV katmanında da kurmaz. `addCsvOverlayToScene` sonunda çağrılır.
+
+**Regresyon testi:** `ui/viewer/__tests__/csvFraming.test.js` (4 test):
+(1) varsayılan kamera 8/8 kapsamıyor (ölçülen taşma), (2) kadraj kurulunca
+8/8 içeride, (3) ikinci çağrı kamerayı oynatmıyor, (4) gizli katmanda kurmuyor.
+
+## HİBRİT / CSV'de ayrı cihaz işareti neden yok (şema kanıtı)
+
+- CSV/hibrit veri şeması **örnek noktası** taşır: `{x, y, z, magnetic}`
+  (`ui/viewer/csvFilter.js` `computeBounds`/`filterUnderground` sözleşmesi).
+  Zaman damgası, sıra numarası veya cihaz pozu YOK — "iz" yeniden kurulamaz.
+- Kayıt analizinde iz `recordingTrackOf` ile dosyanın kendi sıralı konum
+  kayıtlarından gelir; canlı 3B'de prob işareti canlı akışın son noktasıdır.
+- CSV/hibritte çizilen içerik zaten bu örnek noktalarıdır (nokta bulutu/heatmap/
+  izosurface/yapılar); kadraj kapsaması bu içeriğin 8 köşesiyle ölçüldü (8/8).
+  Ayrı bir "cihaz" işareti eklemek, veride olmayan bir sıra/poz uydurmak olurdu.
+
+## Sınır (0.4.729)
+
+- Kanıt **başsız projeksiyon/kadraj ölçümüdür**; gerçek tarayıcıda ekran
+görüntüsü alınmadı. Projede başsız WebGL ekran görüntüsü altyapısı yok;
+bu yüzden "görsel olarak doğrulandı" DENMİYOR. Uygulamada CSV yükleyip 3B'ye
+geçince içeriğin kadrajda olduğu gözle teyit edilmelidir.
+- Canlı 3B ölçümü sahne içeriğinin geometrisini (yüzey plakası + prob + tespit
+kutuları) üretim kadraj fonksiyonuna verir; canlı yüzeyin kendi `drawSurface`
+çağrısı ayrı testlerde (`ui/live/__tests__/liveSurface.test.js`) doğrulanıyor.
