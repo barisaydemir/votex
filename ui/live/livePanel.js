@@ -198,6 +198,7 @@ import {
   emptySurface,
   reflowSurface,
   refitSurface,
+  refitIfContentGrew,
   releaseScanUp,
   viewDirectionOf,
 } from "./liveSurface.js";
@@ -3497,9 +3498,14 @@ function runLiveAnalysisBody({ refit = true } = {}) {
   panel.listFocusIndex = null;
   panel.focusReturn = null;
   if (state.scene) {
-        drawStructures();
-    if (refit && panel.analysis.detections.length > 0) {
-      refitSurface({ surface: panel.scene, stage: stage(), invalidate });
+    drawStructures();
+    if (panel.analysis.detections.length > 0) {
+      // Elle 🔎: kadraj ANINDA kurulur. Eş zamanlı tazeleme (`refit:false`)
+      // operatörün kamerasına dokunmaz — ama SONRADAN çizilen gövdeler
+      // kadrajın dışına taşıyorsa ve kamera hâlâ otomatik pozdaysa aynı
+      // sözleşme (`liveSurface.refitIfContentGrew`) kadrajı tazeler.
+      if (refit) refitSurface({ surface: panel.scene, stage: stage(), invalidate });
+      else refitIfContentGrew({ surface: panel.scene, stage: stage(), invalidate });
     }
   }
   // Analiz imzası: bu sonucun hangi |B| içeriğinden doğduğunu taşır (eş
@@ -5704,7 +5710,10 @@ export function tickLivePanel() {
   // Sahne dışarıdan kaldırılmışsa (sekmeden çıkış) yüzey yeniden kuruldu:
   // analiz elde duruyorsa gövdeleri de geri konur — liste ile sahne ayrışmaz.
   if (turn.drawn && panel.analysis && state.scene && !liveStructuresGroup(state.scene)) {
-        drawStructures();
+    drawStructures();
+    // Sekme dönüşü: gövdeler geri kondu — kadraj dışına taşıyorsa tazelenir
+    // (aynı sözleşme; otomatik pozdaysa).
+    refitIfContentGrew({ surface: panel.scene, stage: stage(), invalidate });
     // Seçim duruyorsa vurgu da geri konur (liste "seçili" derken gövde sönük kalmasın).
     const selected = panel.selectedIndices
       .map((index) => panel.analysis.detections[index])

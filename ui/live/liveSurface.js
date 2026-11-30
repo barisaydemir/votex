@@ -37,7 +37,8 @@ import { planLiveGrid } from "./liveGridPlan.js";
 import { normaliseFrame } from "../hybrid/frameScale.js";
 import { LOW_FIELD_RGB, lowFieldSummary } from "../hybrid/lowField.js";
 import { noiseFloor } from "./noiseFloor.js";
-import { applyFramingRange } from "../hybrid/viewFit.js";
+import { applyFramingRange, boxExtendsOutside, contentBoxForWorld } from "../hybrid/viewFit.js";
+import { WORLD_HYBRID } from "../app/worldLayers.js";
 import { applyLiveFraming, liveFraming, updateLiveScene } from "./liveScene.js";
 import { lastMeasurementPoint } from "./liveStream.js";
 import { directionForViewAngle } from "./liveViewAngle.js";
@@ -59,6 +60,18 @@ const SAME_DIRECTION_EPS = 1e-6;
 const FRAMING_GLIDE_MS = 520;
 /** Hedefe bu kadar yaklaşınca uçuş biter (m). */
 const FRAMING_GLIDE_EPS_M = 0.01;
+/**
+ * İÇERİK BÜYÜMESİ payı (m): yeni çizilen parça son kadrajın kutusunu bu kadar
+ * aşıyorsa kadraj tazelenir. Kadraj payı (`FIT_MARGIN`) zaten var; bu pay yalnız
+ * kayan nokta gürültüsünü eler (ölçülen taşma 0,05 m'nin kat kat üstünde).
+ */
+const CONTENT_GROWTH_EPS_M = 0.05;
+/**
+ * "Kamera hâlâ OTOMATİK pozda" payı (m): kadrajı biz kurduysak kamera hedef
+ * pozdan bu kadar uzak kalabilir (uçuş sonu yuvarlaması). Operatör kamerayı
+ * oynattıysa fark bunun kat kat üstündedir — onun pozu EZİLMEZ.
+ */
+export const AUTO_POSE_EPS_M = 0.05;
 
 /** Birim yön (okunamazsa `null`). */
 function unitDirection(direction) {
@@ -160,6 +173,9 @@ export function reflowSurface(surface) {
   surface.gridPlan = null;
   surface.framed = false;
   surface.framedFrame = null;
+  // Kadraj pozu ve kutusu eski sahneye aitti: büyüme kararı yeniden kurulur.
+  surface.framedContentBox = null;
+  surface.autoPose = null;
   // Yeni kadraj kurulacak: eski "sabit yön kullanılamadı / hedef tutmadı"
   // sebepleri taşınmaz.
   surface.pinSkipped = null;
@@ -511,6 +527,7 @@ export function drawSurface({
     surface.framed = true;
     surface.framedFrame = { widthM: drawnFrame.widthM, lengthM: drawnFrame.lengthM };
     surface.framedAspect = aspectNow > 0 ? aspectNow : Number(surface.framedAspect) || 0;
+    rememberFramedPose(surface, scene, stage, framing);
   }
   invalidate?.();
   surface.facing = facing;
@@ -560,12 +577,9 @@ export function refitSurface({
   // Açı seçildiyse yükseliş ondan; bilinmeyen kimlikte yön değişmez (plan da
   // koşmaz — 🎯 düğmesi haritayı kendiliğinden döndürmez).
   const direction = axisView?.direction || directionForViewAngle(current, viewAngle) || current;
-  const fitted = applyLiveFraming(
-    scene,
-    stage.camera,
-    stage.controls,
-    liveFraming(scene, stage.camera, direction),
-  );
+  const framing = liveFraming(scene, stage.camera, direction);
+  const fitted = applyLiveFraming(scene, stage.camera, stage.controls, framing);
+  if (fitted) rememberFramedPose(surface, scene, stage, framing);
   surface.framed = true;
   surface.framedFrame = surface.frame
     ? { widthM: surface.frame.widthM, lengthM: surface.frame.lengthM }
@@ -605,13 +619,10 @@ export function releaseScanUp({ surface, stage = null, invalidate = null } = {})
   // Elle döndürülmüşse (bizim kurduğumuz yönden farklıysa) DOKUNMA.
   if (saved.imposed && !sameDirection(current, saved.imposed)) return false;
   cancelFramingGlide(surface);
-  const fitted = applyLiveFraming(
-    scene,
-    stage.camera,
-    stage.controls,
-    liveFraming(scene, stage.camera, saved.restore),
-  );
+  const framing = liveFraming(scene, stage.camera, saved.restore);
+  const fitted = applyLiveFraming(scene, stage.camera, stage.controls, framing);
   if (!fitted) return false;
+  rememberFramedPose(surface, scene, stage, framing);
   surface.framed = true;
   surface.framedFrame = surface.frame
     ? { widthM: surface.frame.widthM, lengthM: surface.frame.lengthM }
@@ -620,4 +631,72 @@ export function releaseScanUp({ surface, stage = null, invalidate = null } = {})
   surface.fillShort = null;
   invalidate?.();
   return true;
+}
+
+/**
+ * KADRAJIN İÇERİK KUTUSU + KURULAN POZ — büyüme kararının tek kaydı.
+ *
+ * Kadraj kurulduğu anda çizilen içeriğin sınır kutusu ve kameranın hedef pozu
+ * saklanır. Sonradan çizilen parça kutuyu aşarsa `refitIfContentGrew` aynı
+ * yoldan (`refitSurface`) tazeler; kamera otomatik pozdan çıktıysa dokunmaz.
+ */
+function rememberFramedPose(surface, scene, stage, framing) {
+  if (!surface || !scene || !framing?.fitted || !framing.position) return;
+  const direction = viewDirectionOf(stage?.camera, stage?.controls);
+  const box = contentBoxForWorld(scene, WORLD_HYBRID, direction);
+  surface.framedContentBox = box.isEmpty() ? null : box;
+  surface.autoPose = {
+    position: framing.position.clone(),
+    target: framing.center ? framing.center.clone() : null,
+  };
+}
+
+/**
+ * Kamera HÂLÂ kadrajın kurduğu otomatik pozda mı?
+ *
+ * Operatörün elle oynattığı kamera korunur: poz tutmuyorsa `false` döner ve
+ * hiçbir tazeleme yapılmaz.
+ */
+export function autoPoseHeld(surface, stage, epsM = AUTO_POSE_EPS_M) {
+  const pose = surface?.autoPose;
+  const camera = stage?.camera;
+  if (!pose?.position || !camera?.position) return false;
+  const eps = Number.isFinite(Number(epsM)) && epsM > 0 ? Number(epsM) : AUTO_POSE_EPS_M;
+  // YUMUŞAK KADRAJ UÇUŞU: kamera henüz hedef poza varmadıysa da poz BİZİMDİR
+  // (`surface.flight.to` hedefi taşır) — uçuş sırasında gelen içerik tazelenmeyi
+  // kaçırmasın.
+  const flightTo = surface?.flight?.to?.position;
+  const onPose = camera.position.distanceTo(pose.position) <= eps
+    || (!!flightTo && flightTo.distanceTo(pose.position) <= eps);
+  if (!onPose) return false;
+  const target = stage?.controls?.target;
+  if (pose.target && target && target.distanceTo(pose.target) > eps) return false;
+  return true;
+}
+
+/**
+ * İÇERİK BÜYÜDÜYSE KADRAJI TAZELE (aynı sözleşme: içerik sınır kutusu).
+ *
+ * Neden gerekli: pencere büyümesi kadrajı tazeliyordu ama SONRADAN çizilen
+ * parçalar (tespit gövdeleri, sonda konisi, ölçülen derinlik) pencereyi
+ * büyütmez — otomatik analiz (`refit:false`) kameraya dokunmadığı için bu
+ * parçalar kadrajın dışında kalabiliyordu.
+ *
+ * Kurallar:
+ *  - yeni içerik kutusu son kadrajın kutusunu `toleranceM`'den fazla aşıyorsa,
+ *  - VE kamera hâlâ OTOMATİK pozda ise (`autoPoseHeld`) tazelenir;
+ *  - operatör kamerayı oynattıysa dokunulmaz (onun çerçevesi kazanır).
+ *
+ * @returns {boolean} kadraj tazelendi mi
+ */
+export function refitIfContentGrew({
+  surface, stage = null, invalidate = null, toleranceM = CONTENT_GROWTH_EPS_M,
+} = {}) {
+  const scene = stage?.scene;
+  if (!surface || !scene) return false;
+  const direction = viewDirectionOf(stage.camera, stage.controls);
+  const box = contentBoxForWorld(scene, WORLD_HYBRID, direction);
+  if (!boxExtendsOutside(box, surface.framedContentBox, toleranceM)) return false;
+  if (!autoPoseHeld(surface, stage)) return false;
+  return refitSurface({ surface, stage, invalidate });
 }

@@ -199,3 +199,82 @@ geçince içeriğin kadrajda olduğu gözle teyit edilmelidir.
 - Canlı 3B ölçümü sahne içeriğinin geometrisini (yüzey plakası + prob + tespit
 kutuları) üretim kadraj fonksiyonuna verir; canlı yüzeyin kendi `drawSurface`
 çağrısı ayrı testlerde (`ui/live/__tests__/liveSurface.test.js`) doğrulanıyor.
+
+## CANLI 3D sekmesi — kadraj sözleşmesi (0.4.731)
+
+Operatör: "3D RADAR'da düzelttiğimiz kadraj sorunu CANLI 3D sekmesinde de var;
+kanıtla, sonra düzelt." Önce ölçüldü, sonra tek kural uygulandı.
+
+### Yöntem (başsız projeksiyon, üretim fonksiyonları)
+
+`scripts/liveContentFramingProbe.test.js` (opt-in
+`VOTEX_LIVE_CONTENT_AUDIT=1`): gerçek kayıt → `analyzeRecording`
+(`built.cells/frame/gridRes/stats`) → üretim sahnesi `updateLiveScene` → üretim
+kadrajı → analiz gövdeleri `showLiveStructures`. Sahnedeki **görünür her
+yaprağın** 8 dünya köşesi `Vector3.project` ile NDC'ye çevrilir; ölçüt
+`|x|,|y| ≤ 1`, `0 ≤ z ≤ 1`. İkinci bir kadraj matematiği yok; sonda yalnız
+üretim fonksiyonlarını çağırır. Ayrıca CANLI 3D > PROB & RADAR kilidi
+(`frameFitDistanceM` + `flyCameraPose`) **tüm ölçülmüş aday hedefler** için
+tarandı (60–317 aday/kayıt).
+
+### Bulgu — kadraj içeriğin büyümesini izlemiyordu
+
+Yüzey kadrajı kuruluyor, gövdeler **sonra** ekleniyordu; eş zamanlı analiz
+(`runLiveAnalysis({refit:false})`) kameraya dokunmuyor, otomatik kadraj imzası
+da yalnız çerçeve + nokta sayısını görüyordu. Geniş tuvalde (oran 1,8) yüzey
+kadrajı yatayda sığdığı için dikey pay daralıyor, derinlik gövdeleri ekran
+dışına taşıyordu. 3 gerçek kayıt, 3 tuval oranı, aynı sahne:
+
+| kayıt | oran | önce içeride | önce max |Y| | kamera taşındı | sonra içeride | sonra max |Y| |
+|---|---|---|---|---|---|---|
+| cihaz-ble-…125602 | 1,413 | 3264/3264 | 0,909 | 2,09 m | 3264/3264 | 0,749 |
+| cihaz-ble-…125602 | 0,600 | 3264/3264 | 0,416 | 2,14 m | 3264/3264 | 0,343 |
+| cihaz-ble-…125602 | **1,800** | **3208/3264 (98,3 %)** | **1,100** | 3,65 m | **3264/3264** | 0,823 |
+| cihaz-ble-…124014 | 1,413 | 8288/8288 | 0,899 | 1,95 m | 8288/8288 | 0,756 |
+| cihaz-ble-…124014 | 0,600 | 8288/8288 | 0,416 | 1,96 m | 8288/8288 | 0,350 |
+| cihaz-ble-…124014 | **1,800** | **8258/8288 (99,6 %)** | **1,097** | 3,78 m | **8288/8288** | 0,827 |
+| cihaz-ble-…120326 | 1,413 | 15016/15016 | 0,936 | 1,89 m | 15016/15016 | 0,793 |
+| cihaz-ble-…120326 | 0,600 | 15016/15016 | 0,429 | 1,91 m | 15016/15016 | 0,364 |
+| cihaz-ble-…120326 | **1,800** | **14850/15016 (98,9 %)** | **1,146** | 5,21 m | **15016/15016** | 0,826 |
+
+Ölçülen taşma: en geniş tuvalde 56, 30 ve 166 köşe ekran dışında (dikey NDC
+1,10–1,15). Düzeltmeden sonra **taşma 0**; dar/dikey tuvalde de 0.
+
+Ek ölçüm: PROB & RADAR kilidi tüm aday hedeflerde zaten %100 (kilit mesafesi
+çerçeve kutusundan hesaplandığı için uzaklaşıyor); orada taşma bulunmadı.
+
+### Düzeltme (tek kural, radar sözleşmesinin aynısı)
+
+- `ui/live/liveSurface.js`: kadraj kurulduğunda **içerik sınır kutusu** ve
+  **otomatik poz** saklanır (`rememberFramedPose`).
+- Yeni `refitIfContentGrew`: yeni içerik kutusu son kadrajın kutusunu 0,05 m'den
+  fazla aşıyorsa (`viewFit.boxExtendsOutside`) ve kamera hâlâ otomatik pozdaysa
+  (`autoPoseHeld`; yumuşak uçuş hedefi de "bizim poz" sayılır) kadraj aynı
+  yoldan (`refitSurface`) tazelenir.
+- Operatör kamerayı elle oynattıysa poz tutmaz → **dokunulmaz** (onun çerçevesi
+  kazanır). Radar tarafına dokunulmadı.
+- Panel: eş zamanlı analizde (`refit:false`) ve sekme dönüşünde gövdeler geri
+  konduktan sonra bu kural çağrılır; elle 🔎 analizi eskisi gibi anında kurar.
+
+### Regresyon
+
+- `ui/live/__tests__/liveSurface.test.js` +2 (toplam **38**): içerik sonradan
+  büyürse otomatik pozda tazelenir (kamera >1 m taşınır, ikinci çağrı `false`) ·
+  operatörün elle oynattığı kamera korunur (kamera pozu bit bit aynı).
+- Radar odaklı testler korunuyor: `radarFraming.test.js` (6),
+  `voxelRadarController.test.js` (25) — yeşil.
+- Sonda 3 gerçek kayıt × 3 oran: `refitApplied: true`, sonrası %100 (yukarıdaki
+  tablo).
+- Tam paket: **442 dosya / 5408 test geçti**, 62 atlandı; `npm run build` ✓;
+  `git diff --check` temiz.
+
+### Sınır (0.4.731)
+
+- Kanıt **başsız projeksiyon ölçümüdür**; gerçek tarayıcıda ekran görüntüsü
+  alınmadı (projede başsız WebGL ekran görüntüsü altyapısı yok). "Görsel olarak
+  doğrulandı" DENMİYOR; uygulamada geniş pencerede CANLI 3D açılıp gövdelerin
+  kadrajda olduğu gözle teyit edilmelidir.
+- Taşma, gerçek kayıtların gövdeleriyle üretildi; canlı BLE zamanlaması ve
+  operatörün elle zoom'u simüle edilmedi (elle poz kuralı testle korunuyor).
+- Tazelenen kadraj içeriğe göre uzaklaşır (geniş tuvalde kamera ~3,7–5,2 m
+  geriye); doluluk azalır, kırpma olmaz.

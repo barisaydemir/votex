@@ -4,7 +4,9 @@ import {
   drawSurface,
   emptySurface,
   reflowSurface,
+  refitIfContentGrew,
   refitSurface,
+  autoPoseHeld,
 } from "../liveSurface.js";
 import * as THREE from "three";
 import {
@@ -792,5 +794,58 @@ describe("düşük alan (mavi tarama)", () => {
     expect(surface.lowField).not.toBeNull();
     reflowSurface(surface);
     expect(surface.lowField).toBeNull();
+  });
+});
+
+describe("refitIfContentGrew", () => {
+  /** Kadrajdan SONRA eklenen, kutunun dışına taşan gerçek sahne parçası. */
+  const addFarBox = (scene, x = 60) => {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial(),
+    );
+    mesh.position.set(x, 0, 0);
+    mesh.userData.votexLayer = "hybrid";
+    liveSceneGroup(scene).add(mesh);
+    return mesh;
+  };
+
+  it("içerik sonradan büyürse ve kamera otomatik pozdaysa kadraj tazelenir", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: [point(0, 0), point(4, 0), point(0, 4), point(4, 4)],
+      frame: { widthM: 7, lengthM: 7 },
+    });
+    flushFrames(4, performance.now() + 5000);
+    expect(autoPoseHeld(surface, { scene, camera, controls })).toBe(true);
+    const before = camera.position.clone();
+    addFarBox(scene);
+    expect(refitIfContentGrew({ surface, stage: { scene, camera, controls } })).toBe(true);
+    expect(camera.position.distanceTo(before)).toBeGreaterThan(1);
+    // Aynı içerik ikinci kez kadrajı oynatmaz.
+    expect(refitIfContentGrew({ surface, stage: { scene, camera, controls } })).toBe(false);
+  });
+
+  it("operatörün elle oynattığı kamera korunur (içerik büyüse de dokunulmaz)", () => {
+    const { scene, camera, controls } = makeHybridStage();
+    const surface = emptySurface();
+    drawSurface({
+      surface,
+      stage: { scene, camera, controls },
+      points: [point(0, 0), point(4, 0), point(0, 4), point(4, 4)],
+      frame: { widthM: 7, lengthM: 7 },
+    });
+    flushFrames(4, performance.now() + 5000);
+    // Operatör orbit/zoom yaptı: poz artık bizim değil.
+    camera.position.x += 6;
+    controls.target.set(2, 0, 1);
+    camera.lookAt(controls.target);
+    const before = camera.position.clone();
+    addFarBox(scene);
+    expect(refitIfContentGrew({ surface, stage: { scene, camera, controls } })).toBe(false);
+    expect(camera.position.distanceTo(before)).toBe(0);
   });
 });
