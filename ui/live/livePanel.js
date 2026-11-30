@@ -449,7 +449,7 @@ import {
   objectRows,
   targetKindText,
 } from "../hybrid/objectSummary.js";
-import { preciousProbability } from "../hybrid/metalSignature.js";
+import { preciousObjectText, preciousProbability } from "../hybrid/metalSignature.js";
 // Odak kuralı TEK: kamera uçuşu uygulamanın kendi yolu (`viewer/labels`),
 // derinlik hizası da HİBRİT satır odağıyla aynı sabitten (`sceneScale`).
 // Çoklu seçimin derinlik/kamera kararı tek sahipte: `liveFocusCamera`.
@@ -3155,9 +3155,15 @@ function applyDepthScale(selectedRows = []) {
   // ALT KÜNYE: tür sayımı + değerli metal olasılığı aynı analizden (tek karar
   // yerleri `objectSummary.targetKindText` · `metalSignature.preciousProbability`).
   const detections = panel.analysis?.detections || [];
+  const precious = preciousProbability(detections);
+  // HANGİ OBJE + ORAN: tablo numarası listenin KENDİ satırlarından çözülür
+  // (`objectRows` güç/ölçü sırasına göre numaralar; panel ikinci numara yazmaz).
   setStageFootTargets({
     targets: targetKindText(detections),
-    precious: preciousProbability(detections),
+    precious: {
+      ...precious,
+      detail: preciousObjectText(precious, { rows: panel.analysis?.rows || [] }),
+    },
   });
 }
 

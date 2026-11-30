@@ -11,6 +11,7 @@ import {
   MAGNETIC_CONTRADICTION_Z,
   SPREAD_OXIDIZED,
   SPREAD_SHARP,
+  preciousObjectText,
   preciousProbability,
 } from "../metalSignature.js";
 
@@ -44,13 +45,17 @@ describe("preciousProbability — yayılımdan değerli metal olasılığı", ()
     expect(out.why).toContain("eşikler arasında");
   });
 
-  it("birden çok metalde EN DÜŞÜK yayılım okunur", () => {
+  it("birden çok metalde EN DÜŞÜK yayılım okunur ve OBJE kimliği taşınır", () => {
     const out = preciousProbability([
       metal({ metalSpread: 2.4 }),
       metal({ metalSpread: 0.4 }),
     ]);
     expect(out.level).toBe("high");
     expect(out.spread).toBe(0.4);
+    // HANGİ OBJE: seçilen tespitin dizideki yeri (ikinci metal) + oran.
+    expect(out.index).toBe(1);
+    expect(out.objectType).toBe("metal");
+    expect(out.spreadPercent).toBe(40);
   });
 
   it("güçlü manyetik tepe düşük yayılımı değerli diye OKUMAZ (çelişki)", () => {
@@ -74,5 +79,41 @@ describe("preciousProbability — yayılımdan değerli metal olasılığı", ()
   it("metal yoksa \"—\" yazılır (0 metal iddiası yok); metal olmayan tespit sayılmaz", () => {
     expect(preciousProbability([])).toMatchObject({ level: null, text: "—" });
     expect(preciousProbability([{ type: "chamber" }]).level).toBe(null);
+  });
+});
+
+describe("preciousObjectText — hangi obje + hangi oran", () => {
+  const rows = [
+    { index: 0, type: "tunnel" },
+    { index: 1, type: "metal" },
+  ];
+
+  it("tablo numarası satırdan okunur (varsa `number`, yoksa sıra + 1)", () => {
+    const out = preciousProbability([
+      { type: "tunnel" },
+      metal({ metalSpread: 0.3 }),
+    ]);
+    expect(preciousObjectText(out, { rows })).toBe("#2 metal · yayılım %30");
+    expect(preciousObjectText(out, { rows: [{ index: 1, number: "7" }] })).toBe("#7 metal · yayılım %30");
+  });
+
+  it("satır verilmezse tespit indeksinin bir fazlası yazılır", () => {
+    const out = preciousProbability([
+      { type: "tunnel" },
+      metal({ metalSpread: 0.3 }),
+    ]);
+    expect(preciousObjectText(out)).toBe("#2 metal · yayılım %30");
+  });
+
+  it("yayılım ölçülmediyse ORAN YAZILMAZ (motor kanıtı yolu)", () => {
+    const out = preciousProbability([{ type: "metal", metalClass: "precious" }]);
+    expect(out.index).toBe(0);
+    expect(out.spreadPercent).toBe(null);
+    expect(preciousObjectText(out)).toBe("#1 metal");
+  });
+
+  it("metal yoksa boş dize (uydurma numara/oran yok)", () => {
+    expect(preciousObjectText(preciousProbability([]))).toBe("");
+    expect(preciousObjectText(null)).toBe("");
   });
 });

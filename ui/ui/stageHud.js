@@ -200,10 +200,12 @@ function cameraDistanceText() {
 /**
  * ALT KÜNYE HEDEF HÜCRELERİNİ yaz (panel kararı, HUD yalnız basar).
  *
- * @param {{targets?:string, precious?:{text?:string, why?:string}|string|null}|null} model
+ * @param {{targets?:string, precious?:{text?:string, why?:string, detail?:string}|string|null}|null} model
  *   `targets` = hazır tür sayımı metni (`tünel 1 · metal 2 · oda 0 · mezar 0`);
- *   `precious` = `preciousProbability(...)` sonucu (ya da kısa metni). `null`
- *   temizler — eski kaydın sayıları yeni sekmede kalmaz.
+ *   `precious` = `preciousProbability(...)` sonucu (ya da kısa metni); `detail`
+ *   seçilen objenin kısa künyesidir (`preciousObjectText`: "#3 metal ·
+ *   yayılım %30") ve HUD'da değerin YANINDA yazılır — hangi obje + hangi oran.
+ *   `null` temizler — eski kaydın sayıları yeni sekmede kalmaz.
  */
 export function setStageFootTargets(model = null) {
   const targets = model && typeof model.targets === "string" ? model.targets : "";
@@ -212,14 +214,18 @@ export function setStageFootTargets(model = null) {
     ? precious
     : (typeof precious?.text === "string" ? precious.text : "");
   const preciousWhy = typeof precious?.why === "string" ? precious.why : "";
+  // HANGİ OBJE + ORAN: ayrıntı panelden gelir (numara/oran kuralı panelin
+  // kendi numaralandırmasıdır); HUD yalnız yan yana basar, hesaplamaz.
+  const preciousDetail = typeof precious?.detail === "string" ? precious.detail.trim() : "";
+  const preciousShown = [preciousText, preciousDetail].filter(Boolean).join(" · ");
   _footTargetsText = targets;
-  _footPreciousText = preciousText;
+  _footPreciousText = preciousShown;
   _footPreciousWhy = preciousWhy;
   const targetsEl = $("stage-foot-targets");
   if (targetsEl) targetsEl.textContent = targets || "—";
   const preciousEl = $("stage-foot-precious");
   if (preciousEl) {
-    preciousEl.textContent = preciousText || "—";
+    preciousEl.textContent = preciousShown || "—";
     preciousEl.title = preciousWhy;
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "votex",
   "private": true,
-  "version": "0.4.726",
+  "version": "0.4.727",
   "type": "module",
   "scripts": {
     "dev": "vite",

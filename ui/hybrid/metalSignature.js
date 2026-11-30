@@ -256,13 +256,28 @@ export function classifyMetalSpread({
  * @param {Array} detections — metal tespitleri (`type:"metal"`; `metalSpread`
  *   ölçüldüyse yayılım oranı, `peakZ` ölçüldüyse tepe z, `metalClass` motor
  *   morfolojisinden gelen sınıf)
- * @returns {{level:string|null, text:string, why:string, spread:number|null}}
- *   `level`: high · low · uncertain · unmeasured; metal yoksa `null` + "—"
+ * @returns {{level:string|null, text:string, why:string, spread:number|null,
+ *   spreadPercent:number|null, index:number|null, objectType:string|null}}
+ *   `level`: high · low · uncertain · unmeasured; metal yoksa `null` + "—".
+ *   `index`/`objectType` SEÇİLEN metalin tespit dizisindeki yeridir (hangi obje
+ *   olduğu `preciousObjectText` ile tablo numarasına çevrilir); `spreadPercent`
+ *   ölçülen yayılımın yüzdesidir (oran uydurulmaz — yayılım ölçülmediyse null).
  */
 export function preciousProbability(detections = []) {
-  const metals = (Array.isArray(detections) ? detections : [])
+  const list = Array.isArray(detections) ? detections : [];
+  const metals = list
     .filter((det) => det && typeof det === "object" && String(det.type ?? "").toLowerCase() === "metal");
-  if (!metals.length) return { level: null, text: "—", why: "metal tespiti yok", spread: null };
+  if (!metals.length) {
+    return {
+      level: null,
+      text: "—",
+      why: "metal tespiti yok",
+      spread: null,
+      spreadPercent: null,
+      index: null,
+      objectType: null,
+    };
+  }
 
   const measured = [];
   for (const det of metals) {
@@ -276,6 +291,11 @@ export function preciousProbability(detections = []) {
     const lowest = measured.reduce((best, item) => (item.spread < best.spread ? item : best));
     const spread = Number(lowest.spread.toFixed(2));
     const spreadText = `en düşük metal yayılımı %${pct(spread)}`;
+    // HANGİ OBJE: en düşük yayılımı veren tespitin kimliği (tablo numarası
+    // panelde `preciousObjectText` ile çözülür — burada numara üretilmez).
+    const index = list.indexOf(lowest.det);
+    const objectType = String(lowest.det.type || "metal").toLowerCase();
+    const spreadPercent = Math.round(spread * 100);
     const zRaw = lowest.det.peakZ;
     const z = zRaw === null || zRaw === undefined || zRaw === "" ? null : Number(zRaw);
     const strongMagnetic = z !== null && Number.isFinite(z) && z >= MAGNETIC_CONTRADICTION_Z;
@@ -285,6 +305,9 @@ export function preciousProbability(detections = []) {
           level: "uncertain",
           text: "çelişki",
           spread,
+          spreadPercent,
+          index,
+          objectType,
           why: `${spreadText} (≤ %${pct(SPREAD_SHARP)}) ama tepe z=${fmt(z)} güçlü — değerli metalle çelişir (altın manyetik değildir)`,
         };
       }
@@ -292,6 +315,9 @@ export function preciousProbability(detections = []) {
         level: "high",
         text: "yüksek",
         spread,
+        spreadPercent,
+        index,
+        objectType,
         why: `${spreadText} (≤ %${pct(SPREAD_SHARP)}) — yayılım düşük, değerli metal olasılığı yüksek`,
       };
     }
@@ -300,6 +326,9 @@ export function preciousProbability(detections = []) {
         level: "low",
         text: "düşük",
         spread,
+        spreadPercent,
+        index,
+        objectType,
         why: `${spreadText} (≥ %${pct(SPREAD_OXIDIZED)}) — yayılım geniş, oksitlenmiş taban metal okunur`,
       };
     }
@@ -307,16 +336,23 @@ export function preciousProbability(detections = []) {
       level: "uncertain",
       text: "belirsiz",
       spread,
+      spreadPercent,
+      index,
+      objectType,
       why: `${spreadText} — eşikler arasında (%${pct(SPREAD_SHARP)}–%${pct(SPREAD_OXIDIZED)}), olasılık yazılmadı`,
     };
   }
 
   // Yayılım ölçülmediyse tek kanıt motorun kendi `core_halo` sınıfıdır.
-  if (metals.some((det) => det.metalClass === METAL_CLASS.PRECIOUS)) {
+  const enginePick = metals.find((det) => det.metalClass === METAL_CLASS.PRECIOUS) || null;
+  if (enginePick) {
     return {
       level: "high",
       text: "yüksek",
       spread: null,
+      spreadPercent: null,
+      index: list.indexOf(enginePick),
+      objectType: String(enginePick.type || "metal").toLowerCase(),
       why: "motor kanıtı: çekirdek + hale (core_halo) → değerli metal olasılığı (yayılım ölçülmedi)",
     };
   }
@@ -324,8 +360,42 @@ export function preciousProbability(detections = []) {
     level: "unmeasured",
     text: "ölçülmedi",
     spread: null,
+    spreadPercent: null,
+    index: null,
+    objectType: null,
     why: "metal yayılımı ölçülmedi — olasılık yazılmadı",
   };
+}
+
+/**
+ * HANGİ OBJE + HANGİ ORAN — "Değerli" hücresinin kısa künyesi.
+ *
+ * Tablo numarası PANELİN kendi numaralandırmasından okunur (`rows`: satırlar
+ * `index` ve varsa `number` taşır; CANLI liste güç/ölçü sırasına göre
+ * numaralar, kayıt tablosu tespit sırasına göre). Burada ikinci bir sıralama
+ * ya da numara kuralı YOKTUR: satır bulunamazsa tespit indeksinin bir fazlası
+ * yazılır (tablonun numarası budur). Oran, ölçülen yayılımın yüzdesidir;
+ * yayılım ölçülmediyse oran YAZILMAZ (uydurma yüzde yok).
+ *
+ * @param {{index?:number|null, objectType?:string|null, spreadPercent?:number|null}|null} precious
+ * @param {{rows?:Array<{index?:number, number?:string|number}>}} [options]
+ * @returns {string} ör. "#3 metal · yayılım %30"; obje yoksa boş dize
+ */
+export function preciousObjectText(precious = null, { rows = [] } = {}) {
+  const index = Number(precious?.index);
+  if (precious?.index === null || precious?.index === undefined || !Number.isInteger(index)) return "";
+  const list = Array.isArray(rows) ? rows : [];
+  const position = list.findIndex((row) => row && Number(row.index) === index);
+  const number = position >= 0
+    ? (list[position].number ?? position + 1)
+    : index + 1;
+  const type = String(precious.objectType || "metal").toLowerCase();
+  const spreadPercent = Number(precious.spreadPercent);
+  const ratio = precious.spreadPercent === null || precious.spreadPercent === undefined
+    || !Number.isFinite(spreadPercent)
+    ? ""
+    : ` · yayılım %${Math.round(spreadPercent)}`;
+  return `#${number} ${type}${ratio}`;
 }
 
 /** Satır/künye metni (ikinci bir sözcük listesi yazma). */

@@ -321,7 +321,9 @@ describe("alt künye beslemesi — kayıt analizi paneli", () => {
 
   it("Değerli hücresi ÖLÇÜLEN en düşük yayılımdan okunur ve gerekçeyi taşır", () => {
     // metalSpread 0,3 ≤ SPREAD_SHARP (0,6) → yüksek; eşik panelde yazılmaz.
-    expect(els["stage-foot-precious"].textContent).toBe("yüksek");
+    // HANGİ OBJE + ORAN: metal tabloda #2'dir (tespit sırası) ve yayılım %30 —
+    // hücre numarayı ve ölçülen oranı birlikte yazar.
+    expect(els["stage-foot-precious"].textContent).toBe("yüksek · #2 metal · yayılım %30");
     expect(els["stage-foot-precious"].title).toContain("en düşük metal yayılımı %30");
   });
 

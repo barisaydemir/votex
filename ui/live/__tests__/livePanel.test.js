@@ -1328,7 +1328,14 @@ describe("CANLI 3D paneli", () => {
     );
     // Değerli hücresi metalin ÖLÇÜLEN en düşük yayılımından okunur: sentetik
     // tepe keskindir (yayılım ≤ %60) → "yüksek"; gerekçe `title`da durur.
-    expect(els["stage-foot-precious"].textContent).toBe("yüksek");
+    // HANGİ OBJE + ORAN: hücre listedeki numarayı ve ölçülen yayılım yüzdesini
+    // de yazar (`preciousObjectText`); numara listede METAL satırına düşmeli.
+    const preciousText = els["stage-foot-precious"].textContent;
+    expect(preciousText).toMatch(/^yüksek · #\d+ metal · yayılım %\d+$/);
+    const preciousRow = Number((preciousText.match(/#(\d+)/) || [])[1]);
+    expect(preciousRow).toBeGreaterThanOrEqual(1);
+    expect(preciousRow).toBeLessThanOrEqual(list.children.length);
+    expect(list.children[preciousRow - 1].textContent).toContain("METAL");
     expect(els["stage-foot-precious"].title).toMatch(/^en düşük metal yayılımı %\d+/);
     // "yüksek" metni ÖLÇÜLEN sayıyla tutarlı olmalı: title'daki yayılım keskin
     // bandın içinde. Eşik modülün kendi sabitinden okunur (test ikinci eşik yazmaz).
@@ -1336,6 +1343,9 @@ describe("CANLI 3D paneli", () => {
     expect(Number.isFinite(spreadPct)).toBe(true);
     expect(spreadPct).toBeLessThanOrEqual(Math.round(SPREAD_SHARP * 100));
     expect(spreadPct).toBeLessThan(SPREAD_OXIDIZED * 100);
+    // Hücredeki oran TITLE'daki ölçüyle AYNI olmalı (ikinci oran yazılmadı).
+    const shownPct = Number((preciousText.match(/yayılım %(\d+)/) || [])[1]);
+    expect(shownPct).toBe(Math.round(spreadPct));
 
     // 🧹 Temizle: künye eski analizin sayılarını taşımaz.
     els["btn-live-clear"].click();

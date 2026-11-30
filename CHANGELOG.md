@@ -1,3 +1,10 @@
+## 0.4.727 — 30 Kasım 2026
+
+### Değerli hücresinde obje numarası ve yayılım oranı
+
+- Alt künyedeki Değerli hücresi hangi objeyi okuduğunu listedeki numarasıyla yazar (#3 metal) ve ölçülen yayılım oranını yanında verir (yayılım %30); numara panelin kendi tablosundan gelir, ikinci numara kuralı yok.
+- Oran UYDURULMAZ: yayılım ölçülmediyse yüzde yazılmaz, motor kanıtı (core_halo) yolunda yalnız obje numarası görünür; gerekçe başlıkta (title) kalır.
+
 ## 0.4.726 — 30 Kasım 2026
 
 ### Alt künye testi ve depo temizliği

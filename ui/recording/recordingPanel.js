@@ -41,7 +41,7 @@ import {
   recordingPassNote,
 } from "./recordingAnalysis.js";
 import { depthUnitNote, targetKindText } from "../hybrid/objectSummary.js";
-import { preciousProbability } from "../hybrid/metalSignature.js";
+import { preciousObjectText, preciousProbability } from "../hybrid/metalSignature.js";
 import {
   HEIGHT_NOTE,
   STRONGEST_LABEL,
@@ -1036,9 +1036,15 @@ function render(result) {
   // ALT KÜNYE HEDEF HÜCRELERİ: sayım tablonun okuduğu tespitlerden
   // (`targetKindText`) ve değerli olasılığı ölçülen metal yayılımından
   // (`preciousProbability`); HUD yalnız basar — ikinci bir sayım/eşik yok.
+  const precious = preciousProbability(detections);
+  // HANGİ OBJE + ORAN: numara TABLONUN satırlarından (kayıt tablosu tespit
+  // sırasıyla numaralar; `number` yoksa indeks + 1). Panel ikinci numara yazmaz.
   setStageFootTargets({
     targets: targetKindText(detections),
-    precious: preciousProbability(detections),
+    precious: {
+      ...precious,
+      detail: preciousObjectText(precious, { rows: verdict?.rows || [] }),
+    },
   });
   // BİRİM tek yerde: derinlik cetveli, ölçek çubuğu ve künye aynı sözcüğü okur.
   const depthUnit = result.rangeUnit === "m" ? "m" : "birim";
