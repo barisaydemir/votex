@@ -1,50 +1,41 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.725",
-  "votexVersion": "0.4.725",
+  "version": "0.4.726",
+  "votexVersion": "0.4.726",
   "vpeVersion": "",
   "releasedAt": "2026-11-30",
   "notes": [
-    "Alt künye Hedef/Değerli hücreleri panel seviyesinde ölçülüyor",
-    "livePanel testi seçim sonrası Hedef hücresinin listedeki tür sayımıyla, Değerli hücresinin ölçülen en düşük yayılımla (eşik modülün kendi sabitinden) dolduğunu doğrular; temizlemede iki hücre '—'ya döner. Test artık dosya içi sıradan bağımsız (hücre varsayılanına yaslanmaz)."
+    "Alt künye testi ve depo temizliği",
+    "livePanel alt künye testi depoya işlendi: seçim sonrası Hedef hücresi listedeki tür sayımıyla, Değerli hücresi ölçülen en düşük metal yayılımıyla (eşik modülün kendi sabitleri) doğrulanıyor; test dosya içi sıradan bağımsız ve temizlemede iki hücre '—'ya dönüyor.",
+    "Yayının ürettiği kanal okuması, DTA oturum hafızası ve geçici artefaktlar izleme dışına alındı; 0.4.725 yayını depo commit'i ve v0.4.725 etiketiyle senkronlandı.",
+    "VOTEX 0.4.726 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "86678aaf045c78dfb587e6b11dcc327bb03c83d1",
+    "gitSha": "10298f497731179b58ef7414ddd70b3f9ab2c1a9",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 170,
+    "dirtyCount": 9,
     "dirtyFiles": [
-      "M AGENTS.md",
       "M CHANGELOG.md",
       "M Cargo.lock",
-      "M Derin_Tarama_Asistan/actions/sensor_validation.py",
-      "M Derin_Tarama_Asistan/actions/survey_nav.py",
-      "M Derin_Tarama_Asistan/actions/votex_session.py",
-      "M Derin_Tarama_Asistan/dta_layout.py",
-      "M Derin_Tarama_Asistan/main.py",
-      "M Derin_Tarama_Asistan/tests/test_dta_layout_matrix.py",
-      "M Derin_Tarama_Asistan/tests/test_elic_profile_intact.py",
-      "M Derin_Tarama_Asistan/tests/test_survey_nav.py",
-      "M Derin_Tarama_Asistan/tools/build_tablet_package.py",
-      "M Derin_Tarama_Asistan/ui.py",
-      "M index.html",
-      "M manifest.json",
       "M modules/dft_packager/DFT_Suite.iss",
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
-      "M reports/konum-kaynagi-ag/kapi-taramasi.md"
+      "M src-tauri/Cargo.toml",
+      "M src-tauri/tauri.artemis.conf.json",
+      "M src-tauri/tauri.conf.json"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.725",
+  "dtaVersion": "0.4.726",
   "dtaUi": {
-    "version": "0.4.725",
+    "version": "0.4.726",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

@@ -1,3 +1,11 @@
+## 0.4.726 — 30 Kasım 2026
+
+### Alt künye testi ve depo temizliği
+
+- livePanel alt künye testi depoya işlendi: seçim sonrası Hedef hücresi listedeki tür sayımıyla, Değerli hücresi ölçülen en düşük metal yayılımıyla (eşik modülün kendi sabitleri) doğrulanıyor; test dosya içi sıradan bağımsız ve temizlemede iki hücre '—'ya dönüyor.
+- Yayının ürettiği kanal okuması, DTA oturum hafızası ve geçici artefaktlar izleme dışına alındı; 0.4.725 yayını depo commit'i ve v0.4.725 etiketiyle senkronlandı.
+- VOTEX 0.4.726 Windows setup üretildi.
+
 ## 0.4.725 — 30 Kasım 2026
 
 ### Alt künye Hedef/Değerli hücreleri panel seviyesinde ölçülüyor
