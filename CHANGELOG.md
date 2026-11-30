@@ -1,3 +1,10 @@
+## 0.4.731 — 30 Kasım 2026
+
+### CANLI 3D kadrajı içerik büyüyünce tazelensin
+
+- Eş zamanlı analizde kadraj yüzeyle kurulup gövdeler sonra ekleniyordu; geniş tuvalde derinlik kutuları ekran dışında kalıyordu (ölçüldü: 14850/15016 köşe, dikey NDC 1,146). Kadraj artık son içerik kutusunu ve otomatik pozu saklıyor, içerik aşarsa aynı kuralla tazeleniyor; operatörün elle oynattığı kamera korunuyor.
+- Ölçüm: 3 gerçek kayıt × 3 tuval oranı; taşma 56/30/166 köşe → 0, max |Y| 1,10–1,15 → 0,82–0,83. Odaklı testler 38 + radar 31, tam paket 5408 test, build ve diff kontrolü yeşil.
+
 ## 0.4.730 — 30 Kasım 2026
 
 ### 3D radar kadrajı cihaz izini ve tespitleri birlikte alsın

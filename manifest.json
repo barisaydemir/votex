@@ -1,20 +1,21 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.730",
-  "votexVersion": "0.4.730",
+  "version": "0.4.731",
+  "votexVersion": "0.4.731",
   "vpeVersion": "",
   "releasedAt": "2026-11-30",
   "notes": [
-    "3D radar kadrajı cihaz izini ve tespitleri birlikte alsın",
-    "Radar sekmesinde konum işareti ve tespitler içeriğin sınır kutusuna göre kadrajlanır; ilk veride ve tarama büyürken tazelenir, operatörün elle kurduğu kamera korunur."
+    "CANLI 3D kadrajı içerik büyüyünce tazelensin",
+    "Eş zamanlı analizde kadraj yüzeyle kurulup gövdeler sonra ekleniyordu; geniş tuvalde derinlik kutuları ekran dışında kalıyordu (ölçüldü: 14850/15016 köşe, dikey NDC 1,146). Kadraj artık son içerik kutusunu ve otomatik pozu saklıyor, içerik aşarsa aynı kuralla tazeleniyor; operatörün elle oynattığı kamera korunuyor.",
+    "Ölçüm: 3 gerçek kayıt × 3 tuval oranı; taşma 56/30/166 köşe → 0, max |Y| 1,10–1,15 → 0,82–0,83. Odaklı testler 38 + radar 31, tam paket 5408 test, build ve diff kontrolü yeşil."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "ba8600962acd5a05beaffc60c44940c65ec859c8",
+    "gitSha": "fcdd179fb32e02f7d484c6c463764cb14c61a2b6",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 9,
@@ -31,9 +32,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.730",
+  "dtaVersion": "0.4.731",
   "dtaUi": {
-    "version": "0.4.730",
+    "version": "0.4.731",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
