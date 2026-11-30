@@ -757,3 +757,74 @@ describe("radarDataPose — derinlik algısı ölçülen veriye oturur", () => {
     expect(radarDepthRange([{ depth: 2 }], "m").text).toBe("derinlik 2.0–2.0 m");
   });
 });
+
+describe("3B RADAR — veri sonradan gelirse ilk kadraj", () => {
+  beforeEach(() => {
+    state.scene = new THREE.Scene();
+    state.camera = new THREE.PerspectiveCamera(45, 513 / 363, 0.1, 5000);
+    state.controls = { target: new THREE.Vector3(), update: () => false };
+    state.voxelRadarSource = "live";
+    state.voxelRadarVisible = false;
+  });
+
+  afterEach(() => {
+    removeVoxelRadar();
+    state.scene = null;
+  });
+
+  const analysis = (cells, frame) => ({ depth: { depthGrid: cells }, detections: [], frame });
+
+  it("veri yokken kilitlenen kamera ilk ölçümde içeriğe oturur; sonraki turda EZİLMEZ", () => {
+    // Sekme veri YOKKEN açıldı: `lockRadarCamera` sabit pozu kurar.
+    addVoxelRadar({ source: "live" });
+    const locked = new THREE.Vector3(22, 16, 24);
+    const lockedTarget = new THREE.Vector3(0, -6.5, 0);
+    state.camera.position.copy(locked);
+    state.controls.target.copy(lockedTarget);
+
+    syncVoxelRadarDepth(
+      analysis([
+        { gx: 0, gy: 0, x: 0.02, y: 0.02, depth: 2 },
+        { gx: 39, gy: 39, x: 0.98, y: 0.98, depth: 3 },
+      ], { widthM: 30, lengthM: 30 }),
+      { reset: true },
+    );
+    // İlk ölçüm kadrajı kurdu: sabit pozdan uzaklaştı, hedef içeriğe indi.
+    expect(state.camera.position.distanceTo(locked)).toBeGreaterThan(1);
+    expect(state.controls.target.y).toBeLessThan(0);
+
+    const afterFirst = state.camera.position.clone();
+    const targetAfterFirst = state.controls.target.clone();
+    syncVoxelRadarDepth(
+      analysis([
+        { gx: 1, gy: 1, x: 0.05, y: 0.05, depth: 2.2 },
+        { gx: 38, gy: 38, x: 0.95, y: 0.95, depth: 3.1 },
+      ], { widthM: 30, lengthM: 30 }),
+    );
+    // Sonraki tazeleme operatörün/kadrajın kamerasını DEĞİŞTİRMEZ.
+    expect(state.camera.position.distanceTo(afterFirst)).toBeLessThan(1e-9);
+    expect(state.controls.target.distanceTo(targetAfterFirst)).toBeLessThan(1e-9);
+  });
+
+  it("tarama büyürse otomatik kadraj tazelenir; operatörün kamerası ezilmez", () => {
+    addVoxelRadar({ source: "live" });
+    state.camera.position.set(22, 16, 24);
+    state.controls.target.set(0, -6.5, 0);
+    const cells = (n) => [
+      { gx: 0, gy: 0, x: 0.02, y: 0.02, depth: 2 },
+      { gx: n - 1, gy: n - 1, x: 0.98, y: 0.98, depth: 3 },
+    ];
+    syncVoxelRadarDepth(analysis(cells(10), { widthM: 10, lengthM: 10 }), { reset: true });
+    const firstPose = state.camera.position.clone();
+    // Çerçeve büyüdü, kamera hâlâ otomatik pozda → kadraj tazelenir.
+    syncVoxelRadarDepth(analysis(cells(30), { widthM: 30, lengthM: 30 }));
+    expect(state.camera.position.distanceTo(firstPose)).toBeGreaterThan(0.5);
+
+    // Operatör kamerayı elle oynattı: sonraki büyüme onun görünümünü EZMEZ.
+    state.camera.position.set(3, 7, 11);
+    state.controls.target.set(1, -2, 1);
+    syncVoxelRadarDepth(analysis(cells(40), { widthM: 40, lengthM: 40 }));
+    expect(state.camera.position.distanceTo(new THREE.Vector3(3, 7, 11))).toBeLessThan(1e-9);
+    expect(state.controls.target.distanceTo(new THREE.Vector3(1, -2, 1))).toBeLessThan(1e-9);
+  });
+});

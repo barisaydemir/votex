@@ -121,6 +121,75 @@ gizli CSV katmanında da kurmaz. `addCsvOverlayToScene` sonunda çağrılır.
   izosurface/yapılar); kadraj kapsaması bu içeriğin 8 köşesiyle ölçüldü (8/8).
   Ayrı bir "cihaz" işareti eklemek, veride olmayan bir sıra/poz uydurmak olurdu.
 
+# 3D RADAR sekmesi — cihaz izi ve tespitler aynı kadrajda (0.4.730)
+
+Kapsam (operatör): yalnız CANLI 3D · 3D RADAR · KAYIT ANALİZİ. CANLI 3D ve
+kayıt analizi yukarıdaki ölçümlerle kanıtlı; bu turda **3D RADAR sekmesi**
+ölçüldü ve kadraj hatası bulundu.
+
+## Yöntem
+
+`VOTEX_RADAR_FRAMING_AUDIT=1 npx vitest run scripts/radarFramingProbe.test.js`
+(son 3 gerçek kayıt). Zincir ÜRETİMDEN: `analyzeRecording` → çizilen içerik
+(`buildDepthCloudData`, `buildAnomalyOutlines`, `buildVoxelPositionTrack`) →
+üretim kamera pozu `radarDataPose` → `THREE.Vector3.project` (NDC). Ölçüt:
+`|x|,|y| ≤ 1`, `0 ≤ z ≤ 1`.
+
+## Bulgu — 3D RADAR kadrajı cihazı DIŞARIDA bırakıyordu
+
+| Kayıt (29,8 × 29,8 m) | Derinlik hücresi | Tespit merkezi | Tespit ayak izi | Konum izi | Cihaz işareti |
+|---|---|---|---|---|---|
+| …125602-454 (önce) | 3514/3937 (%89, max \|x\| 1,030 · \|y\| 1,843) | 54/60 (%90) | 465/524 (%89) | 2934/3072 (%96, max \|x\| 1,164) | **0/1 (max \|x\| 1,098)** |
+| …125602-454 (sonra) | **3937/3937** | **60/60** | **524/524** | **3072/3072** | **1/1** |
+| …124014-152 (sonra) | **3725/3725** | **167/167** | **1480/1480** | **3072/3072** | **1/1** |
+| …120326-231 (sonra) | **3523/3523** | **317/317** | **2930/2930** | **3072/3072** | **1/1** |
+
+Kök neden: eski `radarFitPose` mesafeyi yalnız metraj + tepe derinlikten
+(`radius = hypot(span/2, depth·0,4)`, `distance = radius · 2,1`) tahmin ediyordu;
+29,8 m'lik sahnede içerik dikey/yatay görüş hacmini aşıyordu. NDC sapması
+`|y| 1,843`'e kadar çıkıyordu.
+
+## Düzeltme (tek kural)
+
+- `radarDataPose(cells, frame, unit, { track, anomalies })` artık ÇİZİLEN
+  içeriğin sınır kutusunu kurar: derinlik bulutu (motorda nasıl yerleşiyorsa
+  `buildDepthCloudData` ile aynı), tespitlerin ölçülen ayak izi köşeleri ve
+  konum izi + imleç.
+- `radarFitPose({ bounds, fovDeg, aspect })` kamerayı bu kutunun 8 köşesini
+  kapsayan küre/konik kuralıyla kurar (hedef kutunun merkezi; dar eksen —
+  yatay/dikey — seçilir). `bounds` yoksa metraj/derinlikten kutu kurulur, yani
+  eski çağrı yolu korunur.
+- Radar **veri yokken** açılırsa kamera sabit poza kilitlenir; ilk ölçüm
+  geldiğinde kadraj bir kez içeriğe oturur. Tarama büyüyüp çerçeve değişirse
+  kadraj tazelenir — **yalnız kamera hâlâ otomatik pozdaysa**; operatörün elle
+  oynattığı görünüm ezilmez (`_autoFitPose` + `autoFitOwnsCamera`).
+
+Sabit kilidin pozu da ölçüldü: (22,16,24) → hücre 3936/3937 · 3721/3725 ·
+3520/3523, iz 3070/3072, max \|x\| 1,014 · \|y\| 1,076 — küçük ama gerçek
+kırpma; ilk veri kadrajı bunu kapatır.
+
+## Regresyon
+
+- `ui/ui/radarFraming.test.js` (6): kutunun 8 köşesi yatay ve dar (dikey)
+tuvallerde içeride · çerçeve dışındaki konum izi kutuya girer · tespit ayak
+izi köşeleri içeride · iz/tespit yokken yalnız bulut sınırı.
+- `voxelRadarController.test.js` (+2): ilk veride kadraj kurulur ve sonraki
+turda ezilmez · tarama büyürse otomatik kadraj tazelenir, operatör kamerası
+ezilmez.
+- Sonda: `scripts/radarFramingProbe.test.js` (opt-in), yukarıdaki 3 gerçek
+kayıtta 100 %.
+
+## Sınır
+
+- Kanıt **başsız projeksiyon ölçümüdür**; 3D RADAR sekmesi gerçek tarayıcıda
+  gözle doğrulanmadı (projede başsız WebGL ekran görüntüsü altyapısı yok).
+- Radar kamerası kutuya göre uzaklaştığı için harita önceki 31,4 m'lik tahmin
+  pozuna göre daha küçük görünür (kırpma yok, doluluk ~%55–70). Operatör
+  "Veriye sığdır" ile bu kadrajı her zaman yeniden kurabilir.
+- Sonda konum izini kayıt izinden (`recordingTrackOf`) alır; canlı yol aynı
+  koordinat sözleşmesini (`buildVoxelPositionTrack`) kullanır, ancak canlı BLE
+  zamanlaması simüle edilmedi.
+
 ## Sınır (0.4.729)
 
 - Kanıt **başsız projeksiyon/kadraj ölçümüdür**; gerçek tarayıcıda ekran

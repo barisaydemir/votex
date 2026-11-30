@@ -31,7 +31,16 @@ import {
   getVoxelRadarStats,
   VOXEL_MODES,
 } from "../viewer/voxelRadarEngine.js";
-import { depthBandLegendText, depthCellsFromAnalysis, frameExtent, measuredExtent } from "../viewer/voxelDepthCloud.js";
+import {
+  ANOMALY_MIN_FOOTPRINT_M,
+  anomalyDepthM,
+  buildDepthCloudData,
+  depthBandLegendText,
+  depthCellsFromAnalysis,
+  frameExtent,
+  measuredExtent,
+} from "../viewer/voxelDepthCloud.js";
+import { buildVoxelPositionTrack } from "../viewer/voxelPositionTrack.js";
 // Derinlik birimi sözcüğü TEK kaynak ("m" yalnız metre kanıtı varsa).
 import { depthUnitWord, normaliseDepthUnit } from "../hybrid/objectSummary.js";
 // MODÜL STANDARDI: HUD + odak derinlik ölçeği CANLI 3B ile aynı kapıdan.
@@ -57,6 +66,14 @@ let _fieldFocus = true;
 let _fieldFocusInitialized = false;
 /** Seçili saha dilimi; `null` = tüm derinlik. */
 let _fieldSlice = null;
+/**
+ * OTOMATİK kadrajın bıraktığı kamera pozu.
+ *
+ * Tarama büyürken içerik kadrajdan çıkarsa kadraj tazelenir — AMA yalnız
+ * kamera hâlâ bu otomatik pozdaysa. Operatör kamerayı elle oynattıysa hiçbir
+ * tazeleme onun görünümünü EZMEZ.
+ */
+let _autoFitPose = null;
 
 const MODE_BUTTONS = Object.freeze([
   { id: "btn-voxel-mode-pointcloud", mode: VOXEL_MODES.POINTCLOUD },
@@ -362,23 +379,138 @@ export function resetRadarFieldSlice({ get = (id) => document.getElementById(id)
   return true;
 }
 
+/** Radar kamerasının sabit bakış yönü (hedef → kamera). */
+const RADAR_CAMERA_DIR = Object.freeze([0.60, 0.50, 0.66]);
+/** Varsayılan dikey görüş açısı — `state.camera` okunamazsa. */
+const RADAR_FOV_DEFAULT_DEG = 45;
+/** Kadraj taban uzaklığı (m): dejenere/boş içerikte kamera içeriğe girmez. */
+const RADAR_MIN_DISTANCE_M = 6;
+
+/** Birim yön (yön sabiti bir kez normalize edilir). */
+function radarCameraDirection() {
+  const len = Math.hypot(...RADAR_CAMERA_DIR);
+  return RADAR_CAMERA_DIR.map((value) => value / len);
+}
+
+/** Okunmuş sınır: eksik/bozuk alan `null` (uydurma kutu yok). */
+function normaliseBounds(bounds) {
+  if (!bounds || typeof bounds !== "object") return null;
+  const keys = ["minX", "maxX", "minY", "maxY", "minZ", "maxZ"];
+  if (!keys.every((key) => Number.isFinite(Number(bounds[key])))) return null;
+  const box = Object.fromEntries(keys.map((key) => [key, Number(bounds[key])]));
+  if (box.minX > box.maxX || box.minY > box.maxY || box.minZ > box.maxZ) return null;
+  return box;
+}
+
+/** Kutunun 8 köşesi. */
+function boxCorners(box) {
+  const out = [];
+  for (const x of [box.minX, box.maxX]) {
+    for (const y of [box.minY, box.maxY]) {
+      for (const z of [box.minZ, box.maxZ]) out.push([x, y, z]);
+    }
+  }
+  return out;
+}
+
 /**
- * "Veriye sığdır" pozu — ÖLÇÜLEN metraj ve tepe derinlikten (saf; test edilebilir).
- * @param {{widthM?:number, lengthM?:number, peakDepthM?:number}} [data]
- * @returns {{position:[number,number,number], target:[number,number,number]}}
+ * "Veriye sığdır" pozu — İÇERİĞİN KUTUSUNU görüş hacmine oturtur (saf; test edilebilir).
+ *
+ * Ölçüldü (0.4.730): eski kural yalnız metraj + tepe derinlikle mesafe tahmin
+ * ediyordu (`radius * 2.1`) ve 29,8 m'lik sahnede cihaz işareti ekranın
+ * DIŞINDA kalıyordu (NDC |x| 1.098). Artık kutu, hedefe olan en uzak köşe
+ * yarıçapı ve görüş açısı kullanılır: küre, koninin içine tam oturur — yani
+ * çizilen her nokta kadrajdadır. Yatay/dikey dar olan eksen (aspect) seçilir.
+ *
+ * @param {{widthM?:number, lengthM?:number, peakDepthM?:number,
+ *   bounds?:object|null, fovDeg?:number, aspect?:number}} [data]
+ *   `bounds` verilirse metraj/derinlik yerine DOĞRUDAN o kutu kadrajlanır.
+ * @returns {{position:[number,number,number], target:[number,number,number],
+ *   bounds:object, radiusM:number, distanceM:number}}
  */
-export function radarFitPose({ widthM, lengthM, peakDepthM } = {}) {
-  const span = Math.max(2, Number(widthM) || 0, Number(lengthM) || 0);
-  const depth = Math.max(2, Number(peakDepthM) || 0);
-  // Hedef derinliğin ÜST yarısında: kamera yer altına inmeden hacmi görsün.
-  const target = [0, -depth * 0.35, 0];
-  const radius = Math.hypot(span / 2, depth * 0.4);
-  const distance = Math.max(6, radius * 2.1);
-  const dir = [0.60, 0.50, 0.66];
+export function radarFitPose({ widthM, lengthM, peakDepthM, bounds, fovDeg, aspect } = {}) {
+  const box = normaliseBounds(bounds) || (() => {
+    // Genişlik X, uzunluk Z: 12 × 8 m'lik sahne kare gibi kadrajlanmaz.
+    const w = Math.max(2, Number(widthM) || 0);
+    const l = Math.max(2, Number(lengthM) || 0);
+    const depth = Math.max(2, Number(peakDepthM) || 0);
+    return { minX: -w / 2, maxX: w / 2, minY: -depth, maxY: 0, minZ: -l / 2, maxZ: l / 2 };
+  })();
+  const target = [
+    (box.minX + box.maxX) / 2,
+    (box.minY + box.maxY) / 2,
+    (box.minZ + box.maxZ) / 2,
+  ];
+  // Hedefe en uzak köşe: küre yarıçapı. Tüm içerik bu kürenin içindedir.
+  let radius = 0;
+  for (const corner of boxCorners(box)) {
+    radius = Math.max(radius, Math.hypot(corner[0] - target[0], corner[1] - target[1], corner[2] - target[2]));
+  }
+  const vfov = Math.min(120, Math.max(5, Number(fovDeg) || RADAR_FOV_DEFAULT_DEG));
+  const aspectN = Number(aspect) > 0 ? Number(aspect) : 1;
+  // Yatay yarı-açı: aspect < 1 ise DAR olan eksen yataydır; ikisinin küçüğü.
+  const hfov = 2 * Math.atan(Math.tan((vfov * Math.PI) / 360) * aspectN);
+  const halfAngle = (Math.min(vfov, (hfov * 180) / Math.PI) * Math.PI) / 360;
+  const distance = Math.max(RADAR_MIN_DISTANCE_M, radius / Math.max(1e-6, Math.sin(halfAngle)));
+  const dir = radarCameraDirection();
   return {
     position: [target[0] + dir[0] * distance, target[1] + dir[1] * distance, target[2] + dir[2] * distance],
     target,
+    bounds: box,
+    radiusM: Number(radius.toFixed(3)),
+    distanceM: Number(distance.toFixed(3)),
   };
+}
+
+/**
+ * 3B RADAR'ın ÇİZDİĞİ içeriğin sınır kutusu (sahne uzayı).
+ *
+ * Derinlik bulutu motorda nasıl yerleştiriliyorsa ÖYLE hesaplanır
+ * (`buildDepthCloudData` — ikinci koordinat kuralı yok); tespitlerin ÖLÇÜLEN
+ * ayak izi ve konum izi de kutuya girer. Hiç içerik yoksa `null`.
+ */
+function radarContentBounds({ extent, cells, frame, anomalies, track }) {
+  let box = null;
+  const grow = (x, y, z) => {
+    if (![x, y, z].every((value) => Number.isFinite(value))) return;
+    if (!box) box = { minX: x, maxX: x, minY: y, maxY: y, minZ: z, maxZ: z };
+    else {
+      box.minX = Math.min(box.minX, x);
+      box.maxX = Math.max(box.maxX, x);
+      box.minY = Math.min(box.minY, y);
+      box.maxY = Math.max(box.maxY, y);
+      box.minZ = Math.min(box.minZ, z);
+      box.maxZ = Math.max(box.maxZ, z);
+    }
+  };
+  if (extent) {
+    const cloud = buildDepthCloudData({
+      depthCells: cells,
+      frame,
+      center: { xM: extent.centerX, yM: extent.centerY },
+      extent,
+    });
+    for (let i = 0; i + 2 < cloud.positions.length; i += 3) {
+      grow(cloud.positions[i], cloud.positions[i + 1], cloud.positions[i + 2]);
+    }
+  }
+  for (const det of Array.isArray(anomalies) ? anomalies : []) {
+    if (!det || det.depthKnown === false) continue;
+    const x = Number(det.x);
+    const z = Number(det.z);
+    const depth = anomalyDepthM(det);
+    if (!Number.isFinite(x) || !Number.isFinite(z) || depth === null) continue;
+    const hw = Math.max(ANOMALY_MIN_FOOTPRINT_M, Number(det.widthM) || 0) / 2;
+    const hl = Math.max(ANOMALY_MIN_FOOTPRINT_M, Number(det.lengthM) || 0) / 2;
+    for (const dx of [-hw, hw]) for (const dz of [-hl, hl]) grow(x + dx, -depth, z + dz);
+    grow(x, 0, z);
+  }
+  const trackGeo = buildVoxelPositionTrack(track);
+  if (trackGeo.ok) {
+    for (const point of trackGeo.points) grow(point.x, point.y, point.z);
+    if (trackGeo.marker) grow(trackGeo.marker.x, trackGeo.marker.y, trackGeo.marker.z);
+  }
+  return box;
 }
 
 /**
@@ -432,18 +564,37 @@ function depthRangeText(cells, unit = "m") {
  *
  * @param {Array} cells — derinlik hücreleri
  * @param {{widthM?:number, lengthM?:number}|null} frame
- * @returns {{pose:object, extent:object, peakDepthM:number, range:object}|null}
+ * @param {{track?:object|null, anomalies?:Array, fovDeg?:number, aspect?:number}} [content]
+ *   `track` = 3B RADAR'ın çizdiği konum izi, `anomalies` = çizilen tespitler;
+ *   ikisi de kadraj kutusuna girer (cihaz ve objeler AYNI kadrajda).
+ * @returns {{pose:object, extent:object, boundaries:object|null,
+ *   peakDepthM:number, range:object}|null}
  */
-export function radarDataPose(cells = [], frame = null, unit = "m") {
+export function radarDataPose(cells = [], frame = null, unit = "m", content = {}) {
   // Kadraj da HUD/3B ile aynı çerçeveyi okur; hücre seyrekliği ölçüyü büyütmez.
   const extent = frameExtent(frame)
     || measuredExtent(Array.isArray(cells) ? cells : [], frame);
   if (!extent) return null;
   const peakDepthM = (Array.isArray(cells) ? cells : [])
     .reduce((m, cell) => Math.max(m, Number(cell.depth) || 0), 0);
-  return {
-    pose: radarFitPose({ widthM: extent.widthM, lengthM: extent.lengthM, peakDepthM }),
+  const boundaries = radarContentBounds({
     extent,
+    cells: Array.isArray(cells) ? cells : [],
+    frame,
+    anomalies: content?.anomalies,
+    track: content?.track,
+  });
+  return {
+    pose: radarFitPose({
+      widthM: extent.widthM,
+      lengthM: extent.lengthM,
+      peakDepthM,
+      bounds: boundaries,
+      fovDeg: content?.fovDeg,
+      aspect: content?.aspect,
+    }),
+    extent,
+    boundaries,
     peakDepthM,
     unit: depthUnitWord(unit),
     range: radarDepthRange(cells, unit),
@@ -451,22 +602,56 @@ export function radarDataPose(cells = [], frame = null, unit = "m") {
 }
 
 /** Ölçülen veriye tek seferlik kamera uyumu (otomatik kadraj değil, düğme). */
-function fitRadarToData(get = (id) => document.getElementById(id)) {
-  const fit = radarDataPose(state.voxelRadarDepthCells || [], state.voxelRadarFrame, state.voxelRadarDepthUnit);
+function fitRadarToData(get = (id) => document.getElementById(id), { auto = false } = {}) {
+  const fit = radarDataPose(
+    state.voxelRadarDepthCells || [],
+    state.voxelRadarFrame,
+    state.voxelRadarDepthUnit,
+    {
+      // CİHAZ + OBJELER AYNI KADRAJDA: konum izi ve tespit ayak izleri kutuya girer.
+      track: state.voxelRadarPositionTrack || null,
+      anomalies: state.voxelRadarAnomalies || [],
+      fovDeg: state.camera?.fov,
+      aspect: state.camera?.aspect,
+    },
+  );
   if (!fit || !state.camera) return false;
   const { pose, extent, peakDepthM, range, unit } = fit;
   state.camera.position.set(...pose.position);
   state.controls?.target?.set?.(...pose.target);
   state.camera.lookAt(...pose.target);
   state.controls?.update?.();
+  // Otomatik kadraj pozu hatırlanır: tarama büyürse yalnız bu pozdayken tazelenir.
+  _autoFitPose = auto && state.controls?.target
+    ? { position: state.camera.position.toArray(), target: state.controls.target.toArray() }
+    : null;
   invalidate();
   const note = `Kadraj: ölçülen ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · tepe derinlik ${peakDepthM.toFixed(1)} ${unit}${range ? ` · ${range.text}` : ""}`;
   get("radar-legend-depth-bands")?.setAttribute("title", note);
   return true;
 }
 
+/** Otomatik poz eşitlik payı: kamerayı biz kurduğumuz için yalnız kayan nokta gürültüsü. */
+const AUTO_POSE_EPS = 1e-6;
+
+/** Kamera hâlâ otomatik kadrajın bıraktığı pozdaysa `true` (operatör oynatmadı). */
+function autoFitOwnsCamera() {
+  if (!_autoFitPose || !state.camera) return false;
+  const p = state.camera.position;
+  if (Math.abs(p.x - _autoFitPose.position[0]) > AUTO_POSE_EPS) return false;
+  if (Math.abs(p.y - _autoFitPose.position[1]) > AUTO_POSE_EPS) return false;
+  if (Math.abs(p.z - _autoFitPose.position[2]) > AUTO_POSE_EPS) return false;
+  if (!_autoFitPose.target) return true;
+  const t = state.controls?.target;
+  if (!t) return false;
+  return Math.abs(t.x - _autoFitPose.target[0]) <= AUTO_POSE_EPS
+    && Math.abs(t.y - _autoFitPose.target[1]) <= AUTO_POSE_EPS
+    && Math.abs(t.z - _autoFitPose.target[2]) <= AUTO_POSE_EPS;
+}
+
 /** Radar açılışı: [22,16,24] · hedef (0,−6.5,0) — kısa süre sabitlenir. */
 function lockRadarCamera() {
+  _autoFitPose = null;
   if (_cameraLockTimer) clearInterval(_cameraLockTimer);
   let left = 5;
   const apply = () => {
@@ -497,9 +682,14 @@ export function syncVoxelRadarDepth(analysis, { reset = false, smoothing = 0, re
   // Canlı temizlik (`null`) kayıt etiketini de siler: etiket yalnız eldeki
   // verinin kaynağını söyler, kalıcı bir "mod" değildir.
   if (!analysis) state.voxelRadarRecordingLabel = "";
+  // İLK ÖLÇÜM MÜ? Radar veri yokken açıldıysa kamera sabit poza kilitlenir
+  // (`openVoxelRadarPanel` → `lockRadarCamera`); ilk veri gelince kadraj BİR
+  // kez içeriğe oturtulur. Sonraki tazelemeler operatörün kamerasını EZMEZ.
+  const hadDepthCells = !reset && (state.voxelRadarDepthCells?.length || 0) > 0;
   if (reset) {
     resetRadarDepthLedger(_depthLedger);
     _centerM = null;
+    _autoFitPose = null;
   }
   if (!analysis) {
     // Açık temizlik: defter ve katman birlikte sıfırlanır.
@@ -567,6 +757,15 @@ export function syncVoxelRadarDepth(analysis, { reset = false, smoothing = 0, re
     syncVoxelRadarUi();
     // HUD ölçeği her tazelemede güncellenir (aynı hücre kaynağı).
     if (isVoxelRadarActive()) setRadarStageDepthFocus();
+    // İLK VERİ: sabit kilidin pozu (22,16,24) ölçülen 29,8 m sahnede izin
+    // 2 noktasını dışarıda bırakıyordu (NDC |x| 1.014). Kadraj tek kuralla
+    // (`fitRadarToData` → `radarDataPose`) içeriğe oturtulur. TARAMA BÜYÜRSE
+    // (çerçeve değişti) yalnız kamera HÂLÂ otomatik pozdaysa tazelenir —
+    // operatörün elle kurduğu görünüm korunur.
+    const refitForGrowth = frameChanged && autoFitOwnsCamera();
+    if (cells.length > 0 && (!hadDepthCells || refitForGrowth)) {
+      fitRadarToData(undefined, { auto: true });
+    }
     invalidate();
   }
   return cells.length;
@@ -607,7 +806,7 @@ export function openVoxelRadarPanel(get = (id) => document.getElementById(id)) {
   // açı sığ derinlikleri (ör. 0,7–1,5 m) düzleştirip "derinlik yok" gösteriyordu.
   // Veri yoksa canlı sekmeden kalan kadraj devralınmaz; kısa kilit sabit açıya
   // oturur. Sonrasında operatör kamerayı serbestçe döndürebilir.
-  if (!fitRadarToData(get)) lockRadarCamera();
+  if (!fitRadarToData(get, { auto: true })) lockRadarCamera();
   // 12 KANAL MONİTÖRÜ (bu sekmede): satır kaynağı CANLI 3D'nin köprü okuyucusu;
   // canlı tur radar sekmesinde koşmadığı için satırlar burada tazelenir.
   // Çizim/kadraj YOK — yalnız satır (masaüstünde abonelik zaten besliyor).
@@ -625,6 +824,7 @@ export function openVoxelRadarPanel(get = (id) => document.getElementById(id)) {
 export function closeVoxelRadarPanel(get = (id) => document.getElementById(id)) {
   const hadFieldSlice = !!_fieldSlice;
   removeVoxelRadar();
+  _autoFitPose = null;
   clearRadarSelection(get);
   // SAHA geçici görünümü sekmeyle birlikte biter; masaüstü ayarları kalmaz.
   _fieldSlice = null;
@@ -750,7 +950,8 @@ export function bindVoxelRadarControls({ get = (id) => document.getElementById(i
   get("radar-layer-toggle")?.addEventListener("click", handleToggle);
   // Veriye sığdır: tek seferlik kamera uyumu (radar otomatik kadraj yapmaz).
   get("radar-fit")?.addEventListener("click", () => {
-    const ok = fitRadarToData(get);
+    // Operatörün kendi isteği: bundan sonra otomatik tazeleme yok.
+    const ok = fitRadarToData(get, { auto: false });
     setStatus(ok ? voxelRadarSourceStatus() : "Sığdırılacak ölçüm yok");
   });
 
