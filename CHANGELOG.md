@@ -1,3 +1,10 @@
+## 0.4.728 — 30 Kasım 2026
+
+### Cihaz ve objeler 3B kadrajda birlikte görünsün
+
+- Kayıt analizinde kamera yalnız tespit kutularına oturuyor, cihaz izi (22–30 m) ekran dışında kalıyordu: kadraj artık cihaz izini de kapsıyor (5 gerçek kayıtta yapı kadrajı r 3,2–22,9 → cihazla 6,8–23,7, iz kadrajda 5/5).
+- Tespit koordinatları zaten ölçülen yerdeydi (orijinde 1/236 tespit, en yakın cihaz izi medyan 0,18–0,28 m); canlı 3B tüm sahneyi parça parça kadrajladığı için cihaz işareti orada zaten görünüyor.
+
 ## 0.4.727 — 30 Kasım 2026
 
 ### Değerli hücresinde obje numarası ve yayılım oranı

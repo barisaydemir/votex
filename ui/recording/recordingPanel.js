@@ -497,9 +497,12 @@ function measuredDepthsOf(list = []) {
  * @param {{force?:boolean}} [options] `force` = `⛶ Tümünü sığdır` (anahtar kapalıyken de kurar)
  * @returns {boolean} kadraj kuruldu mu
  */
-function frameRecordingScene(detections, { force = false } = {}) {
+function frameRecordingScene(detections, { force = false, track = _lastTrack } = {}) {
   const list = (Array.isArray(detections) ? detections : []).filter((s) => s && typeof s === "object");
-  const frame = recordingFramePlan(list, { autoFrame: force || _autoFrame });
+  // CİHAZ + OBJE birlikte: iz noktaları da kutuya girer, yoksa kamera yalnız
+  // yapılara oturup cihazı ekran dışında bırakıyordu (ölçüm: iz 22×15 m,
+  // yapı kutusu r≈6,7 m). Kadraj kararı `recordingFramePlan`te kalır.
+  const frame = recordingFramePlan(list, { autoFrame: force || _autoFrame, track });
   if (!frame) return false;
   // Yüksek bakış: KAYIT ANALİZİ'nde yüzey ile derindeki gövdeler arasında
   // büyük dikey aralık olur; yandan bakıldığında arada boşluk kalıyordu.
@@ -614,6 +617,8 @@ let _verdictFilter = "all";
 let _autoFrame = true;
 // Son çizilen tespitler: `⛶ Tümünü sığdır` yeniden analiz KOŞMADAN kadraj kurar.
 let _lastStructures = [];
+/** Son çizilen CİHAZ İZİ — kadraj (⛶) cihazı da içine alır (aynı sahne uzayı). */
+let _lastTrack = [];
 // SEÇİLİ TABLO SATIRI (tespit indeksi; `null` = seçim yok). Yalnız İŞARETTİR:
 // analizi/hükmü/ölçüyü ve kamerayı değiştirmez. Yeni girdide sıfırlanır.
 let _selectedRow = null;
@@ -1021,12 +1026,17 @@ function render(result) {
     gridRes: result.built?.gridRes || 0,
   });
   const scene = drawRecordingStructures(groups, { poolSizeM });
+  // CİHAZ İZİ, kadrajdan ÖNCE kurulur: kamera yapılarla birlikte cihazı da
+  // sığdırsın (operatör: "cihaz ve obje nerede duruyorsa orada görünsün").
+  // İz üretim yerleştirmesinden gelir (`recordingTrackOf`), ikinci kural yok.
+  const track = recordingTrackOf(result.recording, result.built, { scale: result.rangeScale });
+  _lastTrack = track;
   // KADRAJ: çizim görünür alana oturur. Kamera ÖNCEKİ görünümde kalırsa
-  // operatör "dar bir alan" görür (0.4.658 geri bildirimi). Çerçeve YALNIZ
-  // ölçülen ayak izlerinden gelir (`structureFrame3D`) — uydurma genişlik yok.
+  // operatör "dar bir alan" görür (0.4.658 geri bildirimi). Çerçeve ölçülen
+  // ayak izlerinden + cihaz izinden gelir — uydurma genişlik yok.
   // `⛶ Tümünü sığdır` bu listeyi yeniden analiz koşmadan kadrajlar.
   _lastStructures = [...groups.draw, ...groups.candidate, ...groups.strongest];
-  frameRecordingScene(_lastStructures);
+  frameRecordingScene(_lastStructures, { track });
   syncCameraControls();
   // HUD STANDARDI (CANLI 3B ile aynı, tek kapı `ui/stageDepthFocus`): HUD
   // görünürlüğü modülün, ölçek ÖLÇÜLEN derinliklerin. Ölçüm yoksa bant
@@ -1049,7 +1059,7 @@ function render(result) {
   // BİRİM tek yerde: derinlik cetveli, ölçek çubuğu ve künye aynı sözcüğü okur.
   const depthUnit = result.rangeUnit === "m" ? "m" : "birim";
   const depthScale = drawRecordingDepthScale(_lastStructures, { unit: depthUnit });
-  const track = recordingTrackOf(result.recording, result.built, { scale: result.rangeScale });
+  // `track` yukarıda (kadraj için) kuruldu — cihaz çizimi AYNI listeyi kullanır.
   const device = drawRecordingDevice(track, {
     onProgress: syncTransport,
     progressMode: hasMeasuredPosition ? "distance" : "index",

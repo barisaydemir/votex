@@ -454,6 +454,22 @@ describe("3B kadraj çerçevesi — derinlik dahil (0.4.658)", () => {
     expect(structureFrame3D([])).toBeNull();
     expect(structureFrame3D([{ type: "tunnel" }])).toBeNull();
   });
+
+  it("CİHAZ İZİ kadraja girer: kamera yalnız yapılara oturmaz", () => {
+    const structures = [{ x: 0, z: 0, y: -1, widthM: 1, lengthM: 1, heightM: 1 }];
+    const track = [{ x: -11, z: -7.5 }, { x: 11, z: 7.5 }];
+    const objectsOnly = recordingFramePlan(structures);
+    const withDevice = recordingFramePlan(structures, { track });
+    expect(objectsOnly.radiusM).toBeLessThan(2);
+    expect(withDevice.radiusM).toBeGreaterThan(objectsOnly.radiusM);
+    // İzİn iki ucu da kutunun içinde: cihaz ekran dışında kalmaz.
+    for (const point of track) {
+      expect(point.x).toBeGreaterThanOrEqual(withDevice.cx - withDevice.radiusM);
+      expect(point.x).toBeLessThanOrEqual(withDevice.cx + withDevice.radiusM);
+      expect(point.z).toBeGreaterThanOrEqual(withDevice.cz - withDevice.radiusM);
+      expect(point.z).toBeLessThanOrEqual(withDevice.cz + withDevice.radiusM);
+    }
+  });
 });
 describe("kayıt kadrajı — otomatik mi, düğme mi (0.4.659)", () => {
   const one = [{ x: 0.5, z: -1, y: -1.9, widthM: 2, lengthM: 3, heightM: 1.5 }];

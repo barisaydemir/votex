@@ -1283,7 +1283,7 @@ export function drawRecordingDevice(track = [], {
  *
  * @returns {{cx:number, cy:number, cz:number, radiusM:number}|null}
  */
-export function structureFrame3D(structures = []) {
+export function structureFrame3D(structures = [], { track = [] } = {}) {
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
   const list = (Array.isArray(structures) ? structures : []).filter((s) => s && typeof s === "object");
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -1299,6 +1299,22 @@ export function structureFrame3D(structures = []) {
     minX = Math.min(minX, x - w / 2); maxX = Math.max(maxX, x + w / 2);
     minZ = Math.min(minZ, z - l / 2); maxZ = Math.max(maxZ, z + l / 2);
     minY = Math.min(minY, y); maxY = Math.max(maxY, y + h);
+    seen = true;
+  }
+  // CİHAZ İZİ DE KADRAJA GİRER (operatör: "cihaz ve obje nerede duruyorsa orada
+  // görünsün"): iz yapıların dışına taşarsa yalnız yapıya oturan kamera cihazı
+  // ekran dışında bırakıyordu (ölçüm: yapı kutusu r≈6,7 m, iz 22×15 m).
+  // İz noktaları zaten yapı/track AYNI sahne uzayındadır; ikinci öteleme yok.
+  for (const p of (Array.isArray(track) ? track : [])) {
+    const x = num(p?.x);
+    const z = num(p?.z);
+    if (x === null || z === null) continue;
+    // Cihaz yolu yüzeyin üstünde yürür (`drawRecordingDevice` y=0,95); dikey
+    // kadraj da bu yüksekliği içerir, uydurma derinlik eklenmez.
+    const y = num(p?.y) ?? 0.95;
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+    minY = Math.min(minY, 0); maxY = Math.max(maxY, y);
     seen = true;
   }
   if (!seen) return null;
@@ -1325,12 +1341,14 @@ export function structureFrame3D(structures = []) {
  * Tek seferlik `⛶ Tümünü sığdır` düğmesi `autoFrame: true` ile çağırır.
  *
  * @param {Array} structures — çizilen tespitler (ölçülen kutu)
- * @param {{autoFrame?:boolean}} [options] `false` → kadraj kurulmaz
+ * @param {{autoFrame?:boolean, track?:Array<{x:number,z:number}>}} [options]
+ *   `false` → kadraj kurulmaz; `track` → cihaz izi de kadraja girer (cihaz ve
+ *   objeler AYNI sahnede, gerçek yerlerinde görünür)
  * @returns {{cx:number, cy:number, cz:number, radiusM:number}|null}
  */
-export function recordingFramePlan(structures = [], { autoFrame = true } = {}) {
+export function recordingFramePlan(structures = [], { autoFrame = true, track = [] } = {}) {
   if (autoFrame === false) return null;
-  return structureFrame3D(structures);
+  return structureFrame3D(structures, { track });
 }
 
 /**
