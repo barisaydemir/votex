@@ -14,6 +14,7 @@
  * tamamı (ızgara, sahne, metinler, oynatma planı) gerçek koddur.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import * as THREE from "three";
 import {
   clearHybridStage,
   flushFrames,
@@ -3699,6 +3700,168 @@ describe("CANLI 3D paneli", () => {
     expect(count).toBeGreaterThan(0);
     expect(els["live-detections-sub"].textContent).toContain(`${count} tespit`);
     els["btn-live-replay-stop"].click();
+  });
+
+  /**
+   * KADRAJ SÖZLEŞMESİ — PANEL BAĞLANTISI.
+   *
+   * Üretim fonksiyonları (`liveSurface.refitIfContentChanged` · `returnToAutoPose` ·
+   * `offFrameNote`) ve sonda ayrı ayrı ölçülmüştü; burada ölçülen şey PANELİN
+   * onları gerçekten bağladığıdır: aykırı süzgeci satırı `#live-refit-note`a yazar,
+   * radar kilidi çözülünce kamera KAYITLI otomatik poza uçuşla döner.
+   */
+  describe("kadraj sözleşmesi panelde (kadraj dışı satırı · kilit çözülünce dönüş)", () => {
+    /** 0,25 m aralıklı 12 × 12 m tarama; `dips` ölçülen manyetik tepeler/çukurlar. */
+    const wideScan = (dips = []) => {
+      const out = [];
+      for (let y = 0; y <= 12 + 1e-9; y += 0.25) {
+        for (let x = 0; x <= 12 + 1e-9; x += 0.25) {
+          let magnetic = 100;
+          for (const dip of dips) {
+            const d = Math.hypot(x - dip.x, y - dip.y);
+            magnetic += dip.peak * Math.exp(-(d * d) / (2 * dip.sigma * dip.sigma));
+          }
+          out.push(point(x, y, magnetic));
+        }
+      }
+      return out;
+    };
+
+    it("aykırı parça satırı 'kadraj dışı: N' olarak panele yazılır (kamera aykırıya gitmez)", async () => {
+      const { tickLivePanel } = await loadPanel();
+      globalThis.document.body.dataset.module = "live";
+      useGridMode();
+      // OTOMATİK KADRAJ KAPALI: bu test aykırı süzgecinin SATIRA bağlandığını
+      // ölçer; otomatik kadrajın kendi metni satıra karışmasın.
+      els["live-auto-refit"].checked = false;
+      els["live-auto-refit"].dispatch("change", { target: els["live-auto-refit"] });
+      points = [point(0, 0), point(5, 0), point(0, 5), point(5, 5)];
+      tickLivePanel();
+      flushFrames(30, performance.now() + 4000);
+      expect(els["live-refit-note"].textContent).not.toContain("kadraj dışı");
+
+      // KÜME: 20 yakın parça + 60 m'de TEK parça. Üretim süzgeci (p95 × 2,5)
+      // uzak parçayı kadraj dışında bırakır; panel bunu satıra yazmalıdır.
+      // Sahne testler arasında TAŞINIR: eklenen parçalar sonunda kaldırılır
+      // (kalan `hybrid` parçaları sonraki testin kadrajını kirletiyordu).
+      const parts = [];
+      const addPart = (x, z) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshBasicMaterial());
+        mesh.position.set(x, 0.2, z);
+        mesh.userData.votexLayer = "hybrid";
+        state.scene.add(mesh);
+        parts.push(mesh);
+        return mesh;
+      };
+      for (let i = 0; i < 20; i += 1) addPart(1 + (i % 5) * 0.5, 1 + Math.floor(i / 5) * 0.5);
+      const stray = addPart(60, 0);
+
+      // Yeni nokta pencereyi büyütür: yüzey yeniden kadrajlanır (aykırı süzgeci koşar).
+      points = [...points, point(6.5, 6.5, 130)];
+      tickLivePanel();
+      flushFrames(30, performance.now() + 5000);
+      expect(els["live-refit-note"].hidden).toBe(false);
+      expect(els["live-refit-note"].textContent).toContain("kadraj dışı: 1");
+      // KAMERA AYKIRIYA GİTMEZ: aykırı kadraj dışında kalır, harita küçülmez.
+      expect(state.camera.position.distanceTo(stray.position)).toBeGreaterThan(30);
+
+      // Parça kalkınca satır iddiayı BIRAKIR (bayat metin ekranda kalmaz).
+      stray.removeFromParent();
+      points = [...points, point(7.5, 6.5, 128)];
+      tickLivePanel();
+      flushFrames(30, performance.now() + 6000);
+      expect(els["live-refit-note"].textContent).not.toContain("kadraj dışı");
+      for (const mesh of parts) mesh.removeFromParent();
+    });
+
+    it("radar kilidi çözülünce kamera KAYITLI otomatik poza yumuşak döner", async () => {
+      const { tickLivePanel } = await loadPanel();
+      globalThis.document.body.dataset.module = "live";
+      // Önceki testten kalan `hybrid` parça olursa kadraj/kilit başka sahneye
+      // bakar: kendi sahnesini kuran başsız sahnede artıkları temizle.
+      for (const child of [...state.scene.children]) {
+        if (child.userData?.votexLayer) child.removeFromParent();
+      }
+      // KİLİT kuralı radar kipinde koşar: gerçek düğme yolundan geç.
+      els["btn-live-mode-radar"].click();
+      // Kamera bu testte ELLE konur (operatörün uzak bakışı); otomatik kadraj
+      // araya girmesin. Otomatik analiz de başta kapalı: önce poz kaydedilir.
+      els["live-auto-refit"].checked = false;
+      els["live-auto-refit"].dispatch("change", { target: els["live-auto-refit"] });
+      els["live-auto-analyze"].checked = false;
+
+      points = wideScan([{ x: 3, y: 3, peak: 900, sigma: 0.5 }]);
+      tickLivePanel();
+      flushFrames(40, performance.now() + 5000);
+      const autoPose = state.camera.position.clone();
+      const autoTarget = state.controls.target.clone();
+
+      // Operatör uzaktan bakıyor: kilit yalnız YAKLAŞTIRIYORSA uygulanır.
+      const away = autoPose.clone().sub(autoTarget).normalize();
+      state.camera.position.copy(autoTarget).addScaledVector(away, 110);
+      state.camera.lookAt(autoTarget);
+      const farPose = state.camera.position.clone();
+
+      // Eş zamanlı analiz (kamera dokunulmaz) ölçülen tespiti kilitler.
+      els["live-auto-analyze"].checked = true;
+      points = [...points, point(6, 6, 100)];
+      tickLivePanel();
+      await flushAutoAnalyze();
+      flushFrames(40, performance.now() + 6000);
+
+      expect(els["live-structure-list"].children.length).toBeGreaterThan(0);
+      const lockPose = state.camera.position.clone();
+      expect(state.controls.target.distanceTo(autoTarget)).toBeGreaterThan(1);
+      expect(lockPose.distanceTo(farPose)).toBeGreaterThan(1);
+      expect(lockPose.distanceTo(autoPose)).toBeGreaterThan(0.05);
+
+      // TESPİTLER KAYBOLUR: anomali yerine İLİŞKİSİZ GÜRÜLTÜ (aşağıda). Defter
+      // eski satırı birkaç tur tutabilir; KİLİT, hedef listesi boşalınca çözülür.
+      // KİLİT sırasındaki analiz damgası GERÇEK saattir; sahte saat sıfırdan
+      // başlarsa `shouldAutoAnalyze` "throttled" der (ölçüldü). Saati gerçek anın
+      // ÖTESİNE kur: eş zamanlı analiz koşabilsin.
+      const realNow = Date.now();
+      vi.useFakeTimers();
+      vi.setSystemTime(realNow + 6000);
+      vi.advanceTimersByTime(2600);
+      // İLİŞKİSİZ GÜRÜLTÜ: hücreler birbirinden bağımsız salınır → eşiği geçen
+      // topak minArea'nın altında kalır (tespit YOK). Deterministik karışım:
+      // aynı koşum aynı sayıları üretir, sahne her turda "yeni ölçüm"dür.
+      const jitter = (n) => {
+        const x = Math.sin(n * 12.9898) * 43758.5453;
+        return (x - Math.floor(x) - 0.5) * 16;
+      };
+      // Her tur: YENİ gürültü taraması (hücre sayısı da değişir). Defter eski
+      // satırı bir süre tutabilir; dönüş, TESPİT LİSTESİ boşalan turda başlar.
+      // Dönüş, liste boşalan turda başlar; kamera o anda hâlâ kilit pozundadır.
+      let released = false;
+      let softAtRelease = false;
+      for (let round = 0; round < 8 && !released; round += 1) {
+        vi.advanceTimersByTime(2600);
+        points = wideScan().slice(0, 2400 - round * 3).map((entry, index) => ({
+          ...entry,
+          magnetic: 100 + jitter(index + 7919 * (round + 1)),
+        }));
+        tickLivePanel();
+        await flushAutoAnalyze();
+        // Sahte saatte 0 ms'lik görev `advanceTimersByTime(0)` ile koşmaz.
+        vi.advanceTimersByTime(50);
+        // KİLİT, hedef listesi boşalınca çözülür (defter satırı ayrı histerezis).
+        if (els["live-structure-list"].children.length === 0) {
+          released = true;
+          // ÇÖZÜLDÜĞÜ AN kamera HÂLÂ kilit pozunda: kayıtlı poza ZIPLAMIYOR.
+          softAtRelease = state.camera.position.distanceTo(autoPose) > 0.5;
+        }
+      }
+      expect(released, "tespit listesi boşalan tur").toBe(true);
+      // YUMUŞAK DÖNÜŞ: hedefe atlama yok; dönüş uçuşu karelerle koşar.
+      expect(softAtRelease, "kilit çözülünce kamera zıplamadı").toBe(true);
+      // KAYITLI poz: kilit sırasında kamera dönse bile "yeniden hesaplanan"
+      // yön değil, son otomatik kadrajın pozu kurulur.
+      flushFrames(40, performance.now() + 5000);
+      expect(state.camera.position.distanceTo(autoPose)).toBeLessThan(0.05);
+      expect(state.controls.target.distanceTo(autoTarget)).toBeLessThan(0.05);
+    });
   });
 
 });
