@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.736",
-  "votexVersion": "0.4.736",
+  "version": "0.4.737",
+  "votexVersion": "0.4.737",
   "vpeVersion": "",
   "releasedAt": "2026-12-01",
   "notes": [
-    "Kadraj sözleşmesi sadeleştirildi",
-    "viewFit'teki tekrar eden yarı-açı/mesafe tabanı hesabı tek yere indi, sabit yükselişte pin aday taraması boşuna koşmuyor; liveSurface'ta erişilemeyen kutu taraması ve dağınık kadraj-dışı temizliği tek noktaya toplandı; ölçüm sondasındaki çift import ve çift rapor bloğu atıldı. Davranış aynı: 240 odaklı test + build yeşil, gerçek kayıtla sonda %100 kadraj içi."
+    "Kadraj planında çift dönüş dalını tek koşula indir",
+    "Sadeleştirme turundan kalan birebir kopya dönüş bloğu (sabit yükseliş + pin) tek koşula indirildi. setupPrune testi temizliği Windows'ta kalan klasör yarışına karşı yeniden denemeli. Kanıt: temsili 4 kayıtta sonda sayıları raporla birebir aynı, tam paket 3/3 yeşil."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "60d2f780db4643a5254de43ca30a218086293507",
+    "gitSha": "d626e7818f5ca0eac1ced7d4506fde993e0f20f5",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 12,
+    "dirtyCount": 11,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
@@ -25,18 +25,17 @@
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
-      "M scripts/liveContentFramingProbe.test.js",
+      "M scripts/setupPrune.test.js",
       "M src-tauri/Cargo.toml",
       "M src-tauri/tauri.artemis.conf.json",
       "M src-tauri/tauri.conf.json",
-      "M ui/hybrid/viewFit.js",
-      "M ui/live/liveSurface.js"
+      "M ui/hybrid/viewFit.js"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.736",
+  "dtaVersion": "0.4.737",
   "dtaUi": {
-    "version": "0.4.736",
+    "version": "0.4.737",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

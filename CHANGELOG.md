@@ -1,3 +1,9 @@
+## 0.4.737 — 1 Aralık 2026
+
+### Kadraj planında çift dönüş dalını tek koşula indir
+
+- Sadeleştirme turundan kalan birebir kopya dönüş bloğu (sabit yükseliş + pin) tek koşula indirildi. setupPrune testi temizliği Windows'ta kalan klasör yarışına karşı yeniden denemeli. Kanıt: temsili 4 kayıtta sonda sayıları raporla birebir aynı, tam paket 3/3 yeşil.
+
 ## 0.4.736 — 1 Aralık 2026
 
 ### Kadraj sözleşmesi sadeleştirildi
