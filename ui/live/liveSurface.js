@@ -28,6 +28,11 @@
  *    ANKİ pozdan yeniden hedeflenir, temizlikte (`reflowSurface` /
  *    `cancelFramingGlide`) durdurulur. `refitSurface` (🎯) operatörün kendi
  *    isteğidir: ANİNDE kurar.
+ *  - SONRADAN çizilen içerik (tespit gövdeleri, sonda, ölçülen derinlik) pencereyi
+ *    büyütmez: kadraj kurulduğu andaki içerik kutusu saklanır ve yeni kutu onu
+ *    aşarsa `refitIfContentGrew` AYNI uçuş yoluyla tazeler (operatörün elle
+ *    oynattığı kamera korunur). YENİ bir sahne çizim yolu eklerken bu kuralı
+ *    çağır — yoksa sonradan çizilen parça kadraj dışında kalır.
  *  - Sahne yoksa (görüntüleyici kurulmamış) kutu yine yazılır, çizim atlanır:
  *    sayaç satırı ölçülen hücreleri söyler, sahne kurulunca yüzey gelir.
  */
@@ -521,13 +526,8 @@ export function drawSurface({
     // ÖLÇÜLEN doluluk her durumda saklanır: sabit yükselişte (yan görünüm)
     // hedef doluluk ölçüt değildir, satır bu sayıyı "dikey %42" diye yazar.
     surface.fill = framing?.planFill || null;
-    // rAF yoksa (tarayıcı dışı koşum) uçuş kurulamaz → kadraj ANİNDE kurulur.
-    reframed = startFramingGlide(surface, framing, { stage, invalidate })
-      || applyLiveFraming(scene, stage.camera, stage.controls, framing);
-    surface.framed = true;
-    surface.framedFrame = { widthM: drawnFrame.widthM, lengthM: drawnFrame.lengthM };
+    reframed = applyFraming(surface, stage, framing, { glide: true, invalidate });
     surface.framedAspect = aspectNow > 0 ? aspectNow : Number(surface.framedAspect) || 0;
-    rememberFramedPose(surface, scene, stage, framing);
   }
   invalidate?.();
   surface.facing = facing;
@@ -548,28 +548,53 @@ export function drawSurface({
 }
 
 /**
+ * Kadrajı KUR ve kaydet — TEK yol (çizim · 🎯/açı/eksen · içerik büyümesi).
+ *
+ * Anında (`applyLiveFraming`) ya da yumuşak uçuşla (`startFramingGlide`); uçuş
+ * kurulamazsa (rAF yok) anında kurulur. Kurulunca içerik kutusu ve otomatik poz
+ * aynı yerden yazılır (`rememberFramedPose`) ve ancak GERÇEKTEN kurulduysa
+ * `framed`/`framedFrame` işaretlenir — kadraj yoksa "kuruldu" denmez.
+ *
+ * Üç çağıran bu kuralı kopyalamaz; ikinci bir kadraj uygulama yolu yazma.
+ *
+ * @returns {boolean} kamera bu tura taşındı mı (uçuş başladıysa true)
+ */
+function applyFraming(surface, stage, framing, { glide = false, invalidate = null } = {}) {
+  const scene = stage?.scene;
+  if (!surface || !scene) return false;
+  let fitted = glide ? startFramingGlide(surface, framing, { stage, invalidate }) : false;
+  // rAF yoksa (tarayıcı dışı koşum) uçuş kurulamaz → kadraj ANİNDE kurulur.
+  if (!fitted) {
+    cancelFramingGlide(surface);
+    fitted = applyLiveFraming(scene, stage.camera, stage.controls, framing);
+  }
+  if (fitted) {
+    rememberFramedPose(surface, scene, stage, framing);
+    surface.framed = true;
+    surface.framedFrame = surface.frame
+      ? { widthM: surface.frame.widthM, lengthM: surface.frame.lengthM }
+      : null;
+  }
+  return fitted;
+}
+
+/**
  * Kadrajı yeniden kur (🎯 düğmesi). Sahne yoksa hiçbir şey yapılmaz.
  *
  * Sabit yön kullanılmaz (operatörün baktığı yön korunur): varsa bekleyen
  * "sabit tutulamadı" sebebi TEMİZLENİR — satır yeni pozun sebebini yazmasın.
  *
  * @param {{surface:object|null, stage?:object|null, invalidate?:Function|null,
- *   viewAngle?:string|null, soft?:boolean}} [input] — `viewAngle` verilirse
- *   yükseliş o ön ayardan gelir (yatay yön korunur); verilmezse operatörün yönü
- *   AYNEN kalır. `soft:true` kadrajı YUMUŞAK uçurur (pencere büyümesiyle aynı
- *   yol: `startFramingGlide`); varsayılan ANİ kurar (🎯 operatör isteğidir).
+ *   viewAngle?:string|null}} [input] — `viewAngle` verilirse yükseliş o ön
+ *   ayardan gelir (yatay yön korunur); verilmezse operatörün yönü AYNEN kalır.
+ *   Bu yol ANINDIR (🎯 operatör isteği); içerik büyümesi `refitIfContentGrew`te.
  * @returns {boolean} kadraj kuruldu mu
  */
 export function refitSurface({
   surface, stage = null, invalidate = null, viewAngle = null, scanUp = false, scanUpEvidence = null,
-  soft = false,
 } = {}) {
   const scene = stage?.scene;
   if (!surface || !scene) return false;
-  // 🎯 operatörün kendi isteğidir: koşan uçuş varsa durur, kadraj ANİNDE kurulur.
-  // `soft` (içerik büyümesi): koşan uçuş ŞU ANKİ pozdan yeniden hedeflenir —
-  // iptali `startFramingGlide` kendisi yapar, kamera sıçramaz.
-  if (!soft) cancelFramingGlide(surface);
   const current = viewDirectionOf(stage.camera, stage.controls);
   // HARİTA ÜSTÜ = ÇEKİM EKSENİ: açıksa azimut eksenden kurulur (yükseliş
   // korunur). Kanıt YOKSA kamera KIPIRDAMAZ — `false` döner, hiçbir şey
@@ -583,18 +608,7 @@ export function refitSurface({
   // koşmaz — 🎯 düğmesi haritayı kendiliğinden döndürmez).
   const direction = axisView?.direction || directionForViewAngle(current, viewAngle) || current;
   const framing = liveFraming(scene, stage.camera, direction);
-  let fitted = false;
-  if (soft) fitted = startFramingGlide(surface, framing, { stage, invalidate });
-  // rAF yoksa (tarayıcı dışı koşum) uçuş kurulamaz → kadraj ANİNDE kurulur.
-  if (!fitted) {
-    cancelFramingGlide(surface);
-    fitted = applyLiveFraming(scene, stage.camera, stage.controls, framing);
-  }
-  if (fitted) rememberFramedPose(surface, scene, stage, framing);
-  surface.framed = true;
-  surface.framedFrame = surface.frame
-    ? { widthM: surface.frame.widthM, lengthM: surface.frame.lengthM }
-    : null;
+  const fitted = applyFraming(surface, stage, framing, { invalidate });
   // Bu kadraj operatörün yönünden kuruldu (sabit denenmedi): eski "sabit yön
   // tutulamadı / hedef tutmadı" sebepleri artık bu pozun açıklaması DEĞİL.
   surface.pinSkipped = null;
@@ -629,15 +643,8 @@ export function releaseScanUp({ surface, stage = null, invalidate = null } = {})
   const current = viewDirectionOf(stage.camera, stage.controls);
   // Elle döndürülmüşse (bizim kurduğumuz yönden farklıysa) DOKUNMA.
   if (saved.imposed && !sameDirection(current, saved.imposed)) return false;
-  cancelFramingGlide(surface);
   const framing = liveFraming(scene, stage.camera, saved.restore);
-  const fitted = applyLiveFraming(scene, stage.camera, stage.controls, framing);
-  if (!fitted) return false;
-  rememberFramedPose(surface, scene, stage, framing);
-  surface.framed = true;
-  surface.framedFrame = surface.frame
-    ? { widthM: surface.frame.widthM, lengthM: surface.frame.lengthM }
-    : null;
+  if (!applyFraming(surface, stage, framing, { invalidate })) return false;
   surface.pinSkipped = null;
   surface.fillShort = null;
   invalidate?.();
@@ -697,8 +704,9 @@ export function autoPoseHeld(surface, stage, epsM = AUTO_POSE_EPS_M) {
  *  - yeni içerik kutusu son kadrajın kutusunu `toleranceM`'den fazla aşıyorsa,
  *  - VE kamera hâlâ OTOMATİK pozda ise (`autoPoseHeld`) tazelenir;
  *  - operatör kamerayı oynattıysa dokunulmaz (onun çerçevesi kazanır);
- *  - tazeleme `soft` yolundan kurulur: pencere büyümesindeki gibi YUMUŞAK
- *    uçuş (kamera tek karede zıplamaz, hedef poza 520 ms'de oturur).
+ *  - tazeleme pencere büyümesiyle AYNI yoldan YUMUŞAK uçurulur
+ *    (`applyFraming` + `glide`): kamera tek karede zıplamaz, 520 ms'de oturur.
+ *    Yön korunur (plan yeniden koşmaz) — 🎯/açı yolu ANİNDA kalır.
  *
  * @returns {boolean} kadraj tazelendi mi
  */
@@ -711,5 +719,8 @@ export function refitIfContentGrew({
   const box = contentBoxForWorld(scene, WORLD_HYBRID, direction);
   if (!boxExtendsOutside(box, surface.framedContentBox, toleranceM)) return false;
   if (!autoPoseHeld(surface, stage)) return false;
-  return refitSurface({ surface, stage, invalidate, soft: true });
+  const framing = liveFraming(scene, stage.camera, direction);
+  if (!applyFraming(surface, stage, framing, { glide: true, invalidate })) return false;
+  invalidate?.();
+  return true;
 }

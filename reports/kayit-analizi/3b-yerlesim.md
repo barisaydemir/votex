@@ -347,3 +347,69 @@ tek şey geçişin kare kare olması.
 - Otomatik analiz aralığı (varsayılan 2,5 s) uçuş süresinden (0,52 s) uzun olduğu
   için art arda gelen tazelemeler üst üste binmez; operatör 1 s seçerse tazeleme
   uçuş sırasında aynı yoldan (`startFramingGlide`) yeniden hedeflenir.
+
+## CANLI 3D kadraj yolu — sadeleştirme ve kalan açıklar (0.4.733)
+
+0.4.731/0.732'de eklenen kadraj yolu taze gözle tarandı: tekrarlar, gereksiz
+durum ve kalan açıklar.
+
+### Kaldırılan tekrarlar
+
+- **Üç kopya tek yola indi.** "Kadrajı uygula + pozu/kutuyu kaydet + `framed`/
+  `framedFrame` işaretle" bloğu `drawSurface` · `refitSurface` · `releaseScanUp`
+  içinde üç kez yazılıydı. Yeni `applyFraming(surface, stage, framing,
+  {glide, invalidate})` tek karar yeri: uçuş → kurulamazsa anında, sonra
+  `rememberFramedPose` + bayraklar. Üçü de onu çağırır.
+- **`soft` bayrağı kaldırıldı.** `refitSurface`e eklenen `soft` yalnız tek
+  çağıranda (`refitIfContentGrew`) kullanılıyordu ve fonksiyonun içinde ikinci
+  bir "uçuş mu anında mı" dalı açıyordu. Artık `refitSurface` = operatör yolu
+  (her zaman ANİ: 🎯 · açı ön ayarı · HARİTA ÜSTÜ ekseni), büyüme yolu ise kendi
+  `applyFraming(..., {glide:true})` çağrısını yapar. Her fonksiyonun TEK
+  davranışı var.
+- **Bayrak koşulu dürüstleşti.** `framed`/`framedFrame` artık yalnız kadraj
+  gerçekten kurulduysa yazılır (eskiden `applyLiveFraming` başarısızken de
+  `framed = true` yazılıyordu — "kuruldu" yalanı).
+- **Sondada ikinci rAF kuyruğu silindi.** `runFrames` (16 satır) proje kuralının
+  yasakladığı ikinci kare stub'ıydı; sonda artık ortak
+  `hybrid/__tests__/helpers/headlessScene` (`installDomStubs` + `flushFrames` +
+  `restoreDomStubs`) kullanıyor. Yan etki: DOM stub'ı canvas sağladığı için
+  billboard künyesi de çiziliyor — ölçülen köşe sayısı 3264 → 3272 (daha
+  kapsamlı, hepsi içeride).
+- **İki büyüme testi tek testte birleşti**, tekrar eden sahne kurulumu
+  `framedStage()` yardımcısına taşındı.
+
+Net: **+99 / −108 satır** (üç kod dosyası); davranış aynı, kural sayısı azaldı.
+
+### Ölçüm (aynı sonda, aynı hedefler)
+
+3 gerçek kayıt × 2 oran, uçuş oturtulduktan sonra: kamera taşınması
+**3,65 · 3,779 · 5,212 m** (0.4.732 ile birebir), sonrası **3272/3272 ·
+8296/8296 · 15024/15024** içeride, max |Y| 0,824 · 0,828 · 0,828. Yani
+sadeleştirme kadrajı değiştirmedi.
+
+### Kalan açıklar (değerlendirme)
+
+| Durum | Sonuç |
+|---|---|
+| **Sonda / radar konisi** | Açık YOK: aynı `updateLiveScene` çiziminde, kadrajdan ÖNCE ekleniyor → kutuya giriyor. Sonda kategorisi zaten %100. |
+| **Ölçülen derinlik (aşağı)** | Kapsanıyor: kutu 3B (AABB), büyüme `boxExtendsOutside`e takılıyor ve `perPart` fit derinliği de ölçüyor. **Yeni test** bunu kilitler: yalnız −y'ye 8 m inen içerik tazeleme başlatır ve oturunca 8 köşe de NDC içinde. |
+| **"Üzerine inşa" hayaletleri** | **Bilinçli kapsam dışı**: grup `fitExclude:true` taşır — ÇIKARIMSAL içerik operatörün kamerasını oynatmaz. Hayalet kadraj dışına taşarsa tazelenmez; bu tasarım kararıdır, eksik değil. |
+| **HUD derinlik ölçeği / alt künye** | Sahne geometrisi değil (DOM HUD, `showStageDepthFocus`) → kadraja etkisi yok. |
+| **Seçim · radar hedef kilidi** | `focusLiveStructures` geometri eklemez; kilitliyken `autoPoseHeld` yanlış döner ve tazeleme zaten dokunmaz — kilit bozulmaz. |
+| **Yeni çizim yolu** | Kural başlığa yazıldı: sonradan içerik çizen her yol `refitIfContentGrew` çağırmalı (panelde 2 yer: analiz ve sekme dönüşü). |
+
+### Regresyon
+
+- `ui/live/__tests__/liveSurface.test.js` **39** test (büyüme: yumuşak uçuş +
+  birleşik sıçrama/oturma testi + derinlik testi + elle kamera), `livePanel`
+  **94** test — yeşil.
+- Sonda (opt-in): 3 kayıt × 2 oran geçti, `structuresAfterFrame` tüm köşeler içeride.
+- Tam paket **442 dosya / 5409 test geçti**, 62 atlandı; `npm run build` ✓;
+  `git diff --check` temiz.
+
+### Sınır (0.4.733)
+
+- Kanıt yine **başsız projeksiyon ölçümü**; 520 ms'lik geçişin gerçek tarayıcıda
+  algısı gözle doğrulanmadı.
+- Derinlik testi sentetik bir kutu ile kuruldu (üretim derinlik çubuğu HUD'dur);
+  amaç kuralı (3B kutu + parça fiti) kilitlemek, nesne ölçümü değil.

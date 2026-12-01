@@ -799,44 +799,19 @@ describe("düşük alan (mavi tarama)", () => {
 
 describe("refitIfContentGrew", () => {
   /** Kadrajdan SONRA eklenen, kutunun dışına taşan gerçek sahne parçası. */
-  const addFarBox = (scene, x = 60) => {
+  const addFarBox = (scene, { x = 60, y = 0, z = 0 } = {}) => {
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshBasicMaterial(),
     );
-    mesh.position.set(x, 0, 0);
+    mesh.position.set(x, y, z);
     mesh.userData.votexLayer = "hybrid";
     liveSceneGroup(scene).add(mesh);
     return mesh;
   };
 
-  it("içerik sonradan büyürse ve kamera otomatik pozdaysa kadraj tazelenir", () => {
-    const { scene, camera, controls } = makeHybridStage();
-    const surface = emptySurface();
-    drawSurface({
-      surface,
-      stage: { scene, camera, controls },
-      points: [point(0, 0), point(4, 0), point(0, 4), point(4, 4)],
-      frame: { widthM: 7, lengthM: 7 },
-    });
-    flushFrames(4, performance.now() + 5000);
-    expect(autoPoseHeld(surface, { scene, camera, controls })).toBe(true);
-    const before = camera.position.clone();
-    addFarBox(scene);
-    expect(refitIfContentGrew({ surface, stage: { scene, camera, controls } })).toBe(true);
-    // YUMUŞAK: tazeleme kamerayı tek karede taşımaz — uçuş başlar (pencere
-    // büyümesiyle AYNI yol); pozu `rememberFramedPose` hedefe yazar.
-    expect(surface.flight).not.toBeNull();
-    expect(camera.position.distanceTo(before)).toBe(0);
-    // Aynı içerik uçuş sırasında ikinci kez kadrajı oynatmaz (uçuş hedefi
-    // `autoPoseHeld`te "bizim poz" sayılır).
-    expect(refitIfContentGrew({ surface, stage: { scene, camera, controls } })).toBe(false);
-    flushFrames(4, performance.now() + 5000);
-    expect(surface.flight).toBeNull();
-    expect(camera.position.distanceTo(before)).toBeGreaterThan(1);
-  });
-
-  it("içerik büyümesi YUMUŞAK uçurur: ilk karede sıçrama yok, hedef poza oturur", () => {
+  /** Kadrajı kurulmuş ve uçuşu OTURMUŞ düz sahne — büyüme kuralı buradan ölçülür. */
+  const framedStage = () => {
     const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
     const surface = emptySurface();
     const stage = { scene, camera, controls };
@@ -847,10 +822,20 @@ describe("refitIfContentGrew", () => {
       frame: { widthM: 7, lengthM: 7 },
     });
     flushFrames(4, performance.now() + 5000);
+    return { stage, surface, scene, camera, controls };
+  };
+
+  it("içerik sonradan büyürse YUMUŞAK tazelenir: ilk karede sıçrama yok, hedefe oturur", () => {
+    const { stage, surface, scene, camera } = framedStage();
+    expect(autoPoseHeld(surface, stage)).toBe(true);
     const start = camera.position.clone();
     addFarBox(scene);
     expect(refitIfContentGrew({ surface, stage })).toBe(true);
+    // Uçuş başlar, kamera HENÜZ kıpıramadı (pencere büyümesiyle AYNI yol).
+    expect(surface.flight).not.toBeNull();
     expect(camera.position.distanceTo(start)).toBe(0);
+    // Uçuş sırasında aynı içerik ikinci kez tazelemez (hedef "bizim poz"dur).
+    expect(refitIfContentGrew({ surface, stage })).toBe(false);
     const t0 = performance.now();
     flushFrames(1, t0 + 60);
     const moved = camera.position.distanceTo(start);
@@ -860,28 +845,44 @@ describe("refitIfContentGrew", () => {
     expect(surface.flight).toBeNull();
     // Yolun tamamı 60 ms'de alınmaz: uçuş adımlıdır, tek kare sıçraması yok.
     expect(moved).toBeLessThan(total);
-    // Uçuş sonunda kadraj otomatik pozdadır ve yeniden tazeleme istemez.
     expect(autoPoseHeld(surface, stage)).toBe(true);
     expect(refitIfContentGrew({ surface, stage })).toBe(false);
   });
 
-  it("operatörün elle oynattığı kamera korunur (içerik büyüse de dokunulmaz)", () => {
-    const { scene, camera, controls } = makeHybridStage();
-    const surface = emptySurface();
-    drawSurface({
-      surface,
-      stage: { scene, camera, controls },
-      points: [point(0, 0), point(4, 0), point(0, 4), point(4, 4)],
-      frame: { widthM: 7, lengthM: 7 },
-    });
+  it("yalnız DERİNLİK (aşağı) yönünde büyüme de tazeler ve kadraja sığar", () => {
+    const { stage, surface, scene, camera } = framedStage();
+    const start = camera.position.clone();
+    // Ölçülen derinlik çubuğu gibi AŞAĞI uzanan içerik: x/z sınırı değişmez.
+    const deep = addFarBox(scene, { x: 2, y: -8, z: 2 });
+    expect(refitIfContentGrew({ surface, stage })).toBe(true);
     flushFrames(4, performance.now() + 5000);
+    expect(camera.position.distanceTo(start)).toBeGreaterThan(1);
+    // Oturmuş kadrajda derinlik kutusunun 8 köşesi de ekranın içinde.
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+    const box = new THREE.Box3().setFromObject(deep);
+    for (const x of [box.min.x, box.max.x]) {
+      for (const y of [box.min.y, box.max.y]) {
+        for (const z of [box.min.z, box.max.z]) {
+          const ndc = new THREE.Vector3(x, y, z).project(camera);
+          expect(Math.abs(ndc.x)).toBeLessThanOrEqual(1);
+          expect(Math.abs(ndc.y)).toBeLessThanOrEqual(1);
+          expect(ndc.z).toBeGreaterThanOrEqual(0);
+          expect(ndc.z).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  it("operatörün elle oynattığı kamera korunur (içerik büyüse de dokunulmaz)", () => {
+    const { stage, surface, scene, camera, controls } = framedStage();
     // Operatör orbit/zoom yaptı: poz artık bizim değil.
     camera.position.x += 6;
     controls.target.set(2, 0, 1);
     camera.lookAt(controls.target);
     const before = camera.position.clone();
     addFarBox(scene);
-    expect(refitIfContentGrew({ surface, stage: { scene, camera, controls } })).toBe(false);
+    expect(refitIfContentGrew({ surface, stage })).toBe(false);
     expect(camera.position.distanceTo(before)).toBe(0);
   });
 });

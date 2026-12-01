@@ -12,7 +12,7 @@
  * yaprağın dünya kutusu `Vector3.project` ile NDC'ye. Ölçüt: |x|,|y| ≤ 1,
  * 0 ≤ z ≤ 1. İkinci kadraj kuralı yok; yalnız üretim fonksiyonları koşar.
  */
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect } from "vitest";
 import * as THREE from "three";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +25,9 @@ import { PROBE_VIEW_MODES, probeBeamDepthM } from "../ui/live/probeRadarView.js"
 import { radarFocusTarget } from "../ui/live/liveRadarFocus.js";
 import { focusCameraForDepths, frameFitDistanceM } from "../ui/live/liveFocusCamera.js";
 import { flyCameraPose, FLY_CAMERA_DEFAULT_HEIGHT_SCALE } from "../ui/viewer/labels.js";
+// Başsız kare kuyruğu TEK yerden: `refitIfContentGrew` yumuşak uçtuğu için
+// ölçüm "oturmuş kadraj" üzerinde yapılır (ikinci bir rAF stub'ı yazma).
+import { flushFrames, installDomStubs, restoreDomStubs } from "../ui/hybrid/__tests__/helpers/headlessScene.js";
 
 const AUDIT = process.env.VOTEX_LIVE_CONTENT_AUDIT === "1";
 const DIR = join(process.env.APPDATA || "", "Votex", "recordings");
@@ -121,32 +124,6 @@ function markCellFromTrack(track, stats, frame) {
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
 }
 
-/**
- * Kadraj uçuşunu ELLE koştur (başsız koşumda kare gelmez).
- *
- * `refitIfContentGrew` pencere büyümesiyle AYNI yoldan YUMUŞAK tazeler
- * (`startFramingGlide`): kamera hedefe 520 ms'de oturur. Ölçüm "oturmuş kadraj"
- * üzerinde yapılır — bu yüzden kareler burada deterministik boşaltılır; ikinci
- * bir kadraj kuralı YAZILMAZ (uçuşun kendi hedefi koşar).
- */
-function runFrames(fn) {
-  const saved = globalThis.requestAnimationFrame;
-  let queue = [];
-  globalThis.requestAnimationFrame = (cb) => { queue.push(cb); return queue.length; };
-  try {
-    const result = fn();
-    const now = performance.now() + 5000;
-    for (let round = 0; round < 8 && queue.length > 0; round += 1) {
-      const pending = queue;
-      queue = [];
-      for (const cb of pending) cb(now);
-    }
-    return result;
-  } finally {
-    globalThis.requestAnimationFrame = saved;
-  }
-}
-
 function makeStage(aspect = ASPECT) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, aspect, 0.1, 5000);
@@ -161,9 +138,9 @@ function makeStage(aspect = ASPECT) {
 }
 
 (AUDIT ? describe : describe.skip)("CANLI 3D içerik kadrajı (opt-in)", () => {
+  beforeEach(() => installDomStubs());
+  afterEach(() => restoreDomStubs());
   it("çizilen tüm öğeler (yüzey · cihaz · gövdeler · prob) kadrajda mı?", async () => {
-    globalThis.requestAnimationFrame = globalThis.requestAnimationFrame || (() => 0);
-    globalThis.cancelAnimationFrame = globalThis.cancelAnimationFrame || (() => {});
     const files = newest(LIMIT);
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) {
@@ -231,7 +208,9 @@ function makeStage(aspect = ASPECT) {
               s2.camera,
               [...drawnCorners(s2.scene).values()].flat(),
             );
-            const grew = runFrames(() => refitIfContentGrew({ surface: surf, stage: s2 }));
+            const grew = refitIfContentGrew({ surface: surf, stage: s2 });
+            // Uçuşu oturt: ölçüm oturmuş kadraj üzerinde.
+            flushFrames(4, performance.now() + 5000);
             s2.camera.updateMatrixWorld(true);
             const after = Object.fromEntries(
               [...drawnCorners(s2.scene).entries()].map(([key, points]) => [key, projectStats(s2.camera, points)]),
