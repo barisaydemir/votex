@@ -1,3 +1,10 @@
+## 0.4.733 — 1 Aralık 2026
+
+### CANLI 3D: kadraj yolu tek uygulama noktasına indi
+
+- Üç kopya blok tek applyFraming'de; soft bayrağı kalktı, 🎯/açı yolu anında, içerik büyümesi pencereyle aynı uçuşta. Davranış aynı: 3,65/3,779/5,212 m taşınma, tüm köşeler içeride.
+- Sondadaki ikinci rAF kuyruğu ortak headlessScene yardımcısına bağlandı; iki büyüme testi birleşti, derinlik büyümesi testle kilitlendi.
+
 ## 0.4.732 — 1 Aralık 2026
 
 ### CANLI 3D: içerik büyümesinde kadraj yumuşak uçsun
