@@ -42,8 +42,7 @@ import { planLiveGrid } from "./liveGridPlan.js";
 import { normaliseFrame } from "../hybrid/frameScale.js";
 import { LOW_FIELD_RGB, lowFieldSummary } from "../hybrid/lowField.js";
 import { noiseFloor } from "./noiseFloor.js";
-import { applyFramingRange, boxExtendsOutside, contentBoxForWorld } from "../hybrid/viewFit.js";
-import { WORLD_HYBRID } from "../app/worldLayers.js";
+import { applyFramingRange, boxExtendsOutside } from "../hybrid/viewFit.js";
 import { applyLiveFraming, liveFraming, updateLiveScene } from "./liveScene.js";
 import { lastMeasurementPoint } from "./liveStream.js";
 import { directionForViewAngle } from "./liveViewAngle.js";
@@ -152,6 +151,10 @@ export function emptySurface() {
     stats: null,
     framed: false,
     framedFrame: null,
+    // Son kadrajın ÇİZİLEN içerik kutusu ve kurulan pozu (büyüme/küçülme ve
+    // radar kilidinden dönüş bunları okur) — ilk kadrajda yazılır.
+    framedContentBox: null,
+    autoPose: null,
     // Son kadrajda AYKIRI diye dışarıda bırakılan parça sayısı (arayüz söyler).
     offFrameCount: 0,
     flight: null,
@@ -536,10 +539,9 @@ export function drawSurface({
     // Seçenek kapanınca eski yöne dönebilmek için: eksen kadrajından ÖNCEKİ
     // yön (bir kez) + bizim kurduğumuz son yön.
     if (axisView?.ok) rememberScanUpFrame(surface, { restore: current, imposed: axisView.direction });
-    const chosen = surface.framed ? null : directionForViewAngle(current, viewAngle);
     const direction = axisView?.ok
       ? axisView.direction
-      : (chosen || (surface.framed ? current : null));
+      : (surface.framed ? current : (directionForViewAngle(current, viewAngle) || null));
     const framing = liveFraming(scene, stage.camera, direction, { pinnedAzimuth });
     planAzimuth = direction ? null : (framing.azimuth || null);
     // Sabitlenmiş yön hedefi tutturamadıysa SEBEP ekranda kalır (kamera döndüyse
@@ -550,7 +552,7 @@ export function drawSurface({
     surface.fillShort = framing?.planFillShort || null;
     // ÖLÇÜLEN doluluk her durumda saklanır: sabit yükselişte (yan görünüm)
     // hedef doluluk ölçüt değildir, satır bu sayıyı "dikey %42" diye yazar.
-    surface.fill = framing?.planFill || null;
+    surface.fill = framing?.fill || null;
     reframed = applyFraming(surface, stage, framing, { glide: true, invalidate });
     surface.framedAspect = aspectNow > 0 ? aspectNow : Number(surface.framedAspect) || 0;
   }
@@ -594,12 +596,12 @@ function applyFraming(surface, stage, framing, { glide = false, invalidate = nul
     fitted = applyLiveFraming(scene, stage.camera, stage.controls, framing);
   }
   if (fitted) {
-    rememberFramedPose(surface, scene, stage, framing);
+    rememberFramedPose(surface, framing);
     surface.framed = true;
     surface.framedFrame = surface.frame
       ? { widthM: surface.frame.widthM, lengthM: surface.frame.lengthM }
       : null;
-    surface.offFrameCount = Number(framing.outliers) || 0;
+    noteOffFrame(surface, framing);
   }
   return fitted;
 }
@@ -637,8 +639,7 @@ export function refitSurface({
   const fitted = applyFraming(surface, stage, framing, { invalidate });
   // Bu kadraj operatörün yönünden kuruldu (sabit denenmedi): eski "sabit yön
   // tutulamadı / hedef tutmadı" sebepleri artık bu pozun açıklaması DEĞİL.
-  surface.pinSkipped = null;
-  surface.fillShort = null;
+  clearFramingReasons(surface);
   // ÖLÇÜLEN DOLULUK KORUNUR (`surface.fill`): otomatik kadraj her turda
   // çalıştığı için burayı `null`a çekmek satırdaki " · dikey %N" teşhisini
   // siliyordu (operatör isteği: "doluluk teşhisi silinmesin"). Değer SON
@@ -671,10 +672,29 @@ export function releaseScanUp({ surface, stage = null, invalidate = null } = {})
   if (saved.imposed && !sameDirection(current, saved.imposed)) return false;
   const framing = liveFraming(scene, stage.camera, saved.restore);
   if (!applyFraming(surface, stage, framing, { invalidate })) return false;
-  surface.pinSkipped = null;
-  surface.fillShort = null;
+  clearFramingReasons(surface);
   invalidate?.();
   return true;
+}
+
+/**
+ * KADRAJ DIŞI SAYISI — her ölçümde tazelenir (kadraj kıpırdamasa da arayüz
+ * "kadraj dışı: N" diyebilmeli). Sayı TEK kaynaktan (`framing.outliers`).
+ */
+function noteOffFrame(surface, framing) {
+  if (!surface) return;
+  surface.offFrameCount = Number(framing?.outliers) || 0;
+}
+
+/**
+ * Yeni pozun KADRAJ GEREKÇELERİ eskisinden gelmez: "sabit yön tutulamadı" /
+ * "hedef doluluk tutmadı" satırları bir ÖNCEKİ kadrajın ölçümüdür. Tek temizlik
+ * noktası — çağıranlar bu iki alanı tek tek sıfırlamaz.
+ */
+function clearFramingReasons(surface) {
+  if (!surface) return;
+  surface.pinSkipped = null;
+  surface.fillShort = null;
 }
 
 /**
@@ -684,16 +704,13 @@ export function releaseScanUp({ surface, stage = null, invalidate = null } = {})
  * saklanır. Sonradan çizilen parça kutuyu aşarsa `refitIfContentChanged` aynı
  * yoldan (`refitSurface`) tazeler; kamera otomatik pozdan çıktıysa dokunmaz.
  */
-function rememberFramedPose(surface, scene, stage, framing) {
-  if (!surface || !scene || !framing?.fitted || !framing.position) return;
+function rememberFramedPose(surface, framing) {
+  if (!surface || !framing?.fitted || !framing.position) return;
   // KADRAJA GİREN kutu doğrudan kadrajdan (aykırı süzgeci kırptıysa daralmış
-  // hâliyle); sahneyi ikinci kez taramak gerekmez.
-  const direction = viewDirectionOf(stage?.camera, stage?.controls);
-  const measured = framing.fitBox && typeof framing.fitBox.isEmpty === "function"
-    ? framing.fitBox
-    : contentBoxForWorld(scene, WORLD_HYBRID, direction);
-  const box = typeof measured.clone === "function" ? measured.clone() : measured;
-  surface.framedContentBox = box.isEmpty() ? null : box;
+  // hâliyle); sahneyi ikinci kez taramak gerekmez — `contentFraming` kurulmuş
+  // her kadrajda `fitBox` taşır (sözleşme, kurgu değil).
+  const box = framing.fitBox?.clone?.() || null;
+  surface.framedContentBox = box && !box.isEmpty() ? box : null;
   surface.autoPose = {
     position: framing.position.clone(),
     target: framing.center ? framing.center.clone() : null,
@@ -750,9 +767,7 @@ export function refitIfContentChanged({
   // aynı kutuya bakılarak karşılaştırılır — ikinci bir ölçüm yolu yok.
   const framing = liveFraming(scene, stage.camera, direction);
   if (!framing?.fitted || !framing.fitBox) return false;
-  // AYKIRI SAYISI her ölçümde tazelenir: kadraj kıpırdamasa da arayüz "kadraj
-  // dışı: N" diyebilmeli.
-  surface.offFrameCount = Number(framing.outliers) || 0;
+  noteOffFrame(surface, framing);
   const grew = boxExtendsOutside(framing.fitBox, surface.framedContentBox, toleranceM);
   if (!grew && !boxShrank(surface.framedContentBox, framing.fitBox, shrinkRatio)) return false;
   if (!autoPoseHeld(surface, stage)) return false;
@@ -806,7 +821,7 @@ export function returnToAutoPose({ surface, stage = null, invalidate = null } = 
   const framing = liveFraming(scene, stage.camera, viewDirectionOf(stage.camera, stage.controls));
   if (!framing?.fitted) return false;
   // AYKIRI SAYISI dönüşte de tazelenir (arayüz aynı satırı okur).
-  surface.offFrameCount = Number(framing.outliers) || 0;
+  noteOffFrame(surface, framing);
   // DÖNÜŞ POZU = son otomatik kadrajın KAYDEDİLMİŞ pozu. `liveFraming` yeniden
   // hesaplanan YÖNÜ verir; kilit sırasında kamera dönmüşse o yön otomatik poz
   // değildir. Hedef/mesafe taze ölçümden, poz kayıttan.

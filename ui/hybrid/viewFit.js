@@ -59,6 +59,25 @@ export const FIT_MARGIN = 1.12;
 /** Çok küçük sahneye kamerayı yapıştırma sınırı (m). */
 export const FIT_MIN_DISTANCE_M = 6;
 
+/** Geçersiz/≤0 mesafe tabanı → `FIT_MIN_DISTANCE_M` (TEK yer). */
+function fitFloorM(minDist) {
+  const floor = Number(minDist);
+  return Number.isFinite(floor) && floor > 0 ? floor : FIT_MIN_DISTANCE_M;
+}
+
+/**
+ * Kadrajın YARI AÇILARI (tan): dikey `fov/2`, yatay `tan(dikey/2) × aspect`.
+ *
+ * Mesafe (`fitDistanceForBoxes`) ve doluluk (`projectedFill`) AYNI sayıları
+ * okur — ikinci bir tangent/aspect normalizasyonu yazma.
+ */
+function frameLimits(fovDeg, aspect) {
+  const fov = Number(fovDeg);
+  const halfV = Math.tan(((Number.isFinite(fov) && fov > 0 ? fov : 45) * Math.PI) / 180 / 2);
+  const asp = Number(aspect);
+  return { halfV, halfH: halfV * (Number.isFinite(asp) && asp > 0 ? asp : 1.5) };
+}
+
 /**
  * Sis zarfı — sahnenin GLOBAL sisinin varsayılanı (ui/viewer/scene.js).
  *
@@ -145,15 +164,11 @@ export function fitDistanceForBoxes(boxes, {
   minDist = FIT_MIN_DISTANCE_M,
   near = 0.1,
 } = {}) {
-  const floor = Number(minDist);
-  const safeFloor = Number.isFinite(floor) && floor > 0 ? floor : FIT_MIN_DISTANCE_M;
+  const safeFloor = fitFloorM(minDist);
   const list = (Array.isArray(boxes) ? boxes : [boxes])
     .filter((b) => b && typeof b.isEmpty === "function" && !b.isEmpty());
   if (list.length === 0) return safeFloor;
-  const fov = Number(fovDeg);
-  const halfV = Math.tan(((Number.isFinite(fov) && fov > 0 ? fov : 45) * Math.PI) / 180 / 2);
-  const asp = Number(aspect);
-  const halfH = halfV * (Number.isFinite(asp) && asp > 0 ? asp : 1.5);
+  const { halfV, halfH } = frameLimits(fovDeg, aspect);
   const pay = Number(margin);
   const safeMargin = Number.isFinite(pay) && pay >= 1 ? pay : FIT_MARGIN;
   const nearPlane = Number(near);
@@ -202,8 +217,7 @@ export function fitDistanceForBoxes(boxes, {
  * @returns {number}
  */
 export function fitDistanceForBox(box, options = {}) {
-  const floor = Number(options?.minDist);
-  const safeFloor = Number.isFinite(floor) && floor > 0 ? floor : FIT_MIN_DISTANCE_M;
+  const safeFloor = fitFloorM(options?.minDist);
   if (!box || typeof box.isEmpty !== "function" || box.isEmpty()) return safeFloor;
   return fitDistanceForBoxes([box], options);
 }
@@ -280,10 +294,7 @@ export function projectedFill(boxes, {
     .filter((b) => b && typeof b.isEmpty === "function" && !b.isEmpty());
   const dist = Number(distance);
   if (list.length === 0 || !Number.isFinite(dist) || dist <= 0) return null;
-  const fov = Number(fovDeg);
-  const halfV = Math.tan(((Number.isFinite(fov) && fov > 0 ? fov : 45) * Math.PI) / 180 / 2);
-  const asp = Number(aspect);
-  const halfH = halfV * (Number.isFinite(asp) && asp > 0 ? asp : 1.5);
+  const { halfV, halfH } = frameLimits(fovDeg, aspect);
   if (center && Number.isFinite(Number(center.x))) _center.copy(center);
   else {
     const union = new THREE.Box3();
@@ -415,8 +426,7 @@ export function planDirectionFor({
 } = {}) {
   const list = (Array.isArray(boxes) ? boxes : [boxes])
     .filter((b) => b && typeof b.isEmpty === "function" && !b.isEmpty());
-  const floorRaw = Number(minDist);
-  const floor = Number.isFinite(floorRaw) && floorRaw > 0 ? floorRaw : FIT_MIN_DISTANCE_M;
+  const floor = fitFloorM(minDist);
   const clampDeg = (value, fallback) => {
     const n = Number(value);
     if (!Number.isFinite(n)) return fallback;
@@ -477,7 +487,14 @@ export function planDirectionFor({
       step,
       target,
     });
-    if (!fixedElevation && pinnedScan?.reached) {
+    // SABİT YÜKSELİŞTE pin BAĞLAYICIDIR: hedefi tutmasa da o yön kullanılır —
+    // aşağıdaki aday taraması bu kipte boşuna koşmaz (karar burada verilir).
+    if (fixedElevation && pinnedScan) {
+      return {
+        ...pinnedScan, pinned: true, fixedElevation: true, pinSkipped: null, targetFill: target, reason: null,
+      };
+    }
+    if (pinnedScan?.reached) {
       return {
         ...pinnedScan, pinned: true, fixedElevation: false, pinSkipped: null, targetFill: target, reason: null,
       };
@@ -527,17 +544,9 @@ export function planDirectionFor({
       reason: "doluluk ölçülemedi",
     };
   }
-  // SABİT YÜKSELİŞ: dönme dikey doluluğu düzeltemez (açı sabit), bu yüzden
-  // sabitlenmiş yön AYNEN kullanılır — yön sabitliği bu kipte bağlayıcıdır.
-  // Doluluk yine ÖLÇÜLÜR (`fill`): `reached` hedefin tutmadığını söyler ama
-  // "hedef altı" iddiası yazılmaz (hedef bu kipte ölçüt değil).
-  if (fixedElevation && pinnedScan) {
-    return {
-      ...pinnedScan, pinned: true, fixedElevation: true, pinSkipped: null, targetFill: target, reason: null,
-    };
-  }
-  if (!fixedElevation && pinnedScan) {
-    // Hedefi tutturamadı: sebep KORUNUR (kadraj satırı yazar), seçim serbest kalır.
+  // Pin buraya yalnız HEDEFİ TUTTURAMADIĞI için düştü: sebep KORUNUR (kadraj
+  // satırı yazar), seçim serbest kaldı. Sabit yükseliş + pin yukarıda döndü.
+  if (pinnedScan) {
     pinSkipped = {
       azimuth: { x: pinnedX, z: pinnedZ },
       elevationDeg: pinnedScan.elevationDeg,
@@ -900,16 +909,13 @@ export function contentFraming({
     fill: planned ? planned.fill : null,
     planReached: planned ? planned.reached : false,
     planPinned: planned ? !!planned.pinned : false,
-    // ÖLÇÜLEN doluluk her durumda taşınır (sabit yükselişte kadraj satırı
-    // "dikey %42"yi buradan yazar; sayı uydurulmaz).
-    planFill: planned ? (planned.fill || null) : null,
     // Sabit yükseliş istendiyse ("yan görünüm") hedef doluluk bir ölçüt
     // DEĞİLDİR — o açıda %75'e ulaşılamaz, bu yüzden "hedef tutmadı" yazılmaz.
     planFixedElevation: planned ? !!planned.fixedElevation : false,
     // Hiçbir aday hedef doluluğa ulaşamadıysa ÖLÇÜLEN en dolu ve hedef
     // (kadraj satırı "bant neden kaldı"yı bundan yazar); ulaştıysa null.
     // SABİT YÜKSELİŞTE hedef bir ölçüt DEĞİLDİR (o açıda %75 tanım gereği
-    // tutmaz): sebep alanı boş kalır, ölçülen doluluk `planFill`/`fill`te
+    // tutmaz): sebep alanı boş kalır, ölçülen doluluk `fill`te
     // taşınır ve satır yalnız sayıyı yazar — kalıcı "hedef altı" alarmı yok.
     planFillShort: planned && !planned.reached && !planned.fixedElevation
       ? { fill: planned.fill, targetFill: planned.targetFill ?? null, elevationDeg: planned.elevationDeg }

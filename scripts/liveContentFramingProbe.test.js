@@ -18,11 +18,15 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { analyzeRecording } from "../ui/recording/recordingAnalysis.js";
 import { recordingTrackOf } from "../ui/recording/recordingRange.js";
-import { updateLiveScene, frameLiveScene, LIVE_SCENE_NAME, focusLiveStructures, liveFraming } from "../ui/live/liveScene.js";
-import { showLiveStructures } from "../ui/live/liveScene.js";
-import * as liveSurfaceApi from "../ui/live/liveSurface.js";
-import { contentPartsForWorld, selectFitBoxes } from "../ui/hybrid/viewFit.js";
-import { refitIfContentChanged, refitSurface } from "../ui/live/liveSurface.js";
+import {
+  LIVE_SCENE_NAME,
+  focusLiveStructures,
+  frameLiveScene,
+  showLiveStructures,
+  updateLiveScene,
+} from "../ui/live/liveScene.js";
+import { contentPartsForWorld } from "../ui/hybrid/viewFit.js";
+import { refitIfContentChanged, refitSurface, returnToAutoPose } from "../ui/live/liveSurface.js";
 import { PROBE_VIEW_MODES, probeBeamDepthM } from "../ui/live/probeRadarView.js";
 import { radarFocusTarget } from "../ui/live/liveRadarFocus.js";
 import { focusCameraForDepths, frameFitDistanceM } from "../ui/live/liveFocusCamera.js";
@@ -316,7 +320,6 @@ function makeStage(aspect = ASPECT) {
   }, 180000);
 
   it("kadraj sözleşmesi: tek aykırı · küçülme · kilit çözülme (opt-in)", async () => {
-    const refitChanged = liveSurfaceApi.refitIfContentChanged || refitIfContentChanged;
     const files = newest(LIMIT);
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) {
@@ -349,7 +352,7 @@ function makeStage(aspect = ASPECT) {
       const surfaceDistanceM = stage.camera.position.distanceTo(stage.controls.target);
       // Gövdeler SONRA (üretim sırası): kadraj tazelenir, bu "taban" poz olur.
       showLiveStructures(stage.scene, dets, { frame, origin: stats?.origin ?? null });
-      refitChanged({ surface, stage });
+      refitIfContentChanged({ surface, stage });
       flushFrames(4, performance.now() + 5000);
       const basePose = stage.camera.position.clone();
       const baseDistanceM = stage.camera.position.distanceTo(stage.controls.target);
@@ -401,7 +404,7 @@ function makeStage(aspect = ASPECT) {
 
       // 1) TEK AYKIRI: kamera taban çizgisinde kalmalı, parça "kadraj dışı".
       const stray = addStray(60);
-      const grew = refitChanged({ surface, stage });
+      const grew = refitIfContentChanged({ surface, stage });
       settle();
       const outlierDistanceM = stage.camera.position.distanceTo(stage.controls.target);
       const outlierMoveM = stage.camera.position.distanceTo(basePose);
@@ -418,7 +421,7 @@ function makeStage(aspect = ASPECT) {
       const offFrameAfterStray = surface.offFrameCount ?? null;
       let oscillation = 0;
       for (let i = 0; i < 5; i += 1) {
-        if (refitChanged({ surface, stage })) oscillation += 1;
+        if (refitIfContentChanged({ surface, stage })) oscillation += 1;
         settle();
       }
       stray.removeFromParent();
@@ -427,33 +430,33 @@ function makeStage(aspect = ASPECT) {
       // 2) TESPİTLER SİLİNDİ (gerçek kayıt): kutu küçülüyor mu, kamera dönüyor mu?
       const beforeDetections = stage.camera.position.clone();
       showLiveStructures(stage.scene, [], { frame, origin: stats?.origin ?? null });
-      const detectionShrank = refitChanged({ surface, stage });
+      const detectionShrank = refitIfContentChanged({ surface, stage });
       settle();
       const detectionDistanceM = stage.camera.position.distanceTo(stage.controls.target);
       const detectionMoveM = stage.camera.position.distanceTo(beforeDetections);
       let detectionOscillation = 0;
       for (let i = 0; i < 5; i += 1) {
-        if (refitChanged({ surface, stage })) detectionOscillation += 1;
+        if (refitIfContentChanged({ surface, stage })) detectionOscillation += 1;
         settle();
       }
       // Gövdeler geri (canlı akışta analiz yeniden dolar): kamera yine kadraja.
       showLiveStructures(stage.scene, dets, { frame, origin: stats?.origin ?? null });
-      refitChanged({ surface, stage });
+      refitIfContentChanged({ surface, stage });
       settle();
       const restoredM = stage.camera.position.distanceTo(stage.controls.target);
 
       // 3) MATERYAL KÜÇÜLME: aykırı OLMAYAN uzak parça eklenir/silinir.
       const wide = addStray(25);
-      const wideGrew = refitChanged({ surface, stage });
+      const wideGrew = refitIfContentChanged({ surface, stage });
       settle();
       const wideDistanceM = stage.camera.position.distanceTo(stage.controls.target);
       wide.removeFromParent();
-      const materialShrank = refitChanged({ surface, stage });
+      const materialShrank = refitIfContentChanged({ surface, stage });
       settle();
       const backDistanceM = stage.camera.position.distanceTo(stage.controls.target);
       let materialOscillation = 0;
       for (let i = 0; i < 5; i += 1) {
-        if (refitChanged({ surface, stage })) materialOscillation += 1;
+        if (refitIfContentChanged({ surface, stage })) materialOscillation += 1;
         settle();
       }
 
@@ -463,16 +466,16 @@ function makeStage(aspect = ASPECT) {
       stage.camera.lookAt(stage.controls.target);
       const operatorBefore = stage.camera.position.clone();
       const extra = addStray(25);
-      const refitWhileMoved = refitChanged({ surface, stage });
+      const refitWhileMoved = refitIfContentChanged({ surface, stage });
       extra.removeFromParent();
-      const refitMovedAfterRemoval = refitChanged({ surface, stage });
+      const refitMovedAfterRemoval = refitIfContentChanged({ surface, stage });
       const operatorMoveM = stage.camera.position.distanceTo(operatorBefore);
       // 5) OTOMATİK POZA DÖN (radar kilidinden dönüşün aynı yolu).
       stage.camera.position.copy(operatorPose).add(new THREE.Vector3(4, 2, 4));
       stage.camera.lookAt(stage.controls.target);
       const autoPose = surface.autoPose?.position || null;
       const fromOperatorM = autoPose ? stage.camera.position.distanceTo(autoPose) : null;
-      const returnAppliedStandalone = !!liveSurfaceApi.returnToAutoPose?.({ surface, stage, invalidate: () => {} });
+      const returnAppliedStandalone = !!returnToAutoPose({ surface, stage, invalidate: () => {} });
       settle();
       const returnedStandaloneM = autoPose ? stage.camera.position.distanceTo(autoPose) : null;
 
@@ -489,7 +492,7 @@ function makeStage(aspect = ASPECT) {
           stage.controls.target.copy(pose.target);
           stage.camera.lookAt(pose.target);
           const lockedM = Number(stage.camera.position.distanceTo(autoPose).toFixed(3));
-          const returnApplied = !!liveSurfaceApi.returnToAutoPose?.({
+          const returnApplied = !!returnToAutoPose({
             surface, stage, invalidate: () => {},
           });
           settle();
@@ -539,12 +542,6 @@ function makeStage(aspect = ASPECT) {
           applied: returnAppliedStandalone,
           fromOperatorM: fromOperatorM === null ? null : Number(fromOperatorM.toFixed(3)),
           returnedM: returnedStandaloneM === null ? null : Number(returnedStandaloneM.toFixed(3)),
-        },
-        shrink: {
-          shrank: detectionShrank,
-          shrinkDistanceM: Number(detectionDistanceM.toFixed(3)),
-          shrinkMoveM: Number(detectionMoveM.toFixed(3)),
-          oscillation: detectionOscillation,
         },
         lockRelease,
       }, null, 1));
