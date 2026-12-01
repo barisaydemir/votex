@@ -1,3 +1,10 @@
+## 0.4.732 — 1 Aralık 2026
+
+### CANLI 3D: içerik büyümesinde kadraj yumuşak uçsun
+
+- İçerik büyüyünce refitIfContentGrew kadrajı pencere büyümesiyle aynı yoldan 520 ms'lik uçuşla tazeler; operatörün 🎯 çağrısı anında kalır.
+- Ölçüm: 3 gerçek kayıt × geniş/dar tuvalde uçuş oturunca taşma 0 (3208/3264→3264/3264, 8258/8288→8288/8288, 14850/15016→15016/15016); hedef poz 0.4.731 ile birebir aynı.
+
 ## 0.4.731 — 30 Kasım 2026
 
 ### CANLI 3D kadrajı içerik büyüyünce tazelensin
