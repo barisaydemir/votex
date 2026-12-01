@@ -648,8 +648,13 @@ export function contentPartsForWorld(root, world, direction = VIEW_DIRECTION, { 
   // kadraja girmez (`contentBoxForWorld`in "yalnız görünür" kuralı).
   const isLeaf = (obj) => !!(obj.isMesh || obj.isLine || obj.isLineSegments
     || obj.isPoints || obj.isSprite);
+  // TEK KEZ: katman etiketi hem grupta hem çocukta olabiliyor; aynı yaprak iki
+  // kez toplanırsa "kadraj dışı: N" iki katı söyler (ölçüldü: tek aykırı = 2).
+  const collected = new Set();
   const collectLeaf = (leaf) => {
     if (!isLeaf(leaf)) return;
+    if (collected.has(leaf)) return;
+    collected.add(leaf);
     const part = new THREE.Box3();
     if (leaf.isSprite) expandByBillboard(part, leaf, right, up);
     else part.setFromObject(leaf);
@@ -667,6 +672,83 @@ export function contentPartsForWorld(root, world, direction = VIEW_DIRECTION, { 
     });
   }
   return { box, parts };
+}
+
+/**
+ * AYKIRI PARÇA EŞİĞİ (`selectFitBoxes`) — VERİDEN türetildi, sabit değil.
+ *
+ * Kural: parça merkezinin İÇERİK KUTUSU MERKEZİNE uzaklığı, dağılımın **p95**
+ * değerinin `OUTLIER_P95_FACTOR` katından büyükse parça aykırıdır.
+ *
+ * Neden p95 (medyan değil): medyan, parçaların yoğunluğuna göre kayar (küçük bir
+ * küme medyanı merkeze çeker, gerçek yüzey köşeleri "aykırı" görünür). p95
+ * dağılımın kuyruğunu temsil eder ve tek bir aykırıdan etkilenmez.
+ *
+ * Ölçüm (3 gerçek kayıt, 408–1 877 parça): max/p95 = **1,87 · 1,76 · 1,79**;
+ * seçilen 2,5 en kötü gerçek oranın %34 üstünde → gerçek saha kırpılmıyor.
+ * Sentetik tek aykırı (60 m) oranı 3,1–3,7'ye çıkar → süzgeç yakalar.
+ */
+export const OUTLIER_P95_FACTOR = 2.5;
+/** Aynı anda kırpılabilecek parça payı (gerçek kayıtlarda süzgeç 0 parça kırptı; tavan yalnız
+ * "kitlesel kırpma"yı engeller: her şey dağınıksa süzgeç kapanır). */
+export const OUTLIER_MAX_SHARE = 0.05;
+
+/** İki kutunun birleşimi (boş liste → boş kutu). */
+function unionBoxes(boxes) {
+  const out = new THREE.Box3();
+  for (const box of boxes) if (box && !box.isEmpty()) out.union(box);
+  return out;
+}
+
+/** p95 (en yakın sıra): dağılımın kuyruğu, tek aykırıdan etkilenmez. */
+function percentile95(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = Math.min(sorted.length - 1, Math.floor(0.95 * (sorted.length - 1)));
+  return sorted[index];
+}
+
+/**
+ * Kadraja ALINACAK parçaları seç: ana küme kalır, uzak aykırılar ayrılır.
+ *
+ * Neden: fit "tüm parçalar sığsın" diyor; kadrajdan 60 m uzakta tek bir yanlış
+ * tespit kamerayı 52 → 96 m'ye itip haritayı yarısından küçük gösteriyordu
+ * (ölçüldü: 3 kayıt, tek aykırı parça). Aykırı parça SİLİNMEZ: kadraj dışında
+ * kalır ve arayüz "kadraj dışı: N" der.
+ *
+ * @param {THREE.Box3[]} boxes — parça kutuları
+ * @returns {{fit:THREE.Box3[], outliers:THREE.Box3[]}} süzgeç kapalıysa
+ *   `fit` girdinin aynısı, `outliers` boş
+ */
+export function selectFitBoxes(boxes, { factor = OUTLIER_P95_FACTOR, maxShare = OUTLIER_MAX_SHARE } = {}) {
+  const list = (Array.isArray(boxes) ? boxes : []).filter((b) => b && !b.isEmpty());
+  // 3'ten az parçada dağılım yok: süzgeç kapalı (uydurma aykırı yok).
+  if (list.length < 3) return { fit: list, outliers: [] };
+  const centers = list.map((b) => b.getCenter(new THREE.Vector3()));
+  // ANKRAJ = MEDYAN MERKEZ: birleşim kutusunun merkezi tek aykırıyla kayar ve
+  // aykırıyı gizler (ölçüldü: 60 m parça ankrajı 28 m'ye çekip p95'i şişirdi).
+  const medianOf = (values) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)];
+  };
+  const anchor = {
+    x: medianOf(centers.map((c) => c.x)),
+    y: medianOf(centers.map((c) => c.y)),
+    z: medianOf(centers.map((c) => c.z)),
+  };
+  const distances = centers.map((c) => Math.hypot(c.x - anchor.x, c.y - anchor.y, c.z - anchor.z));
+  const tail = percentile95(distances);
+  if (!(tail > 1e-6)) return { fit: list, outliers: [] };
+  const k = Number(factor) > 1 ? Number(factor) : OUTLIER_P95_FACTOR;
+  const limit = tail * k;
+  const isOutlier = distances.map((d) => d > limit);
+  const outliers = list.filter((_, index) => isOutlier[index]);
+  const fit = list.filter((_, index) => !isOutlier[index]);
+  // Kitle kırpma yok: aykırı payı tavanda ya da çekirdek çok küçükse süzgeç kapanır.
+  if (outliers.length === 0 || fit.length < 3) return { fit: list, outliers: [] };
+  const share = outliers.length / list.length;
+  const cap = Number(maxShare) > 0 ? Number(maxShare) : OUTLIER_MAX_SHARE;
+  if (share > cap) return { fit: list, outliers: [] };
+  return { fit, outliers };
 }
 
 /**
@@ -743,9 +825,12 @@ export function contentFraming({
   margin = FIT_MARGIN,
   minDist = FIT_MIN_DISTANCE_M,
   perPart = false,
+  // AYKIRI SÜZGECİ: yalnız istenen yolda (canlı kadraj). Aykırı parça kadraj
+  // dışında kalır, sayısı `outliers` ile çağırana bildirilir.
+  trimOutliers = false,
   plan = null,
 } = {}) {
-  const empty = { fitted: false, center: null, size: null, distance: 0, span: 0, position: null };
+  const empty = { fitted: false, center: null, size: null, distance: 0, span: 0, position: null, outliers: 0 };
   if (!camera || !root) return { ...empty, reason: "kamera/sahne yok" };
   // Billboard ayak izi için SEED yön: plan varsa ilk aday (varsayılan) azimut.
   const planSeed = plan
@@ -758,16 +843,21 @@ export function contentFraming({
     { parts: perPart || !!plan },
   );
   if (box.isEmpty()) return { ...empty, reason: "bu görünümde çizilen katman yok" };
-  const center = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3());
+  // AYKIRI SÜZGECİ: uzak tek parça kadrajı itmesin (yalnız istenen yolda).
+  const candidateBoxes = perPart && parts.length > 0 ? parts : [box];
+  const selection = trimOutliers ? selectFitBoxes(candidateBoxes) : { fit: candidateBoxes, outliers: [] };
+  const fitBoxes = selection.fit;
+  // Kırpma olduysa merkez/ölçü de KADRAJA GİREN kümeden: birleşim kutusu aykırıyı
+  // taşısaydı kamera haritanın değil boşluğun ortasına bakardı.
+  const frameBox = selection.outliers.length > 0 ? unionBoxes(fitBoxes) : box;
+  if (frameBox.isEmpty()) return { ...empty, reason: "içerik sınırı okunamadı" };
+  const center = frameBox.getCenter(new THREE.Vector3());
+  const size = frameBox.getSize(new THREE.Vector3());
   if (!Number.isFinite(center.x) || !Number.isFinite(center.y) || !Number.isFinite(center.z)) {
     return { ...empty, reason: "içerik sınırı okunamadı" };
   }
   const span = Math.max(size.x, size.y, size.z);
   if (!Number.isFinite(span) || span <= 0) return { ...empty, reason: "içerik sınırı okunamadı" };
-  // `perPart` → mesafe ÇİZİLEN PARÇALARIN kendi köşelerinden (birleşim kutusunun
-  // boş köşeleri kadrajı büyütmesin). Aynı formül: `fitDistanceForBoxes`.
-  const fitBoxes = perPart && parts.length > 0 ? parts : [box];
   const planned = plan
     ? planDirectionFor({
       boxes: fitBoxes,
@@ -799,6 +889,11 @@ export function contentFraming({
     span,
     position,
     reason: null,
+    // KADRAJA GİREN kutu (aykırı süzgeci kırptıysa daralmış hâli): "son kadrajın
+    // kutusu" kaydı ve büyüme karşılaştırması bunu okur.
+    fitBox: frameBox,
+    // Kadraj dışında bırakılan parça sayısı (arayüz "kadraj dışı: N" der).
+    outliers: selection.outliers.length,
     direction: planned ? planned.direction : null,
     azimuth: planned ? planned.azimuth : null,
     elevationDeg: planned ? planned.elevationDeg : null,

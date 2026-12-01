@@ -17,8 +17,10 @@ import {
   fitDistanceForBoxes,
   fogRangeForFit,
   frameHybridContent,
+  OUTLIER_P95_FACTOR,
   planDirectionFor,
   projectedFill,
+  selectFitBoxes,
   resetFogRange,
 } from "../viewFit.js";
 import { boxAt as boxOf, boxCornerNdc as cornerNdc } from "./helpers/headlessScene.js";
@@ -697,5 +699,75 @@ describe("viewFit", () => {
       const expected = new THREE.Vector3(VIEW_DIRECTION.x, VIEW_DIRECTION.y, VIEW_DIRECTION.z).normalize();
       expect(dir.distanceTo(expected)).toBeLessThan(1e-6);
     });
+  });
+});
+
+describe("selectFitBoxes (aykırı parça süzgeci — eşik VERİDEN)", () => {
+  const boxesAt = (xs, size = 0.5) => xs.map((x) => boxOf({ x: size, y: size, z: size }, { x, y: 0, z: 0 }));
+
+  it("dar dağılımda hiçbir parça kırpılmaz", () => {
+    const boxes = boxesAt([0, 1, 2, 3, 4, 5]);
+    const sel = selectFitBoxes(boxes);
+    expect(sel.outliers).toHaveLength(0);
+    expect(sel.fit).toHaveLength(boxes.length);
+  });
+
+  it("tek uzak parça ayrılır, çekirdek kadrajda kalır", () => {
+    const xs = [];
+    for (let i = 0; i < 40; i += 1) xs.push(i * 0.2);
+    xs.push(60);
+    const boxes = boxesAt(xs);
+    const sel = selectFitBoxes(boxes);
+    expect(sel.outliers).toHaveLength(1);
+    expect(sel.fit).toHaveLength(xs.length - 1);
+  });
+
+  it("kitle kırpma yok: aykırı payı tavanı aşarsa süzgeç kapanır", () => {
+    const xs = [];
+    for (let i = 0; i < 10; i += 1) xs.push(i * 0.2);
+    xs.push(40, 50, 60);
+    const sel = selectFitBoxes(boxesAt(xs));
+    expect(sel.outliers).toHaveLength(0);
+    expect(sel.fit).toHaveLength(xs.length);
+  });
+
+  it("3'ten az parçada süzgeç kapalı (uydurma aykırı yok)", () => {
+    const boxes = boxesAt([0, 1, 60]);
+    const sel = selectFitBoxes(boxes);
+    expect(sel.outliers).toHaveLength(0);
+    expect(sel.fit).toHaveLength(3);
+  });
+
+  it("eşik ölçülen gerçek en kötü oranın üstünde (sabit uydurma değil)", () => {
+    // Gerçek kayıtlarda max/p95 = 1,87 · 1,76 · 1,79 ölçüldü; eşik bunun
+    // üstünde olmalı ki gerçek saha kırpılmasın.
+    expect(OUTLIER_P95_FACTOR).toBeGreaterThan(1.87);
+  });
+
+  it("contentFraming: aykırı parça mesafeyi şişirmez, sayısı bildirilir", () => {
+    const scene = new THREE.Scene();
+    // Gerçek harita gibi çok parçalı çekirdek: süzgeç payı tavanda kalsın.
+    for (let i = 0; i < 40; i += 1) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial());
+      mesh.position.set(i * 0.1, 0, 0);
+      mesh.userData.votexLayer = "hybrid";
+      scene.add(mesh);
+    }
+    const far = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+    far.position.set(60, 0, 0);
+    far.userData.votexLayer = "hybrid";
+    scene.add(far);
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 5000);
+    const trimmed = contentFraming({
+      camera, root: scene, world: "hybrid", perPart: true, trimOutliers: true, direction: VIEW_DIRECTION,
+    });
+    const untrimmed = contentFraming({
+      camera, root: scene, world: "hybrid", perPart: true, direction: VIEW_DIRECTION,
+    });
+    expect(trimmed.fitted).toBe(true);
+    expect(trimmed.outliers).toBe(1);
+    expect(trimmed.distance).toBeLessThan(untrimmed.distance * 0.5);
+    // Kırpılan parça kadraj kutusunun DIŞINDA (silinmedi, sadece kadraja girmedi).
+    expect(trimmed.fitBox.max.x).toBeLessThan(10);
   });
 });

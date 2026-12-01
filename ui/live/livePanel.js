@@ -196,9 +196,11 @@ import {
   cancelFramingGlide,
   drawSurface,
   emptySurface,
+  offFrameNote,
+  returnToAutoPose,
   reflowSurface,
   refitSurface,
-  refitIfContentGrew,
+  refitIfContentChanged,
   releaseScanUp,
   viewDirectionOf,
 } from "./liveSurface.js";
@@ -799,6 +801,9 @@ const panel = {
   sceneMode: PROBE_VIEW_MODES.PROBE_RADAR,
   // Kilitli hedefin anahtarı: aynı hedefe her turda yeniden uçulmaz.
   radarFocusKey: null,
+  /** Radar kilidinin kurulduğu an (ms) — kilit çözülürken operatör hareketi
+   * bu andan SONRA mıydı diye bakılır. */
+  radarLockAt: 0,
   /**
    * Son hover'ın ait olduğu analiz: yeni analiz yeni gövde nesneleridir —
    * imlecin üstündeki gövde iddiası taşınmaz (imleç/çip/vurgu bırakılır).
@@ -3295,8 +3300,18 @@ function lockRadarFocus() {
   const key = target?.key ?? null;
   // Aynı hedef: kamera yerinde kalır (her 2,5 s'de yeniden uçmak titretir).
   if (key === panel.radarFocusKey) return target;
+  const wasLocked = panel.radarFocusKey != null;
   panel.radarFocusKey = key;
-  if (!target) return null;
+  if (!target) {
+    // KİLİT ÇÖZÜLDÜ (hedef yok): kamera HÂLÂ bizim kilidimizden geliyorsa son
+    // otomatik kadraja YUMUŞAK döner. Operatör kilitten sonra kamerayı elle
+    // oynattıysa dönülmez (onun pozu kazanır) — `returnToAutoPose` da bunu
+    // otomatik pozdayken reddeder.
+    if (wasLocked && !(panel.lastGestureMs > panel.radarLockAt)) {
+      returnToAutoPose({ surface: panel.scene, stage: stage(), invalidate });
+    }
+    return null;
+  }
   // Çapa ÖLÇÜLEN ayak izinden (`focusLiveStructures`): yarıçap uydurulmaz.
   const hit = focusLiveStructures(state.scene, [target.detection]);
   if (!hit) return null;
@@ -3334,6 +3349,7 @@ function lockRadarFocus() {
     target.detection.label || null,
     { heightScale, minDistanceM: minDistanceM ?? undefined },
   );
+  panel.radarLockAt = Date.now();
   return target;
 }
 
@@ -3505,7 +3521,7 @@ function runLiveAnalysisBody({ refit = true } = {}) {
       // kadrajın dışına taşıyorsa ve kamera hâlâ otomatik pozdaysa aynı
       // sözleşme (`liveSurface.refitIfContentGrew`) kadrajı tazeler.
       if (refit) refitSurface({ surface: panel.scene, stage: stage(), invalidate });
-      else refitIfContentGrew({ surface: panel.scene, stage: stage(), invalidate });
+      else refitIfContentChanged({ surface: panel.scene, stage: stage(), invalidate });
     }
   }
   // Analiz imzası: bu sonucun hangi |B| içeriğinden doğduğunu taşır (eş
@@ -4300,6 +4316,8 @@ function draw(points, spec = null) {
   // (operatör kapatabilir; karar `autoRefit`te). Bu tur yumuşak kadraj
   // kurduysa üstüne kurulmaz — uçuş kesilmez, doluluk teşhisi silinmez.
   autoRefitAfterDraw(!!out?.reframed);
+  // AYKIRI SÜZGECİ: bu turda kadraj dışında bırakılan parça sayısı satıra yazılır.
+  renderRefitNote();
 }
 
 // ── kayıt ──
@@ -5159,8 +5177,13 @@ function refitFillPercent() {
 function renderRefitNote() {
   const el = $("live-refit-note");
   if (!el) return;
-  el.textContent = panel.refitNote || "";
-  el.hidden = !panel.refitNote;
+  // KADRAJ DIŞI: aykırı süzgeci bir parçayı dışarıda bırakıyorsa söylenir —
+  // metin TEK kaynaktan (`liveSurface.offFrameNote`), ikinci bir cümle yok.
+  const note = [panel.refitNote, offFrameNote(panel.scene?.offFrameCount)]
+    .filter(Boolean)
+    .join(" · ");
+  el.textContent = note;
+  el.hidden = !note;
 }
 
 /**
@@ -5713,7 +5736,7 @@ export function tickLivePanel() {
     drawStructures();
     // Sekme dönüşü: gövdeler geri kondu — kadraj dışına taşıyorsa tazelenir
     // (aynı sözleşme; otomatik pozdaysa).
-    refitIfContentGrew({ surface: panel.scene, stage: stage(), invalidate });
+    refitIfContentChanged({ surface: panel.scene, stage: stage(), invalidate });
     // Seçim duruyorsa vurgu da geri konur (liste "seçili" derken gövde sönük kalmasın).
     const selected = panel.selectedIndices
       .map((index) => panel.analysis.detections[index])

@@ -4,7 +4,9 @@ import {
   drawSurface,
   emptySurface,
   reflowSurface,
-  refitIfContentGrew,
+  refitIfContentChanged,
+  returnToAutoPose,
+  offFrameNote,
   refitSurface,
   autoPoseHeld,
 } from "../liveSurface.js";
@@ -797,7 +799,7 @@ describe("düşük alan (mavi tarama)", () => {
   });
 });
 
-describe("refitIfContentGrew", () => {
+describe("refitIfContentChanged (iki yönlü kadraj)", () => {
   /** Kadrajdan SONRA eklenen, kutunun dışına taşan gerçek sahne parçası. */
   const addFarBox = (scene, { x = 60, y = 0, z = 0 } = {}) => {
     const mesh = new THREE.Mesh(
@@ -830,12 +832,12 @@ describe("refitIfContentGrew", () => {
     expect(autoPoseHeld(surface, stage)).toBe(true);
     const start = camera.position.clone();
     addFarBox(scene);
-    expect(refitIfContentGrew({ surface, stage })).toBe(true);
+    expect(refitIfContentChanged({ surface, stage })).toBe(true);
     // Uçuş başlar, kamera HENÜZ kıpıramadı (pencere büyümesiyle AYNI yol).
     expect(surface.flight).not.toBeNull();
     expect(camera.position.distanceTo(start)).toBe(0);
     // Uçuş sırasında aynı içerik ikinci kez tazelemez (hedef "bizim poz"dur).
-    expect(refitIfContentGrew({ surface, stage })).toBe(false);
+    expect(refitIfContentChanged({ surface, stage })).toBe(false);
     const t0 = performance.now();
     flushFrames(1, t0 + 60);
     const moved = camera.position.distanceTo(start);
@@ -846,7 +848,7 @@ describe("refitIfContentGrew", () => {
     // Yolun tamamı 60 ms'de alınmaz: uçuş adımlıdır, tek kare sıçraması yok.
     expect(moved).toBeLessThan(total);
     expect(autoPoseHeld(surface, stage)).toBe(true);
-    expect(refitIfContentGrew({ surface, stage })).toBe(false);
+    expect(refitIfContentChanged({ surface, stage })).toBe(false);
   });
 
   it("yalnız DERİNLİK (aşağı) yönünde büyüme de tazeler ve kadraja sığar", () => {
@@ -854,7 +856,7 @@ describe("refitIfContentGrew", () => {
     const start = camera.position.clone();
     // Ölçülen derinlik çubuğu gibi AŞAĞI uzanan içerik: x/z sınırı değişmez.
     const deep = addFarBox(scene, { x: 2, y: -8, z: 2 });
-    expect(refitIfContentGrew({ surface, stage })).toBe(true);
+    expect(refitIfContentChanged({ surface, stage })).toBe(true);
     flushFrames(4, performance.now() + 5000);
     expect(camera.position.distanceTo(start)).toBeGreaterThan(1);
     // Oturmuş kadrajda derinlik kutusunun 8 köşesi de ekranın içinde.
@@ -882,7 +884,116 @@ describe("refitIfContentGrew", () => {
     camera.lookAt(controls.target);
     const before = camera.position.clone();
     addFarBox(scene);
-    expect(refitIfContentGrew({ surface, stage })).toBe(false);
+    expect(refitIfContentChanged({ surface, stage })).toBe(false);
     expect(camera.position.distanceTo(before)).toBe(0);
+  });
+
+  it("içerik KÜÇÜLÜNCE yumuşak geri yaklaşır; salınım yok", () => {
+    const { stage, surface, scene, camera, controls } = framedStage();
+    // Kadrajın dışına taşan ama AYKIRI OLMAYAN parça: kamera geri çekilsin.
+    const wide = addFarBox(scene, { x: 12 });
+    expect(refitIfContentChanged({ surface, stage })).toBe(true);
+    flushFrames(4, performance.now() + 5000);
+    const wideDist = camera.position.distanceTo(controls.target);
+    // Parça silindi: kutu BELİRGİN küçüldü → geri yaklaşma (aynı yumuşak yol).
+    wide.removeFromParent();
+    expect(refitIfContentChanged({ surface, stage })).toBe(true);
+    expect(surface.flight).not.toBeNull();
+    flushFrames(4, performance.now() + 5000);
+    const backDist = camera.position.distanceTo(controls.target);
+    expect(backDist).toBeLessThan(wideDist);
+    // HİSTEREZİS: tazelenen kutu kaydedildi → aynı içerik ikinci kez uçurmaz.
+    expect(refitIfContentChanged({ surface, stage })).toBe(false);
+  });
+
+  it("elle oynatılmış pozda KÜÇÜLME de büyüme de kameraya dokunmaz", () => {
+    const { stage, surface, scene, camera, controls } = framedStage();
+    camera.position.x += 6;
+    controls.target.set(2, 0, 1);
+    camera.lookAt(controls.target);
+    const before = camera.position.clone();
+    // Küçülme: parça ekleyip siliyoruz (kutu değişir) — yine de dokunulmaz.
+    const wide = addFarBox(scene, { x: 12 });
+    expect(refitIfContentChanged({ surface, stage })).toBe(false);
+    wide.removeFromParent();
+    expect(refitIfContentChanged({ surface, stage })).toBe(false);
+    expect(camera.position.distanceTo(before)).toBe(0);
+  });
+
+  it("uçuş sırasında operatör `start` olayı uçuşu ANINDA iptal eder, kamera kalır", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const handlers = {};
+    controls.addEventListener = (type, fn) => {
+      (handlers[type] = handlers[type] || []).push(fn);
+    };
+    controls.removeEventListener = (type, fn) => {
+      handlers[type] = (handlers[type] || []).filter((entry) => entry !== fn);
+    };
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(4, 0), point(0, 4), point(4, 4)], frame: { widthM: 7, lengthM: 7 } });
+    flushFrames(4, performance.now() + 5000);
+    // İkinci kadraj uzaklaşır → YUMUŞAK uçuş (anında değil).
+    drawSurface({ surface, stage, points: [point(0, 0), point(12, 0), point(0, 12), point(12, 12)], frame: { widthM: 18, lengthM: 18 } });
+    expect(surface.flight).not.toBeNull();
+    // Programatik yazım `start` YAYMAZ: kanca duruyor, uçuş ayakta.
+    expect((handlers.start || []).length).toBe(1);
+    const parked = camera.position.clone();
+    for (const fn of [...(handlers.start || [])]) fn({ type: "start" });
+    expect(surface.flight).toBeNull();
+    // Kamera iptal ANINDA kaldığı yerde: sonraki kareler onu taşımaz.
+    const atCancel = camera.position.clone();
+    flushFrames(4, performance.now() + 5000);
+    expect(surface.flight).toBeNull();
+    expect(camera.position.distanceTo(atCancel)).toBe(0);
+    // Dinleyici söküldü (iptal edilen uçuşun kancası kalmaz).
+    expect((handlers.start || []).length).toBe(0);
+    expect(parked.distanceTo(atCancel)).toBeLessThan(0.5);
+  });
+
+  it("returnToAutoPose: kilitten sonra otomatik poza uçar, zaten otomatik pozda false", () => {
+    const { stage, surface, camera } = framedStage();
+    expect(returnToAutoPose({ surface, stage })).toBe(false);
+    const auto = surface.autoPose.position.clone();
+    camera.position.set(auto.x + 5, auto.y + 2, auto.z + 5);
+    camera.lookAt(stage.controls.target);
+    expect(returnToAutoPose({ surface, stage })).toBe(true);
+    expect(surface.flight).not.toBeNull();
+    flushFrames(4, performance.now() + 5000);
+    expect(camera.position.distanceTo(auto)).toBeLessThan(0.2);
+  });
+
+  it("aykırı süzgeci: tek uzak parça kadrajı itmez, \"kadraj dışı: 1\" der", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({ surface, stage, points: [point(0, 0), point(4, 0), point(0, 4), point(4, 4)], frame: { widthM: 7, lengthM: 7 } });
+    flushFrames(4, performance.now() + 5000);
+    // Gerçek harita gibi DAR bir küme (24 parça) — aykırı payı tavanda kalır.
+    for (let i = 0; i < 24; i += 1) {
+      addFarBox(scene, { x: (i % 5) * 0.4, z: Math.floor(i / 5) * 0.4 });
+    }
+    refitIfContentChanged({ surface, stage });
+    flushFrames(4, performance.now() + 5000);
+    const near = camera.position.distanceTo(controls.target);
+    const stray = addFarBox(scene, { x: 60 });
+    // Kutu büyümedi → tazeleme yok; aykırı parça kadraj DIŞINDA kalır.
+    expect(refitIfContentChanged({ surface, stage })).toBe(false);
+    expect(surface.offFrameCount).toBe(1);
+    expect(offFrameNote(surface.offFrameCount)).toBe("kadraj dışı: 1");
+    expect(camera.position.distanceTo(controls.target)).toBeCloseTo(near, 5);
+    stray.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+    const ndc = new THREE.Vector3(60, 0, 0).project(camera);
+    expect(Math.abs(ndc.x) > 1 || Math.abs(ndc.y) > 1).toBe(true);
+  });
+});
+
+describe("offFrameNote", () => {
+  it("yalnız pozitif sayıda satır yazar", () => {
+    expect(offFrameNote(1)).toBe("kadraj dışı: 1");
+    expect(offFrameNote(0)).toBe("");
+    expect(offFrameNote(null)).toBe("");
+    expect(offFrameNote(undefined)).toBe("");
   });
 });

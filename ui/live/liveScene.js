@@ -1802,6 +1802,9 @@ export function liveFraming(scene, camera, direction = null, { pinnedAzimuth = n
     // 1,1 m altındaki işaret direği yüksekliği) kadrajı gereksiz büyütüyordu.
     // Parça köşeleriyle fit, haritayı ekrana oturtur (ölçüm: 0.4.398).
     perPart: true,
+    // AYKIRI SÜZGECİ: tek bir uzak/hatalı parça tüm haritayı küçültmesin
+    // (kadraj dışında kalır, `framing.outliers` ile bildirilir).
+    trimOutliers: true,
     direction: direction || VIEW_DIRECTION,
     // Operatörün yönü varsa plan YOK (onun açısı ezilmez).
     plan: direction ? null : { ...LIVE_PLAN, pinnedAzimuth },

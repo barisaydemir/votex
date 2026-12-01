@@ -30,7 +30,7 @@
  *    isteğidir: ANİNDE kurar.
  *  - SONRADAN çizilen içerik (tespit gövdeleri, sonda, ölçülen derinlik) pencereyi
  *    büyütmez: kadraj kurulduğu andaki içerik kutusu saklanır ve yeni kutu onu
- *    aşarsa `refitIfContentGrew` AYNI uçuş yoluyla tazeler (operatörün elle
+ *    aşarsa `refitIfContentChanged` AYNI uçuş yoluyla tazeler (operatörün elle
  *    oynattığı kamera korunur). YENİ bir sahne çizim yolu eklerken bu kuralı
  *    çağır — yoksa sonradan çizilen parça kadraj dışında kalır.
  *  - Sahne yoksa (görüntüleyici kurulmamış) kutu yine yazılır, çizim atlanır:
@@ -71,6 +71,14 @@ const FRAMING_GLIDE_EPS_M = 0.01;
  * kayan nokta gürültüsünü eler (ölçülen taşma 0,05 m'nin kat kat üstünde).
  */
 const CONTENT_GROWTH_EPS_M = 0.05;
+/**
+ * KÜÇÜLME eşiği: kadraj kutusunun köşegeni bu orandan fazla küçüldüyse kamera
+ * geri yaklaşır. ÖLÇÜLDÜ: gerçek kayıtlarda tüm tespitler silinince kutu yalnız
+ * %1,6 küçülüyor (yüzey baskın) — bu tur gürültüsüdür, kamera kıpırdamamalı;
+ * materyal küçülme (ölçülen ~%20+) eşiğin çok üstünde. Aradaki pay salınımı
+ * engeller: tazeleme kutuyu kaydettiği için aynı küçülme ikinci kez tetiklenmez.
+ */
+const CONTENT_SHRINK_RATIO = 0.08;
 /**
  * "Kamera hâlâ OTOMATİK pozda" payı (m): kadrajı biz kurduysak kamera hedef
  * pozdan bu kadar uzak kalabilir (uçuş sonu yuvarlaması). Operatör kamerayı
@@ -144,6 +152,8 @@ export function emptySurface() {
     stats: null,
     framed: false,
     framedFrame: null,
+    // Son kadrajda AYKIRI diye dışarıda bırakılan parça sayısı (arayüz söyler).
+    offFrameCount: 0,
     flight: null,
     // Son kadrajda sabit yön kullanılamadıysa / hedef doluluk tutturulamadıysa
     // ÖLÇÜLEN sebep (satır yazar).
@@ -181,6 +191,7 @@ export function reflowSurface(surface) {
   // Kadraj pozu ve kutusu eski sahneye aitti: büyüme kararı yeniden kurulur.
   surface.framedContentBox = null;
   surface.autoPose = null;
+  surface.offFrameCount = 0;
   // Yeni kadraj kurulacak: eski "sabit yön kullanılamadı / hedef tutmadı"
   // sebepleri taşınmaz.
   surface.pinSkipped = null;
@@ -201,6 +212,8 @@ export function reflowSurface(surface) {
  */
 export function cancelFramingGlide(surface) {
   if (!surface || !surface.flight) return false;
+  // Operatör dinleyicisi de sökülür: iptal edilen uçuşun `start` kancası kalmasın.
+  surface.flight.detach?.();
   surface.flight = null;
   return true;
 }
@@ -237,6 +250,17 @@ export function startFramingGlide(surface, framing, { stage = null, invalidate =
     },
   };
   surface.flight = flight;
+  // OPERATÖR DOKUNUŞU UÇUŞU ANINDA İPTAL EDER: `start` olayını yalnız operatör
+  // girdisi üretir — bizim yazdığımız poz (`position.copy`/`target.copy` +
+  // `controls.update()`) bu olayı YAYMAZ. Kamera o anda kaldığı yerde kalır.
+  const onStart = () => {
+    if (surface.flight !== flight) return;
+    surface.flight = null;
+    detach();
+  };
+  const detach = () => controls?.removeEventListener?.("start", onStart);
+  flight.detach = detach;
+  if (typeof controls?.addEventListener === "function") controls.addEventListener("start", onStart);
   const step = (now) => {
     if (surface.flight !== flight) return; // iptal edildi (temizlik / 🎯 / yeniden hedef)
     const raw = (Number(now) - flight.startedAt) / FRAMING_GLIDE_MS;
@@ -250,6 +274,7 @@ export function startFramingGlide(surface, framing, { stage = null, invalidate =
     const settled = u >= 1 || camera.position.distanceTo(flight.to.position) <= FRAMING_GLIDE_EPS_M;
     if (settled) {
       surface.flight = null;
+      detach();
       return;
     }
     globalThis.requestAnimationFrame(step);
@@ -574,6 +599,7 @@ function applyFraming(surface, stage, framing, { glide = false, invalidate = nul
     surface.framedFrame = surface.frame
       ? { widthM: surface.frame.widthM, lengthM: surface.frame.lengthM }
       : null;
+    surface.offFrameCount = Number(framing.outliers) || 0;
   }
   return fitted;
 }
@@ -587,7 +613,7 @@ function applyFraming(surface, stage, framing, { glide = false, invalidate = nul
  * @param {{surface:object|null, stage?:object|null, invalidate?:Function|null,
  *   viewAngle?:string|null}} [input] — `viewAngle` verilirse yükseliş o ön
  *   ayardan gelir (yatay yön korunur); verilmezse operatörün yönü AYNEN kalır.
- *   Bu yol ANINDIR (🎯 operatör isteği); içerik büyümesi `refitIfContentGrew`te.
+ *   Bu yol ANINDIR (🎯 operatör isteği); içerik büyümesi `refitIfContentChanged`te.
  * @returns {boolean} kadraj kuruldu mu
  */
 export function refitSurface({
@@ -655,13 +681,18 @@ export function releaseScanUp({ surface, stage = null, invalidate = null } = {})
  * KADRAJIN İÇERİK KUTUSU + KURULAN POZ — büyüme kararının tek kaydı.
  *
  * Kadraj kurulduğu anda çizilen içeriğin sınır kutusu ve kameranın hedef pozu
- * saklanır. Sonradan çizilen parça kutuyu aşarsa `refitIfContentGrew` aynı
+ * saklanır. Sonradan çizilen parça kutuyu aşarsa `refitIfContentChanged` aynı
  * yoldan (`refitSurface`) tazeler; kamera otomatik pozdan çıktıysa dokunmaz.
  */
 function rememberFramedPose(surface, scene, stage, framing) {
   if (!surface || !scene || !framing?.fitted || !framing.position) return;
+  // KADRAJA GİREN kutu doğrudan kadrajdan (aykırı süzgeci kırptıysa daralmış
+  // hâliyle); sahneyi ikinci kez taramak gerekmez.
   const direction = viewDirectionOf(stage?.camera, stage?.controls);
-  const box = contentBoxForWorld(scene, WORLD_HYBRID, direction);
+  const measured = framing.fitBox && typeof framing.fitBox.isEmpty === "function"
+    ? framing.fitBox
+    : contentBoxForWorld(scene, WORLD_HYBRID, direction);
+  const box = typeof measured.clone === "function" ? measured.clone() : measured;
   surface.framedContentBox = box.isEmpty() ? null : box;
   surface.autoPose = {
     position: framing.position.clone(),
@@ -693,34 +724,101 @@ export function autoPoseHeld(surface, stage, epsM = AUTO_POSE_EPS_M) {
 }
 
 /**
- * İÇERİK BÜYÜDÜYSE KADRAJI TAZELE (aynı sözleşme: içerik sınır kutusu).
+ * İÇERİK DEĞİŞTİYSE KADRAJI TAZELE — İKİ YÖNLÜ sözleşme.
  *
- * Neden gerekli: pencere büyümesi kadrajı tazeliyordu ama SONRADAN çizilen
- * parçalar (tespit gövdeleri, sonda konisi, ölçülen derinlik) pencereyi
- * büyütmez — otomatik analiz (`refit:false`) kameraya dokunmadığı için bu
- * parçalar kadrajın dışında kalabiliyordu.
+ * Büyüme: yeni kadraj kutusu son kadrajın kutusunu `toleranceM`'den fazla
+ * aşıyorsa. Küçülme: kutunun köşegeni `shrinkRatio`'dan fazla azaldıysa
+ * (tespitler silindi · radar kilidi çözüldü) — kamera uzakta kalmasın.
  *
  * Kurallar:
- *  - yeni içerik kutusu son kadrajın kutusunu `toleranceM`'den fazla aşıyorsa,
- *  - VE kamera hâlâ OTOMATİK pozda ise (`autoPoseHeld`) tazelenir;
- *  - operatör kamerayı oynattıysa dokunulmaz (onun çerçevesi kazanır);
- *  - tazeleme pencere büyümesiyle AYNI yoldan YUMUŞAK uçurulur
- *    (`applyFraming` + `glide`): kamera tek karede zıplamaz, 520 ms'de oturur.
- *    Yön korunur (plan yeniden koşmaz) — 🎯/açı yolu ANİNDA kalır.
+ *  - kamera HÂLÂ otomatik pozda ise (`autoPoseHeld`) tazelenir; operatörün elle
+ *    oynattığı kamera korunur,
+ *  - tazeleme pencere büyümesiyle AYNI yoldan YUMUŞAK uçurulur (`glide`),
+ *  - aykırı süzgeci kırptıysa kutuda o parça YOK: tek uzak parça ne büyüme ne
+ *    tazeleme salınımı doğurur (arayüz "kadraj dışı: N" der).
  *
  * @returns {boolean} kadraj tazelendi mi
  */
-export function refitIfContentGrew({
-  surface, stage = null, invalidate = null, toleranceM = CONTENT_GROWTH_EPS_M,
+export function refitIfContentChanged({
+  surface, stage = null, invalidate = null,
+  toleranceM = CONTENT_GROWTH_EPS_M, shrinkRatio = CONTENT_SHRINK_RATIO,
 } = {}) {
   const scene = stage?.scene;
   if (!surface || !scene) return false;
   const direction = viewDirectionOf(stage.camera, stage.controls);
-  const box = contentBoxForWorld(scene, WORLD_HYBRID, direction);
-  if (!boxExtendsOutside(box, surface.framedContentBox, toleranceM)) return false;
-  if (!autoPoseHeld(surface, stage)) return false;
+  // KARAR KADRAJIN KENDİ ÖLÇÜMÜNDEN (aykırı süzgeci dahil): büyüme ve küçülme
+  // aynı kutuya bakılarak karşılaştırılır — ikinci bir ölçüm yolu yok.
   const framing = liveFraming(scene, stage.camera, direction);
+  if (!framing?.fitted || !framing.fitBox) return false;
+  // AYKIRI SAYISI her ölçümde tazelenir: kadraj kıpırdamasa da arayüz "kadraj
+  // dışı: N" diyebilmeli.
+  surface.offFrameCount = Number(framing.outliers) || 0;
+  const grew = boxExtendsOutside(framing.fitBox, surface.framedContentBox, toleranceM);
+  if (!grew && !boxShrank(surface.framedContentBox, framing.fitBox, shrinkRatio)) return false;
+  if (!autoPoseHeld(surface, stage)) return false;
   if (!applyFraming(surface, stage, framing, { glide: true, invalidate })) return false;
   invalidate?.();
   return true;
+}
+
+/** Kutu köşegeni (m) — `Box3.getSize` kullanmadan (saf). */
+function boxDiagonalM(box) {
+  if (!box || typeof box.isEmpty !== "function" || box.isEmpty()) return 0;
+  const dx = Number(box.max.x) - Number(box.min.x);
+  const dy = Number(box.max.y) - Number(box.min.y);
+  const dz = Number(box.max.z) - Number(box.min.z);
+  return Math.hypot(dx, dy, dz);
+}
+
+/** Yeni kutu eskisinden `ratio`'dan fazla KÜÇÜLDÜ mü? (geçersiz oran → varsayılan) */
+function boxShrank(before, after, ratio = CONTENT_SHRINK_RATIO) {
+  const raw = Number(ratio);
+  const cut = Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : CONTENT_SHRINK_RATIO;
+  const was = boxDiagonalM(before);
+  const now = boxDiagonalM(after);
+  return was > 0 && now > 0 && now < was * (1 - cut);
+}
+
+/**
+ * AYKIRI PARÇA SATIRI: kadraj dışında bırakılan parça sayısı (TEK metin).
+ * 0/geçersiz → boş dize ("0 kadraj dışı" gürültüdür, satır yazılmaz).
+ */
+export function offFrameNote(count) {
+  const n = Math.round(Number(count));
+  return Number.isFinite(n) && n > 0 ? `kadraj dışı: ${n}` : "";
+}
+
+/**
+ * OTOMATİK POZA DÖN — radar hedef kilidi ÇÖZÜLDÜĞÜNDE.
+ *
+ * Kilit kamerayı hedefe uçurur; hedef kaybolunca kamera orada kalırsa harita
+ * yakın plana sıkışır. Son otomatik kadraj AYNI kuralla (`liveFraming`) ve
+ * AYNI uçuşla yeniden kurulur. Zaten otomatik pozdayken `false` döner;
+ * operatörün elle oynattığı kamera bu fonksiyonun sorumluluğu değil — çağıran
+ * (panel) kilitten beri operatör hareketi olup olmadığını doğrular.
+ *
+ * @returns {boolean} dönüş uçuşu başladı mı
+ */
+export function returnToAutoPose({ surface, stage = null, invalidate = null } = {}) {
+  const scene = stage?.scene;
+  if (!surface || !scene || !surface.autoPose?.position) return false;
+  if (autoPoseHeld(surface, stage)) return false;
+  const framing = liveFraming(scene, stage.camera, viewDirectionOf(stage.camera, stage.controls));
+  if (!framing?.fitted) return false;
+  // AYKIRI SAYISI dönüşte de tazelenir (arayüz aynı satırı okur).
+  surface.offFrameCount = Number(framing.outliers) || 0;
+  // DÖNÜŞ POZU = son otomatik kadrajın KAYDEDİLMİŞ pozu. `liveFraming` yeniden
+  // hesaplanan YÖNÜ verir; kilit sırasında kamera dönmüşse o yön otomatik poz
+  // değildir. Hedef/mesafe taze ölçümden, poz kayıttan.
+  const pose = {
+    ...framing,
+    position: surface.autoPose.position.clone(),
+    center: surface.autoPose.target ? surface.autoPose.target.clone() : framing.center,
+  };
+  if (startFramingGlide(surface, pose, { stage, invalidate })) {
+    invalidate?.();
+    return true;
+  }
+  // rAF yoksa (arka plan sekmesi/test) aynı poz ANINDA kurulur — uydurma yok.
+  return applyFraming(surface, stage, pose, { invalidate });
 }

@@ -413,3 +413,129 @@ sadeleştirme kadrajı değiştirmedi.
   algısı gözle doğrulanmadı.
 - Derinlik testi sentetik bir kutu ile kuruldu (üretim derinlik çubuğu HUD'dur);
   amaç kuralı (3B kutu + parça fiti) kilitlemek, nesne ölçümü değil.
+
+# Kadraj sözleşmesi İKİ YÖNLÜ (0.4.734)
+
+Talep: tek bir uzak/hatalı parça tüm haritayı küçültmesin; içerik küçülünce ya
+da radar kilidi çözülünce kamera **otomatik pozdayken** yumuşak geri yaklaşsın;
+operatörün 520 ms'lik uçuşu bir dokunuşla **anında** iptal olsun.
+
+## Yöntem
+
+Opt-in sonda `scripts/liveContentFramingProbe.test.js` → `framingContract`:
+3 gerçek kayıt (`%APPDATA%\Votex\recordings`), üretim zinciri
+`analyzeRecording` → `updateLiveScene` → `liveFraming` → `refitSurface`;
+ölçümler kamera mesafesi, NDC köşe kırpması, tur başına tazeleme (salınım) ve
+"kadraj dışı" sayısı. Komut:
+
+```
+VOTEX_LIVE_CONTENT_AUDIT=1 VOTEX_LIVE_CONTENT_LIMIT=3 npx vitest run scripts/liveContentFramingProbe.test.js
+```
+
+## Öncesi (0.4.733) — sözleşme TEK YÖNLÜYDÜ
+
+Sahneye kadrajdan 60 m uzağa **tek** 1 m'lik parça eklendi:
+
+| kayıt | tespit | taban | +60 m aykırı | hareket | aykırı kadrajda | taban içeride |
+| --- | ---: | ---: | ---: | ---: | :---: | :---: |
+| cihaz-ble-…-125602-454 | 60 | 52,428 m | **95,849 m** | **+48,994 m** | 8/8 | 3 272/3 272 |
+| cihaz-ble-…-124014-152 | 167 | 52,142 m | **95,305 m** | **+48,704 m** | 8/8 | 8 296/8 296 |
+| cihaz-ble-…-120326-231 | 317 | 52,405 m | **95,590 m** | **+48,784 m** | 8/8 | 15 024/15 024 |
+
+Harita yarıya küçülüyor, aykırı parça **kadrajın içine** alınıyor, arayüzde
+"kadraj dışı" satırı yok (`offFrame: null`). Tespitler silinince
+(`shrank: false`) kamera 95,8 / 95,3 / 95,6 m'de **kalıyor** (hareket 0,000):
+içerik küçülmesi hiç geri alınmıyordu. Radar kilidi çözülünce dönüş kuralı da
+yoktu (`returnToAutoPose` yok).
+
+## Eşik neden 2,5 × p95 (veriden)
+
+Parça dağılımı (gerçek kayıtlar, aykırı EKLENMEDEN):
+
+| kayıt | parça | p95 (m) | max (m) | **max/p95** |
+| --- | ---: | ---: | ---: | ---: |
+| …-125602-454 | 408 | 16,19 | 30,27 | **1,87** |
+| …-124014-152 | 1 036 | 19,11 | 33,57 | **1,76** |
+| …-120326-231 | 1 877 | 16,40 | 29,26 | **1,79** |
+
+Seçilen eşik **2,5** en kötü gerçek oranın %34 üstünde → gerçek geniş saha
+kırpılmıyor (sonda: `baseInside` her kayıtta %100, süzgeç gerçek kayıtlarda
+0 parça kırptı). 60 m'lik sentetik aykırı oranı ~3,3–3,7'ye çıkar → yakalanır.
+
+- **Ankraj medyan merkez:** birleşim kutusunun merkezi 60 m'lik parçayla
+  28 m'ye kayıp aykırıyı gizledi (ilk uygulamada ölçüldü: `outliers: 0`).
+  Medyan ankraj kaymaz.
+- **Pay tavanı %5:** aynı anda parçaların %5'inden fazlası kırpılmaz; veri
+  bozulursa süzgeç kapanır, "kitlesel kırpma" olmaz.
+- **Tekilleştirme:** `contentPartsForWorld` katman etiketi hem grupta hem
+  çocukta olduğunda aynı yaprağı iki kez topluyordu (tek aykırı = 2 parça,
+  parts 811→408). Aynı yaprak artık bir kez sayılıyor; "kadraj dışı: 1" doğru.
+
+## Sonrası (0.4.734)
+
+Aynı sonda, aynı 3 kayıt:
+
+| kayıt | taban | aykırı ile | hareket | aykırı kadrajda | "kadraj dışı" | salınım |
+| --- | ---: | ---: | ---: | :---: | :---: | ---: |
+| …-125602-454 | 52,428 m | **52,428 m** | **0,000 m** | 0/8 | **1** | 0 |
+| …-124014-152 | 52,142 m | **52,142 m** | **0,000 m** | 0/8 | **1** | 0 |
+| …-120326-231 | 52,405 m | **52,405 m** | **0,000 m** | 0/8 | **1** | 0 |
+
+Taban içerik yine %100 kadrajda (`3 272/3 272 · 8 296/8 296 · 15 024/15 024`).
+
+**Materyal küçülme** (aykırı olmayan 25 m parça eklenip silinir):
+62,366 → 52,428 m (**−9,938 m**), 61,823 → 52,142 (**−9,681 m**),
+62,107 → 52,405 (**−9,702 m**); sonraki 5 turda tazeleme **0** (histerezis:
+kutu kaydedildiği için salınım yok).
+
+**Operatör elle oynattıysa:** büyüme de küçülme de `false`, kamera hareketi
+**0,000 m** (üç kayıtta).
+
+**Radar kilidi çözülünce:** kilitli poz otomatik pozdan 33,605 / 48,036 /
+37,438 m uzaktaydı; `returnToAutoPose` sonrası **0,000 m** (üç kayıtta,
+`applied: true`). Kilit yokken (operatör pozu 6,000 m uzakta) aynı dönüş
+6,000 → **0,000 m**.
+
+**Gerçek tespitler silinince:** kutu yalnız %1,6 küçülüyor (52,428 → 51,579 m;
+yüzey baskın) — "belirgin küçülme" eşiğinin (8) altında, kamera kıpırdamıyor
+(0,000 m). Görünür dönüş, kutu gerçekten küçüldüğünde (materyal test) ve radar
+kilidi çözüldüğünde oluyor.
+
+## Uygulama
+
+- `ui/hybrid/viewFit.js`: `selectFitBoxes` (p95 × 2,5 · medyan ankraj · %5
+  tavan), `contentFraming({ trimOutliers })` → `fitBox` + `outliers`,
+  `contentPartsForWorld` tekilleştirme.
+- `ui/live/liveScene.js`: `liveFraming` süzgeci açar.
+- `ui/live/liveSurface.js`: `refitIfContentChanged` (büyüme 5 cm · küçülme
+  %8 köşegen), `returnToAutoPose` (kayıtlı otomatik poz), `offFrameCount`,
+  `offFrameNote`, `startFramingGlide` → `controls "start"` iptali (dinleyici
+  sökülür; bizim programatik yazımız olay yaymaz).
+- `ui/live/livePanel.js`: yeni API adları, kilit çözülünce dönüş (kilitten
+  sonra operatör hareketi varsa dönmez), "kadraj dışı: N" satırı
+  (`live-refit-note`).
+
+## Testler
+
+- `ui/live/__tests__/liveSurface.test.js` **45** (yeni: küçülme + histerezis,
+  elle poz koruması, `start` iptali + kamera kalır + dinleyici sökülür,
+  `returnToAutoPose`, aykırı süzgeç + "kadraj dışı: 1", `offFrameNote`).
+- `ui/hybrid/__tests__/viewFit.test.js` **49** (yeni: `selectFitBoxes` dar
+  dağılım / tek aykırı / kitle kırpma / <3 parça / eşik ölçümün üstünde;
+  `contentFraming` kırpma mesafeyi şişirmez).
+- Tam paket **442 dosya / 5 421 test geçti**, 63 atlandı; `npm run build` ✓;
+  `git diff --check` temiz.
+
+## Kalan riskler
+
+- Eşik p95'e dayalı: bir sahnede parçaların %5'inden fazlası gerçekten
+  dağınıksa süzgeç kapanır (eski, geniş kadraj) — bilinçli güvenlik tavanı.
+- 20'den az parçalı sahne: tek uzak parça payı %5 tavanını aşabilir → kırpılmaz
+  (testler 40 parçalı çekirdekle kuruldu; gerçek kayıtlar 408+ parça).
+- Küçülme eşiği %8: gerçek tespit silinmesi (%1,6) bilinçli olarak kamera
+  oynatmaz; "belirgin küçülme" tanımı bu.
+- Panel bağlantısı (kilit çözülünce dönüş, "kadraj dışı" satırı) üretim
+  fonksiyonları + sonda ile doğrulandı; **gerçek tarayıcıda gözle bakılmadı**.
+- `start` iptali testte sahte `controls` ile; gerçek OrbitControls programatik
+  `position/target` yazımında `start` yaymaz (three davranışı) — varsayım
+  testle ve üretim kodunun yalnız `controls.update()` çağırmasıyla sınırlı.
