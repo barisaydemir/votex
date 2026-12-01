@@ -249,3 +249,56 @@ Kilit, kamerayı seçilen hedefe daralttığı için sahnedeki diğer gövdeleri
 - Bu turda **yeni sürüm çıkarılmadı**; 0.4.736 geçerli. Çalışma ağacı temiz (`git status --short` boş).
 - Sondanın kırmızı olduğu 87 dosyanın **hiçbiri** kadraj davranışı hatası değil: 1-5 sınıfları sonda beklentilerinin ürün sözleşmesinden sapması (fitExclude süs çizgisi, aykırı süzgeci, kilit daralması, hücresiz kayıtlar).
 - Sondanın tüm arşivde yeşile çekilmesi istenirse beklentilerin sözleşmeye hizalanması gerekir (`fitExclude` kategorilerini kadraj dışı say · `grew` beklentisini "kutu gerçekten büyüdüyse" koşuluna bağla · hücresiz kayıtta test-1'i atla · kilit kipinde tüm-içerik beklentisini kaldır). Bu bir ölçüm-tanımı değişikliğidir, ayrı karar.
+
+## Tur 2 — kalan tekrar/ölü yol taraması (0.4.737)
+
+Ölçüm yeniden yapılmadı; bu tur yalnız `git diff v0.4.735..HEAD` (viewFit · liveSurface · sonda) artıkları, panelin kadraj çağrı noktaları ve export kullanım taraması üzerinedir.
+
+### Uygulandı (davranışı kanıtlı, testli)
+
+**(i) `planDirectionFor` — birebir kopya dönüş bloğu tek koşula indirildi.** Sadeleştirme, sabit yükseliş + pin için bir erken dönüş eklemişti; bu blok hemen altındaki `pinnedScan?.reached` dönüşünün **alan alan aynısıydı** (tek fark `fixedElevation` sabiti). İki dal tek koşulda birleşti:
+
+```js
+if (pinnedScan && (fixedElevation || pinnedScan.reached)) {
+  return { ...pinnedScan, pinned: true, fixedElevation, pinSkipped: null, targetFill: target, reason: null };
+}
+```
+
+Koşullar ayrık-or birleşimidir (`fixedElevation && p` ∨ `p && p.reached` = `p && (fixedElevation || p.reached)`), yani dönüş kürnesi birebir aynı; `fixedElevation` zaten boolean (`Number.isFinite` sonucu), dize/dize dönüşümü yok. Kapsam testi hazır: `viewFit.test.js` "SABİT YÜKSELİŞ…" (`plan: { elevationDeg: 22, pinnedAzimuth }` → `planPinned:true`, `planPin:null`, `azimuth`=pin).
+
+**Kanıt (test):** hedefli 5 dosya **285/285** (viewFit · liveSurface · liveScene · liveStream · livePanel). **Kanıt (ölçüm):** aynı sonda, temsili 4 kayıtta sayılar bu rapordaki satırlarla **birebir aynı**:
+
+| kayıt | ızgara | prob-radar | refit @1,413 | kilit | not |
+|---|---|---|---|---|---|
+| 20261021-145804-380 | 1048/1048 | 1124/1128 | 1048/1048 | — | frameOutline 4/8 |
+| 20261130-125602-454 | 3272/3272 | 3352/3352 | 3272/3272 | 3352/3352 | — |
+| 20261024-152710-967 | — | — | refit yok · 48/48 | — | 60 m aykırı süzüldü |
+| 20261024-152847-251 | — | — | 2832/2832 | — | @1.8 deviceMark 0/24 · 2808/2832 |
+
+### Reddedildi (spekülatif / kapsam dışı)
+
+- **`liveSurface.drawSurface` içindeki `directionForViewAngle(...) || null`**: fonksiyon yalnız `null` ya da nesne döndürüyor; `|| null` fazlalık ama ölçülebilir etkisi yok — kozmetik, dokunulmadı.
+- **`fitDistanceForBox` içinde `fitFloorM` iki kez okunuyor** (biri boş kutu erken dönüşü için): sarmalayıcı delegasyonu bozmadan tekilleştirilemez; kazanç sıfır.
+- **`viewFit`'in dışarıdan hiç okunmayan export'ları** (`OUTLIER_P95_FACTOR`, `OUTLIER_MAX_SHARE`, `PLAN_ELEVATION_STEP_DEG`, `PLAN_MAX_ELEVATION_DEG`, `FOG_BAND_MIN_M`): sadeleştirmeden ÖNCE de böyleydi; sözleşme sabiti olarak belgeli ve bu rapor sayıları bunlara dayanıyor — silmek kanıtı zayıflatır.
+- **`contentFraming` JSDoc'unda eksik alanlar** (`fitBox`, `outliers`, `planFixedElevation`): dokümantasyon boşluğu, davranış değil.
+
+### Artık kalmadığı doğrulananlar
+
+- `planFill` alanı: tüketici **0** (yalnız `planFillShort` okunuyor) — silme tamamlanmış.
+- `liveSurfaceApi` sonda yedeği: **0** eşleşme; sonda doğrudan `refitIfContentChanged`/`returnToAutoPose` çağırıyor.
+- Sondaki `selectFitBoxes` import'u: kalkmış, kullanımı da yok.
+
+### Test paketi (bu tur)
+
+| adım | sonuç |
+|---|---|
+| `npm run test:js` (tam paket) | **442 dosya / 5423 test geçti · 63 atlandı** — art arda **3/3 yeşil** |
+| `npm run build` | ✅ (7,5 s) |
+| `git diff --check` | ✅ |
+| `cargo check` | koşulmadı — Rust kaynağı bu turda değişmedi (ship derlemesi zaten `votex 0.4.737`yi derledi) |
+
+**Test hijyeni düzeltmesi**: `setupPrune.test.js` temizliği Windows'ta `ENOTEMPTY` yarışına düşüyordu (geride boş `votex-prune-*` klasörleri kalıyordu, `%TEMP%`te 7 tane bulundu). `rmSync` artık Node'un kendi yeniden denemesiyle (`maxRetries: 5, retryDelay: 50`) çağrılıyor; iddialar değişmedi. İlk koşudaki bir diğer kırmızı, testin taze geçici klasörüne dışarıdan düşen `VOTEX_0.4.1_KURULUM.EXE.tmp` dosyasıydı; depoda bu adı üreten kod yok (`grep` temiz), sonraki 5 tam koşuda tekrarlamadı.
+
+### Sürüm
+
+**0.4.737** yayınlandı (`npm run ship -- patch --no-setup`), iki kanal doğrulandı: manifest sürümü + notlar, `Votex.exe` hash `161bb6be5d9027ce…`, ekranlar "Güncel (0.4.737)" ve "Güncelleme hazır · 0.4.736 → 0.4.737". Etiket: `v0.4.737`.
