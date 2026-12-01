@@ -1,3 +1,9 @@
+## 0.4.736 — 1 Aralık 2026
+
+### Kadraj sözleşmesi sadeleştirildi
+
+- viewFit'teki tekrar eden yarı-açı/mesafe tabanı hesabı tek yere indi, sabit yükselişte pin aday taraması boşuna koşmuyor; liveSurface'ta erişilemeyen kutu taraması ve dağınık kadraj-dışı temizliği tek noktaya toplandı; ölçüm sondasındaki çift import ve çift rapor bloğu atıldı. Davranış aynı: 240 odaklı test + build yeşil, gerçek kayıtla sonda %100 kadraj içi.
+
 ## 0.4.735 — 1 Aralık 2026
 
 ### Kadraj sözleşmesi panelde test edildi
