@@ -487,16 +487,12 @@ export function planDirectionFor({
       step,
       target,
     });
-    // SABİT YÜKSELİŞTE pin BAĞLAYICIDIR: hedefi tutmasa da o yön kullanılır —
-    // aşağıdaki aday taraması bu kipte boşuna koşmaz (karar burada verilir).
-    if (fixedElevation && pinnedScan) {
+    // SABİT YÜKSELİŞTE pin BAĞLAYICIDIR (hedefi tutmasa da o yön kullanılır, aday
+    // taraması boşuna koşmaz); serbest yükselişte yalnız hedefi TUTAN pin seçilir.
+    // İki hâl de aynı sonucu yazar — tek dal, ikinci kopya yok.
+    if (pinnedScan && (fixedElevation || pinnedScan.reached)) {
       return {
-        ...pinnedScan, pinned: true, fixedElevation: true, pinSkipped: null, targetFill: target, reason: null,
-      };
-    }
-    if (pinnedScan?.reached) {
-      return {
-        ...pinnedScan, pinned: true, fixedElevation: false, pinSkipped: null, targetFill: target, reason: null,
+        ...pinnedScan, pinned: true, fixedElevation, pinSkipped: null, targetFill: target, reason: null,
       };
     }
   }

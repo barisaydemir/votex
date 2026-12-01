@@ -29,7 +29,12 @@ function makeDir(files) {
 }
 
 afterEach(() => {
-  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+  // Windows'ta taranmış bir dosya tutamacı birkaç ms daha açık kalabiliyor ve
+  // `rmSync` ENOTEMPTY/EPERM veriyor (temizlik yarışı; klasör BOŞ kalıyordu).
+  // Node'un kendi yeniden-denemesi — iddialar değişmiyor.
+  for (const dir of made.splice(0)) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
 });
 
 describe("parseSetupName — yalnız tanınan setup adları", () => {
