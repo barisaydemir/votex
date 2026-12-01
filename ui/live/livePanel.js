@@ -3519,7 +3519,7 @@ function runLiveAnalysisBody({ refit = true } = {}) {
       // Elle 🔎: kadraj ANINDA kurulur. Eş zamanlı tazeleme (`refit:false`)
       // operatörün kamerasına dokunmaz — ama SONRADAN çizilen gövdeler
       // kadrajın dışına taşıyorsa ve kamera hâlâ otomatik pozdaysa aynı
-      // sözleşme (`liveSurface.refitIfContentGrew`) kadrajı tazeler.
+      // sözleşme (`liveSurface.refitIfContentChanged`) kadrajı tazeler.
       if (refit) refitSurface({ surface: panel.scene, stage: stage(), invalidate });
       else refitIfContentChanged({ surface: panel.scene, stage: stage(), invalidate });
     }

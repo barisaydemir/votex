@@ -1,24 +1,23 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.733",
-  "votexVersion": "0.4.733",
+  "version": "0.4.734",
+  "votexVersion": "0.4.734",
   "vpeVersion": "",
   "releasedAt": "2026-12-01",
   "notes": [
-    "CANLI 3D: kadraj yolu tek uygulama noktasına indi",
-    "Üç kopya blok tek applyFraming'de; soft bayrağı kalktı, 🎯/açı yolu anında, içerik büyümesi pencereyle aynı uçuşta. Davranış aynı: 3,65/3,779/5,212 m taşınma, tüm köşeler içeride.",
-    "Sondadaki ikinci rAF kuyruğu ortak headlessScene yardımcısına bağlandı; iki büyüme testi birleşti, derinlik büyümesi testle kilitlendi."
+    "Kadraj sözleşmesi iki yönlü: aykırı süzgeç · küçülme dönüşü · jest iptali",
+    "Tek uzak parça haritayı küçültmüyor (p95 aykırı süzgeci, 'kadraj dışı: N'), içerik küçülünce/radar kilidi çözülünce kamera otomatik pozdayken yumuşak dönüyor; operatör dokunuşu süren uçuşu anında iptal ediyor."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "aaa7d97d763c72f496ab9afe411c8801bd02a849",
+    "gitSha": "24abebcc2d0e357e68180241048a1f17950f4fd7",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 9,
+    "dirtyCount": 10,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
@@ -28,13 +27,14 @@
       "M package.json",
       "M src-tauri/Cargo.toml",
       "M src-tauri/tauri.artemis.conf.json",
-      "M src-tauri/tauri.conf.json"
+      "M src-tauri/tauri.conf.json",
+      "M ui/live/livePanel.js"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.733",
+  "dtaVersion": "0.4.734",
   "dtaUi": {
-    "version": "0.4.733",
+    "version": "0.4.734",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

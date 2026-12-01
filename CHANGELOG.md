@@ -1,3 +1,9 @@
+## 0.4.734 — 1 Aralık 2026
+
+### Kadraj sözleşmesi iki yönlü: aykırı süzgeç · küçülme dönüşü · jest iptali
+
+- Tek uzak parça haritayı küçültmüyor (p95 aykırı süzgeci, 'kadraj dışı: N'), içerik küçülünce/radar kilidi çözülünce kamera otomatik pozdayken yumuşak dönüyor; operatör dokunuşu süren uçuşu anında iptal ediyor.
+
 ## 0.4.733 — 1 Aralık 2026
 
 ### CANLI 3D: kadraj yolu tek uygulama noktasına indi
