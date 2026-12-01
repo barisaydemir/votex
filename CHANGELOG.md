@@ -1,3 +1,9 @@
+## 0.4.735 — 1 Aralık 2026
+
+### Kadraj sözleşmesi panelde test edildi
+
+- CANLI 3D kadraj sözleşmesi panel seviyesinde dar bir testle kilitlendi: 'kadraj dışı: N' satırı aykırı süzgeciyle ve radar kilidi çözülünce kameranın kayıtlı otomatik poza yumuşak (zıplamadan) dönüşü gerçek panel yolundan ölçülüyor.
+
 ## 0.4.734 — 1 Aralık 2026
 
 ### Kadraj sözleşmesi iki yönlü: aykırı süzgeç · küçülme dönüşü · jest iptali
