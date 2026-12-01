@@ -824,9 +824,45 @@ describe("refitIfContentGrew", () => {
     const before = camera.position.clone();
     addFarBox(scene);
     expect(refitIfContentGrew({ surface, stage: { scene, camera, controls } })).toBe(true);
-    expect(camera.position.distanceTo(before)).toBeGreaterThan(1);
-    // Aynı içerik ikinci kez kadrajı oynatmaz.
+    // YUMUŞAK: tazeleme kamerayı tek karede taşımaz — uçuş başlar (pencere
+    // büyümesiyle AYNI yol); pozu `rememberFramedPose` hedefe yazar.
+    expect(surface.flight).not.toBeNull();
+    expect(camera.position.distanceTo(before)).toBe(0);
+    // Aynı içerik uçuş sırasında ikinci kez kadrajı oynatmaz (uçuş hedefi
+    // `autoPoseHeld`te "bizim poz" sayılır).
     expect(refitIfContentGrew({ surface, stage: { scene, camera, controls } })).toBe(false);
+    flushFrames(4, performance.now() + 5000);
+    expect(surface.flight).toBeNull();
+    expect(camera.position.distanceTo(before)).toBeGreaterThan(1);
+  });
+
+  it("içerik büyümesi YUMUŞAK uçurur: ilk karede sıçrama yok, hedef poza oturur", () => {
+    const { scene, camera, controls } = makeHybridStage({ width: 1280, height: 720 });
+    const surface = emptySurface();
+    const stage = { scene, camera, controls };
+    drawSurface({
+      surface,
+      stage,
+      points: [point(0, 0), point(4, 0), point(0, 4), point(4, 4)],
+      frame: { widthM: 7, lengthM: 7 },
+    });
+    flushFrames(4, performance.now() + 5000);
+    const start = camera.position.clone();
+    addFarBox(scene);
+    expect(refitIfContentGrew({ surface, stage })).toBe(true);
+    expect(camera.position.distanceTo(start)).toBe(0);
+    const t0 = performance.now();
+    flushFrames(1, t0 + 60);
+    const moved = camera.position.distanceTo(start);
+    expect(moved).toBeGreaterThan(0);
+    flushFrames(4, t0 + 5000);
+    const total = camera.position.distanceTo(start);
+    expect(surface.flight).toBeNull();
+    // Yolun tamamı 60 ms'de alınmaz: uçuş adımlıdır, tek kare sıçraması yok.
+    expect(moved).toBeLessThan(total);
+    // Uçuş sonunda kadraj otomatik pozdadır ve yeniden tazeleme istemez.
+    expect(autoPoseHeld(surface, stage)).toBe(true);
+    expect(refitIfContentGrew({ surface, stage })).toBe(false);
   });
 
   it("operatörün elle oynattığı kamera korunur (içerik büyüse de dokunulmaz)", () => {

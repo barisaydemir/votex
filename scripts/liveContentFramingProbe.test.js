@@ -121,6 +121,32 @@ function markCellFromTrack(track, stats, frame) {
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
 }
 
+/**
+ * Kadraj uçuşunu ELLE koştur (başsız koşumda kare gelmez).
+ *
+ * `refitIfContentGrew` pencere büyümesiyle AYNI yoldan YUMUŞAK tazeler
+ * (`startFramingGlide`): kamera hedefe 520 ms'de oturur. Ölçüm "oturmuş kadraj"
+ * üzerinde yapılır — bu yüzden kareler burada deterministik boşaltılır; ikinci
+ * bir kadraj kuralı YAZILMAZ (uçuşun kendi hedefi koşar).
+ */
+function runFrames(fn) {
+  const saved = globalThis.requestAnimationFrame;
+  let queue = [];
+  globalThis.requestAnimationFrame = (cb) => { queue.push(cb); return queue.length; };
+  try {
+    const result = fn();
+    const now = performance.now() + 5000;
+    for (let round = 0; round < 8 && queue.length > 0; round += 1) {
+      const pending = queue;
+      queue = [];
+      for (const cb of pending) cb(now);
+    }
+    return result;
+  } finally {
+    globalThis.requestAnimationFrame = saved;
+  }
+}
+
 function makeStage(aspect = ASPECT) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, aspect, 0.1, 5000);
@@ -205,7 +231,7 @@ function makeStage(aspect = ASPECT) {
               s2.camera,
               [...drawnCorners(s2.scene).values()].flat(),
             );
-            const grew = refitIfContentGrew({ surface: surf, stage: s2 });
+            const grew = runFrames(() => refitIfContentGrew({ surface: surf, stage: s2 }));
             s2.camera.updateMatrixWorld(true);
             const after = Object.fromEntries(
               [...drawnCorners(s2.scene).entries()].map(([key, points]) => [key, projectStats(s2.camera, points)]),

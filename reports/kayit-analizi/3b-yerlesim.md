@@ -278,3 +278,72 @@ Ek ölçüm: PROB & RADAR kilidi tüm aday hedeflerde zaten %100 (kilit mesafesi
   operatörün elle zoom'u simüle edilmedi (elle poz kuralı testle korunuyor).
 - Tazelenen kadraj içeriğe göre uzaklaşır (geniş tuvalde kamera ~3,7–5,2 m
   geriye); doluluk azalır, kırpma olmaz.
+
+## CANLI 3D sekmesi — içerik büyümesi YUMUŞAK tazelenir (0.4.732)
+
+Operatör bildirimi: "CANLI 3D'de içerik büyüyünce kadraj `refitIfContentGrew`
+ile aniden zıplıyor; pencere büyümesindeki gibi yumuşak uçuşla tazelensin."
+
+### Sorun (ölçülen)
+
+0.4.731'te içerik büyümesi kadrajı `refitSurface` ile **anında** kuruyordu:
+pencere büyümesi yumuşak uçuş kullanırken (`drawSurface` → `startFramingGlide`),
+sonradan çizilen gövdeler için kamera tek karede ışınlanıyordu. Kadrajın kendisi
+doğruydu; eksik olan **geçiş**ti.
+
+### Düzeltme (tek kural, ikinci kadraj yolu yok)
+
+- `ui/live/liveSurface.js` → `refitSurface` yeni `soft` seçeneği alır:
+  `soft:true` kadrajı pencere büyümesiyle **AYNI** yoldan kurar
+  (`startFramingGlide`, 520 ms smoothstep); uçuş kurulamazsa (rAF yok) eskisi gibi
+  anında uygular. Varsayılan `soft:false` → 🎯 düğmesi, açı ön ayarı ve
+  HARİTA ÜSTÜ ekseni **anında** kalır (operatörün kendi isteği).
+- `refitIfContentGrew` artık `soft:true` geçer. Kural değişmedi: içerik kutusu son
+  kadrajın kutusunu 0,05 m'den fazla aşıyorsa VE kamera otomatik pozda
+  (`autoPoseHeld`; uçuş hedefi de "bizim poz" sayılır) tazelenir; operatörün elle
+  oynattığı kamera korunur.
+- Uçuş sırasında yeni içerik gelirse kamera **şu anki pozdan** yeniden hedeflenir
+  (`startFramingGlide` kendi iptalini yapar) — sıfırdan başlayan bir sıçrama yok.
+
+### Kanıt (başsız projeksiyon ölçümü)
+
+Sonda `scripts/liveContentFramingProbe.test.js` artık kadraj uçuşunu deterministik
+karelerle oturtur (`runFrames`: rAF kuyruğu + 5 s zaman ilerletme; ikinci kadraj
+kuralı yazılmadı, uçuşun kendi hedefi koşar) ve "oturmuş kadraj" üzerinde ölçer.
+3 gerçek kayıt × 2 oran (0,6 · 1,8):
+
+| Kayıt | Oran | Kamera taşınması | Önce içeride | Sonra içeride | max \|Y\| önce → sonra |
+|---|---|---|---|---|---|
+| `…-125602-454` | 1,8 | 3,65 m | 3208/3264 | **3264/3264** | 1,100 → 0,823 |
+| `…-125602-454` | 0,6 | 2,14 m | 3264/3264 | 3264/3264 | 0,416 → 0,343 |
+| `…-124014-152` | 1,8 | 3,78 m | 8258/8288 | **8288/8288** | 1,097 → 0,827 |
+| `…-124014-152` | 0,6 | 1,96 m | 8288/8288 | 8288/8288 | 0,416 → 0,350 |
+| `…-120326-231` | 1,8 | 5,21 m | 14850/15016 | **15016/15016** | 1,146 → 0,826 |
+| `…-120326-231` | 0,6 | 1,91 m | 15016/15016 | 15016/15016 | 0,429 → 0,364 |
+
+Yumuşak uçuş **aynı hedef poza** oturuyor: taşınma miktarları (3,65 / 3,78 / 5,21 m)
+ve sonrası içeride sayıları 0.4.731'in ani tazelemesiyle birebir aynı; değişen
+tek şey geçişin kare kare olması.
+
+### Regresyon
+
+- `ui/live/__tests__/liveSurface.test.js` (39 test): içerik büyümesi artık
+  `surface.flight` başlatır ve kamera **aynı karede 0 m** kalır; uçuş sırasında
+  ikinci çağrı `false`; kareler oturunca kamera hedefe varır. Yeni test: ilk 60 ms'de
+  alınan yol toplam yolun **altında** (tek kare sıçraması yok), uçuş sonunda
+  `autoPoseHeld` doğru ve tazeleme istemiyor.
+- `ui/live/__tests__/livePanel.test.js` (94 test) yeşil: panel yolu değişmedi.
+- Radar odaklı testler korunuyor: `radarFraming.test.js` (6),
+  `voxelRadarController.test.js` (25).
+- Tam paket: **442 dosya / 5409 test geçti**, 62 atlandı; `npm run build` ✓;
+  `git diff --check` temiz. Rust'a dokunulmadı (cargo check gerekmiyor).
+
+### Sınır (0.4.732)
+
+- Kanıt **başsız projeksiyon ölçümüdür**; gerçek tarayıcıda 520 ms'lik geçişin
+  algısı gözle doğrulanmadı (başsız WebGL ekran görüntüsü altyapısı yok).
+- Sonda kareleri elle boşaltır (deterministik); gerçek rAF ritmi ve canlı BLE
+  zamanlaması simüle edilmedi.
+- Otomatik analiz aralığı (varsayılan 2,5 s) uçuş süresinden (0,52 s) uzun olduğu
+  için art arda gelen tazelemeler üst üste binmez; operatör 1 s seçerse tazeleme
+  uçuş sırasında aynı yoldan (`startFramingGlide`) yeniden hedeflenir.
