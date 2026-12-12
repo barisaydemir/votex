@@ -1,3 +1,9 @@
+## 0.4.865 — 12 Aralık 2026
+
+### İz iç derinliği: objenin kendi hücrelerinden bant
+
+- İz (trace) derinliği artık modelin taban değeri değil: kümenin kendi hücrelerindeki derinlik aralığı ('6.9–10.9 m iç derinlik'). Tek hücreli/tek değerli kümede bant yazılmaz; tünel/boşluk kapıları ve sinyal→derinlik davranışı değişmedi. Ölçüm: 581 kayıtta 940 izin 471'i (%50,1) bant taşıyor; rapor reports/canli-sinyal/iz-ic-derinligi.md.
+
 ## 0.4.864 — 12 Aralık 2026
 
 ### Plan kapandı: 0.4.863 ölçümü ve yayın kaydı

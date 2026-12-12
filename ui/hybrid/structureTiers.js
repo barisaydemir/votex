@@ -12,6 +12,9 @@
  * Saf fonksiyonlar (THREE/DOM yok) — birim testlenebilir.
  */
 
+// TÜNEL KAPISI: karşılıklı duvar + derinlik ölçümü (`ui/hybrid/tunnelWalls.js`).
+import { opposingWalls, surfaceDepthReference, tunnelDepthGate } from "./tunnelWalls.js";
+
 const CONF_FLOOR = 0.05;
 const CONF_CEIL = 0.99;
 
@@ -24,6 +27,22 @@ const CONF_CEIL = 0.99;
  * ama "obje" diye sunulmaz (operatör yanıltılmaz).
  */
 export const MAX_OBJECT_SPAN_M = 8;
+
+/**
+ * DUVAR KANITI EŞİĞİ — yan bandın MEDYANI duvar tohumunu geçmeli.
+ *
+ * `opposingWalls.coverage` = iki yan bandın en düşük "tohumu geçen hücre
+ * oranı"dır (z ≥ `seedZ`). Oran 0,5 ise bandın medyan hücresi eşiğin üstündedir
+ * — yani "duvar" iddiası, duvar sayılan sinyal seviyesinde ölçülmüş olur.
+ * Eski kapı yalnız `yan medyan > arka plan + MAD` istiyordu; MAD küçükken bu,
+ * tohumun çok altındaki bir bandı "duvar" sayıyordu.
+ *
+ * ÖLÇÜM (573 gerçek kayıt, simetrik betonarme bina + karıştırılmış kontrol):
+ * tünel iddiası veren 5 kaydın duvar kapsamı **0 – 0,17**; karıştırılmış
+ * kontrolde tünel **0**. 0,5 eşiği bu örneklemde yanlış tüneli bitirir; gerçek
+ * tünel etiketi geldiğinde yeniden ölçülmelidir.
+ */
+export const WALL_MIN_COVERAGE = 0.5;
 
 /**
  * Grid manyetik istatistikleri (z-skor için μ/σ).
@@ -385,9 +404,26 @@ export function haloCellsForCluster({ cluster, fusionGrid = [], stats, seedZ = 1
  * simetrik düşük oda, tek eksende asimetrik düşük eğimli (tünel), iki eksende
  * asimetrik düşük çentikli (oda değil, boşluk). Ölçü yoksa eski yol geçerlidir.
  */
+/**
+ * TÜNEL KAPISI: iki ölçülü kanıt birlikte ister.
+ *
+ *  - `wallPair.ok`: düşük koridorun İKİ UZUN KENARINDA karşılıklı duvar — tek
+ *    yüzeyli beton derzi bu kapıdan GEÇMEZ (`tunnelWalls.opposingWalls`).
+ *  - `depthGate.ok`: derinlik ölçülmüş ve tur derinlik dağılımı medyanının
+ *    altında değil (`tunnelWalls.tunnelDepthGate`).
+ *
+ * Kanıt yoksa uzun düşük şerit tünel sayılmaz (boşluk kalır).
+ */
+function tunnelGatePasses(cluster) {
+  return cluster?.wallPair?.ok === true && cluster?.depthGate?.ok === true;
+}
+
 export function classifyCluster(cluster) {
   if (cluster.sign > 0) return "metal";
-  if (cluster.aspect >= 2.5 && cluster.area >= 5) return "tunnel";
+  if (cluster.aspect >= 2.5 && cluster.area >= 5) {
+    // Uzun + ince düşük bölge tek başına tünel DEĞİL: duvar çifti + derinlik.
+    return tunnelGatePasses(cluster) ? "tunnel" : "void";
+  }
   const shortSide = Number(cluster.shortM);
   const symMin = Number(cluster.symmetryMin);
   const symX = Number(cluster.symX);
@@ -400,7 +436,9 @@ export function classifyCluster(cluster) {
       // tünel. İki eksende birden asimetrikse çentikli/düzensiz bölge: oda
       // kanıtı yok, boşluk.
       const other = Math.max(symX, symY);
-      return Number.isFinite(other) && other >= SYMMETRY_OTHER_AXIS_MIN ? "tunnel" : "void";
+      const singleAxis = Number.isFinite(other) && other >= SYMMETRY_OTHER_AXIS_MIN;
+      // Tünel iddiası bu yolda da duvar çifti + derinlik ister.
+      return singleAxis && tunnelGatePasses(cluster) ? "tunnel" : "void";
     }
     // ODA iddiası ÖLÇÜLEN simetri ister. Ölçü yoksa/güvenilmezse düşük bölge
     // ODA sayılmaz: operatörün kuralı "negatif anomali = boşluk" (mavi).
@@ -490,6 +528,35 @@ export function clusterCohesion(cluster, { valueMap, mean, sigma, gridRes = 64 }
   return used ? sum / used : null;
 }
 
+/**
+ * İZ İÇ DERİNLİK BANDI — objenin kendi hücrelerindeki derinlik aralığı.
+ *
+ * Sözleşme: en az İKİ hücre ve sıfırdan büyük aralık gerekir. Tek hücreli ya
+ * da bütün hücreleri aynı değeri gösteren küme ARALIK ÖLÇMEZ → `null` (uydurma
+ * bant yok). `medM` sahne yerleşimidir (kayıt yüksekliği).
+ *
+ * @param {number[]} depths — küme hücrelerinin derinlikleri (m)
+ * @returns {{fromM:number,toM:number,medM:number,cells:number}|null}
+ */
+export function interiorDepthBand(depths = []) {
+  const list = (Array.isArray(depths) ? depths : [])
+    .map((value) => Number(value))
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+  if (list.length < 2) return null;
+  const fromM = list[0];
+  const toM = list[list.length - 1];
+  if (!(toM > fromM)) return null;
+  const mid = Math.floor(list.length / 2);
+  const medM = list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
+  return {
+    fromM: Number(fromM.toFixed(3)),
+    toM: Number(toM.toFixed(3)),
+    medM: Number(medM.toFixed(3)),
+    cells: list.length,
+  };
+}
+
 export function buildStructureDetections({
   fusionGrid = [],
   depthResult = null,
@@ -560,6 +627,45 @@ export function buildStructureDetections({
     cohesionByCluster.set(cl, cohesion);
     return Number.isFinite(cohesion) && cohesion >= MIN_CLUSTER_COHESION;
   });
+  // TUR DERİNLİK DAĞILIMI (veriden): tünel derinlik kapısı MUTLAK metre eşiği
+  // kullanmaz. Referans, turun TÜM derinlik ızgarasının medyanıdır — aday
+  // listesinden değil, ölçülen yüzeyden gelir. Böylece turun tek düşük adayı
+  // kendi derinliğini referans yapıp kapıdan geçemez. Yeni bir sabit yazma.
+  const depthOf = (cl) => {
+    const depthCell = depthResult?.depthGrid?.find(
+      (d) => d.gx === cl.peakCell?.gx && d.gy === cl.peakCell?.gy
+    );
+    const known = Number.isFinite(depthCell?.depth);
+    return { depth: known ? depthCell.depth : 5, depthKnown: known };
+  };
+  const referenceDepthM = surfaceDepthReference(depthResult?.depthGrid);
+  // İZ İÇ DERİNLİĞİ: izin KENDİ hücrelerindeki derinliklerin ARALIĞI.
+  // Neden: sinyal taban çizgisinin altındaki hücrede model taban değerini
+  // basıyor (7 × hücre boyu × yayılım) — tek sayı obje ölçüsü değil. İz için
+  // derinlik, kümenin ölçülen hücre aralığından gelir; tek hücreli/tek değerli
+  // kümede aralık YOKTUR → null (iddia üretilmez).
+  let interiorCells = null;
+  const interiorDepthOf = (cl) => {
+    if (!depthResult?.depthGrid?.length) return null;
+    if (!interiorCells) {
+      interiorCells = new Map();
+      for (const cell of depthResult.depthGrid) {
+        const gx = Number(cell?.gx);
+        const gy = Number(cell?.gy);
+        const d = Number(cell?.depth);
+        if (Number.isFinite(gx) && Number.isFinite(gy) && Number.isFinite(d)) {
+          interiorCells.set(`${gx},${gy}`, d);
+        }
+      }
+    }
+    const members = Array.isArray(cl?.cells) ? cl.cells : [];
+    const depths = [];
+    for (const cell of members) {
+      const d = interiorCells.get(`${cellGx(cell, gridRes)},${cellGy(cell, gridRes)}`);
+      if (Number.isFinite(d)) depths.push(d);
+    }
+    return interiorDepthBand(depths);
+  };
   return claims.map((cl) => {
     const cohesion = cohesionByCluster.get(cl) ?? null;
     // Sınıflandırmanın okuduğu uzama ORANI metrik olmalı: en/boy farklıysa
@@ -583,7 +689,21 @@ export function buildStructureDetections({
       if (!cellIndex) cellIndex = buildCellIndex(fusionGrid);
       symmetry = clusterSymmetry({ cluster: cl, gridIndex: cellIndex, stats, region: true });
     }
-    const type = classifyCluster({
+    // DERİNLİK (sınıftan ÖNCE): tünel kapısı derinliği okur, bu yüzden ölçüm
+    // sınıflandırmadan önce yapılır — aynı hücre, ikinci bir derinlik yolu yok.
+    const { depth, depthKnown } = depthOf(cl);
+    // TÜNEL KANITI: her DÜŞÜK kümeye koşar — tünel yalnız uzun/ince yoldan
+    // değil simetri yolundan da çıkabiliyor; kapı ikisini de bağlar. Alan
+    // sınırı burada TEKRARLANMAZ: sınıflandırma kendi eşiğini uygular.
+    // Duvar = iki yan banttaki ölçülmüş yüksek şerit.
+    const tunnelCandidate = cl.sign < 0;
+    const wallPair = tunnelCandidate
+      ? opposingWalls({ cells: fusionGrid, cluster: cl, gridRes, stats, seedZ })
+      : null;
+    const depthGate = tunnelCandidate
+      ? tunnelDepthGate({ depth, depthKnown, referenceDepthM })
+      : null;
+    const clusterType = classifyCluster({
       ...cl,
       aspect,
       // ODA/BOŞLUK kanıtı: kümenin KAPLADIĞI AÇIKLIK (m). Gösterilen ayak izi
@@ -596,25 +716,37 @@ export function buildStructureDetections({
       symX: symmetry?.symX ?? null,
       symY: symmetry?.symY ?? null,
       symmetryReliable: symmetry?.reliable === true,
+      // TÜNEL KAPISI (0.4.847): karşılıklı iki duvar + derinlik ölçümü.
+      wallPair,
+      depthGate,
     });
-    // DEĞER KURALI: güç/güven ÖLÇÜLEN manyetik sınıfa aittir. BOŞLUK değer
+    // YAPI DOĞRULAMA (0.4.862): düşük manyetik küme, YALNIZ bağımsız duvar
+    // kanıtı varsa "tünel" olarak gösterilir. Oda/boşluk iddiasının bağımsız
+    // kanıtı yoktur — düşük alanın kendi biçimi kanıt sayılmaz (ölçüldü:
+    // karıştırılmış manyetik, gerçek veriden DAHA ÇOK düşük iddia üretiyor).
+    // Bu yüzden doğrulanmayan düşük küme `trace` olur: "manyetik iz", yapı değil.
+    const wallCoverage = Number(wallPair?.coverage);
+    const structureVerified = clusterType === "metal"
+      ? true
+      : (clusterType === "tunnel"
+        && wallPair?.ok === true
+        && Number.isFinite(wallCoverage)
+        && wallCoverage >= WALL_MIN_COVERAGE);
+    const type = structureVerified ? clusterType : "trace";
+    // İZ İÇ DERİNLİĞİ: yalnız GÖSTERİM/ölçü alanı. `depth` (tepe hücresi) ve
+    // yerleşim DEĞİŞMEZ — sinyal→derinlik davranışı ve kapılar aynı kalır.
+    const interiorDepth = type === "trace" ? interiorDepthOf(cl) : null;
+    // DEĞER KURALI: güç/güven ÖLÇÜLEN manyetik sınıfa aittir. BOŞLUK/İZ değer
     // üretmez — sınıfı genlikten değil ölçülen biçimden gelir (açıklık +
     // simetri). Satıra "%… güven · güçlü" yazılırsa operatör onu ölçüm sanır.
-    const valueMeasured = type !== "void";
+    const valueMeasured = type === "metal" || (structureVerified && type !== "void");
     const strength = valueMeasured ? Math.min(1, cl.peakZ / 4) : null;
     const confidence = valueMeasured
       ? Math.max(CONF_FLOOR, Math.min(CONF_CEIL, 0.55 * strength + 0.45 * cl.dataConf))
       : null;
 
-    // Derinlik: tepe hücresinin derinlik hücresi. Hücre yoksa derinlik
-    // İDDİA EDİLMEZ: `depthKnown=false` işaretlenir, panel "derinlik belirsiz"
-    // der ve yalnız 3B yerleşimi için nötr bir y değeri verilir.
-    const rep = cl.peakCell;
-    const depthCell = depthResult?.depthGrid?.find(
-      (d) => d.gx === rep.gx && d.gy === rep.gy
-    );
-    const depthKnown = Number.isFinite(depthCell?.depth);
-    const depth = depthKnown ? depthCell.depth : 5;
+    // Derinlik yukarıda (sınıftan önce) okundu; hücre yoksa `depthKnown=false`
+    // ve nötr y kullanılır — derinlik iddia edilmez.
 
     // Çok büyük tek parça = obje değil anomali alanı (bkz. MAX_OBJECT_SPAN_M).
     const region = Math.max(widthM, lengthM) > MAX_OBJECT_SPAN_M;
@@ -633,6 +765,12 @@ export function buildStructureDetections({
 
     const det = {
       type,
+      // YAPI DOĞRULANDI MI: `trace` yapı değil, manyetik ayak izi. Kümenin
+      // biçimi hangi sınıfa BENZEDİĞİNİ söyler (`candidateType`) ama çizim ve
+      // etiket yapı iddiası kurmaz.
+      structureVerified,
+      trace: type === "trace",
+      candidateType: clusterType,
       // ÖLÇÜLEN kutupluluk: küme düşük (negatif) bölgeden mi, yüksek tepeden mi
       // geldi. Çizim kuralı (negatif MAVİ / pozitif KIRMIZI) bunu okur; tür
       // sözlüğü bunu KAPSAYAMAZ (oda da tünel de negatif olabilir).
@@ -656,6 +794,24 @@ export function buildStructureDetections({
       z: (cl.cy - 0.5) * spanL,
       depth,
       depthKnown,
+      // İZ İÇ DERİNLİĞİ (m): {fromM, toM, medM, cells} · aralık ölçülemezse null.
+      // Satır/kart bandı buradan yazar; ikinci bir derinlik kuralı yok.
+      interiorDepth,
+      // TÜNEL KAPISI ölçüsü (kanıt kadar iddia): duvar çifti + derinlik.
+      wallPair,
+      tunnelWhy: tunnelCandidate
+        ? [wallPair?.why, depthGate?.why].filter(Boolean).join(" · ")
+        : null,
+      // `objectSummary.tunnelSupport` bu alanları okur: tünel etiketi ölçülen
+      // duvar çiftine bağlanır (canlı yolda ELIC `wallSupport`u yok).
+      evidence: tunnelCandidate
+        ? {
+          wallSupport: wallPair?.measured === true ? wallPair.coverage : null,
+          tunnelWalls: wallPair ? { ...wallPair } : null,
+          tunnelDepth: depthGate ? { ...depthGate } : null,
+          reasons: [wallPair?.why, depthGate?.why].filter(Boolean).map(String),
+        }
+        : undefined,
       magnetic: cl.peakCell.magnetic || 0,
       zScore: Number(cl.peakZ.toFixed(3)),
       // `null` = değer ÜRETİLMEDİ (boşluk); kademe/sıralama yine `tier`den gelir.

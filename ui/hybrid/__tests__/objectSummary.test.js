@@ -164,6 +164,23 @@ describe("objectSummary — operatör obje satırları", () => {
     expect(formatObjectRow(row, 1)).not.toContain("5.0 m");
   });
 
+  it("İZ iç derinlik BANDI yazılır; aralık yoksa tek sayı kuralı kalır", () => {
+    const band = objectRow(det({
+      type: "trace",
+      trace: true,
+      depth: 9.3,
+      interiorDepth: { fromM: 6.9, toM: 10.9, medM: 9.3, cells: 6 },
+    }), 0);
+    expect(band.interiorFromM).toBe(6.9);
+    expect(band.interiorToM).toBe(10.9);
+    expect(formatObjectDepth(band)).toBe("6.9–10.9 m iç derinlik");
+    expect(formatObjectRow(band, 1)).toContain("6.9–10.9 m iç derinlik");
+    // Aralık ölçülmediyse (interiorDepth null) eski tek-sayı kuralı geçerli.
+    const single = objectRow(det({ type: "trace", trace: true, depth: 9.3, interiorDepth: null }), 0);
+    expect(single.interiorFromM).toBeNull();
+    expect(formatObjectDepth(single)).toBe("9.3 m derinlik");
+  });
+
   it("güveni yüzdeye çevirir ve 0–100 arasına kırpar", () => {
     expect(objectRow(det({ confidence: 0.784 }), 0).confidencePct).toBe(78);
     expect(objectRow(det({ confidence: 1.4 }), 0).confidencePct).toBe(100);
@@ -196,6 +213,32 @@ describe("objectSummary — operatör obje satırları", () => {
     expect(rows.map((r) => r.widthM)).toEqual([2, 3]);
     expect(total).toBe(3);
     expect(hidden).toBe(1);
+  });
+
+  it("CANLI önceliği: onaylı → ayak izi → tazelik; sınır gizleneni söyler", () => {
+    const list = [
+      det({ widthM: 1, lengthM: 1, area: 1, confidence: 0.9 }),
+      det({ widthM: 3, lengthM: 3, area: 9, confidence: 0.2 }),
+      det({ widthM: 2, lengthM: 2, area: 4, confidence: 0.5, ledger: { stale: true } }),
+      det({ widthM: 1, lengthM: 1, area: 1, confidence: 0.1 }),
+    ];
+    const { rows, total, hidden } = objectRows(list, {
+      priority: true,
+      limit: 3,
+      confirmedIndices: [3],
+    });
+    // Onaylı (3) → en büyük ayak izi (1) → bayat (2); en küçük taze (0) sınır dışı.
+    expect(rows.map((r) => r.index)).toEqual([3, 1, 2]);
+    expect(total).toBe(4);
+    expect(hidden).toBe(1);
+    // Aynı ayak izinde TAZE satır bayattan önce gelir.
+    const sameArea = [
+      det({ area: 4, ledger: { stale: true } }),
+      det({ area: 4 }),
+    ];
+    expect(objectRows(sameArea, { priority: true }).rows.map((r) => r.index)).toEqual([1, 0]);
+    // Varsayılan (HİBRİT) sıra DEĞİŞMEDİ: güç/güven sırası.
+    expect(objectRows(list).rows.map((r) => r.index)).toEqual([0, 2, 1, 3]);
   });
 
   it("en güçlüden en zayıfa sıralar — zayıf kademe en yüksek güvende bile sonda", () => {
@@ -746,7 +789,6 @@ describe("kanıt kütlesi satırda görünür", () => {
   });
 
   it("ölçülen ayak izi satırda yazılır, ölçüsüz satırda yazılmaz", async () => {
-    const { objectRow, formatObjectRow } = await import("../objectSummary.js");
     const withArea = objectRow({ type: "metal", widthM: 1.2, lengthM: 0.8, area: 7, depthKnown: true, depth: 0.6, confidence: 0.6 }, 0);
     expect(formatObjectRow(withArea, 1)).toContain("kanıt 7 hücre");
     const noArea = objectRow({ type: "metal", widthM: 1.2, lengthM: 0.8, depthKnown: true, depth: 0.6, confidence: 0.6 }, 0);

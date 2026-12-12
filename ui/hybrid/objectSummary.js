@@ -46,6 +46,8 @@ import {
 // kart, sahnedeki 5 m'lik yatay düzlemlerle AYNI katman sınırlarını söyler.
 import { formatDepthLayerText } from "./sceneScale.js";
 
+import { captureCaption } from "../live/detectionCapture.js";
+
 /**
  * Tür → operatör etiketi (kısa, büyük harf).
  *
@@ -62,6 +64,8 @@ export const OBJECT_COUNT_WORDS = Object.freeze({
   corridor: "koridor adayı",
   metal: "metal",
   void: "boşluk",
+  // YAPI DEĞİL: doğrulanmamış düşük alan ayak izi (0.4.862).
+  trace: "manyetik iz",
   water: "su",
 });
 
@@ -402,7 +406,11 @@ function measuredSourceFields(record, crossSourceEvidence) {
  */
 export function tunnelSupport(record = {}) {
   const wall = Number(record?.evidence?.wallSupport ?? record?.evidence?.wall_support);
-  const wallsMeasured = Number.isFinite(wall) && wall > 0;
+  // CANLI yol duvar çiftini kendi ölçer (`tunnelWalls.opposingWalls`): iki yan
+  // basamak birlikte okunduysa kanıt O ölçümdür (ELIC `wallSupport` yok).
+  const pair = record?.evidence?.tunnelWalls;
+  const pairMeasured = pair?.measured === true;
+  const wallsMeasured = pairMeasured ? pair.ok === true : (Number.isFinite(wall) && wall > 0);
   const label = String(record?.geometry?.label ?? "").trim();
   const irregular = /d\u00fczensiz/i.test(label);
   const reasons = Array.isArray(record?.evidence?.reasons)
@@ -413,9 +421,11 @@ export function tunnelSupport(record = {}) {
   const rescue = reasons.find((r) => /rescue|red_interior_host|vpe_reject/i.test(r)) || "";
   const parts = [
     label || "motor koridor etiketi yok",
-    wallsMeasured
-      ? `duvar desteği %${Math.round(wall * 100)}`
-      : "duvar/zarf desteği ölçülmedi — yalnız yol var",
+    pairMeasured
+      ? (pair.why || "karşılıklı duvar ölçüldü")
+      : wallsMeasured
+        ? `duvar desteği %${Math.round(wall * 100)}`
+        : "duvar/zarf desteği ölçülmedi — yalnız yol var",
   ];
   if (irregular) parts.push("motor koridoru düzensiz buldu");
   if (rescue) parts.push(`kurtarma izi: ${rescue}`);
@@ -710,7 +720,8 @@ export function objectRow(det = {}, index = 0) {
   // BOŞLUK DEĞER TAŞIMAZ (`structureTiers.valueMeasured`): sınıfı geometriden
   // gelir, manyetik genlikten değil. Satırda güven yüzdesi ve "güçlü/orta"
   // sözcüğü yazılmaz; `tier` süzgeç/sıralama için korunur.
-  const valueMeasured = det.valueMeasured !== false && type !== "void";
+  // İZ yapı sınıfı değildir: değer/güven taşımaz ("%… güven" yazılmaz).
+  const valueMeasured = det.valueMeasured !== false && type !== "void" && type !== "trace";
   // Çok büyük tek parça obje değil anomali ALANIdır: etiketi BÖLGE olur,
   // ölçüsü yine yazılır (operatör 22 m'lik "oda" sanmasın).
   const region = det.region === true;
@@ -730,12 +741,25 @@ export function objectRow(det = {}, index = 0) {
   return {
     type,
     region,
+    // MANYETİK İZ: doğrulanmamış düşük alan ayak izi — yapı iddiası değil.
+    trace: det.trace === true || type === "trace",
+    verified: det.structureVerified === true,
     // TESPİT DEFTERİ (`liveDetectionLedger`): bu tazelemede yeniden bulunmadı.
     // Ölçü yakalandığı turunkidir; satır/kart bunu açıkça söyler.
     stale: det.ledger?.stale === true,
-    // Liste rozeti: CANLI 3D satırı sözcüğü BURADAN basar (`STALE_DETECTION_NOTE`
-    // tek kaynak) — panel kendi etiket metnini yazmaz. Taze tespitte boş dize.
-    staleLabel: det.ledger?.stale === true ? STALE_DETECTION_NOTE : "",
+    // Liste rozeti: CANLI 3D satırı sözcüğü BURADAN basar. Görünürlük durumu
+    // varsa ETİKET ondan gelir (`trackVisibility` tek kaynak: görüldü/örtük/
+    // kadraj dışı/kayıp); yoksa ham defter yolu için `STALE_DETECTION_NOTE`.
+    // Panel kendi etiket metnini yazmaz. Taze tespitte boş dize.
+    staleLabel: det.ledger?.stale === true
+      ? (typeof det.visibility?.label === "string" && det.visibility.label
+        ? det.visibility.label
+        : STALE_DETECTION_NOTE)
+      : "",
+    // Durum makinesinin alanları (satır/kart gerekçeyi buradan okur).
+    visibility: typeof det.visibility?.state === "string" ? det.visibility.state : null,
+    visibilityLabel: typeof det.visibility?.label === "string" ? det.visibility.label : "",
+    visibilityWhy: typeof det.visibility?.why === "string" ? det.visibility.why : "",
     // Şekil (mezar/sandık/küp/oda-mezar/tünel/metal) + GEREKÇE: kart ve satır
     // bunu basar; ölçü bandı dışıysa "belirsiz" kalır (uydurma tür yok).
     shape: shapeInfo.shape,
@@ -773,6 +797,9 @@ export function objectRow(det = {}, index = 0) {
     // `liveAnalysis.withScanPosition`). Verilmezse `null` — çerçeve göreli
     // sayıyı "sahadaki konum" diye sunma.
     scanX: num(det.scanX),
+    // YAKALAMA ETİKETİ (0.4.805): "ne zaman, nerede, cihaz o an nerede" —
+    // defter/iz satırından gelir, satır metninde yazılır (tek biçim: captureCaption).
+    capture: det.capture && typeof det.capture === "object" ? det.capture : null,
     scanY: num(det.scanY),
     // Kaynak (ELIC/CSV/füzyon) satırda açıkça gösterilir. Aynı hedefe düşen
     // füzyon kopyası birleştirildiyse kaynak listesi KANIT olarak taşınır
@@ -785,6 +812,10 @@ export function objectRow(det = {}, index = 0) {
     mergedFusionCount: num(det.mergedFusionCount) ?? 0,
     // Derinlik yalnız ölçülmüşse (depthKnown) gösterilir.
     depthM: det.depthKnown === true && depth !== null ? depth : null,
+    // İÇ DERİNLİK BANDI (iz): objenin kendi hücre aralığı — ölçüldüyse
+    // satır/kart tek sayı yerine bandı yazar (`formatInteriorDepthText`).
+    interiorFromM: num(det.interiorDepth?.fromM),
+    interiorToM: num(det.interiorDepth?.toM),
     // DERİNLİK BİRİMİ: "m" yalnız konum kanıtı metre ise (`liveAnalysis` yazar).
     // Adım ızgarasında hücre tarama sırasıdır; "m" yazmak ölçü uydurmaktır.
     depthUnit: normaliseDepthUnit(det.depthUnit),
@@ -831,6 +862,12 @@ export function objectRow(det = {}, index = 0) {
     protrusionText: typeof det.protrusionWhy === "string" && det.protrusionWhy ? det.protrusionWhy : null,
     entranceScanX: num(det.entranceScanX),
     entranceScanY: num(det.entranceScanY),
+    // BOŞLUK İÇİ METAL (CANLI 3D `metalInVoid`): metalin merkezi ÖLÇÜLEN
+    // birleşik boşluğun ayak izinde. Sözcük modülden gelir, satır kendi
+    // cümlesini kurmaz; gerekçe kartta ("Neden") yazılır.
+    container: typeof det.container === "string" && det.container ? det.container : null,
+    containerLabel: typeof det.containerLabel === "string" && det.containerLabel ? det.containerLabel : null,
+    containerWhy: typeof det.containerWhy === "string" && det.containerWhy ? det.containerWhy : null,
     area: num(det.area),
   };
 }
@@ -843,12 +880,42 @@ export function objectRow(det = {}, index = 0) {
  * söyler.
  *
  * @param {Array} detections
- * @param {{limit?: number|null}} [options]
+ * @param {{limit?: number|null, bodies?:Array, sizeOrder?:boolean,
+ *   priority?:boolean, confirmedIndices?:Iterable<number>|null}} [options]
+ *   `priority`: CANLI liste sırası — onaylı → ayak izi (büyük önce) → taze
+ *   (bayat sonda); eşitlikte güç kademesi/güven sırası korunur. Varsayılan
+ *   KAPALI: HİBRİT listesi bugünkü güç sırasını korur.
+ *   `confirmedIndices`: operatörün "doğrulandı" işaretlediği tespit indeksleri
+ *   (panel `field_labels`ten okur; burada ikinci bir etiket deposu yok).
  * @returns {{rows:Array, total:number, hidden:number}}
  */
-export function objectRows(detections = [], { limit = null, bodies = [], sizeOrder = false } = {}) {
+export function objectRows(detections = [], {
+  limit = null,
+  bodies = [],
+  sizeOrder = false,
+  priority = false,
+  confirmedIndices = null,
+} = {}) {
   const list = (Array.isArray(detections) ? detections : []).filter((d) => d && typeof d === "object");
+  const confirmed = confirmedIndices instanceof Set
+    ? confirmedIndices
+    : new Set(Array.isArray(confirmedIndices) ? confirmedIndices : []);
   const strengthSorted = list.map((d, i) => objectRow(d, i)).sort((a, b) => {
+    // CANLI ÖNCELİK (operatör sırası): onaylı → ayak izi → tazelik. Yalnız
+    // `priority` açıkken; HİBRİT listesi varsayılan güç sırasında kalır.
+    if (priority === true) {
+      const ca = confirmed.has(a.index) ? 1 : 0;
+      const cb = confirmed.has(b.index) ? 1 : 0;
+      if (cb !== ca) return cb - ca;
+      // Ayak izi: ÖLÇÜLEN alan (m²); ölçü yoksa en sona (uydurma alan yok).
+      const aa = Number.isFinite(Number(a.area)) ? Number(a.area) : -1;
+      const ab = Number.isFinite(Number(b.area)) ? Number(b.area) : -1;
+      if (ab !== aa) return ab - aa;
+      // Tazelik: bu turda yeniden bulunan satır bayattan önce.
+      const sa = a.stale === true ? 1 : 0;
+      const sb = b.stale === true ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+    }
     // 1) Güç kademesi: güçlü → orta → zayıf (zayıf her koşulda sonda).
     if (b.strengthRank !== a.strengthRank) return b.strengthRank - a.strengthRank;
     // 2) Güven yüzdesi, 3) z-skor; eşitlikte sıra korunur (kararlı sıralama).
@@ -1019,7 +1086,23 @@ export function depthUnitFromPosition(positionUnit) {
 }
 
 /** Obje derinliği metni: "2.6 m derinlik" · ölçüm yoksa "derinlik belirsiz". */
+/**
+ * İÇ DERİNLİK METNİ — objenin KENDİ hücre aralığı (iz tespitleri).
+ *
+ * Aralık ölçülmediyse boş dize döner; satır/kart o zaman tek derinliği eski
+ * kuralla yazar (ikinci bir biçim yok).
+ */
+export function formatInteriorDepthText(row = {}, { label = true } = {}) {
+  const from = num(row.interiorFromM);
+  const to = num(row.interiorToM);
+  if (from === null || to === null || !(to > from)) return "";
+  const spanText = `${fmt1(from)}–${fmt1(to)}`;
+  return label ? `${spanText} ${depthUnitWord(row.depthUnit)} iç derinlik` : spanText;
+}
+
 export function formatObjectDepth(row = {}) {
+  const interior = formatInteriorDepthText(row);
+  if (interior) return interior;
   const d = num(row.depthM);
   return d === null ? "derinlik belirsiz" : `${fmt1(d)} ${depthUnitWord(row.depthUnit)} derinlik`;
 }
@@ -1071,6 +1154,8 @@ export function formatObjectScanPosition(row = {}) {
  */
 export function formatObjectRow(row = {}, n = 1, { staleNote = true } = {}) {
   const parts = [String(n), row.label || "OBJE", formatObjectSize(row), formatObjectDepth(row)];
+  // MANYETİK İZ: sınıfın yapı olmadığı satırda AÇIKÇA yazılır (uydurma oda yok).
+  if (row.trace) parts.push("yapı doğrulanmadı");
   // Kanıt kütlesi YALNIZ ölçüldüyse yazılır: ELIC/CSV satırında `area` yoktur,
   // "0 hücre" yazmak ölçüm olmayan yere ölçüm iddiası olurdu.
   const massCells = num(row.area);
@@ -1078,12 +1163,17 @@ export function formatObjectRow(row = {}, n = 1, { staleNote = true } = {}) {
   // Sahadaki konum yalnız ÖLÇÜLDÜYSE yazılır (CANLI 3D kaydında cihaz koordinatı).
   const scanPos = formatObjectScanPosition(row);
   if (scanPos) parts.push(`konum ${scanPos}`);
+  // YAKALAMA ETİKETİ: "ne zaman, nerede, o an cihaz neredeydi" (tek kaynak).
+  const captured = captureCaption(row.capture);
+  if (captured) parts.push(captured);
   // Şekil yalnız ÖLÇÜDEN çıkmışsa yazılır: "belirsiz" satırı uzatmaz, bant dışı
   // ölçüde tür iddia edilmez.
   if (row.shape && row.shape !== "unknown" && !row.region) parts.push(row.shapeLabel || row.shape);
   // Biçim simetrisi ÖLÇÜLDÜYSE yazılır: "simetri %92" (oda ↔ eğimli ayrımı).
   if (!row.region && num(row.symmetryPct) !== null) parts.push(`simetri %${row.symmetryPct}`);
   if (row.metalLabel && row.metalClass && row.metalClass !== "uncertain") parts.push(row.metalLabel);
+  // "… içi metal" etiketi yalnız ölçülen yuva varsa yazılır.
+  if (row.containerLabel) parts.push(row.containerLabel);
   if (row.independent) parts.push(INDEPENDENT_METAL_NOTE);
   // Defterde korunan tespit: "önceki turdan" — güncel ölçüm gibi okunmasın.
   if (row.stale && staleNote) parts.push(STALE_DETECTION_NOTE);
@@ -1145,6 +1235,10 @@ export function objectCardFields(row = {}) {
       : []),
     // Metal sınıfı yalnız metal satırında ve YALNIZ gerekçe varsa.
     ...(row.metalLabel ? [{ label: "Metal", value: `${row.metalLabel}${row.metalWhy ? ` — ${row.metalWhy}` : ""}` }] : []),
+    // Boşluk içi metal: yuvanın gerekçesi (ayak izi + derinlik karşılaştırması).
+    ...(row.containerLabel
+      ? [{ label: "Yuva", value: `${row.containerLabel}${row.containerWhy ? ` — ${row.containerWhy}` : ""}` }]
+      : []),
     // Bağımsız kırmızı: neden host'lu bir yapı gibi okunmamalı (kanıt korundu).
     ...(row.independent
       ? [{

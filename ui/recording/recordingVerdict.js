@@ -230,6 +230,9 @@ export function recordingVerdict({
       heightMeasured: detection.heightMeasured === true && num(detection.heightM) !== null,
       depth: num(detection.depth),
       depthKnown: detection.depthKnown === true,
+      // İÇ DERİNLİK BANDI (iz): objenin kendi hücre aralığı; ölçülmediyse null.
+      interiorFromM: num(detection.interiorDepth?.fromM),
+      interiorToM: num(detection.interiorDepth?.toM),
       confidence: num(detection.confidence),
       // KADEME SKORU (`sensitivity.detectionScore`, 0..1): "en güçlü aday"
       // sıralaması BURADAN okunur — ikinci bir güç ölçütü yazılmaz.

@@ -6,8 +6,11 @@ import {
   clusterSeeds,
   classifyCluster,
   buildStructureDetections,
+  interiorDepthBand,
+  claimsAreaCells,
   MAX_OBJECT_SPAN_M,
   OBJECT_SCALE_MIN_M,
+  WALL_MIN_COVERAGE,
   VOID_MIN_SPAN_M,
   VOID_MIN_CELLS,
 } from "../structureTiers.js";
@@ -162,7 +165,15 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
 
   it("şekil sınıflandırma: metal / tünel / oda / boşluk", () => {
     expect(classifyCluster({ sign: 1, area: 20, aspect: 1.2 })).toBe("metal");
-    expect(classifyCluster({ sign: -1, area: 6, aspect: 4.0 })).toBe("tunnel");
+    // TÜNEL KAPISI: uzun+ince düşük tek başına tünel DEĞİL; iki yanda duvar
+    // çifti + ölçülmüş derinlik birlikte gerekir.
+    const gated = { wallPair: { ok: true }, depthGate: { ok: true } };
+    expect(classifyCluster({ sign: -1, area: 6, aspect: 4.0, ...gated })).toBe("tunnel");
+    expect(classifyCluster({ sign: -1, area: 6, aspect: 4.0 })).toBe("void");
+    // Tek yüzeyli şerit (karşı yanda duvar yok) tünel değil.
+    expect(classifyCluster({ sign: -1, area: 6, aspect: 4.0, wallPair: { ok: false }, depthGate: { ok: true } })).toBe("void");
+    // Sığ şerit tünel değil.
+    expect(classifyCluster({ sign: -1, area: 6, aspect: 4.0, wallPair: { ok: true }, depthGate: { ok: false } })).toBe("void");
     expect(classifyCluster({ sign: -1, area: 12, aspect: 1.4 })).toBe("chamber");
     expect(classifyCluster({ sign: -1, area: 2, aspect: 1.1 })).toBe("void");
     // uzamış ama çok küçük → tünel değil
@@ -190,7 +201,7 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     expect(OBJECT_SCALE_MIN_M).toBe(SHAPE_BANDS.jar.sizeMin);
   });
 
-  it("ince ızgarada 0,25 m'lik tek hücre çukuru İDDİA EDİLMEZ, 0,75 m'lik düşük ODA olur", () => {
+  it("ince ızgarada 0,25 m'lik tek hücre çukuru İDDİA EDİLMEZ, 0,75 m'lik düşük MANYETİK İZ olur", () => {
     // 12 × 10 m · 96 ızgara = 0,125 m hücre. Aynı sahnede iki düşük:
     //   • 0,25 m açıklık → `VOID_MIN_SPAN_M` altı: kanıt yok, satır da yok
     //   • 0,75 m açıklık → simetri ölçülür, ODA
@@ -223,12 +234,19 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     // "6 cm boşluk" satırı üretilmez).
     expect(tiny).toBeNull();
     const roomish = build(3);
-    expect(roomish?.type).toBe("chamber");
+    // 0.4.862: düşük alanın kendi biçimi YAPI kanıtı değildir → "manyetik iz".
+    // Biçim yalnız ADAY sınıfı olarak taşınır (`candidateType`), çizim yapı
+    // olarak etiketlemez.
+    expect(roomish?.type).toBe("trace");
+    expect(roomish?.candidateType).toBe("chamber");
+    expect(roomish?.trace).toBe(true);
+    expect(roomish?.structureVerified).toBe(false);
     expect(Math.min(roomish.widthM, roomish.lengthM)).toBeGreaterThanOrEqual(OBJECT_SCALE_MIN_M);
   });
 
   it("buildStructureDetections budamasız üretir + alan/z-skor/güven alanları yazılır", () => {
-    // 10×10 grid: gy=4 satırında 6 hücrelik güçlü negatif koridor (tünel)
+    // 10×10 grid: gy=4 satırında 6 hücrelik güçlü negatif koridor.
+    // Duvar şeridi YOK → tünel iddiası yok (kapı: karşılıklı duvar ister).
     const fusionGrid = [];
     for (let gy = 0; gy < 10; gy++) {
       for (let gx = 0; gx < 10; gx++) {
@@ -253,18 +271,19 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
       sensitivityParams: { seedZ: 2.5 },
     });
 
-    expect(dets).toHaveLength(1);
     const t = dets[0];
-    expect(t.type).toBe("tunnel");
+    // Duvarsız uzun düşük şerit TÜNEL DEĞİL: yapı iddiası kurulmaz, "manyetik
+    // iz" olarak gösterilir; tünel gerekçesi teşhis için yazılır.
+    expect(t.type).toBe("trace");
+    expect(t.candidateType).toBe("void");
+    expect(t.structureVerified).toBe(false);
+    expect(t.evidence?.tunnelWalls?.ok).toBe(false);
+    expect(t.tunnelWhy).toContain("tünel değil");
     expect(t.area).toBe(6);
     expect(t.zScore).toBeGreaterThan(2.5);
-    expect(t.confidence).toBeGreaterThan(0);
-    expect(t.confidence).toBeLessThanOrEqual(1);
+    expect(t.confidence).toBeNull();
     expect(t.depth).toBe(7);
     expect(t.depthKnown).toBe(true);
-    // tünel uçları koridor boyunca
-    expect(Number.isFinite(t.x0)).toBe(true);
-    expect(Number.isFinite(t.x1)).toBe(true);
     // Ölçülen ayak izi (m): 5 hücre adımı (gridRes 10 / havuz 30 m = 3 m) + kenar
     expect(t.widthM).toBeCloseTo(19.67, 2);
     // 8 m'den uzun tek parça obje değil ANOMALİ ALANI olarak işaretlenir
@@ -379,18 +398,20 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
       const cells = [];
       for (let gy = 0; gy < RES; gy += 1) {
         for (let gx = 0; gx < RES; gx += 1) {
-          const { low, depth } = lowAt(gx, gy);
+          const { low, depth, wall } = lowAt(gx, gy);
           cells.push({
             x: (gx + 0.5) / RES,
             y: (gy + 0.5) / RES,
             gx,
             gy,
-            magnetic: low ? 500 - depth : 500,
+            magnetic: wall ? 900 : low ? 500 - depth : 500,
           });
         }
       }
       const det = buildStructureDetections({
         fusionGrid: cells,
+        // Tünel kapısı derinlik ister: tepe hücresi için ölçülmüş derinlik ver.
+        depthResult: { depthGrid: cells.map((cell) => ({ gx: cell.gx, gy: cell.gy, depth: 4 })) },
         frameWidthM: 12,
         frameLengthM: 12,
         gridRes: RES,
@@ -400,19 +421,24 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     };
     const box = (x0, x1, y0, y1) => (gx, gy) => ({ low: gx >= x0 && gx <= x1 && gy >= y0 && gy <= y1, depth: 220 });
 
-    // Simetrik: her hücre aynı derinlikte → oda.
+    // Simetrik: her hücre aynı derinlikte → ADAY oda (`candidateType`), ama
+    // düşük alanın kendi simetrisi YAPI kanıtı değildir → çizimde manyetik iz.
     const symmetric = build(box(8, 14, 8, 14));
-    expect(symmetric.type).toBe("chamber");
+    expect(symmetric.type).toBe("trace");
+    expect(symmetric.candidateType).toBe("chamber");
     expect(symmetric.symmetryReliable).toBe(true);
     expect(symmetric.symmetry).toBeGreaterThanOrEqual(SYMMETRY_AXIS_MIN);
     expect(symmetric.symmetryWhy).toMatch(/simetri/);
 
-    // Tek yana kayan (eğimli) düşük: x boyunca derinleşir → tünel.
+    // Tek yana kayan (eğimli) düşük: simetri ölçülür ama DUVAR ÇİFTİ YOK →
+    // TÜNEL İDDİA EDİLMEZ (kapı). Eski davranış tünel yazıyordu (0.4.846).
     const ramped = build((gx, gy) => ({
       low: gx >= 8 && gx <= 14 && gy >= 8 && gy <= 14,
       depth: 220 * (0.35 + 0.65 * ((gx - 8) / 6)),
     }));
-    expect(ramped.type).toBe("tunnel");
+    expect(ramped.type).toBe("trace");
+    expect(ramped.candidateType).toBe("void");
+    expect(ramped.tunnelWhy).toContain("tünel değil");
     expect(ramped.symmetryReliable).toBe(true);
     expect(ramped.symmetry).toBeLessThan(SYMMETRY_AXIS_MIN);
     expect(ramped.symmetryAxes.y).toBeGreaterThanOrEqual(0.9);
@@ -425,7 +451,8 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
       low: (gy >= 8 && gy <= 10 && gx >= 8 && gx <= 14) || (gx >= 8 && gx <= 10 && gy >= 11 && gy <= 13),
       depth: 220,
     }));
-    expect(lshape.type).toBe("void");
+    expect(lshape.type).toBe("trace");
+    expect(lshape.candidateType).toBe("void");
     expect(lshape.symmetry).toBeLessThan(SYMMETRY_AXIS_MIN);
     // Metal satırında biçim simetrisi iddia edilmez (sınıfı yayılımdan gelir).
     const metalGrid = [];
@@ -447,6 +474,115 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     })[0];
     expect(metal.type).toBe("metal");
     expect(metal.symmetry).toBeNull();
+  });
+
+  it("tek adaylı sığ şerit TÜNEL DEĞİL — referans turun derinlik dağılımından gelir", () => {
+    // Aynı iki duvarlı koridor, ama turun TEK düşük adayı ve yüzeyden sığ:
+    // yüzey 2,0 m, şerit 0,3 m. Referans aday listesinden alınsaydı aday
+    // kendine eşit olup kapıdan geçerdi; dağılım referansı geçirmez.
+    const RES = 24;
+    const cells = [];
+    for (let gy = 0; gy < RES; gy += 1) {
+      for (let gx = 0; gx < RES; gx += 1) {
+        const low = gy >= 7 && gy <= 11 && gx >= 4 && gx <= 18;
+        const wall = (gy === 6 || gy === 12) && gx >= 4 && gx <= 18;
+        cells.push({
+          x: (gx + 0.5) / RES,
+          y: (gy + 0.5) / RES,
+          gx,
+          gy,
+          magnetic: wall ? 900 : low ? -300 : 500,
+        });
+      }
+    }
+    const dets = buildStructureDetections({
+      fusionGrid: cells,
+      depthResult: {
+        depthGrid: cells.map((cell) => {
+          const low = cell.gy >= 7 && cell.gy <= 11 && cell.gx >= 4 && cell.gx <= 18;
+          return { gx: cell.gx, gy: cell.gy, depth: low ? 0.3 : 2 };
+        }),
+      },
+      frameWidthM: 24,
+      frameLengthM: 24,
+      gridRes: RES,
+      sensitivityParams: { seedZ: 1.75 },
+    });
+    // Duvar çifti kanıtı VAR; yalnız derinlik kapısı eler.
+    expect(dets).toHaveLength(1);
+    expect(dets[0].evidence?.tunnelWalls?.ok).toBe(true);
+    expect(dets[0].evidence?.tunnelDepth?.ok).toBe(false);
+    expect(dets[0].evidence?.tunnelDepth?.referenceM).toBe(2);
+    expect(dets[0].type).toBe("trace");
+    expect(dets[0].candidateType).toBe("void");
+    expect(dets[0].tunnelWhy).toContain("sığ şerit");
+  });
+
+  it("zayıf iki duvarlı koridor TÜNEL DEĞİL — duvar bandı tohumu geçmiyor", () => {
+    // Duvar 900 nT: yan medyan arka plan+MD üstünde ama bandın medyan hücresi
+    // duvar tohumunu (z ≥ 1,75) GEÇMİYOR → kapsam < 0,5. Gerçek kayıtta 5 tünel
+    // iddiasının kapsamı 0–0,17 idi (0.4.862).
+    const RES = 24;
+    const cells = [];
+    for (let gy = 0; gy < RES; gy += 1) {
+      for (let gx = 0; gx < RES; gx += 1) {
+        const low = gy >= 7 && gy <= 11 && gx >= 4 && gx <= 18;
+        const wall = (gy === 6 || gy === 12) && gx >= 4 && gx <= 18;
+        cells.push({
+          x: (gx + 0.5) / RES,
+          y: (gy + 0.5) / RES,
+          gx,
+          gy,
+          magnetic: wall ? 900 : low ? -300 : 500,
+        });
+      }
+    }
+    const dets = buildStructureDetections({
+      fusionGrid: cells,
+      depthResult: { depthGrid: cells.map((cell) => ({ gx: cell.gx, gy: cell.gy, depth: 4 })) },
+      frameWidthM: 24,
+      frameLengthM: 24,
+      gridRes: RES,
+      sensitivityParams: { seedZ: 1.75 },
+    });
+    expect(dets.some((det) => det.type === "tunnel")).toBe(false);
+    const trace = dets.find((det) => det.type === "trace");
+    expect(trace).toBeTruthy();
+    expect(trace.candidateType).toBe("tunnel");
+    expect(Number(trace.evidence?.tunnelWalls?.coverage)).toBeLessThan(WALL_MIN_COVERAGE);
+  });
+
+  it("güçlü iki duvarlı koridor TÜNEL; uç noktalar yazılır", () => {
+    const RES = 24;
+    const cells = [];
+    for (let gy = 0; gy < RES; gy += 1) {
+      for (let gx = 0; gx < RES; gx += 1) {
+        const low = gy >= 7 && gy <= 11 && gx >= 4 && gx <= 18;
+        const wall = (gy === 6 || gy === 12) && gx >= 4 && gx <= 18;
+        cells.push({
+          x: (gx + 0.5) / RES,
+          y: (gy + 0.5) / RES,
+          gx,
+          gy,
+          magnetic: wall ? 1200 : low ? -300 : 500,
+        });
+      }
+    }
+    const dets = buildStructureDetections({
+      fusionGrid: cells,
+      depthResult: { depthGrid: cells.map((cell) => ({ gx: cell.gx, gy: cell.gy, depth: 4 })) },
+      frameWidthM: 24,
+      frameLengthM: 24,
+      gridRes: RES,
+      sensitivityParams: { seedZ: 1.75 },
+    });
+    const tunnel = dets.find((det) => det.type === "tunnel");
+    expect(tunnel).toBeTruthy();
+    expect(tunnel.evidence?.tunnelWalls?.ok).toBe(true);
+    expect(tunnel.evidence?.tunnelDepth?.ok).toBe(true);
+    expect(Number.isFinite(tunnel.x0)).toBe(true);
+    expect(Number.isFinite(tunnel.x1)).toBe(true);
+    expect(Math.abs(tunnel.x1 - tunnel.x0)).toBeGreaterThan(Math.abs(tunnel.z1 - tunnel.z0));
   });
 
   it("karıştırılmış alan yapı iddia etmez (mekânsal tutarlılık kapısı)", () => {
@@ -512,9 +648,60 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
     expect(dets[0].type).toBe("metal");
   });
 });
+describe("interiorDepthBand — izin kendi hücre aralığı", () => {
+  it("en az iki hücre ve sıfırdan büyük aralık ister", () => {
+    expect(interiorDepthBand([])).toBeNull();
+    expect(interiorDepthBand([4])).toBeNull();
+    expect(interiorDepthBand([4, 4, 4])).toBeNull();
+    expect(interiorDepthBand(["yok", null])).toBeNull();
+    expect(interiorDepthBand([6, 4, 5])).toEqual({ fromM: 4, toM: 6, medM: 5, cells: 3 });
+    // Çift sayıda medyan ortalamadır.
+    expect(interiorDepthBand([2, 4, 6, 8]).medM).toBe(5);
+  });
+
+  it("İZ tespiti iç derinlik taşır ve sahne yerleşimi bandın ortasına iner", () => {
+    const RES = 24;
+    const cells = [];
+    for (let gy = 0; gy < RES; gy += 1) {
+      for (let gx = 0; gx < RES; gx += 1) {
+        const low = gy >= 7 && gy <= 11 && gx >= 6 && gx <= 16;
+        cells.push({
+          x: (gx + 0.5) / RES,
+          y: (gy + 0.5) / RES,
+          gx,
+          gy,
+          magnetic: low ? -300 : 500,
+        });
+      }
+    }
+    // Kümenin KENDİ hücrelerinde 1–3 m arası derinlik; arka plan 8 m.
+    const depthGrid = cells.map((cell) => {
+      const low = cell.gy >= 7 && cell.gy <= 11 && cell.gx >= 6 && cell.gx <= 16;
+      return { gx: cell.gx, gy: cell.gy, depth: low ? 1 + (cell.gy - 7) * 0.5 : 8 };
+    });
+    const dets = buildStructureDetections({
+      fusionGrid: cells,
+      depthResult: { depthGrid },
+      frameWidthM: 24,
+      frameLengthM: 24,
+      gridRes: RES,
+      sensitivityParams: { seedZ: 1.75 },
+    });
+    const trace = dets.find((det) => det.type === "trace");
+    expect(trace).toBeTruthy();
+    expect(trace.interiorDepth).toBeTruthy();
+    expect(trace.interiorDepth.fromM).toBe(1);
+    expect(trace.interiorDepth.toM).toBe(3);
+    expect(trace.interiorDepth.medM).toBe(2);
+    // Yerleşim/`depth` DEĞİŞMEDİ: TEPE hücresinin değeri (1 m) korunur —
+    // sinyal→derinlik davranışı ve derinlik kapıları aynı kalır.
+    expect(trace.depth).toBe(1);
+    expect(trace.y).toBe(-1);
+  });
+});
+
 describe("claimsAreaCells (kanıt kütlesi)", () => {
   it("ayak izlerini toplar, ölçüsüz kaydı saymaz", async () => {
-    const { claimsAreaCells } = await import("../structureTiers.js");
     expect(claimsAreaCells([{ area: 3 }, { area: 1 }, { area: 0 }])).toBe(4);
     expect(claimsAreaCells([])).toBe(0);
     expect(claimsAreaCells(null)).toBe(0);

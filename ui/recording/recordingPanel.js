@@ -10,7 +10,13 @@
  */
 
 import { $, state } from "../app/state.js";
+// YERLEŞİM BÜTÇESİ: tablo sütun yüzdeleri tek kaynaktan (dar panelde taşma yok).
+import { RECORDING_COLUMN_WIDTHS } from "../app/screenLayout.js";
+// ÜÇ EKRANIN ORTAK GÖSTERGE ŞERİDİ: aynı beş yuva, aynı durum sözlüğü.
+import { paintIndicators } from "../app/screenIndicators.js";
 import { clearAnalysisSurface, registerAnalysisSurface } from "../app/analysisContract.js";
+// "Sığdır" onay/gerekçe cümlesi TEK kaynak (üç ekran aynı dili konuşur).
+import { fitStatusText } from "../app/screenActionText.js";
 import {
   readUiMemory,
   rememberRecordingApprovals,
@@ -27,20 +33,30 @@ import {
   isTauriRuntime,
   loadRecordingAnalysis,
   loadSessionRecording,
+  loadSessionRecordingChain,
   pickSessionRecording,
   saveFileDialog,
   saveRecordingAnalysis,
   sessionRecordingLibrary,
 } from "../api/tauri.js";
-import { recordRecentNote } from "../device/sessionRecord.js";
-import { recentRecordingRows, recentRowFlag } from "./recordingRecent.js";
+import { formatRecordBytes, recordRecentNote } from "../device/sessionRecord.js";
+import {
+  decodeRecordingText,
+  headingReferenceLine,
+  integrityLine,
+  needsRecordingRows,
+} from "./recordingEvidence.js";
+import { recentRecordingGroups, recentRowFlag } from "./recordingRecent.js";
+// KATEGORİ: türe göre grupla, adaylar en üstte (kural tek yerde).
+import { groupRecordingRows } from "./recordingGroups.js";
 import {
   analyzeRecording,
-  noteWithRecordingName,
   recordingAnalysisNote,
   recordingPassNote,
 } from "./recordingAnalysis.js";
-import { depthUnitNote, targetKindText } from "../hybrid/objectSummary.js";
+// PAYLAŞILAN KAYIT DESTESİ: ad/kare yazımı tek modülden (üç ekran aynı).
+import { syncRecordingDeck } from "./recordingDeck.js";
+import { depthUnitNote, formatInteriorDepthText, targetKindText } from "../hybrid/objectSummary.js";
 import { preciousObjectText, preciousProbability } from "../hybrid/metalSignature.js";
 import {
   HEIGHT_NOTE,
@@ -87,16 +103,22 @@ import {
   seekRecordingDevice,
   setRecordingDeviceSpeed,
   stepRecordingDevice,
+  stepRecordingDeviceFrame,
 } from "./recordingScene.js";
 import {
   TRANSPORT_NOTE,
   TRANSPORT_STEP_S,
+  fileSafeName,
+  normaliseRecordingName,
+  recordingFrameSeconds,
+  recordingFps,
+  recordingLabel,
+  sessionPlaybackInfo,
   transportClockText,
   transportFraction,
   transportSeekM,
-} from "./recordingTransport.js";
+} from "./sessionPlayback.js";
 import { recordingCsv } from "./recordingCsv.js";
-import { fileSafeName, normaliseRecordingName, recordingLabel } from "./recordingName.js";
 import {
   approvalKey,
   approvalLabel,
@@ -173,12 +195,18 @@ function rowHtml(row, index, {
   referenceRow = null, passAtM = null, approval = "", selected = false,
 } = {}) {
   const band = row.band ? `${fmt(row.band.longM)}×${fmt(row.band.shortM)}` : "";
-  const depth = row.depthKnown ? fmt(row.depth) : "—";
+  // İZ: tablo hücresi tek sayı DEĞİL, objenin kendi hücre aralığı (bandı).
+  // Biçim TEK kaynaktan (`objectSummary.formatInteriorDepthText`); yoksa
+  // eski kural: ölçülmüş tek derinlik, ölçüm yoksa tire.
+  const interior = formatInteriorDepthText(row, { label: false });
+  const depth = interior || (row.depthKnown ? fmt(row.depth) : "—");
   const height = heightOf(row);
   // EN × BOY × Y TEK hücrede: üç ayrı sütun dar panelde tabloyu 10 sütuna
   // çıkarıp okunmaz yapıyordu. Yüksekliğin GÖSTERİM sınırı hücre `title`ında
   // (`heightOf` → `HEIGHT_NOTE`) ve not satırında aynen durur.
-  const size = `${fmt(row.widthM)}×${fmt(row.lengthM)}×${height.text}`;
+  // BOŞLUKLU ×: dar sütunda kırılma RAKAMLARIN ARASINDA olur, sayının
+  // ortasında değil ("13,68×1" + "3,68" olmaz).
+  const size = `${fmt(row.widthM)} × ${fmt(row.lengthM)} × ${height.text}`;
   const sizeTitle = `en × boy × yükseklik · ${height.title}`;
   // Çekim noktasına uzaklık + yön (hüküm ne olursa olsun yazılır; yoksa tire).
   // Nokta alanın dışındaysa işaret satırda durur: "28 birim" tek başına
@@ -233,12 +261,16 @@ function rowHtml(row, index, {
     : "";
   return `<tr data-index="${index}" data-verdict="${esc(row.verdict)}"${strongest ? ' data-strongest="1"' : ""}${rowClass}`
     + ` data-selected="${selected ? "1" : "0"}">`
-    + `<td>${index + 1} <button type="button" class="recording-focus-btn" data-index="${index}"`
-      + ` title="3B'de odakla" aria-label="Tarama ${index + 1} 3B odak">◎</button>${pass}${referencePick}</td>`
+    // `#` HÜCRESİ İKİ SATIR: numara kendi satırında, üç düğme (◎ ⏱ ⌖) tek
+    // `nowrap` satırda. Eskiden her düğme ayrı satıra düşüyordu; tek satıra
+    // zorlayınca içerik 41 px'lik sütundan taşıyordu (ölçüldü).
+    + `<td><span class="recording-index">${index + 1}</span>`
+      + `<span class="recording-row-actions"><button type="button" class="recording-focus-btn" data-index="${index}"`
+      + ` title="3B'de odakla" aria-label="Tarama ${index + 1} 3B odak">◎</button>${pass}${referencePick}</span></td>`
     + `<td>${esc(row.type)}</td>`
     + `<td><strong title="${esc(row.reason || "")}">${star}${esc(VERDICT_LABELS[row.verdict] || row.verdict)}</strong>${approve}${provenance}</td>`
     + `<td${band ? ` title="tekrar bandı ${esc(band)}"` : ""}>${row.repeatCount}</td>`
-    + `<td>${esc(row.tier || "—")}</td>`
+    + `<td><span class="recording-tier" title="${esc(row.tier || "—")}">${esc(row.tier || "—")}</span></td>`
     + `<td class="recording-size" title="${esc(sizeTitle)}">${size}</td>`
     + `<td class="recording-depth">${depth}</td>`
     + `<td class="recording-capture"${row.rangeText ? ` title="${esc(row.rangeText)}"` : ""}>${capture}</td>`
@@ -248,6 +280,38 @@ function rowHtml(row, index, {
 function renderStatus(text) {
   const el = $("recording-status");
   if (el) el.textContent = text;
+  // STANDART GÖSTERGE ŞERİDİ — CANLI 3D/RADAR ile AYNI beş yuva. Değerler
+  // panelin mevcut tek kaynaklarından okunur; ikinci bir hüküm yazılmaz.
+  const host = $("recording-indicators");
+  if (!host) return;
+  const detections = _lastResult?.analysis?.detections?.length || 0;
+  paintIndicators(host, {
+    source: {
+      state: _lastFile ? "ok" : "idle",
+      text: _lastFile ? "dosya" : "yok",
+      title: _lastFile?.path || _lastFile?.fileName || "kayıt seçilmedi",
+    },
+    record: {
+      state: _lastFile ? "ok" : "idle",
+      text: _lastFile ? `${Math.round((Number(_lastFile.bytes) || 0) / 1024)} KB` : "yok",
+      title: _lastFile?.fileName || "okunmuş kayıt yok",
+    },
+    replay: {
+      state: _lastTrack.length > 0 ? "ok" : "idle",
+      text: _lastTrack.length > 0 ? "hazır" : "yok",
+      title: _lastTrack.length > 0 ? "3B cihaz izi çizildi" : "cihaz izi yok",
+    },
+    analysis: {
+      state: _lastResult ? (_lastResult.ok === false ? "error" : "ok") : "idle",
+      text: _lastResult ? (_lastResult.ok === false ? "hata" : "tamam") : "bekle",
+      title: text || "analiz çalışmadı",
+    },
+    findings: {
+      state: detections > 0 ? "ok" : "idle",
+      text: detections > 0 ? `${detections} tespit` : "yok",
+      title: _statusTail || "analiz çalışınca listelenir",
+    },
+  });
 }
 
 /**
@@ -284,6 +348,60 @@ function renderReasons(rows = []) {
  * Saat metni "gösterim" der: kayıt zaman damgası taşımadığı için süre iz
  * uzunluğu / gösterim hızıdır (`TRANSPORT_NOTE`) — ölçüm gibi sunulmaz.
  */
+/**
+ * KAYIT ANALİZİ kare modeli — TEK modülden türetilir, ikinci kural yok.
+ *
+ * Kayıt karesi = bir ölçüm satırıdır. Kare ADIMI yalnız kayıt FPS'i
+ * ÖLÇÜLMÜŞSE vardır (`startedAt`/`stoppedAt` künyesi); eski `.bin` kayıtlarında
+ * adım devre dışıdır ve künye "kare —" der — sayı uydurulmaz.
+ *
+ * @param {object} [state] — `recordingDeviceState()`
+ * @returns {{seconds:number|null, count:number, index:number}}
+ */
+function recordingFrameModel(state = recordingDeviceState()) {
+  // SATIR = ham kayıt satırı (konum noktası sayısı DEĞİL: gerçek kayıtlarda
+  // konum kapısı reddedince 0 olur ve kare modeli görünmezdi).
+  const rows = Math.max(
+    Number(_lastResult?.points) || 0,
+    Number(_lastResult?.radarPoints) || 0,
+  );
+  const recordFps = rows > 0
+    ? recordingFps({
+      rows,
+      startedAt: _lastFile?.startedAt ?? null,
+      stoppedAt: _lastFile?.stoppedAt ?? null,
+      fileName: _lastFile?.fileName || "",
+    }).fps
+    : null;
+  const seconds = recordingFrameSeconds(recordFps);
+  const count = seconds === null ? 0 : Number(state?.frameCount) || 0;
+  return {
+    seconds,
+    count,
+    index: count > 0 ? Math.max(0, Number(state?.frameIndex) || 0) : 0,
+  };
+}
+
+/**
+ * Kare düğmeleri: adım YOKSA kapalı ve sebep `title`da (uydurma adım yok).
+ */
+function syncFrameButtons(ready, frame) {
+  for (const [id, direction] of [
+    ["recording-transport-prev-frame", -1],
+    ["recording-transport-next-frame", 1],
+  ]) {
+    const btn = $(id);
+    if (!btn) continue;
+    const hasFrames = frame.seconds !== null && frame.count > 1;
+    btn.disabled = !ready || !hasFrames;
+    btn.title = hasFrames
+      ? "Bir iz noktası " + (direction < 0 ? "geri" : "ileri")
+        + " · " + frame.count + " kare · "
+        + (frame.seconds * 1000).toFixed(0) + " ms kayıt"
+      : "Kare adımı yok — kayıt künyesi (başlangıç/bitiş) yazılmamış ya da iz tek nokta";
+  }
+}
+
 function syncTransport(state = recordingDeviceState()) {
   const ready = !!state?.ready;
   const clock = $("recording-transport-clock");
@@ -321,6 +439,40 @@ function syncTransport(state = recordingDeviceState()) {
       ? `geçilen ${Number(state?.revealed) || 0}/${Number(state?.structures) || 0} yapı`
       : "geçilen —";
     reveal.title = "Cihaz probu yanından geçtikçe yapı tam okunur (soluk → tam); hiçbir yapı gizlenmez.";
+  }
+  // KARE MODELİ: kayıt FPS'i (satır ÷ süre) varsa kare adımı da vardır;
+  // yoksa düğmeler kapalı ve künye "kare —" der.
+  const frame = recordingFrameModel(state);
+  syncFrameButtons(ready, frame);
+  // OYNATMA KÜNYESİ: ad · kayıt FPS (ÖLÇÜLEN, künye yoksa —) · oynatma FPS
+  // (GÖSTERİM) · kare i/N · hücre boyu + nokta. Sayılar tek modülden
+  // (`sessionPlaybackInfo`); kare sayısı YALNIZ ölçülmüş künyeyle yazılır.
+  const infoEl = $("recording-transport-info");
+  if (infoEl) {
+    if (!_lastFile && !_lastResult) {
+      infoEl.textContent = "";
+      infoEl.removeAttribute("title");
+    } else {
+      const built = _lastResult?.built || null;
+      const pointCount = Number(built?.stats?.points ?? _lastResult?.points) || 0;
+      const playbackInfo = sessionPlaybackInfo({
+        name: _recordingName,
+        fileName: _lastFile?.fileName || "",
+        rows: pointCount,
+        startedAt: _lastFile?.startedAt ?? null,
+        stoppedAt: _lastFile?.stoppedAt ?? null,
+        speed: state?.speedScale ?? 1,
+        frameIndex: frame.index,
+        frameCount: frame.count,
+        cellWidthM: built?.stats?.cellWidthM ?? null,
+        cellLengthM: built?.stats?.cellLengthM ?? null,
+        frame: _lastResult?.operatorFrame || _lastResult?.analysis?.frame || null,
+        gridRes: built?.gridRes ?? null,
+        points: pointCount,
+      });
+      infoEl.textContent = playbackInfo.text;
+      infoEl.title = playbackInfo.text;
+    }
   }
   const speed = $("recording-transport-speed");
   if (speed) {
@@ -386,18 +538,31 @@ function paintVerdictTable(result) {
     : null;
   const originLabel = result.referenceApplied ? "referans" : "çekim noktası";
   const detections = Array.isArray(result.analysis?.detections) ? result.analysis.detections : [];
+  const groups = groupRecordingRows(rows);
+  const bodyHtml = groups.map((group) => (
+    `<tr class="recording-group" data-candidate="${group.candidate ? "1" : "0"}">`
+    + `<td colspan="8"><strong>${esc(group.label)}</strong> `
+    + `<span class="recording-group-count">${group.rows.length}</span></td></tr>`
+    + group.rows.map((row) => rowHtml(row, row.index, {
+      referenceRow,
+      passAtM: _revealAtM.get(row.index),
+      approval: approvalKey(detections[row.index]),
+      selected: row.index === _selectedRow,
+    })).join("")
+  )).join("");
   rowsEl.innerHTML = rows.length === 0
     ? `<div class="recording-empty">bu süzgeçte satır yok</div>`
-    : `<table class="recording-table"><thead><tr>`
-      + `<th>#</th><th>tür</th><th>hüküm</th><th>tekrar</th><th>kademe</th>`
-      + `<th title="${esc(`en × boy × yükseklik · ${HEIGHT_NOTE}`)}">en × boy × y${metric}</th>`
-      + `<th>derinlik${metric}</th><th>${originLabel}</th>`
-      + `</tr></thead><tbody>${rows.map((row) => rowHtml(row, row.index, {
-        referenceRow,
-        passAtM: _revealAtM.get(row.index),
-        approval: approvalKey(detections[row.index]),
-        selected: row.index === _selectedRow,
-      })).join("")}</tbody></table>`;
+    : `<table class="recording-table">`
+      + `<colgroup>${RECORDING_COLUMN_WIDTHS.map((pct) => `<col style="width:${pct}%">`).join("")}</colgroup>`
+      + `<thead><tr>`
+      // BAŞLIK KISA: dar sütunda 5 harflik sözcükler harf harf kırılıyordu
+      // ("tek rar", "kad em e"). Tam ad/tanım `title`ta durur.
+      + `<th>#</th><th>tür</th><th>hüküm</th><th title="tekrar sayısı">tekr</th>`
+      + `<th title="kademe">kad</th>`
+      + `<th title="${esc(`en × boy × yükseklik · ${HEIGHT_NOTE}`)}">ölçü${metric}</th>`
+      + `<th title="derinlik">der.${metric}</th>`
+      + `<th title="${esc(originLabel)}">${result.referenceApplied ? "ref" : "çekim"}</th>`
+      + `</tr></thead><tbody>${bodyHtml}</tbody></table>`;
   renderReasons(rows);
 }
 
@@ -467,7 +632,7 @@ function selectRow(index) {
   } else {
     clearRecordingHighlight();
     showStageDepthFocus(measuredDepthsOf(_lastStructures));
-    if (_statusTail) renderStatus(`${recordingLabel(_recordingName, _lastResult.fileName)}${_statusTail}`);
+    if (_statusTail) renderStatus(analysisStatusText());
   }
 }
 
@@ -495,7 +660,8 @@ function measuredDepthsOf(list = []) {
  *
  * @param {Array} detections — çizilen tespitler
  * @param {{force?:boolean}} [options] `force` = `⛶ Tümünü sığdır` (anahtar kapalıyken de kurar)
- * @returns {boolean} kadraj kuruldu mu
+ * @returns {{ok:boolean, reason:string}} kadraj kuruldu mu · kurulmadıysa SEBEP
+ *   (`fitStatusText` bu sonucu olduğu gibi satıra çevirir — ikinci biçim yok)
  */
 function frameRecordingScene(detections, { force = false, track = _lastTrack } = {}) {
   const list = (Array.isArray(detections) ? detections : []).filter((s) => s && typeof s === "object");
@@ -503,22 +669,31 @@ function frameRecordingScene(detections, { force = false, track = _lastTrack } =
   // yapılara oturup cihazı ekran dışında bırakıyordu (ölçüm: iz 22×15 m,
   // yapı kutusu r≈6,7 m). Kadraj kararı `recordingFramePlan`te kalır.
   const frame = recordingFramePlan(list, { autoFrame: force || _autoFrame, track });
-  if (!frame) return false;
+  // SEBEP AYRIMI: tespit yok / tek noktalık (sıfır açıklıklı) kutu / kamera pozu.
+  if (!frame) {
+    return { ok: false, reason: list.length ? "kadraj kutusu kurulamadı" : "kadraj kuracak tespit yok" };
+  }
   // Yüksek bakış: KAYIT ANALİZİ'nde yüzey ile derindeki gövdeler arasında
   // büyük dikey aralık olur; yandan bakıldığında arada boşluk kalıyordu.
   const pose = flyCameraPose({ x: frame.cx, y: frame.cy, z: frame.cz }, frame.radiusM, {
     distScale: 2.6,
     heightScale: 0.95,
   });
-  if (!pose) return false;
+  if (!pose) return { ok: false, reason: "kamera pozu kurulamadı" };
   flyCameraToPose(pose.position, pose.target, "kayıt analizi");
-  return true;
+  return { ok: true };
 }
 
 /** Kadraj düğmesini son sonuca senkronla (tespit yoksa kapalı). */
 function syncCameraControls() {
   const fit = $("recording-fit-view");
   if (fit) fit.disabled = _lastStructures.length === 0;
+  // ORTAK EYLEM ÇUBUĞU: Temizle elde sonuç varken, Analiz et elde dosya
+  // varken anlamlıdır — düğmeler bu iki ölçüte göre açılır.
+  const clear = $("recording-action-clear");
+  if (clear) clear.disabled = !_lastResult;
+  const analyze = $("recording-action-analyze");
+  if (analyze) analyze.disabled = !_lastFile;
   // 3B kare de yalnız çizili bir sonuç varken anlamlıdır.
   const frame = $("recording-save-frame");
   if (frame) frame.disabled = _lastStructures.length === 0;
@@ -574,6 +749,12 @@ async function saveSceneFrame() {
   link.click();
 }
 
+/** Analiz durum satırının tam metni: kayıt adı + kuyruk (tek kurucu). */
+function analysisStatusText() {
+  const fileName = _lastResult?.fileName || _lastFile?.fileName || "";
+  return `${recordingLabel(_recordingName, fileName)}${_statusTail}`;
+}
+
 /** GÖRÜNEN tabloyu CSV olarak indirir (süzgeç uygulanmışsa o satırlar). */
 function downloadCsv() {
   if (!_lastResult?.ok) return;
@@ -592,6 +773,9 @@ function downloadCsv() {
   link.download = `${fileSafeName(_recordingName || base)}-analiz.csv`;
   link.click();
   URL.revokeObjectURL(url);
+  // GÖRÜNÜR ONAY: indirme sessizdi — kaç satırın hangi adla yazıldığı durum
+  // satırına düşer (dosya adı tarayıcının indirdiği adla AYNI).
+  renderStatus(`${analysisStatusText()} · CSV: ${rows.length} satır → ${link.download}`);
 }
 
 // Son okunan kayıt: metraj değişince AYNI dosya yeniden analiz edilir.
@@ -602,6 +786,8 @@ let _recordingName = "";
 // SON KAYITLAR: Rust taraması (ad kaydın yanındaki analiz notundan) —
 // ayrı depo YOK; liste yalnız hangi kaydın açılacağını seçer.
 let _recentLibrary = null;
+// AÇIK OTURUMLAR: hangi başlık açık? Yalnız görünüm — liste/tarama değişmez.
+const _expandedSessions = new Set();
 // Durum satırının AD DIŞINDAKİ kuyruğu: ad değişince satır yeniden kurulur.
 let _statusTail = "";
 // Son sonuç: 2B plan tıklaması ve satır seçimi referansı bundan okur.
@@ -664,9 +850,11 @@ function paintRevealMarks() {
     .sort((a, b) => a[1] - b[1])
     .map(([index, atM]) => {
       const pct = Math.max(0, Math.min(100, (atM / total) * 100));
+      // İŞARET İNCE AMA TIKLANABİLİR: görünen çubuk 3 px, düğme 11 px
+      // (3 px genişlikte düğme parmakla imleçle tutulamıyordu — tarayıcıda
+      // ölçüldü: `recording-transport-mark` 3×32 px). Görsel çubuk CSS ::before.
       return `<button type="button" class="recording-transport-mark" data-at="${atM}"`
-        + ` style="position:absolute;left:${pct}%;top:0;width:3px;height:0.55rem;padding:0;border:0;`
-        + `background:#ffd23f;transform:translateX(-1px);cursor:pointer;"`
+        + ` style="position:absolute;left:${pct}%;top:0;transform:translateX(-50%);"`
         + ` title="tarama #${index + 1} · geçiş ${atM.toFixed(1)} m"`
         + ` aria-label="Tarama ${index + 1} geçiş işareti"></button>`;
     })
@@ -707,32 +895,6 @@ function applyRecordingName(value) {
   if (field) field.value = _recordingName;
 }
 
-/**
- * Kaydın ADINI yan notuna yaz.
- *
- * Oku-birleştir-yaz: metraj/özet notu KORUNUR, yalnız `name` değişir. Tarayıcıda
- * kayıt yolu yoktur → ad oturumluk kalır ("diske yazıldı" denmez).
- */
-async function saveRecordingName() {
-  const path = _lastFile?.path;
-  if (!path) return;
-  try {
-    const existing = await loadRecordingAnalysis(path);
-    await saveRecordingAnalysis(
-      path,
-      noteWithRecordingName(existing, _recordingName, _lastFile?.fileName),
-    );
-    _noteWriteError = "";
-    // Ad değişti: listede ad görünsün (tek depo not; liste Rust'ça tazelenir).
-    void refreshRecentRecordings();
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg === _noteWriteError) return;
-    _noteWriteError = msg;
-    renderStatus(`kayıt adı yazılamadı: ${msg}`);
-  }
-}
-
 function writeRecordingNote(result, frame) {
   const path = _lastFile?.path;
   if (!path || !result?.ok) return;
@@ -750,6 +912,15 @@ function writeRecordingNote(result, frame) {
     const status = $("recording-status");
     if (status) status.textContent = `${status.textContent} · kayıt notu yazılamadı: ${msg}`;
   });
+}
+
+/**
+ * ORTAK EYLEM ÇUBUĞU — "Analiz et": ELDEKİ kaydı yeniden analiz eder.
+ * Yeni dosya seçmez; `_lastFile` yoksa hiçbir şey yapmaz (düğme de kapalıdır).
+ */
+export async function rerunRecordingAnalysis() {
+  if (!_lastFile) return null;
+  return runAnalysis(_lastFile);
 }
 
 async function runAnalysis(suppliedFile) {
@@ -787,32 +958,90 @@ async function refreshRecentRecordings() {
   renderRecentRecordings();
 }
 
-/** Listeyi bas: başlık = ad (yoksa dosya adı), alt satır = dosya adı + tarih. */
+/** Tek kayıt satırı: başlık = ad (yoksa dosya adı), alt satır = dosya adı + tarih. */
+function makeRecentRow(row) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "rec-recent-row";
+  btn.dataset.path = row.path;
+  btn.title = row.path;
+  if (row.path === _lastFile?.path) btn.setAttribute("aria-current", "true");
+  const title = document.createElement("span");
+  title.className = "rec-recent-name";
+  title.textContent = row.title;
+  const detail = document.createElement("span");
+  detail.className = "rec-recent-meta";
+  detail.textContent = [row.detail, recentRowFlag(row)].filter(Boolean).join(" · ");
+  btn.append(title, detail);
+  btn.addEventListener("click", () => {
+    void openRecentRecording(row.path);
+  });
+  return btn;
+}
+
+/**
+ * Listeyi bas: çok bölütlü oturum TEK başlık satırı (ad · bölüt · boyut · zaman
+ * aralığı) + altında KATLANAN bölütler; künyesiz eski kayıt tek satır kalır.
+ *
+ * Başlık yalnız açar/kapar — kayıt açmaz, ölçüm/hüküm yoluna dokunmaz. Açık
+ * kaydı taşıyan oturum kendiliğinden açıktır (seçim görünür kalır).
+ */
 function renderRecentRecordings() {
   const rowsEl = $("recording-recent-rows");
   const noteEl = $("recording-recent-note");
-  const rows = recentRecordingRows(_recentLibrary);
+  const items = recentRecordingGroups(_recentLibrary);
+  const currentPath = String(_lastFile?.path ?? "").trim();
   if (rowsEl) {
     if (typeof rowsEl.replaceChildren === "function") rowsEl.replaceChildren();
     else rowsEl.textContent = "";
-    for (const row of rows) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "rec-recent-row";
-      btn.dataset.path = row.path;
-      btn.title = row.path;
-      if (row.path === _lastFile?.path) btn.setAttribute("aria-current", "true");
-      const title = document.createElement("span");
-      title.className = "rec-recent-name";
-      title.textContent = row.title;
-      const detail = document.createElement("span");
-      detail.className = "rec-recent-meta";
-      detail.textContent = [row.detail, recentRowFlag(row)].filter(Boolean).join(" · ");
-      btn.append(title, detail);
-      btn.addEventListener("click", () => {
-        void openRecentRecording(row.path);
+    for (const item of items) {
+      if (item.kind === "row") {
+        rowsEl.appendChild(makeRecentRow(item.row));
+        continue;
+      }
+      const holds = (row) => row.path === currentPath;
+      const open = _expandedSessions.has(item.sessionId) || item.rows.some(holds);
+      const group = document.createElement("div");
+      group.className = "rec-recent-group";
+      group.dataset.sessionId = item.sessionId;
+      const headRow = document.createElement("div");
+      headRow.className = "rec-recent-headrow";
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "rec-recent-head";
+      head.setAttribute("aria-expanded", open ? "true" : "false");
+      head.title = item.rows.map((row) => row.path).join("\n");
+      if (item.rows.some(holds)) head.setAttribute("aria-current", "true");
+      const headTitle = document.createElement("span");
+      headTitle.className = "rec-recent-name";
+      headTitle.textContent = item.title;
+      const headDetail = document.createElement("span");
+      headDetail.className = "rec-recent-meta";
+      headDetail.textContent = item.detail;
+      head.append(headTitle, headDetail);
+      head.addEventListener("click", () => {
+        if (_expandedSessions.has(item.sessionId)) _expandedSessions.delete(item.sessionId);
+        else _expandedSessions.add(item.sessionId);
+        renderRecentRecordings();
       });
-      rowsEl.appendChild(btn);
+      // OTURUMU BAŞTAN OYNAT: bütün bölütler TEK akış (1. bölütten, carryBytes
+      // zinciriyle). Tek dosya açma yolu satırda kalır — ikisi ayrı düğme.
+      const play = document.createElement("button");
+      play.type = "button";
+      play.className = "rec-recent-play";
+      play.textContent = "▶";
+      play.title = `Oturumun bütün bölütlerini baştan oynat (${item.rows.length} bölüt)`;
+      play.setAttribute("aria-label", `Oturumu oynat: ${item.title}`);
+      play.addEventListener("click", () => {
+        void openSessionChain(item.rows);
+      });
+      headRow.append(head, play);
+      const segments = document.createElement("div");
+      segments.className = "rec-recent-segments";
+      segments.hidden = !open;
+      for (const row of item.rows) segments.appendChild(makeRecentRow(row));
+      group.append(headRow, segments);
+      rowsEl.appendChild(group);
     }
   }
   if (noteEl) noteEl.textContent = recordRecentNote(_recentLibrary);
@@ -846,14 +1075,49 @@ async function pickDesktopRecording() {
 }
 
 /**
+ * OTURUMU BAŞTAN OYNAT: bölütleri tek tek açmak yerine 1. bölütten başla.
+ *
+ * Bölütler TEK ham akış olarak okunur (`load_session_recording_chain`): Rust
+ * dosyaları `segmentIndex` sırasıyla ekler ve `carryBytes` taşıması bu yüzden
+ * kendiliğinden doğru olur — satır sınırında kesilen bayt sonraki dosyanın
+ * başındadır. Açma/analiz/oynatma yolu TEK: aşağıdaki `openDesktopRecording`.
+ * Tek dosya açma yolu (satıra tıklama) DEĞİŞMEDİ.
+ *
+ * @param {Array<{path:string, segmentIndex:number}>} rows oturumun satırları
+ */
+async function openSessionChain(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  // 1. BÖLÜT: en küçük sıra (künye sırası yoksa listedeki ilk satır).
+  const first = list.reduce((best, row) => {
+    if (!best) return row;
+    const index = Number(row.segmentIndex) || 0;
+    const bestIndex = Number(best.segmentIndex) || 0;
+    return index > 0 && (bestIndex === 0 || index < bestIndex) ? row : best;
+  }, null);
+  if (!first) return;
+  try {
+    await openDesktopRecording(first.path, { chain: true });
+  } catch (err) {
+    renderStatus(`oturum açılamadı: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/**
  * Masaüstü: TAM YOLU verilen kaydı aç. Seçici de "son kayıtlar" satırı da
  * BURADAN girer — ikinci bir açma zinciri yok.
+ *
+ * `chain: true` → dosya değil OTURUM okunur (bütün bölütler tek akış).
  */
-async function openDesktopRecording(path) {
+async function openDesktopRecording(path, { chain = false } = {}) {
   clearAnalysisSurface("recording");
   renderStatus(`okunuyor: ${path}`);
   _lastFile = null;
-  const rec = await loadSessionRecording(path);
+  // Önceki kaydın kanıt satırları yeni dosya yüklenene kadar kalmasın.
+  const staleHeading = $("recording-heading-note");
+  const staleIntegrity = $("recording-integrity-note");
+  if (staleHeading) staleHeading.textContent = "";
+  if (staleIntegrity) staleIntegrity.textContent = "";
+  const rec = chain ? await loadSessionRecordingChain(path) : await loadSessionRecording(path);
   _lastFile = {
     fileName: rec.fileName,
     base64: rec.base64,
@@ -866,6 +1130,17 @@ async function openDesktopRecording(path) {
     startedAt: rec.startedAt ?? null,
     stoppedAt: rec.stoppedAt ?? null,
     stopSource: rec.stopSource ?? null,
+    // KANIT: damgalar (bağlamıyla) + okuma yolunun bütünlük hükmü.
+    headings: Array.isArray(rec.headings) ? rec.headings : [],
+    integrity: rec.integrity ?? null,
+    // OTURUM ZİNCİRİ: okunan bölütler (tek dosyada boş liste).
+    chain: Array.isArray(rec.segments) ? rec.segments : [],
+    headingText: headingReferenceLine({
+      marks: Array.isArray(rec.headings) ? rec.headings : [],
+      // Gövde yalnız eski damgada (ölçülen açı yok) yeniden çözüm için gerekir.
+      text: needsRecordingRows(rec.headings) ? decodeRecordingText(rec.base64) : "",
+    }).text,
+    integrityText: integrityLine(rec.integrity),
   };
   // Onaylar kayıt kimliğine bağlıdır: aynı kayıt yeniden açılınca geri gelir.
   loadApprovals(_lastFile);
@@ -887,13 +1162,40 @@ async function openDesktopRecording(path) {
   }
   // KAYIT ADI: notta varsa geri gelir (ad ölçüm değil, kaydı tanıtır).
   applyRecordingName(note?.name);
+  // DESTE TEK HEDEF: açılan kayıt ad/kare düğmelerinin hedefi olur; liste
+  // satırı da aynı yolu gösterir (ikinci seçim yolu yok).
+  syncRecordingDeck({
+    opened: { path: rec.path, name: _recordingName, fileName: rec.fileName },
+  });
+  const recentEl = $("live-record-recent");
+  if (recentEl && Array.from(recentEl.options || []).some((opt) => opt.value === rec.path)) {
+    recentEl.value = rec.path;
+  }
+  // KANIT SATIRLARI: damga/ekran/sapma ve bütünlük — panel biçim yazmaz.
+  const headingEl = $("recording-heading-note");
+  if (headingEl) headingEl.textContent = _lastFile.headingText;
+  const integrityEl = $("recording-integrity-note");
+  if (integrityEl) {
+    integrityEl.textContent = _lastFile.integrityText;
+    integrityEl.style.color = rec.integrity?.ok === false ? "#e85858" : "var(--muted)";
+  }
   await runAnalysis(_lastFile);
-  if (noteError || rec.truncated) {
+  // ZİNCİR ÖZETİ: kaç bölüt, kaç bayt — ölçülen (uydurma yok).
+  if (_lastFile.chain.length > 1) {
+    const status = $("recording-status");
+    if (status) {
+      const total = _lastFile.chain.reduce((sum, seg) => sum + (Number(seg.bytes) || 0), 0);
+      status.textContent = `${status.textContent} · oturum zinciri: ${_lastFile.chain.length} bölüt · ${formatRecordBytes(total)}`;
+    }
+  }
+  if (noteError || rec.truncated || rec.integrity?.ok === false) {
     const status = $("recording-status");
     if (status) {
       const extra = noteError
         ? ` · kayıt notu okunamadı: ${noteError}`
-        : ` · kayıt kırpıldı: ${rec.bytes}/${rec.totalBytes} bayt`;
+        : rec.integrity?.ok === false
+          ? ` · ⚠ kayıt bütünlüğü: ${(rec.integrity.problems || []).join(" · ") || "doğrulanamadı"}`
+          : ` · kayıt kırpıldı: ${rec.bytes}/${rec.totalBytes} bayt`;
       status.textContent = `${status.textContent}${extra}`;
     }
   }
@@ -1094,7 +1396,7 @@ function render(result) {
     + (surface.drawn ? ` · yüzey ${surface.cells} hücre` : "")
     + (device.drawn ? ` · cihaz izi ${device.points} nokta` : "")
     + (scene.reason ? ` · ${scene.reason}` : "");
-  renderStatus(`${recordingLabel(_recordingName, result.fileName || "kayıt")}${_statusTail}`);
+  renderStatus(analysisStatusText());
   if (referenceEl) {
     referenceEl.textContent = result.referenceApplied && _reference
       ? `referans: ${_reference.label}`
@@ -1174,6 +1476,28 @@ export function redrawRecordingScene() {
   if (!_lastResult?.ok) return false;
   render(_lastResult);
   return true;
+}
+
+/**
+ * Oturum kapanışı (sekmeden çıkış) — `stopLivePanel` ile AYNI sözleşme.
+ *
+ * Alt künye metni `stageHud`un MODÜL durumunda tutulur (`_footTargetsText`) ve
+ * HUD her karede yeniden basar; panel kapanınca temizlenmezse kayıt analizinden
+ * çıkıp kendi künyesini yazmayan bir sekmeye (GÖRÜNTÜ) geçildiğinde eski
+ * kaydın tür sayımı/değerli olasılığı görünürdü. Sonuç SİLİNMEZ: dönüşte
+ * `redrawRecordingScene` aynı analizden künyeyi yeniden basar — bu yüzden bu
+ * fonksiyon `clearRecordingAnalysis` (analizi düşürür) DEĞİLDİR.
+ *
+ * Aynı sözleşme 3B ÇEKİM SAATİ için de geçerlidir: `#stage-clock` her sekmede
+ * GÖRÜNÜRDÜR (görünürlüğünü kimse yönetmez, CSS'te sabittir) ve içeriği
+ * `stageClock`un modül durumundan gelir. Burada sıfırlanmazsa kayıt
+ * analizinden çıkıldığında başka sekmenin 3B sahnesinin üstünde eski kaydın
+ * çekim saati/tarihi kalırdı (alt künyeyle aynı sınıf). Saat "kayıt yok"a
+ * döner; sekmeye dönüşte `redrawRecordingScene` onu yeniden kurar.
+ */
+export function stopRecordingPanel() {
+  setStageFootTargets(null);
+  resetStageClock();
 }
 
 /**
@@ -1296,22 +1620,23 @@ export function bindRecordingPanel() {
     field.addEventListener("change", rerunAnalysis);
   }
 
-  // KAYIT ADI: ad kaydın yanındaki analiz notunda durur (ölçüm değil).
-  // Her tuşta yalnız GÖRÜNÜM tazelenir; disk yazımı `change`te (blur/Enter).
+  // KAYIT ADI artık PAYLAŞILAN DESTEDE (`recordingDeck`): üç ekranda tek alan,
+  // tek yazma yolu. Panel yalnız yerel adı izler (analiz notu adı taşısın).
   const nameField = $("recording-name");
   if (nameField) {
     nameField.addEventListener("input", () => {
       _recordingName = normaliseRecordingName(nameField.value);
-      if (!_statusTail) return;
-      const file = _lastResult?.fileName || _lastFile?.fileName || "";
-      renderStatus(`${recordingLabel(_recordingName, file)}${_statusTail}`);
-    });
-    nameField.addEventListener("change", () => {
-      _recordingName = normaliseRecordingName(nameField.value);
-      nameField.value = _recordingName;
-      void saveRecordingName();
     });
   }
+  // AD DEĞİŞİMİ: deste kendi bağını kurar ve olayı duyurur; panel yalnız
+  // kendi durumunu tazeler (ikinci düğüm dinleyicisi yok).
+  globalThis.document?.addEventListener?.("recording-deck:renamed", (event) => {
+    _recordingName = normaliseRecordingName(event?.detail?.name);
+    if (_statusTail) renderStatus(analysisStatusText());
+    void refreshRecentRecordings();
+  });
+  // İlk boyama: sekme açılır açılmaz beş yuva görünür (boş şerit kalmasın).
+  renderStatus(String($("recording-status")?.textContent || ""));
 
   // SON KAYITLAR: liste Rust taramasından (ad analiz notunda, yeni depo YOK);
   // ⟳ klasörü tazeler, satıra tıklamak kaydı açar. Kayıt yoksa satır sebebi yazar.
@@ -1343,7 +1668,14 @@ export function bindRecordingPanel() {
     });
   }
   $("recording-fit-view")?.addEventListener("click", () => {
-    frameRecordingScene(_lastStructures, { force: true });
+    const fitted = frameRecordingScene(_lastStructures, { force: true });
+    // GÖRÜNÜR ONAY: düğme sessiz kalmaz — kadraj kuruldu ya da SEBEBİ yazılır.
+    // Metin TEK kaynaktan (`fitStatusText`), radar/CANLI ile aynı dil.
+    renderStatus(fitStatusText({
+      ok: fitted.ok,
+      reason: fitted.reason,
+      detections: fitted.ok ? _lastStructures.length : null,
+    }));
   });
   // YÜZEY ANAHTARI: kapatınca yalnız yapılar kalır (yapılara odak); tercih
   // sonraki açılışta geri gelir. Karar `recordingScene`in yüzey çizicisinde.
@@ -1416,6 +1748,14 @@ export function bindRecordingPanel() {
   // CSV: görünen tablo (süzgeç uygulanmışsa o satırlar).
   $("recording-export-csv")?.addEventListener("click", downloadCsv);
 
+  // ORTAK EYLEM ÇUBUĞU: Temizle · Analiz et (Sığdır/CSV kanonik düğmelerde).
+  $("recording-action-clear")?.addEventListener("click", () => {
+    clearRecordingAnalysis();
+  });
+  $("recording-action-analyze")?.addEventListener("click", () => {
+    void rerunRecordingAnalysis();
+  });
+
   // 3B KARE: sahnenin PNG'si (vaka klasörüne konabilir).
   $("recording-save-frame")?.addEventListener("click", () => {
     void saveSceneFrame().catch((err) => {
@@ -1470,6 +1810,22 @@ export function bindRecordingPanel() {
     seekRecordingDevice(transportSeekM(Number(seek.value) / 1000, state.totalM));
     syncTransport();
   });
+  // KARE KARE İLERİ/GERİ: adım süresi TEK modülden (kayıt FPS'i ölçülmüşse);
+  // oynatma duraklatılır, prob bir kare yürür (uydurma adım yok).
+  for (const [id, direction] of [
+    ["recording-transport-prev-frame", -1],
+    ["recording-transport-next-frame", 1],
+  ]) {
+    $(id)?.addEventListener("click", () => {
+      const state = recordingDeviceState();
+      const frame = recordingFrameModel(state);
+      if (!state.ready || frame.seconds === null) return;
+      pauseRecordingDevice();
+      // Kare = çizilen iz noktası: adım o noktaya oturur (düzgün varsayım yok).
+      stepRecordingDeviceFrame(direction);
+      syncTransport();
+    });
+  }
   // HIZ yalnız gösterim hızıdır: süre/saat yeniden türetilir, ölçüm değişmez.
   $("recording-transport-speed")?.addEventListener("change", (event) => {
     setRecordingDeviceSpeed(Number(event.target?.value));
