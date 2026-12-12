@@ -1,41 +1,50 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.737",
-  "votexVersion": "0.4.737",
-  "vpeVersion": "",
-  "releasedAt": "2026-12-01",
+  "version": "0.4.864",
+  "votexVersion": "0.4.864",
+  "vpeVersion": "0.1.1-D",
+  "releasedAt": "2026-12-12",
   "notes": [
-    "Kadraj planında çift dönüş dalını tek koşula indir",
-    "Sadeleştirme turundan kalan birebir kopya dönüş bloğu (sabit yükseliş + pin) tek koşula indirildi. setupPrune testi temizliği Windows'ta kalan klasör yarışına karşı yeniden denemeli. Kanıt: temsili 4 kayıtta sonda sayıları raporla birebir aynı, tam paket 3/3 yeşil."
+    "Plan kapandı: 0.4.863 ölçümü ve yayın kaydı",
+    "Uygulanabilir açık plan maddesi yok: kalan maddeler gerçek tünel kaydı, annotation oturumu ve ikinci kamera/donanım bekliyor. Bu yüzden yeni kod yok; 0.4.864 çalışma ağacındaki 0.4.863 içeriğini taşır (2 hücrelik duvar parçası ölçümü, sonda + rapor) ve latest.md plan durumunu yazar. Tohum eşiği ve üretim kodu değişmedi: kanıt ince duvar demedi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "d626e7818f5ca0eac1ced7d4506fde993e0f20f5",
+    "gitSha": "f3768eacd5f57b73891b4dc0fe5e284197d69ed5",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 11,
+    "dirtyCount": 607,
     "dirtyFiles": [
+      "M AGENTS.md",
       "M CHANGELOG.md",
       "M Cargo.lock",
+      "M Derin_Tarama_Asistan/actions/votex_live_state.py",
+      "M Derin_Tarama_Asistan/main.py",
+      "M Derin_Tarama_Asistan/tests/test_votex_live_state.py",
+      "M index.html",
+      "M manifest.json",
       "M modules/dft_packager/DFT_Suite.iss",
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
-      "M scripts/setupPrune.test.js",
-      "M src-tauri/Cargo.toml",
-      "M src-tauri/tauri.artemis.conf.json",
-      "M src-tauri/tauri.conf.json",
-      "M ui/hybrid/viewFit.js"
+      "A  reports/canli-bina/agac-gorsel-olcum.md",
+      "A  reports/canli-bina/bina-ayak-izi-olcumu.md",
+      "AM reports/canli-bina/bina-dogrulama.md",
+      "A  reports/canli-bina/derinlik-kapisi-olcumu.md",
+      "A  reports/canli-bina/derinlik-kararliligi.md",
+      "A  reports/canli-bina/kilit-mutasyon-kaniti.md",
+      "AM reports/canli-bina/latest.md",
+      "A  reports/canli-bina/plan.svg"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.737",
+  "dtaVersion": "0.4.864",
   "dtaUi": {
-    "version": "0.4.737",
+    "version": "0.4.864",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -69,7 +78,7 @@
       "actions/votex_case_reader.py": "b54df8b0ef4d8708e3d5de12e17d2ed5799f9bbb15013fc428881090a71c6dc3",
       "actions/votex_chat.py": "7481f45b2ce795b3f4c5f95a0feea077caec2dc3706b3a1b9b7463eee2374046",
       "actions/votex_guide.py": "ff846349104af883acf62095fda175818f1abb8523c356f34aefa109f6fcde2e",
-      "actions/votex_live_state.py": "3319306725e783d9ca9dde1ea2e66293badae17d4eb378f3317ba483e599fb6c",
+      "actions/votex_live_state.py": "eefdde5c9f51d61bd862620c76a7dacd45d7cc6fde7b5ad05339cd04e7a18c16",
       "actions/votex_session.py": "0d6f1a39aa103b2752c6d8f76e06f38ace91ea39ed7e20eddcdb92b0785eac92",
       "actions/votex_vision.py": "c159bd257b160b758187485151eec66b3d227a6635fdba4d4709a521b489368f",
       "actions/weather.py": "c6f640ffb456ddb02fa5e8b6067b9031f41c8947f9c7c01854631906b155bf9e",
@@ -85,7 +94,7 @@
       "dta_layout.py": "ac39c2c91ade59a353f29691233afd1c89025468e0ac715d567e3cd30f3f655d",
       "dta_user_data.py": "8d73897728e9fa9aeaf39134dc50956075051f8596c3f76b4bf1436a08fe33ee",
       "launcher.py": "0a7be6e870ea29e9f6c3cd739b1026b3b4a83aac3763e18baae041009e7602be",
-      "main.py": "e436a852caed2c8c303f749edea206f64aead39f6eb949dd5ce9cb3a22de7331",
+      "main.py": "e3797fa4a2c483d70356aa84a8d727d0d6d16710580dc02e15b6fe79dca97598",
       "memory/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "memory/memory_manager.py": "708420729bd59eef287f723e36a3c81befac554ff682157d613b09313148c186",
       "ui.py": "8ff6edf4f9e7e3f7d833f14b01807ea958c0af0ca7c579bb2b4881bcc0ecbd8b"

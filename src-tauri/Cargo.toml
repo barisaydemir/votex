@@ -1,6 +1,6 @@
 [package]
 name = "votex"
-version = "0.4.737"
+version = "0.4.864"
 description = "Digital Future Tech — manyetik sensör AI analiz modülü"
 authors = ["Digital Future Tech"]
 edition = "2021"
@@ -33,6 +33,11 @@ futures = "0.3"
 tokio = { version = "1", features = ["time"] }
 votex_prob = { path = "../votex-prob" }  # paylaşılan köprü HTTP katmanı (votex_prob::http)
 getrandom = "0.2" # eşleştirme PIN/token için OS entropisi (ağ yüzeyi)
+
+[target.'cfg(windows)'.dependencies]
+# WebView2 `PermissionRequested` köprüsü (#1): wry'nin kullandığı sürümle aynı.
+webview2-com = "0.38"
+windows-core = "0.61"
 
 [features]
 default = []

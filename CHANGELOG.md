@@ -1,3 +1,815 @@
+## 0.4.864 — 12 Aralık 2026
+
+### Plan kapandı: 0.4.863 ölçümü ve yayın kaydı
+
+- Uygulanabilir açık plan maddesi yok: kalan maddeler gerçek tünel kaydı, annotation oturumu ve ikinci kamera/donanım bekliyor. Bu yüzden yeni kod yok; 0.4.864 çalışma ağacındaki 0.4.863 içeriğini taşır (2 hücrelik duvar parçası ölçümü, sonda + rapor) ve latest.md plan durumunu yazar. Tohum eşiği ve üretim kodu değişmedi: kanıt ince duvar demedi.
+
+## 0.4.863 — 12 Aralık 2026
+
+### Tohum eşiğindeki 2 hücrelik duvar parçası ölçüldü
+
+- 581 gerçek kayıtta 2 hücrelik duvar parçaları süpürüldü: pay gerçekte %51,1/%57,6/%65,7, karıştırılmış kontrolde %83,0/%92,3/%94,8; parçaların yalnız %41,4'ü yalıtılmış, iki hücresi de komşulu olan %45,1. Kanıt ince duvar demedi: tohum eşiği ve üretim kodu değişmedi. Sonda scripts/wallSeedThresholdProbe.mjs, rapor reports/canli-bina/tohum-esigi-parca.md.
+
+## 0.4.862 — 12 Aralık 2026
+
+### Çizim doğrulaması: manyetik iz, doğrulanmış yapıdan ayrıldı
+
+- 573 kaydın üretim çiziminde tünel 5→0, boşluk 914→0, oda 4→0; düşük alanlar gri 'manyetik iz' (923) olarak gösterilir ve yapı sayılmaz. Tünel yalnız duvar kapsamı ≥0,5 ile doğrulanır; karıştırılmış kontrol yapısal iddia 0↔0. Metal 2189 korunuyor. Regresyon testi ve plan görseli eklendi.
+
+## 0.4.861 — 12 Aralık 2026
+
+### Bina çizimi bilinen yapıya karşı doğrulandı
+
+- 573 kayıtta çizim sınıfları yer gerçeğiyle karşılaştırıldı: metal 2189 (donatı, beklenen), tünel 5, boşluk 914, oda 4. Düşük iddialar karıştırılmış kontrolden az; eşik değişmedi. Sonda ve rapor eklendi.
+
+## 0.4.860 — 12 Aralık 2026
+
+### Tur derinlik referansı kayması tünel kapısı kararında ölçüldü
+
+- p90 1,07 m referans kayması aynı aday derinliğinde 2498 tespitin 25'inde (%1,0) kapı kararını çeviriyor; eşik değişmedi. Sonda ve iki rapor güncellendi.
+
+## 0.4.859 — 11 Aralık 2026
+
+### Derinlik kararlılığı: tek tanım, taban çizgisi açık
+
+- Aynı tanımla (eşleşmiş hücre çifti, 1 m tolerans) tam örneklemde düzeltme öncesi p50 1,73 m · p90 6,02 m. Kullanıcının 1,72 m değeri bir p50'dir, ortalama değil: aynı verinin ortalaması 2,44 m. Kullanıcı tanımıyla önce→sonra: ortalama 2,44 → 1,97 m, p90 6,02 → 5,10 m, sınıf değişen çift %35,1 → %27,0. Sonda ortalama ve tanım bölümü ekledi; iki rapor tek tanıma hizalandı.
+
+## 0.4.858 — 11 Aralık 2026
+
+### Derinlik kayması: girdi 3×3 ortalaması
+
+- Aynı yerdeki derinlik hücresi turlar arası |Δ| p50 1,94 → 1,28 m (p90 6,00 → 4,38 m), sınıf değişen çift %35,8 → %22,5. Sinyal parçası 3×3 komşuluk ortalamasından (merkez 2×); eşik eklenmedi, yayılım/toprak çarpanı değişmedi. Yeni ölçüm sondası ve rapor eklendi.
+
+## 0.4.857 — 11 Aralık 2026
+
+### Derinlik kapısı: mutlak kesim gerekli mi — gerçek kayıtlarla ölçüldü
+
+- 551 kayıt/2192 tur ile ölçüldü: ayrışma yok, mutlak kesim göreli kapıyı sıkılaştırmıyor; eşik değişmedi. Yeni sonda + rapor.
+
+## 0.4.856 — 11 Aralık 2026
+
+### Canlı liste: 40/41 sınırı gerçek motorla ve görsel yerleşimle doğrulandı
+
+- 40 ve 41 tespit sınırı sentetik analiz yerine uygulamanın kendi analiz motoruyla (analyzeLiveCells) Chromium'da koştu; 40'ta 40 satır/çubuk gizli, 41'de 40 satır/1 gizli, 'Tümünü göster' 41 satır ve 41. satır seçilebilir. 40 satırın kaydırma alanı ölçüldü (liste iç kırpma yok, panel kaydırıyor, son satır tam görünür) ve ekran görüntüleri alındı.
+
+## 0.4.855 — 11 Aralık 2026
+
+### Canlı liste: 40 satır sınırı gerçek arayüzde doğrulandı
+
+- Gizli satır çubuğu 40 tespitte artık gerçekten gizleniyor ([hidden] satır içi flex'e yenilmiyordu). Gerçek Chromium'da 45 tespitle düğme tıklaması, gizli 45. satırın gerçek fareyle seçilmesi, geri dönüş ve dar panel yerleşimi 29/29 kontrolle ölçüldü (scripts/rowLimitPanelProbe.mjs).
+
+## 0.4.854 — 11 Aralık 2026
+
+### Canlı liste: 40 satırdan sonrasına erişim
+
+- Tespitler kartına 'Tümünü göster' düğmesi eklendi: sınır kalkınca gizli satırlar listeye girer ve seçilebilir; düğme sınırlı listeye döndürür. Panel testi 45 tespitle gizli son satırın seçildiğini doğrular.
+
+## 0.4.853 — 11 Aralık 2026
+
+### Metal birleştirme varsayılan açık, eşik donatı ağına kalibre
+
+- Metal öbeği artık varsayılan açık. 1 hücrelik boşluk eşiği 536 gerçek kayıtta ölçüldü: donatı ağını (en büyük metal öbeği) tek parça yapan en büyük bağ boşluğu p50 2,38 m; ağ oylarının medyanı 3 hücre. Eşik 1 → 3 hücreye çekildi. Ölçüm: reports/metal-birlestirme/esik-olcumu.md.
+
+## 0.4.852 — 11 Aralık 2026
+
+### Dar panel ve saha kartında ağaç/kategori render ölçümü
+
+- Gerçek Chromium sondası 380 px dar panelde ve saha kart düzeninde canlı 3B ağacını, radar ağacını ve kayıt kategorilerini ölçer: girinti 13,9/17,6/19,3 px, ok görünür, taşma 0, radar 40 satırda kaydırıyor, ADAY ilk kategori. 34/34 kontrol geçti; kayıt paneli ekran görüntüsü de üretiliyor.
+
+## 0.4.851 — 11 Aralık 2026
+
+### Ağaç girintisi ve radar satır numarası — gerçek render doğrulaması
+
+- Canlı 3B listesinde üye satırları artık girintili (sınıf kuralı liste kuralına yeniliyordu). 3B radar düz listesinde satırlar 1, 2, 3… diye numaralanır (hepsi 0 yazıyordu). Gerçek Chromium'da 20/20 ölçüm geçti; kayıt kategorisinde Aday grubu en üstte kilitlendi.
+
+## 0.4.850 — 11 Aralık 2026
+
+### Birleşik obje ağacı: canlı 3B, radar ve kayıt kategorisi
+
+- Canlı 3B ve 3B radarda birleşik objeler ağaç olarak gösterilir; varsayılan kapalı, gövdeye tıklayınca üyeler aşağı doğru açılır. Kayıt analizinde satırlar türe göre gruplanır, adaylar en üstte durur.
+
+## 0.4.849 — 11 Aralık 2026
+
+### Canlı liste sınırı: 40/41 davranış kanıtı
+
+- Gerçek panelde 45+ tespitli analizde liste tam 40 satır üretir; kalan satırlar DOM'a hiç girmez. 40 ve 41 sınır durumları testle kilitli; teşhis nesnesi satır/gizli/toplam sayılarını verir.
+
+## 0.4.848 — 11 Aralık 2026
+
+### Canlı liste: görünür satır sınırı ve öncelik
+
+- Canlı liste en çok 40 satır gösterir; sıra onaylı → ayak izi → tazelik, gizlenen sayı satırda yazılır. matchAnchor canlıda açık, oynatmada kapalı — testle kilitli.
+
+## 0.4.847 — 11 Aralık 2026
+
+### Bina ayak izi modu: dış gövde tek BİNA
+
+- Canlı 3B birleştirmede yeni BİNA düğmesi: bina ayak izi modunda boşluk, tünel ve oda üyeleri tek BİNA gövdesinde toplanır; iç duvarlar üye satırı olarak listelenir. Düğme varsayılan kapalı.
+- Bina gövdesinin ölçüsü üyelerin ölçülen birleşimidir; ölçülemeyen boyut yazılmaz ve metal üye sayılmaz.
+- Test: odaklı 7 dosya 276 geçti, tam JS paketi 6625 geçti · 80 atlandı · 0 hata; build temiz.
+
+## 0.4.846 — 11 Aralık 2026
+
+### Güncelleme kopyasında yedek ve geri dönüş
+
+- Kopyalama yardımcısı eski Votex.exe dosyasının yedeğini kopyalamadan önce alır; kopya yarım kalırsa eski ikili geri yüklenir ve sonuç dosyası restored=1 yazar. Yedek yalnız başarılı kopya ya da başarılı geri dönüşten sonra silinir; ilk kurulumda yarım dosya kaldırılır. Hata enjeksiyonuyla ölçüldü.
+
+## 0.4.845 — 10 Aralık 2026
+
+### Ship not yazımı: kabuk kaçışı temizlenir
+
+- Ship artık -m metnindeki kabuk kaçış artığını yayın notuna yazmaz; tırnak "Analiz Et" gibi düz görünür. 0.4.844 notundaki bozuk satır bu sürümde temiz.
+
+## 0.4.844 — 10 Aralık 2026
+
+### Birleştirme düğmesi ölçümü: yedek yol görünür
+
+- Ölçüm sondası "Analiz Et" yedeğini rapora ve kontrol satırlarına yazıyor; tarayıcı 3/3 (27/27), yayın ikilisi 32/32. Ürün davranışı değişmedi.
+
+## 0.4.843 — 10 Aralık 2026
+
+### Birleştirme düğmeleri listeyi gerçekten değiştirir
+
+- TÜNEL/ODA düğmeleri ölüydü: birleşik gövde sınıfı yalnız birim ölçüsünden okunuyordu; birim bandı okunamıyorsa biçim artık ölçülen birleşik ayak izinden okunur (aynı bant tablosu). Ayrıca 1 hücrelik komşuluk toleransı 2 ondalığa aşağı yuvarlanıp 0,484 hücrede 0,48'e kırpılıyordu; tolerans tavan yuvarlanır (boşluk + metal öbeği). Gerçek tarayıcıda dört düğme de listeyi değiştirip geri döndürüyor (27/27), yenileme korunumu geçti; ölçüm kalıcı testle kilitli.
+
+## 0.4.842 — 10 Aralık 2026
+
+### Birleştirme düğmeleri listeyi yeniliyor
+
+- Sınıf düğmesi artık analizi üretim yolundan yeniden koşar; eskiden yalnız eski analiz yeniden basılıyordu ve liste değişmiyordu.
+- Kilit: üç boşluk sınıfı kapanınca analiz künyesi 'boşluk birleştirme kapalı' yazar.
+- Ölçüm: livePanel 120/120, ui/live 1 649/1 649, build ✓.
+
+## 0.4.841 — 10 Aralık 2026
+
+### Boşluk içi metal kuralı tek modülde, dürüst durum satırı
+
+- Boşluk içi metal kararı tek modülde (ui/live/metalInVoid.js): ayak izi, derinlik ve etiket sınıfı aynı yerden gelir; canlı analiz yalnız bu sonucu taşır, ikinci kural yok.
+- Panel künyesi ölçülmeyeni uydurmaz: kutusu ölçülemeyen metal için 'boşluk ayak izi ölçülmedi' yazılır; yuva var ama metal içinde değilse metal/yuva sayısı ve en yakın mesafe, derinlik tutmuyorsa 'derinlik uyuşmuyor' satırı yazılır.
+- Gerçek arşivde etiket kanıtı: 477 kayıtta 3033 metal ve 1963 yuva, 4 kayıtta 4 iç etiket; sonda 20 koşunun 18'inde BOŞLUK İÇİ METAL yazıldı (rapor reports/canli-sinyal/metal-bosluk-etiket-kaniti.md).
+
+## 0.4.840 — 10 Aralık 2026
+
+### Boşluk içi metal: gerçek veri ölçümü + dürüst künye + canlı düğme kanıtı
+
+- Sonda tek void/tunnel/chamber tespitini de yuva sayar; 15 kayıtta 285 yuva, 723 metal, içinde 0 (geometri). Panel artık 'boşluk ayak izi ölçülmedi' / 'hiçbiri metali içermiyor' / 'derinlik uyuşmuyor' durumunu künyede yazar; mergeNote süzgeci kaldırıldı. Dört birleştirme düğmesi Vite+CDP canlı sayfada gerçek tıklamayla 18/18 doğrulandı.
+
+## 0.4.839 — 10 Aralık 2026
+
+### Boşluk · tünel · oda · metal birleştirme düğmeleri
+
+- CANLI 3D analiz kartına dört birleştirme sınıfı düğmesi eklendi (boşluk, tünel, oda, metal). Metal tespiti ölçülen boşluk ayak izinin içindeyse satır 'TÜNEL İÇİ METAL / ODA İÇİ METAL / MEZAR İÇİ METAL / SANDIK İÇİ METAL / BOŞLUK İÇİ METAL' etiketi alır. Metal öbeği varsayılan kapalı.
+
+## 0.4.838 — 10 Aralık 2026
+
+### İsim penceresi: tek satır kanıt ekranları
+
+- Klavye sondası hızlı ad satırını baştan ve sondan ekran görüntüsüne alır; satır sayısı ölçümü JSON'a yazılır. Ürün davranışı değişmedi.
+
+## 0.4.837 — 10 Aralık 2026
+
+### İsim penceresi: hızlı ad düğmeleri tek satırda
+
+- 440 px panelde 8 hızlı ad düğmesi 7+1 sarıyordu; liste artık sarmaz (flex-wrap nowrap) ve taşan kısım yatay kaydırmayla gelir. Klavye sondası satır sayısını da ölçer.
+
+## 0.4.836 — 10 Aralık 2026
+
+### İsim penceresinde klavye yolu
+
+- Tab artık pencere içinde döner: isim girdisi → hızlı ad düğmeleri (ad + ×) → Kaydet → Hayır; odak arkadaki panele kaçmaz.
+- Klavye odağı görünür: girdi ve ad düğmeleri mavi halka alır; clip-path taşıyan Kaydet/Hayır içe çizilmiş halka alır.
+- Ölçüm: kurulu 0.4.835'te 5/8 (Tab 16 kez dışarı, Kaydet/Hayır halkası kırpık); düzeltilmiş ikilide sonda 8/8 yeşil — 19 durak, 0 dışarı, Escape tarih-saat, Enter yazılan ad.
+
+## 0.4.835 — 9 Aralık 2026
+
+### isim hızlı seçim sondası scripts/ altında
+
+- Kurulu uygulamada hızlı ad seçimini ölçen sonda tmp/verify'den scripts/isimHizliSecimKuruluProbe.mjs'ye taşındı; npm run test:e2e:record-name-installed eklendi; 13 hükmün kuralı 18 birim testle kilitlendi; uygulama yoksa atlanır (çıkış 0).
+
+## 0.4.834 — 9 Aralık 2026
+
+### Kaydı başlat düğmesi katlama kapalıyken de erişilir
+
+- Kapalı OTURUM KAYDI katlaması içindeki başlat/durdur düğmesi boyanmıyordu; gerçek tıklama tarama kartına gidiyordu. Düğme satırı katlamanın dışına taşındı, her zaman görünür. Katlama yalnız uzun notları saklar.
+
+## 0.4.833 — 9 Aralık 2026
+
+### Hızlı ad listesinden ad gizleme
+
+- İsim penceresindeki her hızlı ad düğmesinin yanına × eklendi: basınca o ad listeden gizlenir, tercih arayüz belleğinde kalır ve ad bir daha düğme olmaz; boşalan yeri bir sonraki (daha eski) ad alır. Gizleme adı SİLMEZ (ad tek depoda, analiz notunda kalır) ve kaydetme yolunu değiştirmez. Panelden kayıt başlatmak için OTURUM KAYDI katlaması açılmalı (kapalıyken düğme boyanmaz). Ölçüm: recordNamePrompt 24/24 · uiMemory 58/58 · linkWiring 42/42 · build ✓.
+
+## 0.4.832 — 9 Aralık 2026
+
+### Isim penceresine hizli ad secimi
+
+- Kayda isim ver penceresi son kullanilan adlari (analiz notlarindan) dugme olarak sunar; dugme yalniz girdiyi doldurur, ad yine tek depoya yazilir.
+
+## 0.4.831 — 9 Aralık 2026
+
+### Gercek cihazla isim penceresi gozlemi
+
+- Isim penceresi gercek ELIC V2 (COM3) baglantisiyla acildi, Hayir gercek fareyle tarih-saat adini diske yazdi, bolutler listede acilip gorundu. Gercek veri akmadi: 2 port x 5 hiz denemesinde bayt yok, yeni kayit 0 bayt. Sonda gercek mod + lisans kapisi yarisi duzeltildi.
+
+## 0.4.830 — 9 Aralık 2026
+
+### Oturumun tamamini art arda oynat
+
+- Kayit listesindeki oturum basligi artik butun bolutleri TEK akis olarak acar: 1. bolutten baslar, carryBytes zincirini Rust birlestirir, oynatma autoplay ile kosar. Tek dosya acma yolu satirda kalir. Olcum: 7 oturum, 50 bolut, 1 336 195 B, satir surekliligi 7/7.
+
+## 0.4.829 — 9 Aralık 2026
+
+### Bolutlu kayit: sonraki adimlar plani
+
+- Bolutlu kayit ve isimlendirme hatti icin sonraki adimlar deger sirasina konuldu; siralama, gerekce ve YAPMA listesi reports/kayit/bolut-gorunumu-ve-ad-penceresi.md bolum 9.
+- Davranis DEGISMEDI: bu surumde kod degisikligi yok. Surum yalniz plani ve dogrulanmis durumu tasir.
+- Kapilar: test:js · build · cargo check · git diff --check (kapi kirmizi olursa paket kanala yazilmaz).
+
+## 0.4.828 — 8 Aralık 2026
+
+### Ad penceresi ve bölüt etiketi masaüstünde ölçüldü
+
+- Gerçek bölütlü kayıtlarla paketlenmiş uygulamada ölçüm: isim penceresi önde görünüyor, Hayır tarih-saat adını diske yazıyor (08.12.2026 22:22), listede bölüt 3/3 · 2/3 · 1/3 var. Sınama kapısı yalnız ölçüm içindir, üretimde kapalı.
+
+## 0.4.827 — 8 Aralık 2026
+
+### İsim penceresi kayıt başlangıcında
+
+- CANLI 3D 'Kaydı başlat' ve ARAÇLAR kayıt başlatma aynı ad penceresini açar; soru startSessionRecording içinde tek yerden yönetilir, yeniden bağlanmada sorulmaz, aynı tıklamadan gelen ikinci başlatma düşürülür.
+
+## 0.4.826 — 8 Aralık 2026
+
+### Bölüt listesi ve kayda isim penceresi
+
+- Bölütler listede ayrı ayrı görünür: künyedeki sessionId + segmentIndex ile 'bölüt 2/3' etiketi (tek bölütte ve künyesiz kayıtta basılmaz); operatör adı bölüt dönüşünde yeni dosyaya taşınır (inherit_analysis_name).
+- Canlı bağlantı elle başlatılınca 'Kayda isim ver' penceresi açılır; ad verilmezse kayıt tarih ve saatle adlandırılır (gg.aa.yyyy ss:dd). Ad tek depoya (analiz notu) yazılır; yeniden bağlanmada sorulmaz.
+
+## 0.4.825 — 8 Aralık 2026
+
+### Periyotlu kayıt: önemli bulguda bölüt dönüşü
+
+- Onaylanmış önemli bulguda kayıt satır sınırında kesilip yeni dosya açılıyor (Rust link_record_rotate → session_record::rotate): son \n'e kadar yaz, kalan baytı carry olarak yeni dosyaya taşı, sha'yı dosyadan yeniden oku; künye sessionId/segmentIndex/previousSegment/carryBytes/sessionRows/trigger taşır. Tetik eşikleri tek yerde (onay 3 tur · en az 20 s · 180 s tavan), ızgara/defter/iz bölüt dönüşünde sıfırlanmaz, kimlik bastırma ve min-süre bloke korunur.
+- Panel dönüş yolu ayrı modülde (ui/live/segmentRotate.js: tek uçuş + kayıt kapısı); Win32'de append-only dosyada set_len erişim engeli verdiği için kayıt read+write açılıp imleç her yazımda sona alınıyor. Ölçüm: gerçek .bin dönüşü bayt bütünlüğüyle — 1 336 527 = 452 077 + 884 450 (33 409 satır), 215 403 = 191 550 + 23 853, 234 359 = 79 848 + 108 666 + 45 845; carry 0, kırık satır 0. Rust lib 505 passed · 0 failed · 13 ignored, JS 6 425 passed · 76 atlandı, build 7,67 s.
+
+## 0.4.824 — 8 Aralık 2026
+
+### Ortak çubuk: sessiz hücreler kapandı, radar Analiz et yalanı düzeldi
+
+- Üç ölçüm ekranının ortak çubuğu (Sığdır · Temizle · Analiz et · CSV) artık her hücrede görünür satır yazar: KAYIT Sığdır 'Kadraj kuruldu · N tespit' ya da sebebi (kadraj kutusu / kamera pozu kurulamadı), CANLI Sığdır içerik yokken kadraj KURMAZ ve 'Kadraj kurulmadı: ölçüm noktası yok' der, RADAR CSV kendi durum çubuğuna 'N yakalanan obje yazıldı (CSV) — yol' basar (gizli live-capture-note'a bel bağlamaz). Onay dili tek modülden gelir (ui/app/screenActionText.js → fitStatusText); ekran başına ikinci biçim yazılmaz.
+- 3D RADAR 'Analiz et' YALAN SÖYLÜYORDU: runLiveAnalysisBody hiçbir değer döndürmediği için köprü sonucu undefined görüp analiz KOŞARKEN bile 'Analiz için ölçüm yok' yazıyordu (ölçüldü: radar sekmesi, 625 hücre, liste ve gövdeler tazelendi, satır yalan söyledi). Gövde artık analiz anlık görüntüsünü döner; tıklama 'Analiz koştu' der. Hatayı gizleyen sahte köprü testi yerine matris hücresi tam metni bekler.
+- Ölçüm: 3 ekran × 4 eylem matrisi (12 hücre GERÇEK tıklama) sessiz hücrede kırmızı yanıyor — mutasyonla doğrulandı (radar CSV yazımı kapatılınca 'SESSİZ HÜCRE: 3D RADAR/CSV'). Hedefli 64 test, tam paket 6385 geçti; rail testi radar sekmesinin CANLI 3D panelini bağladığını kilitler (köprünün önkoşulu).
+
+## 0.4.823 — 8 Aralık 2026
+
+### Radar Sığdır görünür onay verir
+
+- 3D RADAR'da Sığdır tıklanınca durum satırı kadrajın kurulduğunu ve kadraja giren ölçülen çerçeveyi söyler ('Kadraj kuruldu · ölçülen 6.0×4.0 m · tepe derinlik 2.0 m'); ölçüm yoksa sebebi yazar ('Kadraj kurulmadı: ölçülen derinlik hücresi yok') — yetkili çerçeve tek başına ölçüm sayılmaz, içine çizilmiş hücre/tespit/iz yoksa kutu uydurulmaz. Metin tek kurucudan (radarFitStatusText) gelir, işleyici kendi cümlesini yazmaz; gerçek tıklama testi başarı ve sebep yolunu birlikte kilitler.
+
+## 0.4.822 — 8 Aralık 2026
+
+### KAYIT CSV indirmesi görünür onay yazar
+
+- KAYIT ANALİZİ'nde CSV tıklanınca durum satırı kaç satırın hangi adla yazıldığını söyler ('… · CSV: 12 satır → …-analiz.csv'); indirme artık sessiz değil. Durum satırı tek kurucudan (analysisStatusText) kurulur, ikinci biçim yazılmaz. Gerçek tıklama testi dosya adı + içerik + durum satırını birlikte kilitler (mutasyonla kırmızı doğrulandı).
+- Bu sürüm setup hattından çıkar: NSIS + Inno Setup tek paket, sessiz kurulum duman testi ve kanal yayını aynı koşumda doğrulanır.
+- VOTEX 0.4.822 Windows setup üretildi.
+
+## 0.4.821 — 8 Aralık 2026
+
+### Ortak eylem çubuğu: Sığdır ve CSV gerçek tıklamayla kilitlendi
+
+- Radar ve kayıt Sığdır ile kayıt CSV artık gerçek tıklamayla, kullanıcının gördüğü sonuçtan doğrulanıyor: radar kadrajı gerçek kamerayla (ölçüm yokken 'Sığdırılacak ölçüm yok', hücre varken kamera oturur), kayıt Sığdır kadrajı kamera çağrısıyla (yeniden analiz yok, sonuç yokken kapalı), CSV indirme adı ve içeriğiyle. CANLI 3D bacağı gerçek panelle, paylaşılan DOM taklidi üzerinden koşar; üç mutasyonla kırmızı doğrulandı.
+
+## 0.4.820 — 7 Aralık 2026
+
+### Hook kapıları: statik import denetimi ve yük altında sıkı kapı
+
+- test:hooks:strict tek komutluk kapı (sıkı küme H=50, --full tüm paket H=1000, 20 yakıcı); hookPreloadGate hook gövdelerinde import ve alt süreç çağrısını yakalar; test gövdesi import'ları COLLECT'e alındı, dtaRead sondası hook'tan çıkarıldı, unifiedPanel poller tekleştirildi.
+
+## 0.4.819 — 6 Aralık 2026
+
+### Birleşik obje ve DTA köprü arızaları testle kanıtlandı
+
+- Yeraltı derinliğindeki birleşik hedeflerin sahneye doğru konum/derinlikle eklendiğini gösteren başsız test eklendi; katman artık state.legacyFieldModel'i okuyor. DTA köprüsü için geçici bind hatasından sonra port serbest kalınca açılmayı ve 'köprü açık' olayının yayınlanmasını simüle eden Rust testi eklendi (bind_with_retry + BridgeEvent.payload). Her iki test düzeltme geri alınınca kırmızı, düzeltmeyle yeşil doğrulandı.
+
+## 0.4.818 — 6 Aralık 2026
+
+### Birleşik obje butonu state modelini okur
+
+- Birleşik obje haritası kullanılabilirliği sahnenin bayat fieldModel'i yerine state.legacyFieldModel'den okunur; ilk taramada buton kapalı kalmıyor. DTA köprüsü bind başarısız olunca 5 sn'de bir yeniden denenir (oturum boyunca 'Köprü kapalı' donmuyor). Canlı tespit takip raporundaki yutulmuş başlık onarıldı; sourceFingerprint git testinin zaman aşımı gerçek yüke çekildi.
+
+## 0.4.817 — 6 Aralık 2026
+
+### Birleşik obje butonu state modelini okur
+
+- Birleşik obje haritası kullanılabilirliği sahnenin bayat fieldModel'i yerine state.legacyFieldModel'den okunur; ilk taramada buton kapalı kalmıyor. DTA köprüsü bind başarısız olunca 5 sn'de bir yeniden denenir (oturum boyunca 'Köprü kapalı' donmuyor). Canlı tespit takip raporundaki yutulmuş başlık onarıldı.
+
+## 0.4.816 — 6 Aralık 2026
+
+### Elle yön son doğrulamayı tamamlar
+
+- CANLI 3D'de elle girilen cihaz yönü yönlendirmeyi ve son doğrulama satırını tamamlar; ⚑/kanıt hattı yalnız ölçülen açıyı taşımaya devam eder. 🧭 Elle yön ve ↺ Ölçüme dön düğmeleri eklendi, başsız panel testleriyle kilitlendi.
+
+## 0.4.815 — 6 Aralık 2026
+
+### Kurulum paketi — canlı liste iz çapası (0.4.812 kodu)
+
+- 0.4.812 ile AYNI kod: canlı 3D listesinde iz kimlik çapası (matchAnchor) iz katmanına bağlı; aynı cisim her yenilemede yeni iz açmıyor, komşu yapı zincirleme yutulmuyor. Yeni makinede denemek için NSIS + Inno kurulum paketi bu sürümle çıktı.
+- Kurulum paketi uygulama içi kanalla aynı ikiliyi taşır; duman testi iki setup'ı sessizce kurup kaldırır, kanal ve güncelleme ekranı ayrıca doğrulanır.
+- Test altyapısı: 530 dosya paralel koşarken ağır kurulum kancaları 10 s'de yanlış kırmızı üretiyordu; hook sınırı 30 s'ye çekildi (assert'ler ve test süreleri değişmedi).
+- VOTEX 0.4.815 Windows setup üretildi.
+
+## 0.4.812 — 6 Aralık 2026
+
+### Canlı listede iz kimlik çapası
+
+- Canlı 3D listesi iz katmanını okuduğu için kimlik çapası (matchAnchor) iz katmanına da bağlandı: aynı cisim her yenilemede yeni iz açmıyor, komşu yapı zincirleme yutulmuyor. Oynatma yolu değişmedi (çapa orada kapalı).
+- Gerçek Vite+Chromium sayfasında e2e kanıtı: npm run test:e2e:live-track-anchor 11/11 (çapa açık 2 iz / kapalı 1 iz, sayfa hatası 0).
+
+## 0.4.811 — 5 Aralık 2026
+
+### Kilit geçmişi tek durumda
+
+- Kilit kayma telafisi sadeleştirildi: konum geçmişi ikinci bir panel dizisi yerine kilidin kendi alanında taşınır; sonda aday listesindeki yinelenen model kaldırıldı ve ölçüm raporu aynı 20 kayıtla tazelendi (taban bırakma %54, üretim modeli %52, yanlış birleştirme %2). Ölçüm sabitleri tek yerde kilitli testle doğrulandı.
+
+## 0.4.810 — 5 Aralık 2026
+
+### CANLI 3D: kilit kayma telafisi (±N hücre) + kilit değişim günlüğü
+
+- Kilit eski kutu boşalınca kimliği hemen düşürmesin: son iki turun hızıyla kutu tahmin edilir, aynı ölçü bandındaki TEK adayla eşleştirilir ve belirsizlik ±N hücre olarak etiketlenir; belirsizlik büyükse/aday belirsizse eşleştirme yapılmaz. Kilit yalnız gerçekten değiştiğinde (bırakma/taşınma/kimlik) tek satır 'ne oldu?' günlüğü yazılır: kimlik kaybı hücre+metre, yeni tespit konumu, eşik kaynakları. Ölçüm (20 kayıt · 90 s · 15 110 kilit-tur): bırakma %54→%53, başarılı kilit-tur 6 931→7 294 (+%5,2), yanlış birleştirme %2 (taban %51) — varsayılan AÇIK; daha gevşek model yanlış birleştirmeyi %13'e çıkardığı için seçilmedi.
+
+## 0.4.809 — 5 Aralık 2026
+
+### CANLI 3D: yakalama listesinin disk kalıcılığı kanıtı + okuma yolu düzeltmesi
+
+- Gerçek yazma/okuma yolu geçici klasöre karşı uçtan uca test edildi: SessionRecorder::start_in → note_capture ×2 → stop → .meta.json diskten read_recording_capped → meta_cues ile geri okunuyor; cues.captures satırları (atMs/scanX/scanY/deviceX/deviceY/unit/label) birebir geliyor, meta 'complete: true' ve 'captures' alanını taşıyor. Bulunan gerçek hata: okuma yolu RecordingBytes yakalama listesini ve 0.4.804'ten beri yazılan cues.headings'i hiç taşımıyordu — iki alan okuma yoluna eklendi; mutasyonla kanıt (captures: None → test kırmızı 'yakalama listesi okumaya taşınmalı'; alan çıkarılınca derleme hatası E0063). Eski kayıt (anchors+headings, captures yok) künyesi reddedilmiyor: anchors/headings korunuyor, captures None (uydurulmaz; serde(default) gereksizdi). Test: link_cmds 15/15, session_record 21/21; test:js 497 dosya, build ✓, cargo check ✓, diff --check temiz. Rapor §5(e): disk kalıcılığı kanıtı + kalan tek adım gerçek cihazla saha kaydı.
+
+## 0.4.808 — 5 Aralık 2026
+
+### CANLI 3D: yakalanan objeler CSV/JSON dışa aktarımı + kayıt künyesi
+
+- Yakalama etiketi (zaman · obje konumu · cihaz konumu) artık üç yere de gidiyor: (1) panelde iki yeni düğme ile CSV/JSON (live/captureExport — eksik konum boş, 0 yok; birim kanıtı yoksa 'birim'; yakalanan yoksa dosya istenmez; zaman sırası), (2) açık kaydın .meta.json künyesi cues.captures (Rust session_record::note_capture + komut link_record_capture: zaman 0 / yarım çift / konumsuz satır reddedilir), (3) panelin kendi satırı. Panel her etiketi kayda bir kez gönderir (atMs+konum anahtarı). Test: captureExport 12, wiring 6, livePanel 110/110 (yeni 2 uçtan uca test: CSV/JSON içeriği + yakalanan yokken dosya istenmez), cargo session_record 21/21; test:js 497 dosya, build ✓, diff --check temiz. Rapor §5.
+
+## 0.4.807 — 5 Aralık 2026
+
+### CANLI 3D: saha ölçüm panelinin uçtan uca kanıtı
+
+- Panelin gerçek açılış yolu (bindLivePanel/tickLivePanel) üzerinden uçtan uca test eklendi: sentetik kamera/iz akışı, listeden kilitleme ve cihaz izini değiştirme ile canlı mesafe+birim, bant, bip ms/Hz, oturum sayaçları ve 'ölçümü sıfırla' okunuyor (3 m: 537 ms/896 Hz yakın · 0,3 m: 174 ms/1024 Hz üzerinde + anons 1 · 9 m: 1200 ms/660 Hz uzak · sıfırla: sayaçlar temiz). Bulunan hata: oturum sayaçları stopLivePanel'de sıfırlanmıyordu (paneller arası taşınıyordu) — düzeltildi; ölçüm turu tickLiveProximity olarak üretimden dışa açıldı. Kalibrasyonsuz/kilit yokken sayı yazılmadığı da testte kanıtlı. livePanel 108/108, test:js 495 dosya yeşil, build ✓. Rapor §4: uçtan uca kanıt + saha adımları.
+
+## 0.4.806 — 5 Aralık 2026
+
+### CANLI 3D: yaklaşma eşikleri için sayısal saha ölçümü
+
+- Kilitli obje varken canlı mesafe, o mesafedeki bip aralığı (ms) ve frekansı (Hz), bant (üzerinde/yakın/uzak) ve yürürlükteki eşikler (0,4 m anons · 0,9 m çıkış · 8 m en yavaş) ekranda sayıyla görünür; oturumun en yakın/en uzak mesafesi ve anons sayısı birikir, 'ölçümü sıfırla' ile temizlenir. Ölçüm döngüsü kilit kurulunca başlar, kilit düşünce durur; ses yalnız kutu işaretliyken çıkar, sayılar her durumda güncellenir. Metin tek kaynaktan (targetProximity.proximityTuningText/proximityThresholdText/proximitySessionText). Testler: targetProximity 14, proximityWiring 6; test:js 495 dosya yeşil, build ✓. Rapor §3.
+
+## 0.4.805 — 5 Aralık 2026
+
+### CANLI 3D: yakalama etiketi (zaman·yer·cihaz) + yaklaşma bip/ses
+
+- Her yeni tespit/iz satırı yakalanma zamanını, sahada ölçülen yerini (scanX/scanY) ve o an ölçülen cihaz konumunu taşır (detectionCapture; defter/iz satırı ilk yakalama anını korur, satır metninde 'yakalandı HH:MM:SS · obje x/y · cihaz x/y'). Kilitli obje için yaklaşma sesi eklendi: 0,4 m'de bir kez 'obje üzerindesin' anonsu (0,9 m histerezis), bip 130→1200 ms ve 1040→660 Hz ile yaklaştıkça sıklaşıp tizleşir; mesafe yoksa ses yok ve sebep yazılır; varsayılan kapalı. Testler: detectionCapture (8), targetProximity (9), proximityWiring (6); test:js 495 dosya yeşil, build ✓. Rapor reports/canli-sinyal/yakalama-ve-yaklasma-sesi.md.
+
+## 0.4.804 — 5 Aralık 2026
+
+### CANLI 3D: bilinen yön damgası (bağımsız referans yolu)
+
+- Kayıtlarda bağımsız yaw kanalı OLMADIĞI ölçüldü (37 kayıt: metal #4-#6 |r|<=0.19; acc yaw taşımaz; #7-#9 ekranın girdisi) — vektör uydurulmadı. Canlı kayıtta cihazı bilinen yöne tutup damgalamak için ⚑ Yönü damgala eklendi (index.html + panel + deviceLink + link_record_heading_ref + cues.headings). Üretim zinciri 153 kayıtta uçtan uca 0,00°; montaj sapması medyan 1,30° / en büyük 5,48°. Zamanlama: serial 26 ms / BLE 60 ms, 7101 tekrarlı damga (140/144 kayıt), 295 kopuk damga (7 kayıt, max 6435 ms) — aşma 0, tekrarlı damgada ilerleme 0, kopuk damgada alfa 0,5. Gerçek damgalardan türetilen testler: headingArrivals, headingReference, headingReferenceProbe, headingReferenceWiring. Rapor 0.4.804.
+
+## 0.4.803 — 5 Aralık 2026
+
+### Cihaz yönü gerçek kayıtlarda düzeldi
+
+- Kayıt ivmeölçeri yerçekimini (aşağı) verirken model yukarı sanıyordu; pusula aynalanıyordu (ψ=30° → 330°). u = -acc/|g| yapıldı ve gösterim ekseni tek sabitle (+90°, HEADING_DEVICE_AXIS_DEG) hizalandı; ham açı headingEvidence'te kaldı. probeMotionAlpha 500 ms üstü kopuk damgada 0,5 ile sınırlandı. Gerçek kayıtlarda çizilen sahne azimutu ile gösterim arasındaki fark 54 kayıtta 0,00°; gerçek satır+damga fikstürü ve 7 regresyon testi eklendi; tüm fikstürler fiziksel işarete taşındı.
+
+## 0.4.802 — 5 Aralık 2026
+
+### Prob gövdesi cihaz yönüne oturur + akış zamanlı duruş
+
+- Gövde azimutu artık ölçülen ba'dan türetiliyor (yerçekimi yalpalaması y göbekli gerçek kayıtta ~91° kayma yapıyordu); duruş örnek zaman damgasıyla ilerliyor (4/10 Hz aynı eğri).
+
+## 0.4.801 — 5 Aralık 2026
+
+### Prob ile yön oku hizası sentetik sahneyle ölçüldü
+
+- Eğik+ba'lı sentetik cihaz verisiyle gerçek sahne sürüldü: 0° · 90° · 200° ba için gövde uç azimutu, yön oku azimutu ve radar dilimi aynı (sapma 0,000°), eğim düşeyden 22,62° ve ba'dan bağımsız. Ölçüm iki yeni testle kalıcı (azimut toleransı 0,25°, eğim toleransı 0,05°).
+
+## 0.4.800 — 5 Aralık 2026
+
+### Prob ile yön oku hizası sentetik sahneyle ölçüldü
+
+- Eğik+ba'lı sentetik cihaz verisiyle gerçek sahne sürüldü: 0° · 90° · 200° ba için gövde uç azimutu, yön oku azimutu ve radar dilimi aynı (sapma 0,000°), eğim düşeyden 22,62° ve ba'dan bağımsız. Ölçüm iki yeni testle kalıcı: probeHeadingAlignment (azimut toleransı 0,25°, eğim toleransı 0,05°) — düzeltme 0.4.799'daydı, bu sürüm kanıtı ve regresyon kapısını kalıcılaştırır.
+
+## 0.4.799 — 5 Aralık 2026
+
+### Cihaz animasyonu ölçülen baş ile aynı yöne döner
+
+- 3B sanal probun duruşu yalnız yerçekiminden geliyordu; ölçülen baş (yaw) gövdeye hiç uygulanmıyordu. Bu yüzden cihaz 90° dönse bile model aynı yöne eğik kalıyor, cihaz yönü oku başka yeri gösteriyordu. Artık cihaz çerçevesindeki yerçekimi üçlüsü ölçülen baş kadar döndürülüp sahneye yerleştiriliyor (0°=+x, 90°=+z — oku ve radar dilimiyle aynı dil); ba ölçülmediyse dönüş yapılmaz.
+- Ölçüm: probeRadarView 13 test (yeni: ba 90° → eğim +z, 180° → −x, düşey eğim yaw'dan bağımsız, ba yokken eski davranış) + test:js + cargo check + diff --check.
+
+## 0.4.798 — 5 Aralık 2026
+
+### Kurulu motor hedefleri: çalışan exe klasörü + Program Files kurulumları
+
+- updater::install_targets() artık motor hedefini SABİT %LOCALAPPDATA%\Programs\VotexProb yerine çalışan Votex.exe klasöründen çözüyor: yanındaki VotexProb.exe varsa orası, yoksa kardeş VotexArtemis kurulumu, yoksa varsayılan. Böylece SİSTEM > Güncelleme Program Files kurulumunda sahada çalışan motoru yeniler (0.4.797de ölçülen hata).
+- Ölçüm: updater::tests::install_targets_* 4 test (yanındaki motor · kardeş kurulum · varsayılan · yeğleme sırası) + cargo test votex-prob 21 + vitest 32. Kurulu kopyalar aynı apply_update hattıyla (stage → apply_update.ps1 → Copy-Retry → apply_update.result.json) 0.1.1-Dye çekildi; her yoldan tolerans bayrağı olmadan HTTP/1.1 200 OK ve kurulu app çipi VPE bağlı · D-explain.
+
+## 0.4.797 — 5 Aralık 2026
+
+### VPE motoru kanala girdi: HTTP/1.1 durum satırı
+
+- Kurulu VotexProb 0.1.0-D yanıtı sürümsüz "200 OK" yazıyordu; HUD çipi yalnız istemci toleransı sayesinde yeşildi. Motor 0.1.1-D artık "HTTP/1.1 200 OK" yazıyor (tek yer: votex-prob/src/http.rs normalise_status_line); curl de istemci de toleranssız okuyor.
+- Yayın akışı motoru kanala taşıyor: 4b adımı "cargo build --release votex-prob", 6b adımı "publish_update.mjs --vpe ... --vpe-version <schema.rs ENGINE_VERSION>"; kanalda motor yoksa yayın DURUR (vpePublishPlan). Ölçüm: motor 21 test, publish_update+releaseLane 32 test, kanal motoruyla çip "VPE bağlı · D-explain".
+
+## 0.4.796 — 5 Aralık 2026
+
+### CİHAZ tek temsil: prob + radar ölçülen cihaz noktasına oturur
+
+- Canlı 3B sahnede sanal prob ve radar diski sahne kökenine (tarama başlangıcı, alanın köşesi) çivilenmişti; sarı CİHAZ topu ise son ölçülen noktadaydı — operatör sahnede iki cihaz görüyordu ve model hep solda kalıyordu. Prob + radar artık sarı topla AYNI ölçüm noktasına oturur (lastCell → cellToScenePoint); ölçüm yoksa köken korunur, uydurma konum yazılmaz. Yükseklikler tek kaynak: PROBE_HOLD_HEIGHT_M / RADAR_DISK_LIFT_M. Test: liveScene +1 (116 odaklı, 5904 tam paket), build ✓, diff --check ✓.
+
+## 0.4.794 — 5 Aralık 2026
+
+### Büyük açı sıçramasında pencere sıfır
+
+- Canlı panelde 60°'yi aşan dönüşte baş örneği halkası atılıyor ve hızlı kanıt eşiği (6 örnek) + 120 ms köprü yoklaması devreye giriyor: 180°'lik dönüşte iğne 29,5 s yerine 1,3 s'de dönüyor. Alan/yerçekimi kapıları aynı.
+
+## 0.4.793 — 5 Aralık 2026
+
+### Baş değişince aynı turda çiz
+
+- Canlı turun çizim kapısı artık ölçülen başı da (headingDrawKey) karşılaştırıyor: nokta imzası birebir aynı kalsa da cihaz dönünce yüzey/iğne/rozet dönüş cümlesi aynı turda tazeleniyor; kapı düşerse açı uydurulmuyor.
+
+## 0.4.792 — 5 Aralık 2026
+
+### Cihaz yönü ölçümü: tek işaret kuralı, kapılı baş, köprü satırı tazeleme
+
+- 12 kanallı satırdaki ivme (#1-#3) + pusula (#7-#9) artık canlı baş 'facing'i kuruyor: heading.js'te tek işaret/çerçeve kuralı (magneticPosition aynı modeli çağırır; 53° ↔ 307° çelişkisi kalktı), kapı geçmezse iğne çizilmez ve gerekçe yazılır, radar/prob açısı kapısız atan2'den gelmiyor. Tablet köprüsünde yoklama kopunca satırın hiç tazelenmemesi düzeltildi. Gerçek Vite sayfasında 10/10 ölçüm (53° -> iğne/rozet/satır, pusula yok -> gerekçe, A/B 233°), 5893 test ve build yeşil; rapor reports/canli-sinyal/yon-olcumu.md.
+
+## 0.4.791 — 4 Aralık 2026
+
+### CANLI 3D: sensör ışını + cihaz–obje yakınlığı + yapı kalıcılığı (gerçek dev sayfası ölçümü)
+
+- Gerçek Vite dev sayfasında başsız Chromium ile elle kanca kullanmadan ölçüldü: ilk yüklemede 3B tuval kurulu, seçimde sensör ucu→hedef kesikli ışını çiziliyor (çizgi 1,23 m · etiket 'cihaz–obje 1,2 m · yakın'), çizilen yapı 120 s ekranda kalıyor. Işın metni grupta taşınıyor (userData.text); yeni e2e koşucusu test:e2e:live-sensor-ray.
+
+## 0.4.790 — 4 Aralık 2026
+
+### CANLI 3D: sensör ucu ışını + cihaz–obje yakınlığı + yapı kalıcılığı
+
+- Sanal probun sensör LED'i ile seçili hedef arasına kesikli ışın ve metre etiketi eklendi; RF menzili yokken cihaz–obje uzaklığı rozete ve yönlendirme satırına yazılıyor (tek kaynak sensorRay). İz geri çekme 6→10 tur, korunan gövde solma tabanı 0,45→0,62: çizilen yapı daha uzun kalıyor, kilitleme kolaylaşıyor.
+
+## 0.4.789 — 4 Aralık 2026
+
+### Dev sayfası kök neden turu: bağlanma yolu sağlam, ilk etkinleştirmede kaçıyor (ölçüldü)
+
+- Gerçek Vite dev sayfasında ray bağlı, çekirdek parçalar yüklü, #live-panel DOM'da, WebGL açık ve köprüde 1225 nokta olmasına rağmen 3B tuval yok ve liste 0 satır ölçüldü; sayfa yüklendikten sonra uygulamanın kendi setModule/bindLivePanel çağrısı three.js tuvalini anında kuruyor, yani kaçan şey ilk etkinleştirmedeki bağlanma. Yeniden deneme/onarım denemesi ölçümle kanıtlanmadığı için geri alındı; rozet dev'de ölçülemedi, saha hattı 12/12 geçerli. Rapor ve ham Vite çıktısı güncellendi; test paketi 5873 geçti, build temiz.
+
+## 0.4.788 — 4 Aralık 2026
+
+### Canlı 3D dev sayfası ölçümü: yüzey kurulmuyor (ölçülemedi), 0-satır kök nedeni
+
+- Gerçek Vite dev sayfasında (yazılım WebGL, gerçek styles.css/DOM, gerçek köprü) rozet yüzeyinin kurulmadığı somut kanıtla (3B tuval yok, livePanel parçası yüklenmiyor, yalnız HUD) belgelendi: rozet dev hattında ölçülemedi, saha hattındaki 12/12 ölçüm geçerli. 0-satır durumu aynı yüzey yokluğuna bağlandı; saha hattında 9 satır doluyor. Rapor ve ham Vite çıktısı eklendi.
+
+## 0.4.787 — 4 Aralık 2026
+
+### Canlı 3D dev sayfası ölçümü: yüzey kurulmuyor (ölçülemedi), 0-satır kök nedeni
+
+- Gerçek Vite dev sayfasında (yazılım WebGL, gerçek styles.css/DOM, gerçek köprü) rozet yüzeyinin kurulmadığı somut kanıtla (3B tuval yok, livePanel parçası yüklenmiyor, yalnız HUD) belgelendi: rozet dev hattında ölçülemedi, saha hattındaki 12/12 ölçüm geçerli. 0-satır durumu aynı yüzey yokluğuna bağlandı; saha hattında 9 satır doluyor. Rapor ve ham Vite çıktısı eklendi.
+
+## 0.4.786 — 4 Aralık 2026
+
+### kilit rozeti: canlı hatta kilit kaybı ölçüldü + maskeleme düzeltildi
+
+- Gerçek Chromium + saha sayfası + köprü hattında operatör odağı bırakınca rozet 'kilit bırakıldı · cihaz yönü ölçülmedi' yazdı, ok gizli kaldı (12/12); yeniden-kilitlenme maskesi, rozetin analizde tazelenmemesi ve kilit kaybı akışı düzeltildi; 78/78 geometri, 5 873 test geçti.
+
+## 0.4.785 — 4 Aralık 2026
+
+### kilit rozeti: gerçek canlı hat ölçümü + HUD/rozet düzeltmeleri
+
+- Gerçek Vite sayfası + köprü hattında HUD'un kendiliğinden açıldığı, rozetin 'kilitli · cihaz yönü ölçülmedi' yazdığı ölçüldü; tek hedefte kilit (lockFrom), yapışkan 'kilit bırakıldı', köprü ölçüm uçlarında no-store ve rozet yazı tabanı düzeltildi; 78/78 geometri, 5 872 test geçti.
+
+## 0.4.784 — 4 Aralık 2026
+
+### Kilit rozeti sağ üstte doğrulandı, yazı 9 px'e çıkarıldı
+
+- Sağ üst kilit/yön rozeti gerçek Chromium'da üç panel genişliğinde ve sekiz yönde ölçüldü: çakışma/taşma yok, ok açısı ile sözcük uçtan uca doğru (78/78 kontrol). Gerçek tarayıcıda rozet yazısı 8,448 px ölçüldü — 9 px'in altına inmeyecek şekilde düzeltildi. Analiz seçimi bıraktığında rozet sessizleşiyordu: kilit kaybı yeni seçime kadar taşınıyor; ilk kilit de artık seçilen objeden kuruluyor (lockFrom). Kanıt: reports/canli-sinyal/kilit-rozeti.md + npm run test:e2e:stage-lock.
+
+## 0.4.783 — 4 Aralık 2026
+
+### İz boşluğu köprüsü ve 2B harita bindirmesi
+
+- 2B harita izi boşlukları köprüler (13) ve bindirmeye belirsizlik elipsi ekler (14); sentetik doğrulama + gerçek 3 kayıt ölçümü raporlandı.
+
+## 0.4.782 — 4 Aralık 2026
+
+### İki dedektör uzlaşmasını çevrimdışı doğrula
+
+- Canlı hybridEngine crossValidate'yi kendi turunda koşuyor; iki dedektörün konsensüsü ikinci kez canlı CPU bütçesine bağlanmıyordu. offlineConsensus üretim crossValidate + findConsensusDetections yolunu yalnız çevrimdışı doğruluyor: tip + 1,5 m yarıçapla beklenenle birebir, TP/FP/FN ve F1; 20.000 çift sınırı, 50 ms CPU bütçesi. Bilinen 3 çift durumunda 19.894/20.000 çift, 146 TP, 0 FP, 0 FN, CPU 13,47/50 ms (Node, sentetik); canlı motor bu modülü import etmiyor. Saha doğruluğu ve gerçek dedektör çıktısı ölçülmedi.
+
+## 0.4.781 — 4 Aralık 2026
+
+### Kalibrasyon kaymasını referans/artık denetimiyle ölç
+
+- Kalibrasyon ölçeği bir kez yazılıyor, sehpa sökülüp kurulunca kayma görünmüyordu. live/calibrationDrift referans (önceki kabul) + artık (yeni ölçüm) hesaplıyor; eşik %5, sütun/işaret değişimi incompatible. Panel kimlik ölçümünden sonra denetimi koşup satırı sonuca ekliyor. Gerçek 11 kimlik oturumu kabul 0 verdiği için saha kayma sıklığı ölçülemedi; sentetik bilinen kaydırma + gürültü 200/200 kabul (X/Y p95 %0,1) ve +5,1% drift / +4% stable / incompatible kararları raporlandı.
+
+## 0.4.780 — 4 Aralık 2026
+
+### Kalibrasyon kaymasını referans/artık denetimiyle ölç
+
+- Kalibrasyon ölçeği bir kez yazılıyor, sehpa sökülüp kurulunca kayma görünmüyordu. live/calibrationDrift referans (önceki kabul) + artık (yeni ölçüm) hesaplıyor; eşik %5, sütun/işaret değişimi incompatible. Panel kimlik ölçümünden sonra denetimi koşup satırı sonuca ekliyor. Gerçek 11 kimlik oturumu kabul 0 verdiği için saha kayma sıklığı ölçülemedi; sentetik bilinen kaydırma + gürültü 200/200 kabul (X/Y p95 %0,1) ve +5,1% drift / +4% stable / incompatible kararları raporlandı.
+
+## 0.4.779 — 4 Aralık 2026
+
+### Duyarlı analiz bütçesi
+
+- Eş zamanlı analiz artık yalnız sabit aralıkla değil, son turun ölçülen maliyetiyle de sınırlanır: analiz duvar saatinin en fazla %5'i; aralık max(seçilen, maliyet/%5), üst sınır 10 s. Maliyet yoksa seçilen aynen kalır, seçilenin altına inilmez, elle analiz sınırlanmaz. Gerçek 3 kayıt × 30 tur: 90 tur, maliyet medyan 5,65 ms / p90 37,4 ms / en yüksek 56 ms; 1 s seçiminde 6/90 tur uzatıldı, 2,5/5 s'de 0/90. Sınır: zamanlayıcı koşumu değil, ground truth/BLE/operatör yok; %5 payı tasarım varsayımı.
+
+## 0.4.778 — 4 Aralık 2026
+
+### Sınıfa özgü IMM hareket modeli
+
+- Canlı iz geçmişinden iki model (duran · hareketli) etkileşimli IMM koşar; geçiş/süreç sınıftan (metal hareket etmeye yatkın, boşluk durağan), hız tur başına (m/tur). Sentetik doğrulama 0,8 m/tur hata 0; 3 gerçek kayıt × 30 turda 85 iz, 33 hareketli/52 duran, hız medyan 0,52 m/tur. Sınır: ground truth yok; dağılım ölçüldü, doğruluk hükmü değil.
+
+## 0.4.777 — 3 Aralık 2026
+
+### Canlı uçtan uca gecikme bütçesi
+
+- Canlı sinyal hattı aşamaları (yakalama · defter · tespit · not · render) gerçek kod yollarından ölçülür; bütçe 3 gerçek kayıt × 20 turdan (en kötü tur ×2 pay) 360 ms; aşan aşama yok, darboğaz render.
+
+## 0.4.776 — 3 Aralık 2026
+
+### Küresel atama üretimden geri alındı; taşıma-duyarlı tazelik eklendi
+
+- Küresel atama üretimde churn/kimlik kaybını düşürmediği için defter açgözlü eşleştirmeye döndü; canlı analiz notu link sağlığından tazelik gerekçesi taşıyor (kopuk/sessiz → bayat).
+
+## 0.4.775 — 3 Aralık 2026
+
+### Küresel veri ilişkilendirme: defter eşleştirmesi en çok eşleşmeyi seçiyor
+
+- Fikir 3: açgözlü defter eşleştirmesi kesişen iki tespitte biri diğerinin tek adayını yiyebiliyordu. Tek kaynak ui/live/globalAssign.js (assignGlobal + MATCH_BONUS): kapı aynı (kutup + kutu örtüşmesi > 0), seçim en çok eşleşme sonra en büyük toplam örtüşme; eşleşme sayısı açgözlüden az olamaz, eşitlikte indeks küçük (deterministik, dikdörtgen). updateDetectionLedger küresel atamayı kullanır (ölçü/kimlik/geri çekme sözleşmeleri aynı); sonda korunan = üretim küresel, greedy = eski taban (A/B). Ölçüm: 3 gerçek kayıt × 60 s × 250 ms = 63 karşılaştırma, churn 33/26 = 59 her iki kuralda (fark yok), kimlik kaybı 23 (≤1 hücre 10, ≤2 hücre 13, medyan 1,61 hücre), 2+2 çift yeniden eşlendi — churn tasarrufu ölçülmedi. Birim: kesişen geometride 2 çift (açgözlü 1), toplam örtüşme 1,7 > 1,0. Test: globalAssign 6 + ledger kesişen + sonda 3; tam paket 5764 geçti/65 atlandı/0 hata (467 dosya), build ve diff-check temiz. Sınır: gerçek kayıtta kardinalite farkı 0; 250 ms tur simülasyonu; tespitler nesne kanıtı değil. Plan: reports/canli-tespit/takip-fikirleri.md (sıradaki madde 4 etiketli oturum bekliyor).
+
+## 0.4.774 — 3 Aralık 2026
+
+### İz başına görünürlük: görüldü, örtük, kadraj dışı, kayıp
+
+- Fikir 2: defterin tek misses sayısı üç olguyu sıkıştırıyordu. Tek kaynak ui/live/trackVisibility.js (seen/occluded/out_of_frame/lost, etiketler VISIBILITY_LABELS); misses tracking→ledger sırasıyla, eşik izin/defterin retractPasses'i, kadraj sınırı 0 merkezli (|x|≤widthM/2) ve çerçeve yoksa iddia edilmez. analyzeLiveCells her ize visibility damgalar (boş turda korunanlar dahil) ve visibility sayıları + visibilityText döner; objectRow.staleLabel görünürlükten gelir, durum yoksa STALE_DETECTION_NOTE'e düşer (HİBRİT formatObjectRow değişmedi); CANLI 3D rozet başlığı visibility.why taşır. Ölçüm: trackVisibility 10 + wiring 7, hedefli 5 dosya 160 test, tam paket 5754 geçti/65 atlandı/0 hata, build ve diff-check temiz. Sınır: out_of_frame 'oda dışında' kanıtı değil; predictor kullanılmadı; saha dağılımı ölçülmedi. Plan: reports/canli-tespit/takip-fikirleri.md (sıradaki açık madde 3; 7 operatör etiketi bekliyor).
+
+## 0.4.773 — 3 Aralık 2026
+
+### Kayıtlı oturumda annotation tabanlı puanlama koşumu
+
+- Fikir 1: kayıtlı oturumu dış etiketle (annotations.json) puanlayan saf modül ui/recording/recordingScore.js — bire bir IoU eşleşmesi, kesinlik/duyarlılık/F1, konum RMSE/p90 ve kimlik sürekliliği (baskın defter kimliği + geçiş; IDF1 iddiası yok). Kutu kuralı structureMerge.detectionBox, kayıt/plan/tur zinciri mevcut üretim modüllerinden; ikinci kural yazılmadı. Sonda scripts/recordingScoreProbe.mjs gerçek kayıtlarda tur tur koşup reports/kayit-analizi/puanlama.md yazar; annotation yoksa sayı yazmaz, 'ölçülemedi' der. Tur ekseni 2'den başlar (recordingPassCount). Ölçüm: yeni testler 28 (19 modül + 9 sonda, 1 opt-in atlandı), tam paket 5737 geçti/65 atlandı/0 hata, build temiz; bu makinedeki 2 kayıtta (5 tur; 21/5 tespit) annotation bulunmadığı için doğruluk sayısı üretilmedi.
+
+## 0.4.772 — 3 Aralık 2026
+
+### ELIC V2 uygulama içinden PIN 1234 ile eşleştirilir
+
+- WinRT DeviceInformation/Pairing.Custom yolu Rust'a kuruldu ve ölçüldü: AEP listesi eşleşmemiş Classic cihazı gösteriyor (ELIC V2), gerçek durum yalnız CreateFromIdAsync.Pairing.IsPaired'ten okunuyor (AEP IsPaired bayat, CanPair false), PairAsync(ProvidePin)+AcceptWithPin(1234) ELIC V2'yi eşleştirdi ve SPP COM3/COM4 doğdu (ELIC V2 = COM4). Panelde yalnız masaüstünde görünen PIN kartı: cihazları listele, seç, PIN (varsayılan 1234, değiştirilebilir), eşleştir, sonra portları yenile; manuel rehber yedek kaldı. Rust 10 yeni test (opt-in saha ölçümü dâhil), JS 10 yeni test; tam JS paketi 5 709 geçti, cargo lib 481 geçti, build temiz.
+
+## 0.4.771 — 3 Aralık 2026
+
+### ELIC V2 PIN'li eşleşme yolu panelde yazılır
+
+- PIN'li Bluetooth cihazı (ELIC V2 · PIN 1234) eşleştirilmeden BLE taramasında görünmüyor ve bağlanma reddediliyordu; btleplug'ta PIN API'si yok, PIN penceresi Windows'undur. Tek kaynak ui/device/pairGuide.js operatöre ad + PIN ile eşleştirme adımlarını ve eşleştikten sonraki yolu (BLE: Cihaz Ara · Classic/SPP: COM portu) yazar; ölçülen eşleşme hata imleri (0x80070005 · access is denied · authentication …) normalize edilerek tanınır, eşleşme hatası olmayan metinde teşhis uydurulmaz. Rust protokolü değişmedi; 13 yeni test + tam paket 5 699 geçti.
+
+## 0.4.770 — 3 Aralık 2026
+
+### İntegral canlı obje tespitinde yaramaz (ölçüldü)
+
+- Ölçüm: 3 kayıt × 30 tur, aynı iz kimliği; integral Σ|B|·hücre alanı. Turdan tura medyan değişim 122056: mutlak 0,65 / tepe 0,55 / alan 0,003; 115149: 0,048 / 0,039 / 0; 110451: 0,184 / 0,116 / 0,047. Izgara değişen turlarda da integral tepeyle aynı (0,077/0,038 · 0,194/0,192). İşaretli integral metal/boşluk ayrımına yaramıyor: işaret kayması 381/1097 (%35) · 13/57 (%23) · 0/442. Neden: integral tespitin kendi hücre kümesini toplar, küme her turda aynı kalmıyor; en kararlı ölçü alan. ÜRETİM KODU DEĞİŞMEDİ; sonda scripts/liveIntegralProbe.mjs + opt-in test (VOTEX_INTEGRAL_AUDIT=1), rapor reports/canli-sinyal/integral.md|json. Sınır: simülasyon, hücre x/y normalize → metreye çevrildi, birim ham.
+
+## 0.4.769 — 3 Aralık 2026
+
+### Karar: 4. sütun + record_notification bırakıldı (kuyruk yükte zaten taşınıyor)
+
+- Ölçüm 0.4.768 sütunun tek gerçek değerini gösterdi: yazma gecikmesi (medyan 0 ms, en büyük 26 ms) — sütunu okuyan yok (parseArrivals, last_arrival_ms, read_recording_capped yalnız ilk 3 sütun). Radyo/UI kuyruğu daha basit yoldan taşınıyor: yükte monoton rx_at_ms → deviceLink.noteHealthData → deviceSession.noteRxStamp → rxQueueMs. Bu yüzden arrivals.csv 3 sütuna döndü, append_stamped ve record_notification silindi; canli_yol_rx_damgasini_doldurur + enjekte_kaynakla_canli_kayit_yakalamasi testleri ve liveRxStampProbe.mjs/test.js kaldırıldı. Döngü damgayı yalnız yükte hesaplıyor (rx_at_ms) ve kaydı düz append ile yazıyor. session_record 19/19 · bt_link 16/16 · test:js 5679 · build 0 · diff 0.
+
+## 0.4.768 — 3 Aralık 2026
+
+### Sadeleştirme + gerçek cihaz: rx_at_ms sütunu 2666/2666 dolu
+
+- bt_link: record_notification tek satır (try_state yedek dalı kaldırıldı, AppState kurulumda yönetiliyor); testlerde ortak start_recording/finish_recording/fixture_schedule yardımcıları, tekrarlar kesildi. Sonda: recordingsDir/firstLine/stampedRecordIn, tek axesTable, kullanılmayan alanlar atıldı; kayıt verilmezse en yeni damgalı kayıt ölçülür. GERÇEK cihaz kaydı cihaz-ble-20261203-115149-365: 2666/2666 satır dolu (%100, kayıt açık); iki eksen farkı medyan 0 ms, yayılım 26 ms, kayma 0 ms/sn, jitter 58/58 ms. Sınır: rx_at_ms radyo damgası değil (döngü girişinde Instant), fark damga-yazma gecikmesidir; sayılar tarama anındadır.
+
+## 0.4.767 — 3 Aralık 2026
+
+### Canlı kayıt yolu enjekte kaynakla kanıtlandı: rx_at_ms 480/480 dolu
+
+- bt_link.record_notification tek satıra çıkarıldı (canlı döngü + test aynı yolu sürer). Hızlı test sütunun dolduğunu kilitler; VOTEX_RX_STAMP_CAPTURE=1 yakalaması gerçek kaydın zamanlamasını fixture'dan oynatıp 480/480 dolu satır üretti. Sonda: fark medyan 0 ms, yayılım 19 ms, kayma 0 ms/sn, oran 1,000, jitter 2/2 ms. Arşiv 101 kayıt · 568 419 satır · dolu 0 (en yeni 14:04:51 kaydı da 3 sütun -> çalışan süreç eski derleme). Sınır: enjekte kaynak, canlı cihaz değil; radyo/UI kuyruğu yok, gerçek ölçüm kullanıcıda.
+
+## 0.4.766 — 3 Aralık 2026
+
+### Canlı rx_at_ms dolgu ölçümü: 100 kayıtta sütun yok
+
+- liveRxStampProbe: 100 kayıt / 559 630 satır tarandı, 4. sütun 0 dolu (hepsi 3 sütunlu); en yeni kayıt 27 447 satır sütunsuz. Sütunu yazan derleme 13:23, son kayıt 13:22 -> eksen karşılaştırması 'ölçülemedi'; eksen hizalama/kayma/jitter matematiği kodda + sentetik testle kilitli. Rapor: reports/kayit-analizi/canli-rx-damgasi.md|json, ana rapor maddesi güncellendi.
+
+## 0.4.765 — 3 Aralık 2026
+
+### Konum+zaman birleştirmesi: demet damgası, oturum kadansı, belirsizlik
+
+- Yedi maddelik plan: demet-farkında etkin zaman, Rust rx_at_ms, oturum kadansı/kapı, sayaç taraması (yok), dt ile eşleştirme, sabit belirsizliği; radyo damgası kanıtla desteklenmiyor.
+
+## 0.4.764 — 3 Aralık 2026
+
+### Canlı kesinti: uyarı 2,9 sn'de, toparlanma 13,2 sn
+
+- Sessizlik kapısı gerçek cihazda ölçüldü (PROTON): uyarı 2,9 sn'de düştü, 78,3 sn sessizlikte bağlantı koptu. Prob artık yalnız veri dönünce biter, koptu anı kayda geçer; kontrollü kesinti probu (Kes) 13,2 sn toparlanma ölçtü. Rapor §4-§5 üreticiden yazılır.
+
+## 0.4.763 — 2 Aralık 2026
+
+### Alım boşluğu raporu sabit sayı yazmasın
+
+- Rapor metni artık ölçümden türer: en büyük boşluk, p99,99 ve en kötü kaydın adı üretimde hesaplanır; binlik ayırıcı tek biçim (fmt kaldırıldı, thousands kullanılır). 0.4.762 kararı currentMs=4000 ile yeniden üretilir, bugünkü LINK_SILENT_MS ayrı satırda yazılır; verilmeyen currentMs Number(null)=0 tuzağına kapalı. Geçici arşivle rapor metni test edildi (11/11), tam kapı 5631 test geçti, derleme ve git diff --check temiz; rapor yeniden üretildi.
+
+## 0.4.762 — 2 Aralık 2026
+
+### Sessizlik kapısı ölçümle 2,5 sn
+
+- Alım yan dosyalarındaki gerçek boşluklar ölçüldü: 91 kayıtta 483 606 boşluk — p50 60 ms, p99,9 241 ms, en kötü 1 399 ms, ≥2 s boşluk yok. Duraklama (sessizlik) kapısı bu dağılımdan seçildi: 4 000 → 2 500 ms (en kötü gerçek boşluğun 1,5 katı, 500 ms katına yuvarlanmış), yani cihaz sessiz uyarısı 1,5 sn daha erken düşer ve arşivdeki hiçbir boşluk yeni kapıyı tetiklemez. Yeni sonda scripts/arrivalGapProbe.mjs (+ opt-in test), rapor reports/kayit-analizi/alim-boslugu.md.
+
+## 0.4.761 — 2 Aralık 2026
+
+### Konum izni kararı uygulamada: WebView2 istemi bastırıldı (#1)
+
+- WebView2 PermissionRequested köprüsü (src-tauri/src/geo_permission.rs): yalnız GEOLOCATION, SetHandled(true) ile tarayıcı istemi bastırılır, GetDeferral ile istek askıda tutulur; panelin kendi İzin ver/Engelle istemi respond_geo_permission ile kararı yazar (TTL 120 s → DENY).
+- Ölçüm (gerçek WebView2, taze profil, Edg/158): girdi yok → istem görünür ve istek 12 s askıda, izin prompt (0.4.760'ta 25,7 s'de sessiz konum); İzin ver → konum 6 067 ms, granted; Engelle → kod 1 / 5 ms, denied. Kanıt: reports/konum/internet-konum-webview2-uygulama-izni-*.json.
+- Masaüstü konum akışı artık prompt'ta isteği başlatır (60 s bekleme). Testler: Rust 5, istem 8, e2e hüküm 9, ui/konum 134, tam kapı 5 621; rapor ve AGENTS güncellendi.
+
+## 0.4.760 — 2 Aralık 2026
+
+### WebView2 izin istemi ölçüldü: istem gösterilmiyor, sessiz izin
+
+- Ölçüm: taze profilli WebView2de izin prompt iken getCurrentPosition etkileşimsiz konumla döndü (9,9 s ve 27,5 s; yinelemede 8,9 / 25,7 s) ve izin granted oldu; denied kontrolü kod 1 / 0 ms ile ret uygulandığını kanıtladı.
+- Önceki çıkarım düzeltildi: 4 s kod 3 istem yokluğunun kanıtı değil; uzun zaman aşımıyla ölçen yeni koşum scripts/e2e_net_location_webview_prompt.mjs ve 15 test eklendi.
+- Görsel kanal: PrintWindow + Windows OCR araçları eklendi; örtülü pencerede içerik okunamazsa hüküm kurulmuyor. Sonuç rapora işlendi (reports/konum/internet-konum.md).
+
+## 0.4.759 — 2 Aralık 2026
+
+### Konum paneli gerçek WebView2 penceresinde taze profille yeniden doğrulandı
+
+- scripts/e2e_net_location_page.js: otomatik tur artık kendi sinirindan taninir (maximumAge=60000); geç kayitlanan tohum çağrısı otomatik tur sanilip maximumAge=0 ile kirmizi yanmiyor.
+- Ölçüm: taze profilli gerçek WebView2 penceresi 53/53, Chromium 37/37; rapora (reports/konum/internet-konum.md) yeni bölüm ve sayilar eklendi.
+- Probe tanisi: faz baslangic saatleri ve çağri dökümü eklendi (ölçülen yolu görünür kilar).
+
+## 0.4.758 — 2 Aralık 2026
+
+### Konum paneli taze göz incelemesi
+
+- gpsRef kimliği kaldırıldı (gpsStatus ile aynıydı, hiçbir yerde okunmuyordu); elle kaynak artık ağ sorgulamaz, sapma bilinen son ağ konumuyla yazılır; bağlanma anındaki gereksiz bayrak silme ve currentModel(null) sadeleşti.
+
+## 0.4.757 — 2 Aralık 2026
+
+### Konum dürüstlüğü: referans kökeni + belirsizlik bölgesi + elle girdi/çevrimdışı durum
+
+- Referansa köken+yaş+belirsizlik yazıldı ve 'referansı kaldır' eklendi; belirsizlik bölge dairesiyle görünür (IP şehir, tarayıcı ±, elle doğrulanmadı); elle koordinat kaynağı + ağ ile sapma satırı.
+- Ağ yokken anında dürüst düşüş ve 3 hatadan sonra tur durur; gizliyken tur durur, görünürken yaş tazelenir; aria-live + yön gülü etiketi; depo v2 geçişi; OSM/kopya düğmeleri.
+- Ölçüm: odaklı 86/86, tam paket 5587 geçti / 63 atlandı (467 dosya), build 6,68 s, Chromium e2e 37/37 exit 0, git diff --check temiz. WebView2 e2e bu tur koşulmadı. #1 (Tauri izin istemi) ölçüm gerekli olduğu için ertelendi.
+
+## 0.4.756 — 2 Aralık 2026
+
+### İzin sırası dört sözleşmeye sızıyordu — taze profil/sayfa + doğrulanmış prompt
+
+- Ölçüldü: paylaşılan profilde izin 'granted' kalınca promptEvidence panele istek yaptırdı ve depodaki cihaz düzeltmesi sonraki manual başlığını 87,6 km ile bozdu (WebView2 52/7). Browser.setPermission/resetPermissions WebView2'de granted→prompt indiremiyor; koşum artık taze WEBVIEW2_USER_DATA_FOLDER + Page.navigate + doğrulanmış prompt ile başlar, prompt değilse GEÇERSİZ diyip durur.
+- promptVerdict geç gelen izni (changeOffsetMs > settledOffsetMs) ortam otomatik yanıtı sayar; Number(null)===0 tuzağı ve settledAt'in DOM okumalarından sonra ölçülmesi kilitlendi; yeni dört-sözleşme izin kapısı 4/4.
+- Chromium 37/37 ve WebView2 53/53 exit 0 · mode pinned-ip · odaklı testler 34/34 · tam paket 5567 geçti / 63 atlandı (448 dosya) · build 7,35 s.
+
+## 0.4.755 — 2 Aralık 2026
+
+### Sabitlenmiş koşumlar --real-ip sonrası yeniden ölçüldü; gerçek ağ akışı tek yardımcıda
+
+- Chromium sabitlenmiş 36/36 ve gerçek masaüstü WebView2 sabitlenmiş 48/48 (exit 0): --real-ip eklemesi dört sözleşmeyi ve izin istemi kanıtını bozmadı (istem 9/9, önbellekli tur aynı damga).
+- İki koşum betiğindeki kopyalanmış gerçek ağ akışı (ön kontrol → realIp enjeksiyonu → hazırlık → ipPair → Node kanıtı) tek yardımcıya indirildi: scripts/e2e_net_location_real_ip.mjs → runRealIpFlow; sabitlenmiş yol değişmedi.
+- Odaklı testler 28/28, tam paket 5561 geçti / 63 atlandı (448 dosya), build 7,04 s.
+
+## 0.4.754 — 2 Aralık 2026
+
+### Gerçek ağ IP çifti gerçek WebView2 penceresinde de ölçüldü
+
+- Gerçek ağ modu (--real-ip) gerçek masaüstü WebView2 penceresinde de koştu: 23/23; iki düzeltme de ipwho.is yanıtında (40,2140089 / 28,91567), yer değişimi 0,0 m, yön ölçülmedi, ibre gizli.
+- Ölçülen tuzak: kurulu uygulama aynı WebView2 profilini tutarken varsayılan veri klasöründe CDP 60 s'de açılmıyor; ayrı WEBVIEW2_USER_DATA_FOLDER ile ilk saniyede hazır. Operatörün uygulaması kapatılmadı.
+- WebView2 koşumuna --real-ip ve ayrı kanıt dosyası; odaklı testler 26/26, tam paket 5559 test, build temiz.
+
+## 0.4.753 — 2 Aralık 2026
+
+### IP çifti gerçek ağdan da ölçüldü
+
+- Gerçek ağ koşumu (--real-ip): panel iki IP düzeltmesini de ipwho.is yanıtıyla aldı (40,2140089 / 28,91567); yer değişimi 0,0 m, yön 'ölçülmedi', ibre gizli — 23/23.
+- Sabitleme ölçümü bozmuyor: kaynak kapısı 1,1 km'lik sabitlenmiş çifti mesafe kapısından önce reddediyor; gerçek çift 15 m eşiğinin altında — iki kapı ayrı kanıtlandı.
+- Yeni --real-ip koşum modu + 5 test (13/13); sabitlenmiş koşum 36/36, tam paket 5558 test, build temiz.
+
+## 0.4.752 — 2 Aralık 2026
+
+### Konum ölçümü gerçek WebView2 penceresinde de doğrulandı
+
+- Aynı dört konum sözleşmesi gerçek masaüstü WebView2 penceresinde ölçüldü: 48/48 (Edg/158) — yaş damgadan, elle arama önbelleksiz, otomatik tur 60 s önbellekli, IP çiftinde yön oku yok.
+- İzin istemi gösterilmiyor: izin verilmeden panel isteği hiç başlatmadı (0 çağrı) ve doğrudan çağrı 4 010 ms'de kod 3 ile düştü; izin durumu prompt kaldı — hiçbir karar yazılmadı.
+- Yeni koşum npm run test:e2e:net-location-webview (scripts/e2e_net_location_webview.mjs, rapor reports/konum/internet-konum-webview2.json); headless Chromium koşumu 36/36, tam paket 5551 test.
+
+## 0.4.751 — 2 Aralık 2026
+
+### Konum ölçümü sadeleşti (gecikmesiz, tek tıklama)
+
+- e2e_net_location_page.js: tek settle ilkesi; waitFix/waitStoredAt çifti, waitIdle, 3 denemeli retry ve 150 ms yapay teslim gecikmesi kaldırıldı.
+- Gerçek Chromium koşumu 36/36: at=timestamp (fark 0 ms, damga teslimden 3 478 ms eski), elle maximumAge 0 taze damga, otomatik tur 63,6 s önbellekli, IP çiftinde yön oku yok.
+- Rapor güncellendi (reports/konum/internet-konum.md): yeni koşum değerleri ve sınır — teslim farkı artık Chrome'un kendi çözüm süresinden.
+
+## 0.4.750 — 2 Aralık 2026
+
+### Konum düğmesi bağlanana kadar kapalı
+
+- Bağlanma asenkron olduğu için ilk tıklama sessizce yutuluyordu; düğme artık bağlanana kadar kapalı ve satır hazırlanıyor yazıyor.
+- Panel dinleyicileri kurduktan sonra data-net-konum-bound yazılıyor; destroy düğmeyi yeniden kapatıyor.
+- Gerçek Chromium ölçümü 36/36: markup kapalı/hazırlanıyor, bağlanınca açık; dört sözleşme aynı.
+
+## 0.4.749 — 2 Aralık 2026
+
+### Konum paneli gerçek Chromium izniyle ölçüldü
+
+- Yaş position.timestamp ten geliyor: at = damga (fark 0 ms), teslim gecikmesi yaşa karışmıyor.
+- Elle Konumu bul maximumAge 0 (önbellek yok); otomatik tur 60 s önbelleğini kullanıyor ve satır 1 dk önce yazıyor.
+- İki IP düzeltmesi yön oku çizmiyor (karışık kaynak ölçülmedi, ibre gizli); gerçek Chromium izniyle 32/32 kontrol.
+
+## 0.4.748 — 1 Aralık 2026
+
+### Konum (internet): gerçek zaman damgası, cihaz-kaynaklı hareket yönü, tek kaynak etiketi
+
+- Tarayıcı düzeltmesinin yaşı artık position.timestamp'ten geliyor (makul değilse şimdiye düşer), elle Konumu bul maximumAge 0 istiyor, otomatik tur 60 s önbelleği kullanıyor. Hareket yönü yalnız iki tarafı da cihaz kaynaklı ve aynı sağlayıcıdan düzeltmelerden üretiliyor; IP sıçraması/karışık kaynakta yön 'ölçülmedi' diyor. Durum satırında kaynak etiketi bir kez geçiyor. Odaklı testler 65/65, tam paket 5532/63, build ve cargo check temiz.
+
+## 0.4.747 — 1 Aralık 2026
+
+### Masaüstü WebView tarayıcı konumu izni: panel 'izin isteyemez — IP konumunu kullanın' diyor
+
+- browserLocation izin durumunu navigator.permissions'ten okur (izin uydurmaz), izin zaten kapalıysa isteği hiç başlatmaz, yanıtsız konumu NET_DEVICE_GUARD_MS ile sınırlar; panel notu desktop bayrağıyla açılışta ve her render'da masaüstü izin sınırını yazar. Testler: internetLocation 35 + internetLocationPanel 17.
+
+## 0.4.746 — 1 Aralık 2026
+
+### Konum paneli gerçek arayüzde doğrulandı
+
+- SİSTEM → Konum (internet) katı görünür; gerçek tarayıcıda Konumu bul, hedef ve GPS referansına aktar akışı çalışıyor.
+- Yön yokken çift yön: yazımı giderildi; GPS referansı değişimi CSV paneline olayla yayılıyor.
+- destroy() tüm panel dinleyicilerini söker; otomatik yenileme notu ve hata sonrası düğme durumu sadeleştirildi.
+
+## 0.4.745 — 1 Aralık 2026
+
+### Konum modülü: internetten konum + yön
+
+- SİSTEM > Konum (internet): IP veya tarayıcı/OS konumu, hedefe kerteriz/hareket yönü, GPS referansına aktarma, kalıcı ayarlar. Açılışta ağ isteği yok; IP konumu şehir düzeyi olarak etiketli.
+- Test: 41 yeni test (29 saf + 12 panel), tam paket 5508 geçti; build + cargo check + diff check temiz.
+
+## 0.4.744 — 1 Aralık 2026
+
+### Kare adımı: ölçülen iz noktaları (KAYIT ANALİZİ)
+
+- KAYIT ANALİZİ'nde kare = çizilen iz noktası; düzgün-aralık varsayımı kaldırıldı (ölçüm: 12 gerçek kayıt, segment CV 0,40, eski kural p90 4,95 satır sapıyordu). Künye tek modülden; DTA aynı alanları okur.
+- Kenar testleri: son karede taşma yok, oynatma sürerken tek kare, tek satırlı kayıtta adım kapalı. 5467 JS testi + build + cargo check yeşil.
+
+## 0.4.743 — 1 Aralık 2026
+
+### Kare adımı ölçüldü: düzgün-aralık varsayımı bırakıldı, kare = çizilen iz noktası
+
+- **Ölçüm (12 gerçek kayıt, %APPDATA%\\Votex\\recordings, 8'inde çizilebilir iz):** satır aralıkları düzensiz — segment boyu CV medyan **0,40** (p90 0,61). Eski kural (iz boyu ÷ (satır−1)) ile bir kare adım, gerçek satırın konumundan medyan **0,68 satır** (p90 **4,95**, en kötü kayıtta 8 satır = 3,5 m) sapıyordu; 9216 satırlı iki kayıtta yalnız 3072 nokta çiziliyor (6144 satır aynı konum), yani bir "satır" adımı 0 m de gidebiliyordu. FPS'ten zaman türeten adım ise tıklama başına medyan **20,9 kare** atlıyordu (gösterim hızı varsayımı 2,4 m/s veri hızına uymuyor) — kare sarma için kullanılamaz.
+- **Ayrıca bulunan kusur:** panel satır sayısını `result.points`ten (KONUM noktası) okuyordu; gerçek kayıtlarda konum kapısı reddedince bu 0 oluyor ve kare künyesi hiç görünmüyordu. Satır sayısı artık `max(points, radarPoints)` (ham satır).
+- **Yeni kural (daha basit):** KAYIT ANALİZİ'nde kare = **çizilen iz noktası**. `recordingScene.stepRecordingDeviceFrame` bir önceki/sonraki noktaya oturur (mesafe noktalar arasındaki GERÇEK uzunluk); `recordingDeviceState()` `frameIndex`/`frameCount` verir. `sessionPlayback.recordingFrameSeconds` yalnız künye kapısı + `ms kayıt` ipucu için kalır (1/FPS); adım mesafesi artık FPS'ten türetilmez. İki model (süre + düzgün mesafe) tek kapıya indi.
+- Testler: `recordingFrameStep.test.js` (gerçek panel + gerçek taşıma; kare 1/10 → 2/10 → 1/10, hız 2× → 16,7 kare/sn gösterim, künyesizde kapalı) · `recordingScene.test.js` düzensiz izde (1 m · 0,25 m · 4 m) adımın noktalara oturduğunu kilitler (uniform olsaydı 1,75 m) · `sessionPlayback.test.js` `recordingFrameSeconds` sınırları.
+
+## 0.4.742 — 1 Aralık 2026
+
+### Kare adımı sadeleştirildi: iki yardımcı tek modelde
+
+- 0.4.741'deki `recordingFrameStepS` + `recordingFrameStepM` ikilisi tek `recordingFrameStep({recordFps, speedScale, totalM, rows})` oldu; süre ve iz karşılığı aynı kapıdan (kayıt FPS'i + en az 2 satır + ölçülü iz) dönüyor. Panelin kare modeli `{step, count, index}`e indi; düğme kapısı tek koşul (`!frame.step`).
+- Test tarafındaki artık sayaç/import temizlendi; `recordingFrameStep.test.js` yalnız panel davranışını ölçer.
+- Davranış aynı: kare ileri/geri konumu değiştirir, künye `i/N` güncellenir, hız oynatma FPS'ine yansır, künyesiz kayıtta adım kapalı. Kanıt: hedefli 34 test + tam paket.
+
+## 0.4.741 — 1 Aralık 2026
+
+### KAYIT ANALİZİ'nde kare kare ileri/geri — kayıt FPS'inden, tek modülden
+
+- Kare adımı artık KAYIT ANALİZİ sekmesinde de çalışıyor: bir kare, kayıt FPS'i (satır ÷ çekim süresi) ile zamana çevrilir (`recordingFrameStepS`: 1/FPS ÷ gösterim hızı) ve ölçülen izdeki karşılığı ile (`recordingFrameStepM`: iz boyu ÷ (satır−1)) bir kare yürünür — kare indeksi künyedeki `i/N` ile BİREBİR hizalanır.
+- Taşıma kartına `◀ Kare` / `Kare ▶` düğmeleri eklendi; oynatma duraklatılır, prob bir kare gider. Künye yoksa (eski `.bin`) adım DEVRE DIŞI ve künye "kare —" der — süre/indeks uydurulmaz.
+- İkinci kural yok: kare süresi ve mesafesi `ui/recording/sessionPlayback.js`te; CANLI 3D / 3D RADAR künyesi ve DTA `acquisition` alanları aynı modülden beslenmeye devam ediyor.
+- Ölçüm: yeni `recordingFrameStep.test.js` GERÇEK panel + GERÇEK `recordingScene` taşımasıyla koşar — bir kare ileri konumu (10 satır / 10 s, 10 nokta) 0 → 1 kare aralığı yürütür, künye `kare 2/10`; bir kare geri aynı konuma döner (`kare 1/10`); hız 2× oynatma FPS'ini `16,7 kare/sn (gösterim)` yapar, ölçülen `1 kare/sn` sabit kalır; künyesiz kayıtta iki düğme de kapalı ve konum değişmez. Ayrıca `sessionPlayback.test.js`e kare adımı birim testleri + `index.html` düğme sözleşmesi eklendi.
+
+## 0.4.740 — 1 Aralık 2026
+
+### Oturum kaydı tek modülde: ad · hız · kare · FPS · çözünürlük (üç sekme + DTA)
+
+- Oynatma/isimlendirme mantığı tek modülde: `ui/recording/sessionPlayback.js`. Eski `recordingTransport.js` ve `recordingName.js` (testleriyle) SİLİNDİ; canlı/radar panelindeki kopya hız-kare mantığı oraya taşındı. Panel/sahne arayüzü korundu.
+- Künye tek yerden: **kayıt FPS'i** çekim künyesinden ÖLÇÜLÜR (`startedAt`/`stoppedAt`; `createRecording` artık yazıyor), künye yoksa "—" — sayı uydurulmaz. **Oynatma FPS'i** GÖSTERİM'dir (120 ms × hız). **Çözünürlük** uzamsal: ölçülen hücre boyu (m) + nokta sayısı.
+- CANLI 3D / 3D RADAR kartında `#live-replay-info`, KAYIT ANALİZİ taşıma kartında `#recording-transport-info`: ad · kayıt FPS (ölçülen) · oynatma FPS (gösterim) · kare i/N · hücre + nokta. İki sekmede aynı modül yazıyor.
+- DTA öğrendi: `acquisition` bloğu `name`/`recordFps`/`playbackFps`/`frameIndex`/`frameCount`/`resolution` taşıyor ve `votex_live_state` bunları "Kayıt künyesi / Kare hızı / Kare / Çözünürlük" satırlarına çeviriyor; boş alan satır doğurmuyor. Sistem istemi de tek modülü adıyla söylüyor.
+- Ölçüm: `sessionPlayback.test.js`, `livePanel.test.js` (gerçek panel: "kayıt 1,7 kare/sn (ölçülen)" / künyesizde "kayıt —"), `recordingRecentOpen.test.js` (KAYIT ANALİZİ kartı), `test_votex_live_state.py` (+2).
+
+## 0.4.739 — 1 Aralık 2026
+
+### Cihaz → obje uçtan uca panelde; kalibrasyon betiğinin sıfır-gürültü hatası
+
+- Sentetik 5 m fikstürü artık PANELİN gerçek hattından geçiyor: `bindLivePanel` → oynatma/analiz turu → `deviceTrackNow` → `analyzeLiveCells` → gerçek `#live-range-note` düğümü. Panel satırı "cihaz → obje: 5 m · 53,1° · veri çerçevesi" yazıyor; kalibrasyon yokken 0 nokta + "kalibrasyon yok", kapı reddinde "kapı reddetti" aynı hattan ölçülüyor. Test, düğümü sahte DOM'da gerçekten yazdırıyor (kaynak kilidi değil).
+- `positionCalibration`: duruşta jitter'ı 0 olan sabit sütun "sonsuz SNR" ile iki eksenin de kazananı oluyordu (gerçek kayıtlarda `#7`, Δ 14 birim). Taban artık verinin kendi çözünürlüğü: duruş penceresindeki en küçük pozitif gürültü; hiçbir sütun jitter göstermiyorsa oran ölçülemez denir. Karar değişmedi (exit 2), gerekçe artık gerçek engeli yazıyor.
+- Gerçek 11 kimlik dosyası betikten geçti: 7'sinde kaydırma penceresi var, hiçbirinde iki eksende BAĞIMSIZ hareket yok → exit 2 (veri sınırı: operatörün 1 m Y kaydırması). Ayrıntılı tablo `reports/amac/cihaz-ve-obje-nerede.md`.
+
+## 0.4.738 — 1 Aralık 2026
+
+### Cihaz → obje: kalibrasyon çalışma zamanına bağlandı
+
+- Kalibrasyon okuma/izi tek modülde: `ui/device/positionTrack.js` (`shared/positionCalibration.json` ya da oturum içi kimlik ölçümü). Kalibrasyon yoksa/kapı reddederse 0 konum noktası; sebep arayüzde yazılır.
+- Canlı menzil satırı artık "cihaz → obje": `ui/live/deviceTargetLink.js` ölçülmüş cihaz izini tespit konumuyla aynı uzayda birleştirir; iki ölçülmüş nokta yoksa sayı yazmaz, "ölçüm yok" der.
+- Derinlik satırı "formül … ölçüm değil" olarak etiketlendi.
+- Sentetik fikstür (bilinen 5 m yürüyüş + hedef) ile 17 yeni test: mesafe hatası %10 altında, açı beklenen değerde; kalibrasyon yok/kapı reddi → 0 nokta.
+
 ## 0.4.737 — 1 Aralık 2026
 
 ### Kadraj planında çift dönüş dalını tek koşula indir
