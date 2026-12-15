@@ -84,15 +84,45 @@ export function breakLevelOffsets(samples = [], { settledOnly = false } = {}) {
   // 1) Olay okumaları: metal bayrağı ya da yürüyen medyandan büyük sapma.
   //    Medyan TÜM önceki okumalardan: kalıcı bir basamakta yarım pencere sonra
   //    yeni seviyeye geçer, olay kendiliğinden biter.
+  //    Pencere KAYAN SIRALI dizidir (her adımda bir ekle, bir çıkar): her
+  //    okumada pencereyi kopyalayıp yeniden sıralamak canlı turda 43 437
+  //    satırda 271 ms sürüyordu (ölçüldü 2026-12-15); medyan birebir aynı.
   const event = new Array(n).fill(false);
+  const window = [];
+  const insertSorted = (value) => {
+    let lo = 0;
+    let hi = window.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (window[mid] < value) lo = mid + 1;
+      else hi = mid;
+    }
+    window.splice(lo, 0, value);
+  };
+  const removeSorted = (value) => {
+    let lo = 0;
+    let hi = window.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (window[mid] < value) lo = mid + 1;
+      else hi = mid;
+    }
+    window.splice(lo, 1);
+  };
   for (let i = 0; i < n; i += 1) {
+    // Pencere = [max(0, i − BREAK_WINDOW), i) okumaları.
+    if (i > 0) {
+      insertSorted(list[i - 1].value);
+      if (i - 1 - BREAK_WINDOW >= 0) removeSorted(list[i - 1 - BREAK_WINDOW].value);
+    }
     if (list[i].metal) {
       event[i] = true;
       continue;
     }
-    if (i < BREAK_MIN_SIDE) continue;
-    const ref = median(list.slice(Math.max(0, i - BREAK_WINDOW), i).map((s) => s.value));
-    if (ref !== null && Math.abs(list[i].value - ref) > BREAK_EVENT_JUMP) event[i] = true;
+    if (i < BREAK_MIN_SIDE || window.length === 0) continue;
+    const mid = window.length >> 1;
+    const ref = window.length % 2 ? window[mid] : (window[mid - 1] + window[mid]) / 2;
+    if (Math.abs(list[i].value - ref) > BREAK_EVENT_JUMP) event[i] = true;
   }
 
   // 2) Kırılma aralıkları (okuma indeksi): olay koşuları + dönme boşlukları.

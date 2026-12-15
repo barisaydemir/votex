@@ -43,6 +43,11 @@ export const TRACK_GRID_METAL_RATIO = 0.25;
 export const TRACK_GRID_REF_MIN = 50;
 /** Izgara için asgari adım (altında harita kurulmaz). */
 export const TRACK_GRID_MIN_STEPS = 2;
+/**
+ * CANLI kip referans penceresi (satır): hareket/pusula eşikleri ilk bu kadar
+ * okumadan alınır ve DONAR (sıra ızgarasının `STEP_LEVEL_REF_ROWS`'u ile aynı).
+ */
+export const TRACK_GRID_LIVE_REF_ROWS = 540;
 /** Şerit ölçeği sınırları: bunun dışı yanlış giriş / bozuk iz sayılır. */
 export const TRACK_GRID_LINE_SCALE_MIN = 0.25;
 export const TRACK_GRID_LINE_SCALE_MAX = 4;
@@ -149,6 +154,16 @@ export function trackGridPoints({
   corridorM = TRACK_GRID_CORRIDOR_M,
   lineLengthM = null,
   breakLeveling = true,
+  // CANLI KİP (`deviceLink.deviceMeterPoints`): liste her turda büyür, eski
+  // noktalar KAYMAMALI (canlı seviyeleyici/kafes önek kararlılığı ister).
+  //  - yerleşim: sabit kafes (ilk adım 0,0; x = i·hücre) — kayıt kipi en
+  //    küçük koordinata + paya taşır, yürüyüş yeni yöne uzayınca tüm harita
+  //    0,5–2 m kayıyordu (ölçüldü, 8 kayıt);
+  //  - taban: yalnız BAŞLANGIÇ duruşu (bitiş duruşu canlıda belirince tüm
+  //    değerler kayardı);
+  //  - hareket/pusula eşikleri ilk `TRACK_GRID_LIVE_REF_ROWS` okumadan, donar;
+  //  - kırılma seviyelemesi yalnız KESİNLEŞMİŞ kırılmayı uygular.
+  live = false,
 } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   const empty = (reason) => ({ ok: false, points: [], metalPoints: [], reason, note: "", shortNote: "", stats: null });
@@ -182,13 +197,16 @@ export function trackGridPoints({
   if (samples.length === 0) return empty("|B| okunamadı");
 
   // 2) Hareket eşiği: durağan medyana göre, tabanın altına inmez.
-  const motions = samples.map((s) => s.motion).filter((m) => m !== null);
+  const refSamples = live && samples.length > TRACK_GRID_LIVE_REF_ROWS
+    ? samples.slice(0, TRACK_GRID_LIVE_REF_ROWS)
+    : samples;
+  const motions = refSamples.map((s) => s.motion).filter((m) => m !== null);
   const motionMedian = median(motions);
   const motionLimit = motionMedian === null
     ? Infinity
     : Math.max(TRACK_GRID_MOTION_MIN, TRACK_GRID_MOTION_K * motionMedian);
   // 3) Pusula referansı: kaydın medyan Dünya alanı büyüklüğü.
-  const headingRef = median(samples.map((s) => s.heading).filter((h) => h !== null && h > 0));
+  const headingRef = median(refSamples.map((s) => s.heading).filter((h) => h !== null && h > 0));
 
   let motionDropped = 0;
   let metalCount = 0;
@@ -205,7 +223,7 @@ export function trackGridPoints({
   }
 
   // 3b) Kırılma seviyelemesi: metal/dönüş sonrası kalıcı taban kayması geri alınır.
-  const leveling = breakLeveling === false ? null : breakLevelOffsets(kept);
+  const leveling = breakLeveling === false ? null : breakLevelOffsets(kept, { settledOnly: live === true });
   if (leveling?.applied) {
     for (const s of kept) s.value -= leveling.offsetAt(s.row);
   }
@@ -215,7 +233,7 @@ export function trackGridPoints({
   const startVals = clean.filter((s) => s.row < firstStepRow).map((s) => s.value);
   const endVals = clean.filter((s) => s.row > lastStepRow).map((s) => s.value);
   const refStart = startVals.length >= TRACK_GRID_REF_MIN ? median(startVals) : null;
-  const refEnd = endVals.length >= TRACK_GRID_REF_MIN ? median(endVals) : null;
+  const refEnd = !live && endVals.length >= TRACK_GRID_REF_MIN ? median(endVals) : null;
   const fallback = median(clean.map((s) => s.value)) ?? median(kept.map((s) => s.value)) ?? 0;
   let referenceSource;
   let baseline;
@@ -322,9 +340,9 @@ export function trackGridPoints({
     }
   }
   const all = [...measured, ...corridor];
-  const minI = Math.min(...all.map((p) => p.i));
-  const minJ = Math.min(...all.map((p) => p.j));
-  const margin = Number(marginM) >= 0 ? Number(marginM) : TRACK_GRID_MARGIN_M;
+  const minI = live ? 0 : Math.min(...all.map((p) => p.i));
+  const minJ = live ? 0 : Math.min(...all.map((p) => p.j));
+  const margin = live ? 0 : (Number(marginM) >= 0 ? Number(marginM) : TRACK_GRID_MARGIN_M);
   const placed = all.map((p) => ({
     x: Number(((p.i - minI) * cell + margin).toFixed(4)),
     y: Number(((p.j - minJ) * cell + margin).toFixed(4)),

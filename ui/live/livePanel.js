@@ -304,6 +304,7 @@ import {
   deviceChannelMap,
   deviceMeasuredTrack,
   deviceMeterPoints,
+  deviceDiffVoid,
   devicePositionNote,
   refreshPositionCalibration,
   saveDeviceFieldRoles,
@@ -4773,6 +4774,8 @@ function refreshShotFrameNow() {
     source: area.source === "declared" ? "declared" : (fallback ? "operator" : "measured"),
     noise: panel.scene?.noiseFloor ?? null,
     facing: freshDeviceHeading(),
+    // Canlı adım izinin ham satır boşlukları (iz yoksa null → sebep yazılır).
+    diffVoid: deviceDiffVoid(),
   });
   // NOT ile ÇİZİM AYNI TURDA: cümle `renderStatus`tan (tek kaynak) gelir.
   renderStatus();

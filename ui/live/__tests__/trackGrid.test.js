@@ -184,3 +184,47 @@ describe("trackGrid — |B| ölçümlerini yürüyüş izine bağlar", () => {
     });
   });
 });
+
+/**
+ * CANLI KİP (`live:true`): liste her turda büyür, eski noktalar kaymaz.
+ * Kayıt kipi en küçük koordinata + paya taşır; batıya dönen yürüyüş tüm
+ * haritayı kaydırıyordu (ölçüldü 0,5–2 m).
+ */
+describe("trackGrid — canlı kip", () => {
+  /** Doğuya 6 adım, sonra batıya 12 adım (başlangıcın batısına geçer). */
+  function outAndBack(steps) {
+    const points = [{ x: 0, y: 0, step: 0, headingDeg: null }];
+    let x = 0;
+    for (let s = 1; s <= steps; s += 1) {
+      x += s <= 6 ? 0.65 : -0.65;
+      points.push({ x, y: 0, step: s, row: 100 + (s - 1) * 10, headingDeg: s <= 6 ? 90 : 270 });
+    }
+    return { ok: true, points, pathM: steps * 0.65, uncertaintyM: 1 };
+  }
+
+  it("yerleşim sabit kafes: yürüyüş batıya uzayınca eski noktalar kaymaz", () => {
+    const rows = recording();
+    const early = trackGridPoints({ rows: rows.slice(0, 170), track: outAndBack(6), signalOf, vectorOf, headingOf, live: true, corridorM: 0 });
+    const late = trackGridPoints({ rows: rows.slice(0, 290), track: outAndBack(18), signalOf, vectorOf, headingOf, live: true, corridorM: 0 });
+    expect(early.ok && late.ok).toBe(true);
+    expect(Math.min(...late.points.map((p) => p.x))).toBeLessThan(0);
+    const lateByRow = new Map(late.points.map((p) => [p.row, p]));
+    for (const p of early.points) {
+      const q = lateByRow.get(p.row);
+      if (q) expect([q.x, q.y]).toEqual([p.x, p.y]);
+    }
+    // Kayıt kipi aynı durumda kayardı (taban en küçük koordinat).
+    const recEarly = trackGridPoints({ rows: rows.slice(0, 170), track: outAndBack(6), signalOf, vectorOf, headingOf, corridorM: 0 });
+    const recLate = trackGridPoints({ rows: rows.slice(0, 290), track: outAndBack(18), signalOf, vectorOf, headingOf, corridorM: 0 });
+    const recLateByRow = new Map(recLate.points.map((p) => [p.row, p]));
+    expect(recEarly.points.some((p) => recLateByRow.get(p.row) && recLateByRow.get(p.row).x !== p.x)).toBe(true);
+  });
+
+  it("taban yalnız baştaki duruş: bitiş duruşu belirince değerler kaymaz", () => {
+    const rows = recording({ drift: 300 });
+    const out = trackGridPoints({ rows, track: straightTrack(), signalOf, vectorOf, headingOf, live: true });
+    expect(out.ok).toBe(true);
+    expect(out.stats.referenceSource).toBe("start");
+    expect(out.stats.refEnd).toBeNull();
+  });
+});

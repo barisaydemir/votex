@@ -135,5 +135,7 @@ describe("vectorEdges — jiroskop kapısı (canlı yüzey)", () => {
     expect(panel).toContain("panel.recording.diffVoid = decoded.diffVoid");
     expect(panel).toContain("diffVoid: recording.diffVoid");
     expect(panel).toContain("diffVoid: spec?.diffVoid");
+    // Canlı tur: adım izinin ham satır boşlukları (`deviceLink.deviceDiffVoid`).
+    expect(panel).toContain("diffVoid: deviceDiffVoid()");
   });
 });

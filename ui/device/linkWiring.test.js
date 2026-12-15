@@ -386,8 +386,10 @@ describe('harita modu bağlantısı (canlı)', () => {
   it('canlı nokta dönüşümü ve ısı biriktiricisi aynı bayrağı okur', () => {
     // Pencere yedek yola kadar UZANIR: sıra ızgarası sinyali (|B|) ve biçim
     // dondurması (`frozen: stepShape`) eklendikçe fonksiyon başı uzadı
-    // (2800 → 3400 → 4000; her seferinde ölçüldü — pencereyi daraltma).
-    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null } = {})', 4000);
+    // (2800 → 3400 → 4000 → 5000; her seferinde ölçüldü — pencereyi daraltma).
+    // 5000: canlı adım izi dalı (`liveTrackPoints`) sıra ızgarasından önce
+    // geldi; yedek yol 4 600 civarına itildi (ölçüldü).
+    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null } = {})', 5000);
     expect(meterBody).toContain('legacyRowsToMeterPoints(shown, rows');
     expect(meterBody).toContain('...LIVE_MAP_MODE');
     // Alan kaynağı ızgaraya TAŞINIR: konum izi çerçevesi "operatör metrajı"

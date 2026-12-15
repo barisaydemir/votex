@@ -72,6 +72,9 @@ import {
 } from "../device/positionTrack.js";
 import { findStepColumn, stepGridPoints, fitStepGridToBox } from "../live/stepGrid.js";
 import { compassHeadingOf } from "../live/breakLeveling.js";
+import { trackGridPoints } from "../live/trackGrid.js";
+import { localizeRows } from "../konum/localizer.js";
+import { diffVoidsFromKnots } from "../hybrid/diffVoid.js";
 // Canlı sinyal hattı (Rust ölçümü) — süzme/eşik/metin o modülde; panel okur.
 import { magSignalFeed } from "../device/magSignal.js";
 // Bağlantı sonucu yorumu (iki taşıma biçimi) — TEK kural orada; panel okur.
@@ -1457,6 +1460,59 @@ export async function saveDeviceFieldRoles(roles) {
  *
  * @returns {Array<{x:number,y:number,z:number|null,magnetic:number}>}
  */
+/**
+ * Canlı adım izi yeniden kurma aralığı (satır; 18 Hz'de ≈ 1 s). İz bütün
+ * satırlardan kurulur (15 570 satırda 117 ms ölçüldü): her yeni satırda
+ * kurmak yerine bu kadar satırda bir; arada son iz çizilir.
+ */
+export const LIVE_TRACK_EVERY_ROWS = 18;
+
+/** Canlı iz kurulamadığı turda (son iz gösterilirken) nota eklenen cümle. */
+export const LIVE_TRACK_STALE_NOTE = "iz bu turda kurulamadı — son iz gösteriliyor";
+
+/**
+ * CANLI İZ IZGARASI: kayıt yolunun aynısı (`localizeRows` → `trackGridPoints`,
+ * canlı kip). İz HİÇ kurulamadıysa `null` (sıra ızgarasına düşülür). Bir kez
+ * kurulduysa sonraki turda kurulamasa da SON İZ döner (`stale`): harita iz ↔
+ * sıra ızgarası arasında gidip gelmesin (ölçüldü: bazı kayıtlarda iz 63 turun
+ * 6'sında kuruluyor).
+ *
+ * @param {{rows:Array, cols:object|null, headingOf:Function|null, last:object|null}} input
+ */
+export function liveTrackPoints({ rows = [], cols = null, headingOf = null, last = null } = {}) {
+  if (!cols) return last ? { ...last, stale: true } : null;
+  if (last && rows.length - last.count < LIVE_TRACK_EVERY_ROWS) return last;
+  const track = localizeRows({ rows, anchors: [], measurements: [] });
+  const grid = track?.ok === true
+    ? trackGridPoints({
+      rows,
+      track,
+      signalOf: (row) => legacyRowMagnitude(row, cols),
+      vectorOf: (row) => legacyRowVector(row, cols),
+      headingOf,
+      live: true,
+    })
+    : null;
+  if (grid?.ok) {
+    // BOŞLUK (fark kenarı) kayıt yoluyla AYNI hesap: HAM satırlar + ölçülmüş
+    // iz düğümleri (`liveStream`). Hücre medyanlarından (0,5 m'de bir nokta)
+    // hesaplamak yapay sahada belirgin boşluğu 3/6 buluyordu — ham satırla 6/6.
+    const diffVoid = diffVoidsFromKnots({
+      values: rows.map((row) => legacyRowMagnitude(row, cols)),
+      gyros: rows.map((row) => {
+        const vector = legacyRowVector(row, cols);
+        return vector ? Math.hypot(...vector) : null;
+      }),
+      knots: grid.points
+        .filter((p) => p.filled !== true && Number.isInteger(p.row))
+        .map((p) => ({ row: p.row, x: p.x, y: p.y })),
+    });
+    return { count: rows.length, points: grid.points, note: grid.note, shortNote: grid.shortNote, stale: false, diffVoid };
+  }
+  // Kurulamadı: son iz (varsa) korunur; yeniden deneme yine aralıkla.
+  return last ? { ...last, count: rows.length, stale: true } : null;
+}
+
 export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null } = {}) {
   const count = assembler().length();
   // Operatör metrajı önbellek ANAHTARINA girer: EN/BOY değişince sıra ızgarası
@@ -1493,7 +1549,23 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
   // sırasına yerleştirilir (`live/stepGrid.js`): çiftin salınımı 1 000+ noktayı
   // aynı lekeye çökertiyordu, 3B'de hiçbir şey görünmüyordu. Istek sıra
   // ızgarasıdır — metre iddiası metinde kapatılır, eşik değişmez.
+  // ÖNCE ADIM İZİ (kayıt yoluyla aynı kural): iz varsa her okuma izin X/Y'sine
+  // oturur — boşluk (fark kenarı) ancak ölçülmüş konumda çizilir. İz yoksa
+  // (duruş, adım algılanmadı) sıra ızgarasına düşülür.
+  let liveTrack = _meterPoints.track || null;
   if (policy.drawPoints && evidence?.ok === false) {
+    liveTrack = liveTrackPoints({
+      rows,
+      cols: resolveLegacyFieldColumns(shown),
+      headingOf: compassHeadingOf(columns, roles),
+      last: liveTrack,
+    });
+  }
+  if (liveTrack) {
+    points = liveTrack.points;
+    positionNote = [positionNote, liveTrack.note, liveTrack.stale ? LIVE_TRACK_STALE_NOTE : ""].filter(Boolean).join(" · ");
+    positionShortNote = [positionShortNote, liveTrack.shortNote].filter(Boolean).join(" · ");
+  } else if (policy.drawPoints && evidence?.ok === false) {
     const stepIndex = findStepColumn(rows);
     const cols = resolveLegacyFieldColumns(shown);
     const grid = stepGridPoints({
@@ -1542,11 +1614,21 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
     points,
     // İlk turun sıra ızgarası biçimi (yukarıdaki dondurma kuralının durumu).
     shape: stepShape,
+    // Canlı adım izi (son kurulan; akış sıfırlanınca düşer).
+    track: liveTrack,
     // Tam cümle durum satırı/log için, kısa künye kart içindeki dar satırlar için.
     positionNote,
     positionShortNote,
   };
   return points;
+}
+
+/**
+ * Canlı adım izinden çözülmüş fark kenarı boşlukları (çizilen noktalarla aynı
+ * uzay). İz yoksa `null`: yüzey sıra ızgarasında boşluk çizmez, sebebi yazar.
+ */
+export function deviceDiffVoid() {
+  return _meterPoints.track?.diffVoid ?? null;
 }
 
 /**
