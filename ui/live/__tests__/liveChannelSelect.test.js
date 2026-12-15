@@ -87,7 +87,7 @@ describe('canlı kanal seçicisi', () => {
       LIVE_CHANNEL_NONE,
       '#4 · Jiroskop X',
       '#7 · Yön X',
-      '#12 · Lidar?',
+      '#12 · Lidar',
     ]);
     expect(doc.getElementById(LIVE_CHANNEL_IDS.status).textContent).toContain('Yön X');
   });

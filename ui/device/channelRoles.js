@@ -29,8 +29,12 @@
  *   #7–#9  PUSULA      — Dünya alanı manyetometresi; bileşke ≈ 190–250 sabit.
  *   #10    MANYETİK PROB — cihaz sabitken mıknatısla Δ 13 000–15 000.
  *   #11    sabit 0.
- *   #12    LİDAR ADAYI — masada 1–92, elde ~10 000'e çıkar, yürüyüşte 9–194;
- *                        mesafe (cm) gibi davranır ama KANITLANMADI (duvar testi).
+ *   #12    LİDAR MESAFESİ — duvar testi 2026-12-15 (cihaz sabit, duvara dik):
+ *                        0,5 m → 61 · 1 m → 148 · 2 m → 234 · 3 m → 376,
+ *                        el kapatınca ≈ 5–30. Düzenli artar (R² 0,987), gürültü
+ *                        ≈ 1 birim. Birim ≈ cm; ölçek ≈ 1,2 KALİBRE EDİLMEDİ
+ *                        (artık ±15–23) — derinliğe/yüksekliğe henüz bağlanmaz.
+ *                        Rapor `reports/cihaz-kimlik/lidar-duvar-testi.md`.
  * Termal kanal bu kayıtlarda görülmedi (anahtar MAGNETIC konumundaydı).
  */
 
@@ -55,9 +59,9 @@ export const CHANNEL_SEMANTICS = Object.freeze([
   // adım ızgarası |B| değerini bu kanaldan okur.
   { id: 10, hint: "Manyetik prob |B| · ana dedektör (mıknatıs testiyle ölçüldü)", shortHint: "Manyetik |B|", kind: "b_mag" },
   { id: 11, hint: "Sabit 0 / Rezerve", shortHint: "Sabit 0", kind: "constant" },
-  // #12: LİDAR ADAYI — mesafe gibi davranıyor, kanıtlanmadı. Veri hattına
-  // bağlanmaz; duvar testi (0,5 / 1 / 2 m) sonucu gelince rol yazılır.
-  { id: 12, hint: "Lidar adayı · mesafe olabilir (duvar testiyle kanıtlanmadı)", shortHint: "Lidar?", kind: "lidar_candidate" },
+  // #12: LİDAR MESAFESİ — duvar testiyle ölçüldü (2026-12-15). Ölçek
+  // kalibre edilmedi; veri hattına (derinlik/yükseklik) henüz bağlanmaz.
+  { id: 12, hint: "Lidar mesafesi · ≈ cm (duvar testiyle ölçüldü, ölçek kalibre edilmedi)", shortHint: "Lidar", kind: "lidar" },
 ]);
 
 const BY_ID = new Map(CHANNEL_SEMANTICS.map((channel) => [channel.id, channel]));
@@ -70,7 +74,8 @@ const BY_ID = new Map(CHANNEL_SEMANTICS.map((channel) => [channel.id, channel]))
  *   veri hattı üçlüyü yalnız dönüş süzgecinde okur (`MONITOR_GYRO_NOTE`).
  * - |B| `#10` (tek kanal manyetik prob, mıknatıs testiyle ölçüldü); büyüklük
  *   yalnız `#10`'dan okunur, `#4–#6`dan hypot ile hesaplanmaz.
- * - `#12` lidar ADAYI — kanıtlanmadı, veri hattına bağlanmaz.
+ * - `#12` lidar mesafesi — duvar testiyle ölçüldü; ölçek kalibre edilmediği
+ *   için veri hattına (derinlik/yükseklik) henüz bağlanmaz.
  * - X/Y `#2/#3`: monitörde eğim; konum kapısı reddeder, harita tarama
  *   ızgarasından kurulur. Mutlak konum iddiası yoktur.
  */
@@ -119,7 +124,7 @@ const EXPECTED_KINDS = Object.freeze({
   heading_x: Object.freeze(["heading_x"]),
   heading_y: Object.freeze(["heading_y"]),
   heading_z: Object.freeze(["heading_z"]),
-  lidar: Object.freeze(["lidar_candidate"]),
+  lidar: Object.freeze(["lidar"]),
   constant: Object.freeze(["constant"]),
   // `raw` hazır profilde #1'e bağlı TANIM rolüdür; #1 ölçümle ivme ekseni.
   raw: Object.freeze(["raw", "accel_1"]),
@@ -139,7 +144,7 @@ const ROLE_WORDS = Object.freeze({
   heading_x: "Yön X",
   heading_y: "Yön Y",
   heading_z: "Yön Z",
-  lidar: "Lidar (aday)",
+  lidar: "Lidar mesafesi",
   constant: "Sabit / Rezerve",
   raw: "Ham / Genel kanal",
 });

@@ -8,8 +8,8 @@
     "bytes": 977427,
     "newestAt": "2026-11-18T16:07:31.246Z"
   },
-  "at": "2026-12-15T06:35:21.652Z",
-  "version": "0.4.895",
+  "at": "2026-12-15T07:47:58.142Z",
+  "version": "0.4.897",
   "preamble": [
     "Kaynak: `C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\identity` · 11 dosya · üretici: `scripts/channelMapAudit.mjs`"
   ],
@@ -252,7 +252,7 @@
       "heading": "## Sınırlar",
       "body": [
         "- Test, adımın gerçekten uygulandığını varsayar. Temiz olmayan adımlarda cihaz da oynadığı için tepkiler karışıktır; hüküm temiz adımlardan verilir.",
-        "- #12'nin lidar olduğu bu pencerelerden KANITLANMAZ: duvar mesafesi (0,5 / 1 / 2 m) adımı yok.",
+        "- #12'nin lidar olduğu bu pencerelerden KANITLANMAZ: duvar mesafesi adımı yok. Duvar testi (2026-12-15) ayrı ölçüldü: `reports/cihaz-kimlik/lidar-duvar-testi.md`.",
         "- Termal kanal görülmedi; THERMAL↔MAGNETIC anahtarı THERMAL konumunda ayrı test ister. Isıtmayı motorlu cihazla (saç kurutma makinesi) yapmak #10'u mıknatıs gibi oynatır."
       ]
     }

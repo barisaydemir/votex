@@ -2,7 +2,7 @@
  * livePool.js — ADAY HAVUZ çerçevesi (saf, DOM'suz, testli).
  *
  * Neden var: konum kapısı reddettiğinde (#2/#3 = eğim) harita çizilmez ama
- * cihaz kanalları (#10 manyetik prob, #12 lidar adayı) ÖLÇÜLMEKTEDİR. Ana havuz
+ * cihaz kanalları (#10 manyetik prob, #12 lidar mesafesi) ÖLÇÜLMEKTEDİR. Ana havuz
  * bu iki kanalın ölçülen min–maksından kurulur; Z gelirse derinleşir,
  * gelmezse taban düzdür. Bu bir ÖLÇÜM KUTUSUDUR, konum iddiası değil —
  * metin bunu her zaman söyler ("aday").
@@ -46,7 +46,7 @@ function boundsOf(list) {
 }
 
 /**
- * Ana havuz çerçevesi: x ← #12 (lidar adayı · `scan` anahtarı), y ← #10
+ * Ana havuz çerçevesi: x ← #12 (lidar mesafesi · `scan` anahtarı), y ← #10
  * (manyetik prob · tarihsel `lidar` anahtarı), z ← ölçülen Z
  * (eşlenmişse) yoksa düz 0.
  *

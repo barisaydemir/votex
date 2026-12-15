@@ -645,7 +645,7 @@ export function legacyRowsToMagSeries(columns, rows, options = {}) {
  */
 /** Tarihsel ad: #10 manyetik probdur (`lidar` anahtarına yazılır). */
 export const DEVICE_LIDAR_COLUMN = "#10";
-/** #12 lidar adayı (`scan` anahtarına yazılır). */
+/** #12 lidar mesafesi (duvar testiyle ölçüldü · `scan` anahtarına yazılır). */
 export const DEVICE_SCAN_COLUMN = "#12";
 export function legacyRowsToDeviceAxes(columns, rows) {
   const names = Array.isArray(columns) ? columns.map((c) => String(c)) : [];

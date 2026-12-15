@@ -238,6 +238,6 @@ Koşul: #1–#6 tepkisi z < 10. Bu adımlarda tepkiyi yalnız manyetik sensör v
 
 <!-- AUTO:s4 -->
 - Test, adımın gerçekten uygulandığını varsayar. Temiz olmayan adımlarda cihaz da oynadığı için tepkiler karışıktır; hüküm temiz adımlardan verilir.
-- #12'nin lidar olduğu bu pencerelerden KANITLANMAZ: duvar mesafesi (0,5 / 1 / 2 m) adımı yok.
+- #12'nin lidar olduğu bu pencerelerden KANITLANMAZ: duvar mesafesi adımı yok. Duvar testi (2026-12-15) ayrı ölçüldü: `reports/cihaz-kimlik/lidar-duvar-testi.md`.
 - Termal kanal görülmedi; THERMAL↔MAGNETIC anahtarı THERMAL konumunda ayrı test ister. Isıtmayı motorlu cihazla (saç kurutma makinesi) yapmak #10'u mıknatıs gibi oynatır.
 <!-- /AUTO:s4 -->

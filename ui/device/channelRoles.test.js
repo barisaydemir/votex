@@ -25,7 +25,7 @@ describe("kanal sözlüğü — monitör ve eşleme aynı kaynak", () => {
     expect(channelOptionText("#4")).toBe("#4 · Jiroskop X");
     expect(channelOptionText("#10")).toBe("#10 · Manyetik |B|");
     expect(channelOptionText("#1")).toBe("#1 · İvme 1");
-    expect(channelOptionText("#12")).toBe("#12 · Lidar?");
+    expect(channelOptionText("#12")).toBe("#12 · Lidar");
     expect(channelOptionText("px")).toBe("px");
   });
 
@@ -63,7 +63,7 @@ describe("rol ↔ kanal çelişkisi", () => {
   });
 
   it("konum X'e sayaç, konum Z'ye eğim bağlanması uyarılır", () => {
-    expect(roleChannelConflict("x_pos", "#12")).toContain("Lidar?");
+    expect(roleChannelConflict("x_pos", "#12")).toContain("Lidar");
     expect(roleChannelConflict("b_mag", "#10")).toBeNull();
     expect(roleChannelConflict("b_mag", "#12")).toContain("#10 Manyetik |B|");
     expect(roleChannelConflict("z_pos", "#3")).toContain("Eğim Y");
@@ -130,21 +130,21 @@ describe("monitör eşlemesine onarım", () => {
 });
 
 describe("ölçülen kanal haritası (kimlik testi pencereleri, 2026-12-15)", () => {
-  it("#1–#3 ivme, #4–#6 jiroskop, #7–#9 pusula, #10 manyetik prob, #12 lidar adayı", () => {
+  it("#1–#3 ivme, #4–#6 jiroskop, #7–#9 pusula, #10 manyetik prob, #12 lidar", () => {
     const kinds = CHANNEL_SEMANTICS.map((c) => c.kind);
     expect(kinds).toEqual([
       "accel_1", "tilt_x", "tilt_y",
       "gyro_x", "gyro_y", "gyro_z",
       "heading_x", "heading_y", "heading_z",
-      "b_mag", "constant", "lidar_candidate",
+      "b_mag", "constant", "lidar",
     ]);
     // #4–#6 hiçbir yerde "manyetik" diye adlandırılmaz.
     for (const id of [4, 5, 6]) {
       expect(CHANNEL_SEMANTICS[id - 1].shortHint).not.toMatch(/manyetik/i);
       expect(CHANNEL_SEMANTICS[id - 1].hint).toContain("manyetik değil");
     }
-    // #12 kanıtlanmadı: adı aday olduğunu söyler ve hazır profil onu bağlamaz.
-    expect(CHANNEL_SEMANTICS[11].hint).toContain("kanıtlanmadı");
+    // #12 duvar testiyle ölçüldü; ölçek kalibre edilmediği için hazır profil onu bağlamaz.
+    expect(CHANNEL_SEMANTICS[11].hint).toContain("kalibre edilmedi");
     expect(Object.values(MONITOR_ROLE_PRESET)).not.toContain("#12");
   });
 
