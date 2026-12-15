@@ -453,6 +453,7 @@ export async function radarDepthFromRecording({
   // tablosu tespit sırasını okur) — ayrı alan, tespitlerle AYNI merkezli
   // çerçevede: x = nokta x − taban x − W/2, z = nokta y − taban y − L/2.
   const diffVoids = recordingDiffVoids(decoded?.diffVoid, replay.built);
+  const diffRidges = recordingDiffVoids(decoded?.diffVoid, replay.built, "ridges");
   recording.diffVoid = decoded?.diffVoid ?? null;
   return {
     ok: true,
@@ -464,7 +465,7 @@ export async function radarDepthFromRecording({
     depthGridCount,
     cloudCount: replay.cloud.count,
     built: replay.built,
-    analysis: { ...replay.analysis, diffVoids },
+    analysis: { ...replay.analysis, diffVoids, diffRidges },
     diffVoid: decoded?.diffVoid ?? null,
     recording,
     cloud: replay.cloud,
@@ -477,17 +478,19 @@ export async function radarDepthFromRecording({
  * aynı x/z). Yalnız iddia edilen (≥ 2 hat) boşluklar; aday dışarıda.
  *
  * @param {{voids?:Array}|null} result — `diffVoid.diffVoids` (radarPoints uzayı)
+ * @param {"voids"|"ridges"} [list] — boşluklar ya da artı yapılar (`analysis.diffRidges`)
  * @param {{frame?:{widthM:number,lengthM:number}, stats?:{origin?:{x:number,y:number}}}|null} built
  */
-export function recordingDiffVoids(result, built) {
+export function recordingDiffVoids(result, built, list = "voids") {
   const origin = built?.stats?.origin;
   const W = Number(built?.frame?.widthM);
   const L = Number(built?.frame?.lengthM);
-  if (!Array.isArray(result?.voids) || !origin || !(W > 0) || !(L > 0)) return [];
-  return result.voids
+  if (!Array.isArray(result?.[list]) || !origin || !(W > 0) || !(L > 0)) return [];
+  return result[list]
     .filter((v) => v.claimed)
     .map((v) => ({
-      type: "void",
+      // artı yapı (örgü/duvar izi) tespit türü "wall": boşluk türleriyle karışmaz
+      type: list === "ridges" ? "wall" : "void",
       source: "diffVoid",
       x: v.x - origin.x - W / 2,
       z: v.y - origin.y - L / 2,

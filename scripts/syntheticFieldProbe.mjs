@@ -39,9 +39,9 @@ export const REPORT_PATHS = ["reports/yapay-saha/puanlama.md"];
 /** Tür eşleşmesi: zincirin düşük alan sınıfları boşluk sayılır. */
 export const VOID_TYPES = new Set(["void", "tunnel", "chamber", "cavity"]);
 /** İsabet yarıçapı (m). */
-export const HIT_RADIUS = { metal: 1, void: 2 };
+export const HIT_RADIUS = { metal: 1, void: 2, vault: 2 };
 /** Sahte sayılmama yarıçapı (m): hedefin bu kadar yakınındaki parça sahte değildir. */
-export const NEAR_RADIUS = { metal: 1.5, void: 3 };
+export const NEAR_RADIUS = { metal: 1.5, void: 3, vault: 3 };
 
 /** Senaryolar — hedefler sahanın gerçek koordinatında (x doğu, y kuzey, m). */
 export const SCENARIOS = Object.freeze({
@@ -55,6 +55,11 @@ export const SCENARIOS = Object.freeze({
   // Gemlik ileri modeli: χ 1e-3'te ≈ −4,5 birim — gürültünün çok altında.
   gemlik: [{ id: "v1", type: "void", x: 2.6, y: 8, widthM: 3, lengthM: 4, depthM: 1, amp: -5 }],
   bos: [],
+  // Örgü tonoz (Gemlik cevabı: Roma tuğla+taş, kemerli tavan): ARTI iz.
+  // tonoz: algılanabilir düzey (boşluk senaryosunun aynası); tonozGercek:
+  // ileri model (scratchpad kemer.py) χ 5e-3 → ≈ +8 birim (birim nT varsayımı).
+  tonoz: [{ id: "w1", type: "vault", x: 2.6, y: 8, widthM: 3, lengthM: 4, depthM: 1, amp: 150 }],
+  tonozGercek: [{ id: "w1", type: "vault", x: 2.6, y: 8, widthM: 3, lengthM: 4, depthM: 1, amp: 8 }],
   karma: [
     { id: "m1", type: "metal", x: 1.3, y: 3, depthM: 0.3, amp: 4000 },
     { id: "v1", type: "void", x: 3.2, y: 9.5, widthM: 3, lengthM: 4, depthM: 1, amp: -150 },
@@ -120,7 +125,8 @@ export function centerScore(targets, map, detections) {
   const placed = targets.map((t) => ({ ...t, at: map(t.x, t.y) }));
   const out = { hits: 0, targets: targets.length, distances: [], falseMetal: 0, falseVoid: 0, trace: 0, detections: detections.length, byTarget: [] };
   for (const t of placed) {
-    const fits = (d) => (t.type === "metal" ? d.type === "metal" : VOID_TYPES.has(String(d.type)));
+    const fits = (d) => (t.type === "metal" ? d.type === "metal"
+      : t.type === "vault" ? d.type === "wall" : VOID_TYPES.has(String(d.type)));
     const ds = detections.filter(fits).map((d) => Math.hypot(d.x - t.at.x, d.z - t.at.z));
     const best = ds.length ? Math.min(...ds) : null;
     const hit = best !== null && best <= HIT_RADIUS[t.type];
@@ -187,6 +193,10 @@ export async function runOne({ scenario, set, defects, seed, dir = null }) {
   const diffList = Array.isArray(decoded.analysis?.diffVoids) ? decoded.analysis.diffVoids : [];
   const diffScore = centerScore(voidTargets, map, diffList);
   const candidates = (decoded.diffVoid?.voids || []).filter((v) => !v.claimed).length;
+  // ARTI YAPI: yalnız tonoz hedefleri; `analysis.diffRidges` ("wall").
+  const ridgeTargets = targets.filter((t) => t.type === "vault");
+  const ridgeList = Array.isArray(decoded.analysis?.diffRidges) ? decoded.analysis.diffRidges : [];
+  const ridgeScore = centerScore(ridgeTargets, map, ridgeList);
   return {
     ...base,
     ok: true,
@@ -199,6 +209,9 @@ export async function runOne({ scenario, set, defects, seed, dir = null }) {
       falseVoid: diffScore.falseVoid,
       candidates,
       sigma: decoded.diffVoid?.sigma ?? null,
+      ridgeHits: ridgeScore.hits,
+      ridgeTargets: ridgeScore.targets,
+      falseRidge: ridgeScore.falseVoid,
     },
   };
 }
@@ -288,6 +301,9 @@ export function summarizeDiff(results) {
       falseVoid: mean((r) => r.falseVoid),
       candidates: mean((r) => r.candidates),
       sigma: mean((r) => r.sigma ?? 0),
+      ridgeHits: list.reduce((a, r) => a + (r.ridgeHits ?? 0), 0),
+      ridgeTargets: list.reduce((a, r) => a + (r.ridgeTargets ?? 0), 0),
+      falseRidge: mean((r) => r.falseRidge ?? 0),
     };
   });
 }
@@ -299,17 +315,21 @@ export function diffReportMarkdown(summary) {
     "## Fark kenarı yolu (`ui/hybrid/diffVoid.js`)",
     "",
     "#10'un hat boyu farkı (±1 m pencere ortalaması), jiroskop yalnız maske; eşik cihaz gürültüsünün "
-      + "katı (ardışık fark MAD'ı). Düşen + ilerisinde yükselen kenar = hat üstünde boşluk parçası; "
+      + "katı (σ 9 satır aralıklı farkın MAD'ı, ardışık ilinti ρ ile pencere ortalaması şişirilir; "
+      + "yalnız hat satırlarından, dönüş ve metal çevresi dışı). Düşen + ilerisinde yükselen kenar = hat üstünde boşluk parçası; "
       + "en az 2 komşu hatta görülen boşluk sayılır, tek hatlık parça ADAY (puana girmez). "
       + `İsabet ≤ ${HIT_RADIUS.void} m, sahte > ${NEAR_RADIUS.void} m. Puan kayıt analizinin kendi çıktısından `
       + "(`analysis.diffVoids`, tespitlerle aynı çerçeve).",
     "",
-    "| senaryo | kusur seti | boşluk isabet | ort. merkez hatası (m) | sahte boşluk | aday (tek hat) | σ |",
-    "| --- | --- | --- | --- | --- | --- | --- |",
+    "Artı yapı (örgü/tonoz izi, `analysis.diffRidges`): aynı profilde ters çift (yükseliş → düşüş, "
+      + "≥ 1,5 m); ayrı liste, boşluk sayısına karışmaz.",
+    "",
+    "| senaryo | kusur seti | boşluk isabet | ort. merkez hatası (m) | sahte boşluk | aday (tek hat) | artı yapı isabet | sahte artı yapı | σ |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const s of summary) {
     lines.push(`| ${s.scenario} | ${s.set} | ${s.hits}/${s.targets} | ${fmt(s.meanDistM, 2)} | `
-      + `${fmt(s.falseVoid)} | ${fmt(s.candidates)} | ${fmt(s.sigma, 0)} |`);
+      + `${fmt(s.falseVoid)} | ${fmt(s.candidates)} | ${s.ridgeHits}/${s.ridgeTargets} | ${fmt(s.falseRidge)} | ${fmt(s.sigma, 0)} |`);
   }
   lines.push("");
   return lines.join("\n");

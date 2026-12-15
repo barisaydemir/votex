@@ -631,6 +631,7 @@ export function updateLiveScene(scene, {
     const l = Number(gap?.lengthM);
     if (![gx, gz, w, l].every(Number.isFinite) || !(w > 0) || !(l > 0)) continue;
     gapBoxes.push({
+      ridge: gap?.kind === "ridge",
       x0: gx - resolved.widthM / 2 - w / 2,
       x1: gx - resolved.widthM / 2 + w / 2,
       z0: gz - resolved.lengthM / 2 - l / 2,
@@ -644,10 +645,12 @@ export function updateLiveScene(scene, {
     for (const box of gapBoxes) {
       const width = box.x1 - box.x0;
       const length = box.z1 - box.z0;
+      // Boşluk mavi; artı yapı (örgü/duvar izi, `diffVoid` ridges) turuncu.
+      const tint = box.ridge ? 0xff8a1f : 0x1f5eff;
       const plane = new THREE.Mesh(
         new THREE.PlaneGeometry(width, length),
         new THREE.MeshBasicMaterial({
-          color: 0x1f5eff,
+          color: tint,
           transparent: true,
           opacity: 0.18,
           depthWrite: false,
@@ -659,7 +662,7 @@ export function updateLiveScene(scene, {
       plane.renderOrder = 11;
       const outline = new THREE.LineSegments(
         new THREE.EdgesGeometry(plane.geometry),
-        new THREE.LineBasicMaterial({ color: 0x1f5eff, transparent: true, opacity: 0.95, depthTest: false }),
+        new THREE.LineBasicMaterial({ color: tint, transparent: true, opacity: 0.95, depthTest: false }),
       );
       outline.rotation.x = -Math.PI / 2;
       outline.position.copy(plane.position);

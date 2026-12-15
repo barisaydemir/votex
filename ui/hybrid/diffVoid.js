@@ -36,6 +36,13 @@
  *     (taban kırılması) çift değildir.
  *  7. Birleşim: komşu hatlardaki (≤ `DIFF_JOIN_M`) parçalar izdüşümü örtüşüyorsa
  *     tek boşluk; en az `DIFF_MIN_LEGS` hatta görülmeyen parça yalnız ADAY.
+ *  8. ARTI YAPI (`ridges`): aynı profilde TERS çift — yükselen + ilerisinde
+ *     `DIFF_RIDGE_MIN_WIDTH_M`–`DIFF_MAX_WIDTH_M` içinde düşen kenar. Örgü
+ *     duvar/tonoz (pişmiş tuğla) toprağa göre ARTI iz verir (Gemlik ileri
+ *     modeli 2026-12-15: Roma tuğla+taş beşik tonoz, sırt 1 m → +3…+12 nT,
+ *     yarı genişlik ~3,5 m, merkez üstünde). Boşlukla aynı birleşim/iddia
+ *     kuralı, AYRI liste: boşluk sayısına karışmaz. Dar tepe (metal kanadı,
+ *     tek taş) genişlik alt sınırıyla dışarıda.
  *
  * KONUM ÖLÇÜLMÜŞ OLMALI (2026-12-15, 779 gerçek kayıt): iz ızgarasında (adım
  * izi, satır damgalı) 222 kayıt → 0 boşluk; sıra ızgarasında (konum DEĞİL,
@@ -61,6 +68,8 @@ export const DIFF_HALF_M = 1;
  * 2026-12-15 ölçülmüş gürültülü yapay saha, 20 tohum: K 2 → boş/metal sahada
  * 2 sahte, belirgin boşluk 19/20; 2,5 → 0 sahte, 14/20 (tüm kusurlarla 5/20);
  * 3 → 0 sahte, 8/20. Eski 5 (bağımsız örnek varsayımı) gerçekte ~1,6–2σ idi.
+ * Gürültü yalnız hat satırlarından (dönüş/metal dışı) ölçülünce: boşluk 12/20
+ * (tüm kusurlarla 13/20), tonoz artı yapı 17/20 (16/20), sahte 0.
  */
 export const DIFF_EDGE_K = 2.5;
 /** Metal: hat medyanından sapma eşiği ve çevre payı (m). */
@@ -69,6 +78,8 @@ export const DIFF_METAL_PAD_M = 1.5;
 /** Boşluk parçası genişlik bandı (m). */
 export const DIFF_MIN_WIDTH_M = 0.5;
 export const DIFF_MAX_WIDTH_M = 8;
+/** Artı yapı en dar genişliği (m): örgü izi pencereden geniş; dar tepe metal/taş. */
+export const DIFF_RIDGE_MIN_WIDTH_M = 1.5;
 /** Komşu hat birleşim mesafesi (m) ve iddia için en az hat. */
 export const DIFF_JOIN_M = 2;
 export const DIFF_MIN_LEGS = 2;
@@ -134,12 +145,29 @@ export function rowNoiseSigma(values) {
  * @returns {{sigma:number, rho:number}|null}
  */
 export function rowNoiseModel(values) {
-  const seq = [];
-  for (const v of values) if (Number.isFinite(v) && v !== seq[seq.length - 1]) seq.push(v);
-  const sigma1 = rowNoiseSigma(values);
-  if (sigma1 === null) return null;
+  return rowNoiseModelOfRuns([values]);
+}
+
+/**
+ * `rowNoiseModel`in koşu listesi hâli: farklar yalnız aynı koşu (hat) içinde
+ * alınır — hatlar arası basamak (yön ofseti) gürültü sayılmaz.
+ * @param {number[][]} runs
+ */
+export function rowNoiseModelOfRuns(runs) {
+  const lists = (Array.isArray(runs) ? runs : []).filter(Array.isArray);
+  const lag1 = [];
   const lagDiffs = [];
-  for (let k = DIFF_DECOR_ROWS; k < seq.length; k += 1) lagDiffs.push(seq[k] - seq[k - DIFF_DECOR_ROWS]);
+  let any = false;
+  for (const values of lists) {
+    const seq = [];
+    for (const v of values) if (Number.isFinite(v) && v !== seq[seq.length - 1]) seq.push(v);
+    if (seq.length) any = true;
+    for (let k = 1; k < seq.length; k += 1) lag1.push(seq[k] - seq[k - 1]);
+    for (let k = DIFF_DECOR_ROWS; k < seq.length; k += 1) lagDiffs.push(seq[k] - seq[k - DIFF_DECOR_ROWS]);
+  }
+  if (!any) return null;
+  const m1 = mad(lag1);
+  const sigma1 = m1 === null ? DIFF_SIGMA_MIN : Math.max(DIFF_SIGMA_MIN, (1.4826 * m1) / Math.SQRT2);
   const m = lagDiffs.length >= 20 ? mad(lagDiffs) : null;
   const sigmaL = m === null ? sigma1 : Math.max(sigma1, (1.4826 * m) / Math.SQRT2);
   const rho = Math.min(DIFF_RHO_MAX, Math.max(0, 1 - (sigma1 / sigmaL) ** 2));
@@ -284,7 +312,18 @@ export function legSegments(rows, leg, noiseModel) {
     // Sıra: parçanın ölçümü bitirdiği okuma (yükselen kenarın penceresi
     // dolduğunda) — oynatma bu sıraya varınca kutuyu gösterir.
     const done = nearest(Math.min(s, rise.at + half)).order;
-    out.segments.push({ s0: fall.at, s1: rise.at, a: at(fall.at), b: at(rise.at), depth: Math.min(-fall.d, rise.d), order: done });
+    out.segments.push({ kind: "void", s0: fall.at, s1: rise.at, a: at(fall.at), b: at(rise.at), depth: Math.min(-fall.d, rise.d), order: done });
+  }
+  // Artı yapı: yükselen (d>0) → ilerisinde düşen (d<0).
+  for (let k = 0; k < edges.length; k += 1) {
+    const rise = edges[k];
+    if (rise.d <= 0) continue;
+    const fall = edges.slice(k + 1).find((e) => e.d < 0);
+    if (!fall) continue;
+    const width = fall.at - rise.at;
+    if (width < DIFF_RIDGE_MIN_WIDTH_M || width > DIFF_MAX_WIDTH_M) continue;
+    const done = nearest(Math.min(s, fall.at + half)).order;
+    out.segments.push({ kind: "ridge", s0: rise.at, s1: fall.at, a: at(rise.at), b: at(fall.at), depth: Math.min(rise.d, -fall.d), order: done });
   }
   return out;
 }
@@ -298,22 +337,10 @@ function segmentDistance(p, q) {
 }
 
 /**
- * Satırlardan boşluk çıkar.
- * @param {Array<{value:number, gyro:number|null, x:number|null, y:number|null}>} rows
- *   satır başı #10 değeri, jiroskop büyüklüğü ve İZ konumu (m)
- * @returns {{voids:Array<{x:number,y:number,widthM:number,lengthM:number,legs:number,
- *   claimed:boolean, x0:number,x1:number,y0:number,y1:number}>, sigma:number|null,
- *   legs:number, segments:number, note:string}}
+ * Parçaları komşu hatlar arasında birleştir (birleşim-bul) → iddia/aday kutular.
+ * Boşluk ve artı yapı AYRI çağrılır: türler birbirine bağlanmaz.
  */
-export function diffVoids(rows = []) {
-  const list = Array.isArray(rows) ? rows : [];
-  const model = rowNoiseModel(list.filter((r) => Number.isFinite(r.value)).map((r) => r.value));
-  const sigma = model?.sigma ?? null;
-  const legs = splitLegs(list);
-  const parts = [];
-  legs.forEach((leg, legIndex) => {
-    for (const seg of legSegments(list, leg, model).segments) parts.push({ ...seg, leg: legIndex });
-  });
+function groupParts(parts) {
   // Birleşim: farklı hatlardaki yakın parçalar tek grup (birleşim-bul).
   const parent = parts.map((_, i) => i);
   const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
@@ -329,7 +356,7 @@ export function diffVoids(rows = []) {
     if (!groups.has(root)) groups.set(root, []);
     groups.get(root).push(p);
   });
-  const voids = [...groups.values()].map((group) => {
+  return [...groups.values()].map((group) => {
     const xs = group.flatMap((g) => [g.a.x, g.b.x]);
     const ys = group.flatMap((g) => [g.a.y, g.b.y]);
     const x0 = Math.min(...xs); const x1 = Math.max(...xs);
@@ -354,13 +381,68 @@ export function diffVoids(rows = []) {
       legs: legCount, claimed: legCount >= DIFF_MIN_LEGS,
     };
   });
+}
+
+/**
+ * Satırlardan boşluk çıkar.
+ * @param {Array<{value:number, gyro:number|null, x:number|null, y:number|null}>} rows
+ *   satır başı #10 değeri, jiroskop büyüklüğü ve İZ konumu (m)
+ * @returns {{voids:Array<{x:number,y:number,widthM:number,lengthM:number,legs:number,
+ *   claimed:boolean, x0:number,x1:number,y0:number,y1:number}>, sigma:number|null,
+ *   legs:number, segments:number, note:string}}
+ */
+export function diffVoids(rows = []) {
+  const list = Array.isArray(rows) ? rows : [];
+  const legs = splitLegs(list);
+  // Gürültü YALNIZ hat satırlarından: dönüş satırları (maske) tek eksen probun
+  // yön ofseti rampasını taşır (±300); tüm seriden ölçülünce σ %10, ρ 0,67 →
+  // 0,73 şişip eşiği %15 yükseltiyor, yapay sahada isabeti yarıya indiriyordu.
+  // Hat başına AYRI fark: hatlar arası sabit ofset farka girmez. Hat yoksa tüm seri.
+  // Metal çevresi (hat medyanından DIFF_METAL_JUMP sapan okumanın
+  // ±DIFF_METAL_PAD_M'si) da dışarıda: metalin kendi izi gürültü sayılınca σ
+  // 30 → 47 çıkıyor, metal + boşluk sahasında isabet yarıya iniyordu. Metal
+  // çevresinin dışı ayrı koşu olur (fark koşu içinde alınır).
+  const legValues = [];
+  for (const leg of legs) {
+    const rowsOf = leg.map((i) => list[i]).filter((r) => Number.isFinite(r.value));
+    if (!rowsOf.length) continue;
+    const legMed = median(rowsOf.map((r) => r.value));
+    const sAt = [];
+    let s = 0;
+    rowsOf.forEach((r, k) => {
+      if (k > 0 && [r.x, r.y, rowsOf[k - 1].x, rowsOf[k - 1].y].every(Number.isFinite)) {
+        s += Math.hypot(r.x - rowsOf[k - 1].x, r.y - rowsOf[k - 1].y);
+      }
+      sAt.push(s);
+    });
+    const metalS = sAt.filter((_, k) => Math.abs(rowsOf[k].value - legMed) > DIFF_METAL_JUMP);
+    let run = [];
+    rowsOf.forEach((r, k) => {
+      if (metalS.some((m) => Math.abs(m - sAt[k]) <= DIFF_METAL_PAD_M)) {
+        if (run.length) legValues.push(run);
+        run = [];
+      } else run.push(r.value);
+    });
+    if (run.length) legValues.push(run);
+  }
+  const model = legValues.length
+    ? rowNoiseModelOfRuns(legValues)
+    : rowNoiseModel(list.filter((r) => Number.isFinite(r.value)).map((r) => r.value));
+  const sigma = model?.sigma ?? null;
+  const parts = [];
+  legs.forEach((leg, legIndex) => {
+    for (const seg of legSegments(list, leg, model).segments) parts.push({ ...seg, leg: legIndex });
+  });
+  const voids = groupParts(parts.filter((p) => p.kind !== "ridge"));
+  const ridges = groupParts(parts.filter((p) => p.kind === "ridge"));
   return {
     voids,
+    ridges,
     sigma,
     rho: model?.rho ?? null,
     legs: legs.length,
     segments: parts.length,
-    note: `fark kenarı: σ ${sigma === null ? "—" : sigma.toFixed(1)} · ρ ${model ? model.rho.toFixed(2) : "—"} · ${legs.length} hat · ${parts.length} parça · ${voids.filter((v) => v.claimed).length} boşluk`,
+    note: `fark kenarı: σ ${sigma === null ? "—" : sigma.toFixed(1)} · ρ ${model ? model.rho.toFixed(2) : "—"} · ${legs.length} hat · ${parts.length} parça · ${voids.filter((v) => v.claimed).length} boşluk · ${ridges.filter((v) => v.claimed).length} artı yapı`,
   };
 }
 
@@ -413,7 +495,7 @@ export function diffVoidsFromPoints(points = []) {
   // dizilmiş sıra ızgarası noktası boşluk üretmez (bkz. dosya başı).
   const measured = list.filter(({ p }) => Number.isInteger(p.row));
   if (measured.length === 0) {
-    return { voids: [], sigma: null, legs: 0, segments: 0, blocked: DIFF_NEEDS_POSITION, note: `fark kenarı: ${DIFF_NEEDS_POSITION}` };
+    return { voids: [], ridges: [], sigma: null, legs: 0, segments: 0, blocked: DIFF_NEEDS_POSITION, note: `fark kenarı: ${DIFF_NEEDS_POSITION}` };
   }
   measured.sort((a, b) => a.p.row - b.p.row || a.index - b.index);
   return diffVoids(measured.map(({ p }) => ({
@@ -432,8 +514,10 @@ export function diffVoidsFromPoints(points = []) {
 export function diffVoidsUpTo(result, maxOrder = null) {
   if (!result || !Array.isArray(result.voids)) return result;
   if (!Number.isFinite(maxOrder)) return result;
-  const voids = result.voids.filter((v) => !Number.isFinite(v.lastOrder) || v.lastOrder <= maxOrder);
-  return { ...result, voids };
+  const reached = (v) => !Number.isFinite(v.lastOrder) || v.lastOrder <= maxOrder;
+  const voids = result.voids.filter(reached);
+  const ridges = Array.isArray(result.ridges) ? result.ridges.filter(reached) : [];
+  return { ...result, voids, ridges };
 }
 
 /**
@@ -445,9 +529,11 @@ export function diffVoidSceneGaps(result, origin = null) {
   const ox = Number(origin?.x);
   const oy = Number(origin?.y);
   if (!Number.isFinite(ox) || !Number.isFinite(oy) || !Array.isArray(result?.voids)) return [];
-  return result.voids
-    .filter((v) => v.claimed)
-    .map((v) => ({ x: v.x - ox, z: v.y - oy, widthM: v.widthM, lengthM: v.lengthM, legs: v.legs, source: "diffVoid" }));
+  const box = (kind) => (v) => ({ x: v.x - ox, z: v.y - oy, widthM: v.widthM, lengthM: v.lengthM, legs: v.legs, source: "diffVoid", kind });
+  return [
+    ...result.voids.filter((v) => v.claimed).map(box("void")),
+    ...(Array.isArray(result.ridges) ? result.ridges : []).filter((v) => v.claimed).map(box("ridge")),
+  ];
 }
 
 /** Durum satırı: sayı ve gürültü tek kaynaktan (`diffVoids`). */
@@ -458,5 +544,7 @@ export function diffVoidSummaryText(result) {
   const candidates = result.voids.length - claimed;
   const sigma = Number.isFinite(result.sigma) ? ` · σ ${Math.round(result.sigma)}` : "";
   const cand = candidates > 0 ? ` · ${candidates} tek hat adayı` : "";
-  return `boşluk (fark kenarı): ${claimed}${cand}${sigma}`;
+  const ridgeCount = Array.isArray(result.ridges) ? result.ridges.filter((v) => v.claimed).length : 0;
+  const ridge = ridgeCount > 0 ? ` · ${ridgeCount} artı yapı (örgü/duvar)` : "";
+  return `boşluk (fark kenarı): ${claimed}${cand}${ridge}${sigma}`;
 }

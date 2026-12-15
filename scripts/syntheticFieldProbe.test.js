@@ -75,19 +75,33 @@ describe.skipIf(!AUDIT)("syntheticFieldProbe — tam koşum (opt-in)", () => {
 describe("syntheticFieldProbe — fark kenarı yolu", () => {
   it("kayıt analizi belirgin boşluğu bulur, boş sahada hiçbir şey çizmez", async () => {
     // Ölçülmüş (ilintili) gürültüde −150'lik boşluk algılama sınırında:
-    // 20 tohumda 14/20 (K 2,5). Tek tohum kırılgan → 5 tohumda en az 3.
+    // 20 tohumda 12/20 (K 2,5). Tek tohum kırılgan → 10 tohumda en az 4.
     let hits = 0;
-    for (let seed = 1; seed <= 5; seed += 1) {
+    for (let seed = 1; seed <= 10; seed += 1) {
       const hit = await runDiffVoidOne({ scenario: "bosluk", set: "gürültü", defects: DEFECT_SETS["gürültü"], seed });
       expect(hit.ok).toBe(true);
       expect(hit.falseVoid).toBe(0);
       hits += hit.hits;
     }
-    expect(hits).toBeGreaterThanOrEqual(3);
+    expect(hits).toBeGreaterThanOrEqual(4);
     for (let seed = 1; seed <= 5; seed += 1) {
       const empty = await runDiffVoidOne({ scenario: "bos", set: "tümü", defects: DEFECT_SETS["tümü"], seed });
       expect(empty.ok).toBe(true);
       expect(empty.falseVoid).toBe(0);
+      expect(empty.falseRidge).toBe(0);
     }
+  }, 300000);
+
+  it("örgü tonoz (artı iz) artı yapı olarak bulunur, boşluk sayılmaz", async () => {
+    // 20 tohumda 16/20 (tüm kusurlarla); 5 tohumda en az 3.
+    let hits = 0;
+    for (let seed = 1; seed <= 5; seed += 1) {
+      const run = await runDiffVoidOne({ scenario: "tonoz", set: "tümü", defects: DEFECT_SETS["tümü"], seed });
+      expect(run.ok).toBe(true);
+      expect(run.falseVoid).toBe(0);
+      expect(run.falseRidge).toBe(0);
+      hits += run.ridgeHits;
+    }
+    expect(hits).toBeGreaterThanOrEqual(3);
   }, 300000);
 });

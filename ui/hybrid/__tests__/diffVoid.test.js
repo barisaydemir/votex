@@ -77,7 +77,24 @@ describe("diffVoid — fark kenarından boşluk", () => {
     for (const seed of [1, 2, 3, 4]) {
       const out = diffVoids(survey({ seed, noise: 30 }));
       expect(out.voids).toHaveLength(0);
+      expect(out.ridges).toHaveLength(0);
     }
+  });
+
+  it("artı iz (örgü/tonoz) → artı yapı, boşluk DEĞİL; boşluk da artı yapı üretmez", () => {
+    const wall = diffVoids(survey({ field: prism(1.5, 6, 2.2, 3, 120) }));
+    const claimed = wall.ridges.filter((v) => v.claimed);
+    expect(claimed).toHaveLength(1);
+    expect(Math.hypot(claimed[0].x - 1.5, claimed[0].y - 6)).toBeLessThan(1);
+    expect(wall.voids.filter((v) => v.claimed)).toHaveLength(0);
+    expect(wall.note).toContain("1 artı yapı");
+    const hole = diffVoids(survey({ field: prism(1.5, 6, 2.2, 3, -120) }));
+    expect(hole.ridges.filter((v) => v.claimed)).toHaveLength(0);
+  });
+
+  it("dar artı tepe (genişlik < DIFF_RIDGE_MIN_WIDTH_M) artı yapı sayılmaz", () => {
+    const out = diffVoids(survey({ field: prism(1.5, 6, 2.2, 0.6, 150) }));
+    expect(out.ridges.filter((v) => v.claimed)).toHaveLength(0);
   });
 
   it("ters yürüyüşün hat başına sabit ofseti kenar üretmez", () => {
@@ -191,7 +208,7 @@ describe("diffVoid — uygulama girişleri", () => {
       ],
     };
     expect(diffVoidSceneGaps(result, { x: 1, y: 2 })).toEqual([
-      { x: 2, z: 5, widthM: 2, lengthM: 3, legs: 2, source: "diffVoid" },
+      { x: 2, z: 5, widthM: 2, lengthM: 3, legs: 2, source: "diffVoid", kind: "void" },
     ]);
     expect(diffVoidSceneGaps(result, null)).toEqual([]);
     expect(diffVoidSummaryText(result)).toBe("boşluk (fark kenarı): 1 · 1 tek hat adayı · σ 30");
