@@ -1,24 +1,23 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.904",
-  "votexVersion": "0.4.904",
+  "version": "0.4.905",
+  "votexVersion": "0.4.905",
   "vpeVersion": "0.1.1-D",
   "releasedAt": "2026-12-15",
   "notes": [
-    "Artı yapı (örgü/tonoz izi) ve daha doğru gürültü eşiği",
-    "Yeni: tuğla/taş örgü duvar ya da kemerli tonoz gibi yapıların bıraktığı ARTI iz (önce yükseliş, en az 1,5 m ileride düşüş) en az iki komşu hatta görülürse haritada TURUNCU kutuyla çizilir. Boşluklar mavi kalır; iki tür birbirine karışmaz.",
-    "Boşluk ve artı yapı eşiği gerçek cihaz gürültüsüne göre yeniden ayarlandı: #10 gürültüsü örnekten örneğe ilişkili olduğu için eski eşik gerçekte gevşekti; boş sahada sahte boşluk çizebiliyordu.",
-    "Gürültü artık yalnız yürüyüş hatlarından ölçülür; dönüş anları ve metal çevresi (±1,5 m) dışarıda kalır. Hat sonunda dönmek ya da yakında metal olması eşiği gereksiz yükseltmez.",
-    "Ölçüm (yapay saha, 20 deneme): belirgin tonoz izi 16/20, belirgin boşluk 13/20 bulundu (önce 5/20); boş ve metalli sahada 0 sahte. 779 gerçek kayıtta 0 sahte boşluk/artı yapı.",
-    "VOTEX 0.4.904 Windows setup üretildi."
+    "Metal yakınında daha iyi boşluk ve yapı tespiti",
+    "Boşluk/artı yapı eşiği için gürültü artık eğimi yok sayan yöntemle (ikinci fark) ölçülür: büyük bir metalin birkaç metre uzanan yavaş kanadı gürültü sayılıp eşiği gereksiz yükseltmez.",
+    "Ölçüm (yapay saha, 20 deneme): metal + boşluk sahasında boşluk 6/20 → 11/20, yalnız boşlukta 12/20 → 17/20 bulundu; boş ve metalli sahada 0 sahte. 789 gerçek kayıtta 0 sahte.",
+    "Sınır: büyük metal, boşluğun geçtiği hattın tam üstündeyse o hattın kenar bilgisi bozulur; metalin yanından ek bir hat çekin.",
+    "VOTEX 0.4.905 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "550cf969081fddbce92b59d8cdb6ef8878b4971b",
+    "gitSha": "05924317ec48a5b4f683778a04377c36251b42fd",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 57,
@@ -46,9 +45,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.904",
+  "dtaVersion": "0.4.905",
   "dtaUi": {
-    "version": "0.4.904",
+    "version": "0.4.905",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

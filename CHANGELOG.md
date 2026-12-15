@@ -1,3 +1,12 @@
+## 0.4.905 — 15 Aralık 2026
+
+### Metal yakınında daha iyi boşluk ve yapı tespiti
+
+- Boşluk/artı yapı eşiği için gürültü artık eğimi yok sayan yöntemle (ikinci fark) ölçülür: büyük bir metalin birkaç metre uzanan yavaş kanadı gürültü sayılıp eşiği gereksiz yükseltmez.
+- Ölçüm (yapay saha, 20 deneme): metal + boşluk sahasında boşluk 6/20 → 11/20, yalnız boşlukta 12/20 → 17/20 bulundu; boş ve metalli sahada 0 sahte. 789 gerçek kayıtta 0 sahte.
+- Sınır: büyük metal, boşluğun geçtiği hattın tam üstündeyse o hattın kenar bilgisi bozulur; metalin yanından ek bir hat çekin.
+- VOTEX 0.4.905 Windows setup üretildi.
+
 ## 0.4.904 — 15 Aralık 2026
 
 ### Artı yapı (örgü/tonoz izi) ve daha doğru gürültü eşiği
