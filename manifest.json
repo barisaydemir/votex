@@ -1,25 +1,26 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.901",
-  "votexVersion": "0.4.901",
+  "version": "0.4.902",
+  "votexVersion": "0.4.902",
   "vpeVersion": "0.1.1-D",
   "releasedAt": "2026-12-15",
   "notes": [
-    "Taban kırılması seviyelemesi",
-    "Metal geçişinden ya da dönüşten sonra #10 tabanı kalıcı kayarsa, kayıt oynatmada kırılmanın iki yanı süreklilikle seviyelenir; sahte boşluk/yapı üretmez. Notta 'taban kırılması seviyelendi' yazar.",
-    "Ölçüm: kaşık testinde kaşık gidince taban −35 → +160 kalıyordu; düzeltmeyle −15…+24. Tek satırlık jiroskop sıçraması (±255) dönme sayılmaz. Canlı tarama yolu değişmedi.",
-    "VOTEX 0.4.901 Windows setup üretildi."
+    "Canlı haritada taban seviyelemesi",
+    "Metal geçişinden ya da dönüşten sonra #10 tabanı kalıcı kayarsa artık CANLI haritada da seviyelenir. Kırılma kesinleşince (~10 s sonra) uygulanır, çizilmiş her nokta kırılma başına en çok bir kez kayar.",
+    "Düzeltme: yavaş gelişen gerçek bir anomalinin bitişi (eski tabana dönüş) artık kayma sanılmaz; bir kayıtta haritanın geri kalanı 734 birim kaydırılıyordu. Kayıt oynatma da düzeldi.",
+    "Ölçüm: 81 kayıtta canlı yolda 85 kırılma seviyelendi; kaşık kaydında yayılım 267 → 141.",
+    "VOTEX 0.4.902 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "550a58989f9c144284993f0d8589989bad57b742",
+    "gitSha": "9a365f0f4d74aebf09e24b593df360fd0bad07b4",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 56,
+    "dirtyCount": 57,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
@@ -29,6 +30,7 @@
       "M package.json",
       "M reports/canli-bina/bina-dogrulama.json",
       "M reports/canli-bina/bina-dogrulama.md",
+      "M reports/canli-bina/plan.svg",
       "M src-tauri/Cargo.toml",
       "M src-tauri/tauri.artemis.conf.json",
       "M src-tauri/tauri.conf.json",
@@ -39,14 +41,13 @@
       "?? screenshots/audit/once/1280-goruntu.png",
       "?? screenshots/audit/once/1280-hibrit.png",
       "?? screenshots/audit/once/1280-kayit-analizi.png",
-      "?? screenshots/audit/once/1280-radar.png",
-      "?? screenshots/audit/once/1280-sistem.png"
+      "?? screenshots/audit/once/1280-radar.png"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.901",
+  "dtaVersion": "0.4.902",
   "dtaUi": {
-    "version": "0.4.901",
+    "version": "0.4.902",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

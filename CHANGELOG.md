@@ -1,3 +1,12 @@
+## 0.4.902 — 15 Aralık 2026
+
+### Canlı haritada taban seviyelemesi
+
+- Metal geçişinden ya da dönüşten sonra #10 tabanı kalıcı kayarsa artık CANLI haritada da seviyelenir. Kırılma kesinleşince (~10 s sonra) uygulanır, çizilmiş her nokta kırılma başına en çok bir kez kayar.
+- Düzeltme: yavaş gelişen gerçek bir anomalinin bitişi (eski tabana dönüş) artık kayma sanılmaz; bir kayıtta haritanın geri kalanı 734 birim kaydırılıyordu. Kayıt oynatma da düzeldi.
+- Ölçüm: 81 kayıtta canlı yolda 85 kırılma seviyelendi; kaşık kaydında yayılım 267 → 141.
+- VOTEX 0.4.902 Windows setup üretildi.
+
 ## 0.4.901 — 15 Aralık 2026
 
 ### Taban kırılması seviyelemesi
