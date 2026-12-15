@@ -75,7 +75,7 @@ describe.skipIf(!AUDIT)("syntheticFieldProbe — tam koşum (opt-in)", () => {
 describe("syntheticFieldProbe — fark kenarı yolu", () => {
   it("kayıt analizi belirgin boşluğu bulur, boş sahada hiçbir şey çizmez", async () => {
     // Ölçülmüş (ilintili) gürültüde −150'lik boşluk algılama sınırında:
-    // 20 tohumda 12/20 (K 2,5). Tek tohum kırılgan → 10 tohumda en az 4.
+    // 20 tohumda 17/20 (K 2,5, ikinci fark σ). Tek tohum kırılgan → 10 tohumda en az 5.
     let hits = 0;
     for (let seed = 1; seed <= 10; seed += 1) {
       const hit = await runDiffVoidOne({ scenario: "bosluk", set: "gürültü", defects: DEFECT_SETS["gürültü"], seed });
@@ -83,7 +83,7 @@ describe("syntheticFieldProbe — fark kenarı yolu", () => {
       expect(hit.falseVoid).toBe(0);
       hits += hit.hits;
     }
-    expect(hits).toBeGreaterThanOrEqual(4);
+    expect(hits).toBeGreaterThanOrEqual(5);
     for (let seed = 1; seed <= 5; seed += 1) {
       const empty = await runDiffVoidOne({ scenario: "bos", set: "tümü", defects: DEFECT_SETS["tümü"], seed });
       expect(empty.ok).toBe(true);

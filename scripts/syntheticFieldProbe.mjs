@@ -315,7 +315,7 @@ export function diffReportMarkdown(summary) {
     "## Fark kenarı yolu (`ui/hybrid/diffVoid.js`)",
     "",
     "#10'un hat boyu farkı (±1 m pencere ortalaması), jiroskop yalnız maske; eşik cihaz gürültüsünün "
-      + "katı (σ 9 satır aralıklı farkın MAD'ı, ardışık ilinti ρ ile pencere ortalaması şişirilir; "
+      + "katı (σ 9 satır aralıklı ikinci farkın MAD'ı, ardışık ilinti ρ ile pencere ortalaması şişirilir; "
       + "yalnız hat satırlarından, dönüş ve metal çevresi dışı). Düşen + ilerisinde yükselen kenar = hat üstünde boşluk parçası; "
       + "en az 2 komşu hatta görülen boşluk sayılır, tek hatlık parça ADAY (puana girmez). "
       + `İsabet ≤ ${HIT_RADIUS.void} m, sahte > ${NEAR_RADIUS.void} m. Puan kayıt analizinin kendi çıktısından `

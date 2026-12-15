@@ -23,6 +23,7 @@ import {
   diffVoidsUpTo,
   legSegments,
   rowNoiseSigma,
+  rowNoiseModel,
   splitLegs,
 } from "../diffVoid.js";
 
@@ -141,6 +142,19 @@ describe("diffVoid — fark kenarından boşluk", () => {
     // Yinelenen okuma (kanal aynı değeri 4 satır tutuyor) σ'yı düşürmez.
     const held = noisy.flatMap((v) => [v, v, v, v]);
     expect(rowNoiseSigma(held)).toBeGreaterThan(25);
+  });
+
+  it("hat içi iniş-çıkış eğimi (metal kanadı) σ'yı şişirmez — ikinci fark", () => {
+    // Sabit eğim tek farka yalnız sabit kayma ekler (MAD medyana göre, etkilenmez);
+    // kanat ise İNİP ÇIKAR: tek fark ±27 iki tepeli olur, MAD şişer. İkinci fark
+    // yalnız dönüm noktasında görür.
+    const rand = rng(11);
+    const noise = Array.from({ length: 3000 }, () => 30 * gauss(rand));
+    const ramp = noise.map((v, k) => v + 3 * (100 - Math.abs((k % 200) - 100))); // üçgen, eğim ±3/satır
+    const flat = rowNoiseModel(noise);
+    const tilted = rowNoiseModel(ramp);
+    expect(Math.abs(tilted.sigma - flat.sigma)).toBeLessThan(1);
+    expect(Math.abs(tilted.rho - flat.rho)).toBeLessThan(0.05);
   });
 
   it("kısa hat kenar aramaz", () => {

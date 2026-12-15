@@ -19,7 +19,7 @@
  *     girmez.
  *  2. Hat: maskeyle `DIFF_GAP_ROWS`+ satır ayrılan, yürüyen satır koşusu.
  *     Hat boyu konum `s` izden (satır başı konum) birikir.
- *  3. Gürültü: `DIFF_DECOR_ROWS` satır aralıklı farkların MAD'ı / √2 (σ) ve
+ *  3. Gürültü: `DIFF_DECOR_ROWS` satır aralıklı İKİNCİ farkın MAD'ı / √6 (σ) ve
  *     ardışık ilinti ρ = 1 − (σ₁/σ)² (σ₁ ardışık farktan). Gerçek #10
  *     gürültüsü örnekten örneğe İLİŞKİLİ (2026-12-15, 202 durgun blok: ardışık
  *     √(D/2) 16, 0,5 s'de 29'a doyar → ρ≈0,7): yalnız ardışık farktan σ almak
@@ -69,7 +69,8 @@ export const DIFF_HALF_M = 1;
  * 2 sahte, belirgin boşluk 19/20; 2,5 → 0 sahte, 14/20 (tüm kusurlarla 5/20);
  * 3 → 0 sahte, 8/20. Eski 5 (bağımsız örnek varsayımı) gerçekte ~1,6–2σ idi.
  * Gürültü yalnız hat satırlarından (dönüş/metal dışı) ölçülünce: boşluk 12/20
- * (tüm kusurlarla 13/20), tonoz artı yapı 17/20 (16/20), sahte 0.
+ * (tüm kusurlarla 13/20), tonoz artı yapı 17/20 (16/20), sahte 0. İkinci
+ * farkla: boşluk 17/20 (15/20), tonoz 16/20 (16/20), karma 11/20 (8/20), sahte 0.
  */
 export const DIFF_EDGE_K = 2.5;
 /** Metal: hat medyanından sapma eşiği ve çevre payı (m). */
@@ -163,13 +164,18 @@ export function rowNoiseModelOfRuns(runs) {
     for (const v of values) if (Number.isFinite(v) && v !== seq[seq.length - 1]) seq.push(v);
     if (seq.length) any = true;
     for (let k = 1; k < seq.length; k += 1) lag1.push(seq[k] - seq[k - 1]);
-    for (let k = DIFF_DECOR_ROWS; k < seq.length; k += 1) lagDiffs.push(seq[k] - seq[k - DIFF_DECOR_ROWS]);
+    // İKİNCİ fark (x[k+L] − 2x[k] + x[k−L], ilişkisiz gürültüde varyans 6σ²):
+    // doğrusal eğim düşer. Tek fark metalin ±1,5 m dışına taşan yavaş kanadını
+    // (−80…−20, 5 m'ye kadar) gürültü sayıyordu: metal + boşluk sahasında
+    // σ/ρ şişip isabet 4–6/20'ye iniyordu (ikinci farkla 8–11/20).
+    const L = DIFF_DECOR_ROWS;
+    for (let k = L; k + L < seq.length; k += 1) lagDiffs.push(seq[k + L] - 2 * seq[k] + seq[k - L]);
   }
   if (!any) return null;
   const m1 = mad(lag1);
   const sigma1 = m1 === null ? DIFF_SIGMA_MIN : Math.max(DIFF_SIGMA_MIN, (1.4826 * m1) / Math.SQRT2);
   const m = lagDiffs.length >= 20 ? mad(lagDiffs) : null;
-  const sigmaL = m === null ? sigma1 : Math.max(sigma1, (1.4826 * m) / Math.SQRT2);
+  const sigmaL = m === null ? sigma1 : Math.max(sigma1, (1.4826 * m) / Math.sqrt(6));
   const rho = Math.min(DIFF_RHO_MAX, Math.max(0, 1 - (sigma1 / sigmaL) ** 2));
   return { sigma: sigmaL, rho };
 }
