@@ -325,3 +325,12 @@ export function runPoseAxisProbe({ limit: limitArg = null, dir: dirArg = null } 
 }
 
 export const POSE_AXIS_REPORT_PATH = "reports/canli-sinyal/poz-eksen.md";
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/poz-eksen.md",
+];

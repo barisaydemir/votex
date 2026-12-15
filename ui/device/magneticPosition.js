@@ -33,6 +33,10 @@
  *  - Dikey kanal (barometre/IMU z) yoktur → çıktı 2B'dir, `verticalAvailable:false`.
  */
 
+// BAŞ KURALI TEK YERDE: açı/işaret/çerçeve `ui/live/heading.js`te. Pusula başı
+// aynı formülü okur (ters işaret `yon-tersligi.md`'de ölçülen hataydı).
+import { HEADING_DEVICE_AXIS_DEG, tiltCompensatedHeadingModel } from "../live/heading.js";
+
 /** İvme üçlüsü (0 tabanlı sütunlar). */
 export const MAG_ACCEL_SLOTS = Object.freeze([0, 1, 2]);
 /** Manyetometre üçlüsü — anomali #4–#6 DEĞİL. */
@@ -210,13 +214,18 @@ export function degToRad(deg) {
 }
 
 /**
- * Eğim telafili manyetik baş.
+ * Eğim telafili manyetik baş — PUSULA BAŞI.
  *
- * Yerçekimi VÜCUT çerçevesinde ölçülür (ivme ölçer specific force verir; aşağı
- * yön `-accel`). Manyetik vektörün yerçekimine dik bileşeni yatay alandır.
- * İleri eksen +X'in yatay izdüşümü, doğu ekseni `ileri × aşağı`dır.
+ * Hesap YENİDEN YAZILMAZ: açı/işaret/çerçeve kuralı TEK yerde,
+ * `ui/live/heading.js` → `tiltCompensatedHeadingModel`de durur. Canlı baş, 3B
+ * iğne, 2B ok ve bu pusula başı AYNI işareti okumak zorunda — ters işaret
+ * `reports/canli-sinyal/yon-tersligi.md`'de ölçülen "obje ters tarafta"
+ * hatasının kaynağıydı (aynı girdi iki modülde 53° ↔ 307° çıkıyordu).
  *
- * @param {number[]} accel — [ax, ay, az]
+ * Fark yalnız ÇAĞIRANIN kapısıdır: burada yatay manyetik pay
+ * (`MAG_MIN_HORIZONTAL_SHARE`) ve montaj işareti (`headingSign`) uygulanır.
+ *
+ * @param {number[]} accel — [ax, ay, az] (ivmeölçer specific force)
  * @param {number[]} magnetic — [mx, my, mz]
  * @param {{headingSign?:number}} [options]
  * @returns {{ok:boolean, headingRad:number|null, headingDeg:number|null,
@@ -235,38 +244,18 @@ export function tiltCompensatedHeading(accel, magnetic, { headingSign = 1 } = {}
     return out("ivme/manyetik üçlüsü eksik");
   }
   if (![...accel, ...magnetic].every(finite)) return out("ivme/manyetik sayı değil");
-  const g = [-accel[0], -accel[1], -accel[2]]; // aşağı
-  const gn = norm3(g);
-  if (!(gn > 0)) return out("yerçekimi büyüklüğü sıfır");
-  const gx = g.map((v) => v / gn);
-
-  const m = [magnetic[0], magnetic[1], magnetic[2]];
-  const mn = norm3(m);
-  if (!(mn > 0)) return out("manyetik alan büyüklüğü sıfır");
-  const along = dot3(m, gx);
-  const horizontal = [m[0] - along * gx[0], m[1] - along * gx[1], m[2] - along * gx[2]];
-  const hn = norm3(horizontal);
-  const share = hn / mn;
-  if (!(share >= MAG_MIN_HORIZONTAL_SHARE)) {
+  if (!(norm3([magnetic[0], magnetic[1], magnetic[2]]) > 0)) return out("manyetik alan büyüklüğü sıfır");
+  const model = tiltCompensatedHeadingModel({ acc: accel, mag: magnetic });
+  if (model.deg === null) return out(model.reason || "baş okunamadı", { horizontalShare: model.horizontalShare });
+  const share = model.horizontalShare;
+  if (!(Number(share) >= MAG_MIN_HORIZONTAL_SHARE)) {
     return out("manyetik alan neredeyse düşey — baş okunamaz", { horizontalShare: share });
   }
-
-  // İleri eksen: +X'in yatay izdüşümü; neredeyse düşeyse +Y'ye düş.
-  const project = (axis) => {
-    const d = dot3(axis, gx);
-    return [axis[0] - d * gx[0], axis[1] - d * gx[1], axis[2] - d * gx[2]];
-  };
-  let forward = project([1, 0, 0]);
-  if (norm3(forward) < 0.2) forward = project([0, 1, 0]);
-  const fn = norm3(forward);
-  if (!(fn > 0)) return out("ileri eksen yatay düzleme indirilemedi");
-  const f = forward.map((v) => v / fn);
-  const east = cross3(f, gx);
-  const en = norm3(east);
-  if (!(en > 0)) return out("doğu ekseni kurulamadı");
-  const e = east.map((v) => v / en);
-  // Baş = ileri eksenin manyetik kuzeye göre yönü (saat yönü +).
-  const headingRad = Math.atan2(-dot3(horizontal, e), dot3(horizontal, f)) * Math.sign(headingSign || 1);
+  // Montaj işareti: ölçülen başı saat yönünde çevirir (varsayılan +1).
+  // 0.4.803: model HAM açıyı (cihaz +x'in azimutu) verir; yürüyüş/baş yönü
+  // gösterim eksenidir (+y) → tek sabit `HEADING_DEVICE_AXIS_DEG` eklenir.
+  const deg = (((model.deg * Math.sign(headingSign || 1)) + HEADING_DEVICE_AXIS_DEG) % 360 + 360) % 360;
+  const headingRad = (deg * Math.PI) / 180;
   return {
     ok: true,
     headingRad,

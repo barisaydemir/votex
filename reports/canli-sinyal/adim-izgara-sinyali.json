@@ -1,0 +1,1377 @@
+{
+  "at": "2026-12-13T12:13:56.975Z",
+  "version": "0.4.886",
+  "recordDir": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "roles": "ble:PROTON",
+  "sensitivities": [
+    20,
+    35,
+    50,
+    65,
+    80
+  ],
+  "summary": [
+    {
+      "mode": "bx",
+      "sensitivity": 20,
+      "records": 10,
+      "detections": 20,
+      "voids": 0,
+      "controlDetections": 21,
+      "better": 3
+    },
+    {
+      "mode": "bx",
+      "sensitivity": 35,
+      "records": 10,
+      "detections": 30,
+      "voids": 0,
+      "controlDetections": 31,
+      "better": 2
+    },
+    {
+      "mode": "bx",
+      "sensitivity": 50,
+      "records": 10,
+      "detections": 31,
+      "voids": 0,
+      "controlDetections": 30,
+      "better": 1
+    },
+    {
+      "mode": "bx",
+      "sensitivity": 65,
+      "records": 10,
+      "detections": 31,
+      "voids": 0,
+      "controlDetections": 30,
+      "better": 1
+    },
+    {
+      "mode": "bx",
+      "sensitivity": 80,
+      "records": 10,
+      "detections": 28,
+      "voids": 0,
+      "controlDetections": 30,
+      "better": 1
+    },
+    {
+      "mode": "magnitude",
+      "sensitivity": 20,
+      "records": 10,
+      "detections": 41,
+      "voids": 0,
+      "controlDetections": 29,
+      "better": 5
+    },
+    {
+      "mode": "magnitude",
+      "sensitivity": 35,
+      "records": 10,
+      "detections": 57,
+      "voids": 0,
+      "controlDetections": 34,
+      "better": 6
+    },
+    {
+      "mode": "magnitude",
+      "sensitivity": 50,
+      "records": 10,
+      "detections": 54,
+      "voids": 0,
+      "controlDetections": 32,
+      "better": 6
+    },
+    {
+      "mode": "magnitude",
+      "sensitivity": 65,
+      "records": 10,
+      "detections": 51,
+      "voids": 0,
+      "controlDetections": 33,
+      "better": 6
+    },
+    {
+      "mode": "magnitude",
+      "sensitivity": 80,
+      "records": 10,
+      "detections": 50,
+      "voids": 0,
+      "controlDetections": 33,
+      "better": 6
+    }
+  ],
+  "records": [
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 586,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 264
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 586,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 264
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 586,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 264
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 586,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 264
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 586,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 264
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 586,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 172
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 586,
+          "detections": 11,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 172
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 586,
+          "detections": 11,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 172
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 586,
+          "detections": 10,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 172
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 586,
+          "detections": 10,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 172
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 605
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 605
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 7,
+          "range": {
+            "span": 605
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 7,
+          "range": {
+            "span": 605
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 7,
+          "range": {
+            "span": 605
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 12,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 262
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 13,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 262
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 11,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 262
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 11,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 262
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 10,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 262
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 538,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 157
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 538,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 157
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 538,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 157
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 538,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 157
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 538,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 157
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 538,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 4,
+          "range": {
+            "span": 434
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 538,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 4,
+          "range": {
+            "span": 434
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 538,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 4,
+          "range": {
+            "span": 434
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 538,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 434
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 538,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 434
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113003-037.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 14
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 14
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 14
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 14
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 14
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 199
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 199
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 199
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 199
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 125,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 199
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-112934-253.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 540,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 268
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 540,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 268
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 540,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 268
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 540,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 268
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 540,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 268
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 540,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 3,
+          "range": {
+            "span": 167
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 540,
+          "detections": 10,
+          "voids": 0,
+          "controlDetections": 3,
+          "range": {
+            "span": 167
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 540,
+          "detections": 9,
+          "voids": 0,
+          "controlDetections": 2,
+          "range": {
+            "span": 167
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 540,
+          "detections": 7,
+          "voids": 0,
+          "controlDetections": 2,
+          "range": {
+            "span": 167
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 540,
+          "detections": 7,
+          "voids": 0,
+          "controlDetections": 2,
+          "range": {
+            "span": 167
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-112913-743.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 319,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 1296
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 319,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 1296
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 319,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 1296
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 319,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 1296
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 319,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 1296
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 319,
+          "detections": 3,
+          "voids": 0,
+          "controlDetections": 4,
+          "range": {
+            "span": 4278
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 319,
+          "detections": 3,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 4278
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 319,
+          "detections": 3,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 4278
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 319,
+          "detections": 3,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 4278
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 319,
+          "detections": 3,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 4278
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-112821-968.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 624
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 624
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 624
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 624
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 624
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 1623
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 6,
+          "range": {
+            "span": 1623
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 1623
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 1623
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 1623
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-112731-290.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 3,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 19
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 10,
+          "voids": 0,
+          "controlDetections": 7,
+          "range": {
+            "span": 19
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 11,
+          "voids": 0,
+          "controlDetections": 4,
+          "range": {
+            "span": 19
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 11,
+          "voids": 0,
+          "controlDetections": 4,
+          "range": {
+            "span": 19
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 9,
+          "voids": 0,
+          "controlDetections": 4,
+          "range": {
+            "span": 19
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 343
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 3,
+          "range": {
+            "span": 343
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 3,
+          "range": {
+            "span": 343
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 3,
+          "range": {
+            "span": 343
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 3,
+          "range": {
+            "span": 343
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-112521-694.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 266
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 266
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 266
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 266
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 266
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 2,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 374
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 374
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 374
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 374
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 374
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-112219-043.bin",
+      "skipped": null,
+      "error": null,
+      "runs": [
+        {
+          "mode": "bx",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 2,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 269
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 269
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 269
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 5,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 269
+          }
+        },
+        {
+          "mode": "bx",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 4,
+          "voids": 0,
+          "controlDetections": 5,
+          "range": {
+            "span": 269
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 20,
+          "error": null,
+          "cells": 900,
+          "detections": 0,
+          "voids": 0,
+          "controlDetections": 0,
+          "range": {
+            "span": 699
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 35,
+          "error": null,
+          "cells": 900,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 699
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 50,
+          "error": null,
+          "cells": 900,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 699
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 65,
+          "error": null,
+          "cells": 900,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 699
+          }
+        },
+        {
+          "mode": "magnitude",
+          "sensitivity": 80,
+          "error": null,
+          "cells": 900,
+          "detections": 1,
+          "voids": 0,
+          "controlDetections": 1,
+          "range": {
+            "span": 699
+          }
+        }
+      ]
+    }
+  ]
+}

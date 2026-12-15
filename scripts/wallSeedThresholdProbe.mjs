@@ -11,10 +11,10 @@
  * İstatistik (`computeGridStats` → μ/σ) eşikten BAĞIMSIZ: eşik yalnız kapıyı
  * kaydırır, ölçeği değiştirmez. Böylece aynı hücreler aynı ölçekte karşılaştırılır.
  *
- * Ayırt edici ölçü — "üst tohumda kalma" (up-survival): temel tohumda (1,75σ)
- * 2 hücrelik koşu olan her parça için, o iki hücre 0,25σ DAHA YÜKSEK tohumu da
- * geçiyor mu? Gerçek ince duvarın hücreleri eşiğin üstünde KALIR; eşik
- * gürültüsünün hücreleri düşer.
+ * Üç ayırt edici ölçü denenir; raporda üçü de yazılır:
+ *   4) üst tohumda kalma — AYIRMADI,
+ *   5) yan karşıtlığı — ters yön verdi,
+ *   5b) eşiği geçen dik komşu — AYIRDI ve kararın dayanağı oldu.
  *
  * Kontrol: aynı hücre değerleri karıştırılmış KONUMLARA dağıtılır (aynı değer
  * çokluğu → aynı μ/σ, aynı eşik), süpürme aynen koşar. Konum bağı koptuğu için
@@ -38,6 +38,7 @@ import { calculateSensitivityParameters } from "../ui/hybrid/sensitivity.js";
 import { computeGridStats, zScoreOf } from "../ui/hybrid/structureTiers.js";
 import { extractWallParts, WALL_RUN_MIN_CELLS } from "../ui/hybrid/structureParts.js";
 import { pointsOf, savedRoles } from "./buildingTunnelGateProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,6 +46,7 @@ const OUT_PATH = path.join(ROOT, "reports", "canli-bina", "tohum-esigi-parca.md"
 
 /** Temel tohum: üretim varsayılanı (%50). Üst tohum = temel + 0,25σ. */
 const SENSITIVITY = 50;
+const BASE_SEED = calculateSensitivityParameters(SENSITIVITY).seedZ;
 const UP_STEP = 0.25;
 /** Süpürme ızgarası: üretim tohumu bu aralıkta gezer (2,5σ … 1,0σ). */
 const THRESHOLDS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
@@ -52,6 +54,8 @@ const THRESHOLDS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
 const CHAIN_CHECK = 25;
 
 const nf = (value, digits = 2) => (Number.isFinite(value) ? Number(value.toFixed(digits)) : null);
+/** Metin içinde σ yazımı: Türkçe ondalık virgül (tablolar nokta kalır). */
+const sigmaText = (value, digits = 2) => Number(value).toFixed(digits).replace(".", ",");
 const pctText = (part, all) => (all > 0 ? `${((part / all) * 100).toFixed(1)}%` : "—");
 const shareOf = (part, all) => (all > 0 ? part / all : null);
 
@@ -154,14 +158,21 @@ function flankContrastOf(run, zs) {
   return { gap: runZ - flankZ };
 }
 
+function countHigh(zs, seedZ) {
+  let total = 0;
+  for (const value of zs.values()) if (value >= seedZ) total += 1;
+  return total;
+}
+
 /**
  * Bir hücre kümesi için tohum süpürmesi.
- * @returns {{rows:Array, base:{two:number, survived:number}, contrasts:Array}}
+ *
+ * Yalnız temel tohumda, 2 hücrelik koşular için üç yan ölçü toplanır:
+ * üst tohumda kalma, yan karşıtlığı ve eşiği geçen dik komşu.
  */
 function sweepOf(cells, { stats, frame, gridRes }) {
   const zs = zMapOf(cells, stats);
-  const baseSeed = calculateSensitivityParameters(SENSITIVITY).seedZ;
-  const upSeed = Number((baseSeed + UP_STEP).toFixed(3));
+  const upSeed = Number((BASE_SEED + UP_STEP).toFixed(3));
   const rows = [];
   const contrasts = [];
   const backed = [];
@@ -173,64 +184,62 @@ function sweepOf(cells, { stats, frame, gridRes }) {
     for (const run of runs) {
       if (Number(run.lengthCells) !== WALL_RUN_MIN_CELLS) continue;
       two += 1;
-      if (seedZ === baseSeed) {
-        baseTwo += 1;
-        const stays = (run.cells || []).every(([gx, gy]) => (zs.get(`${gx},${gy}`) ?? -Infinity) >= upSeed);
-        if (stays) survived += 1;
-        const contrast = flankContrastOf(run, zs);
-        if (contrast) contrasts.push(contrast.gap);
-        backed.push(gatedNeighbourCellsOf(run, zs, baseSeed));
-      }
+      if (seedZ !== BASE_SEED) continue;
+      baseTwo += 1;
+      const stays = (run.cells || []).every(([gx, gy]) => (zs.get(`${gx},${gy}`) ?? -Infinity) >= upSeed);
+      if (stays) survived += 1;
+      const contrast = flankContrastOf(run, zs);
+      if (contrast) contrasts.push(contrast.gap);
+      backed.push(gatedNeighbourCellsOf(run, zs, BASE_SEED));
     }
     rows.push({ seedZ, runs: runs.length, two, high: countHigh(zs, seedZ) });
   }
-  return { rows, base: { two: baseTwo, survived }, contrasts, backed, upSeed };
+  return { rows, base: { two: baseTwo, survived }, contrasts, backed };
 }
 
-function countHigh(zs, seedZ) {
-  let total = 0;
-  for (const value of zs.values()) if (value >= seedZ) total += 1;
-  return total;
+/** Kayıt → üretim zinciri (nokta → ızgara). İki ölçüm de bu yolu kullanır. */
+function gridOf(file, roles) {
+  const { source, points } = pointsOf(file, roles);
+  if (!points.length) return { error: "nokta yok" };
+  const plan = source === "points" ? planRecording({ points }) : null;
+  const grid = buildDataGrid({ points, frame: plan?.frame ?? null, gridRes: plan?.gridRes });
+  if (!grid.cells?.length || !(grid.gridRes > 0)) return { error: "ızgara boş" };
+  return grid;
 }
 
 function recordOf(file, roles) {
-  const { source, points } = pointsOf(file, roles);
-  if (!points.length) return { error: "nokta yok" };
-  const framePlan = source === "points" ? planRecording({ points }) : null;
-  const grid = buildDataGrid({ points, frame: framePlan?.frame ?? null, gridRes: framePlan?.gridRes });
-  const cells = grid.cells || [];
-  if (!cells.length || !(grid.gridRes > 0)) return { error: "ızgara boş" };
-  const stats = computeGridStats(cells);
-  const frame = grid.frame;
-  const gridRes = grid.gridRes;
+  const grid = gridOf(file, roles);
+  if (grid.error) return grid;
+  const stats = computeGridStats(grid.cells);
 
-  const real = sweepOf(cells, { stats, frame, gridRes });
-  const values = cells.map((cell) => Number(cell.magnetic ?? cell.nT) || 0);
+  const real = sweepOf(grid.cells, { stats, frame: grid.frame, gridRes: grid.gridRes });
+  const values = grid.cells.map((cell) => Number(cell.magnetic ?? cell.nT) || 0);
   const mixed = shuffled(values);
-  const controlCells = cells.map((cell, index) => ({ ...cell, magnetic: mixed[index], nT: mixed[index] }));
-  const control = sweepOf(controlCells, { stats: computeGridStats(controlCells), frame, gridRes });
+  const controlCells = grid.cells.map((cell, index) => ({ ...cell, magnetic: mixed[index], nT: mixed[index] }));
+  const control = sweepOf(controlCells, { stats: computeGridStats(controlCells), frame: grid.frame, gridRes: grid.gridRes });
 
-  return { name: path.basename(file), cells: cells.length, real, control };
+  return { cells: grid.cells.length, real, control };
 }
 
 /** Çapraz kontrol: süpürmenin temel tohumu üretim analizinin tohumuyla aynı mı? */
 function chainCheck(file, roles) {
-  const { source, points } = pointsOf(file, roles);
-  if (!points.length) return null;
-  const framePlan = source === "points" ? planRecording({ points }) : null;
-  const grid = buildDataGrid({ points, frame: framePlan?.frame ?? null, gridRes: framePlan?.gridRes });
-  const analysis = analyzeLiveCells({ cells: grid.cells, frame: grid.frame, gridRes: grid.gridRes, sensitivity: SENSITIVITY });
-  const production = Number(analysis?.parameters?.seedZ);
-  const mine = calculateSensitivityParameters(SENSITIVITY).seedZ;
-  const producRaw = (analysis?.assembly?.parts?.rawWalls || []).length;
+  const grid = gridOf(file, roles);
+  if (grid.error) return null;
+  const analysis = analyzeLiveCells({
+    cells: grid.cells,
+    frame: grid.frame,
+    gridRes: grid.gridRes,
+    sensitivity: SENSITIVITY,
+  });
+  const rawWalls = (analysis?.assembly?.parts?.rawWalls || []).length;
   const swept = extractWallParts({
     cells: grid.cells,
     gridRes: grid.gridRes,
     stats: computeGridStats(grid.cells),
-    seedZ: mine,
+    seedZ: BASE_SEED,
     frame: grid.frame,
   }).length;
-  return { production, mine, producRaw, swept };
+  return { production: Number(analysis?.parameters?.seedZ), mine: BASE_SEED, rawWalls, swept };
 }
 
 export function runWallSeedThresholdProbe({ limit = null } = {}) {
@@ -264,7 +273,6 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
     for (const side of ["real", "control"]) {
       for (const row of record[side].rows) {
         const slot = totals[indexOf.get(row.seedZ)];
-        if (!slot) continue;
         slot[side].runs += row.runs;
         slot[side].two += row.two;
         slot[side].high += row.high;
@@ -278,35 +286,38 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
     controlContrasts.push(...record.control.contrasts);
     realBacked.push(...record.real.backed);
     controlBacked.push(...record.control.backed);
-    const realBase = record.real.rows.find((row) => row.seedZ === 1.75);
-    const controlBase = record.control.rows.find((row) => row.seedZ === 1.75);
-    if (realBase && controlBase && shareOf(realBase.two, realBase.runs) > shareOf(controlBase.two, controlBase.runs)) {
-      realAhead += 1;
-    }
+    const realBase = record.real.rows[indexOf.get(BASE_SEED)];
+    const controlBase = record.control.rows[indexOf.get(BASE_SEED)];
+    if (shareOf(realBase.two, realBase.runs) > shareOf(controlBase.two, controlBase.runs)) realAhead += 1;
   }
 
   // Çapraz kontrol (ilk N kayıt): üretim tohumu ve ham koşu sayısı eşleşmeli.
-  const checkFiles = files.slice(0, Math.min(CHAIN_CHECK, files.length));
-  const chain = checkFiles.map((file) => {
-    try {
-      return chainCheck(file, roles);
-    } catch {
-      return null;
-    }
-  }).filter(Boolean);
+  const chain = files
+    .slice(0, Math.min(CHAIN_CHECK, files.length))
+    .map((file) => {
+      try {
+        return chainCheck(file, roles);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
   const seedMismatch = chain.filter((row) => Math.abs(row.production - row.mine) > 1e-3);
-  const rawMismatch = chain.filter((row) => row.producRaw !== row.swept);
+  const rawMismatch = chain.filter((row) => row.rawWalls !== row.swept);
 
-  const baseRow = totals[indexOf.get(1.75)];
-  const topRow = totals[indexOf.get(2.5)];
-  const lowRow = totals[indexOf.get(1)];
+  const baseRow = totals[indexOf.get(BASE_SEED)];
+  const topRow = totals[totals.length - 1];
+  const lowRow = totals[0];
   const realGap = median(realContrasts);
   const controlGap = median(controlContrasts);
+  const upSeed = sigmaText(BASE_SEED + UP_STEP);
+  const realIsolatedPct = pctText(realBacked.filter((value) => value === 0).length, realBacked.length);
+  const controlIsolatedPct = pctText(controlBacked.filter((value) => value === 0).length, controlBacked.length);
 
   const lines = [];
   lines.push("# Tohum eşiği ve 2 hücrelik duvar parçası");
   lines.push("");
-  lines.push(`Koşum: ${new Date().toISOString()} · zincir: kayıt → \`pointsOf\` → \`planRecording\` → \`buildDataGrid\` → \`extractWallParts\` (üretim koşu çıkarıcısı) · temel tohum \`calculateSensitivityParameters(${SENSITIVITY}).seedZ\` = **${nf(calculateSensitivityParameters(SENSITIVITY).seedZ, 2)}σ**`);
+  lines.push(`Koşum: ${new Date().toISOString()} · zincir: kayıt → \`pointsOf\` → \`planRecording\` → \`buildDataGrid\` → \`extractWallParts\` (üretim koşu çıkarıcısı) · temel tohum \`calculateSensitivityParameters(${SENSITIVITY}).seedZ\` = **${nf(BASE_SEED, 2)}σ**`);
   lines.push(`Örneklem: **${usable.length} kayıt** (atlanan ${skipped}).`);
   lines.push("");
   lines.push("| ölçüm | değer |");
@@ -314,7 +325,7 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
   lines.push(`| işlenen kayıt | **${usable.length}** |`);
   lines.push(`| toplam ızgara hücresi | ${cells} |`);
   lines.push("");
-  lines.push("'2 hücrelik parça' = üretim koşu çıkarıcısının (`WALL_RUN_MIN_CELLS = 2`) ürettiği, boyu tam 2 hücre olan ham koşu. Pay = 2 hücrelik koşu / tüm ham koşular.");
+  lines.push(`'2 hücrelik parça' = üretim koşu çıkarıcısının (\`WALL_RUN_MIN_CELLS = ${WALL_RUN_MIN_CELLS}\`) ürettiği, boyu tam 2 hücre olan ham koşu. Pay = 2 hücrelik koşu / tüm ham koşular.`);
   lines.push("");
   lines.push("## 1) Gerçek kayıtlar — eşik süpürmesi");
   lines.push("");
@@ -324,7 +335,7 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
     lines.push(`| ${row.seedZ.toFixed(2)} | ${row.real.high} | ${row.real.runs} | ${row.real.two} | ${pctText(row.real.two, row.real.runs)} |`);
   }
   lines.push("");
-  lines.push(`Tohum 1,0σ'dan 2,5σ'a çıkınca eşiği geçen hücre **${lowRow.real.high} → ${topRow.real.high}**, ham koşu **${lowRow.real.runs} → ${topRow.real.runs}** oluyor. 2 hücrelik pay 1,0σ'da **${pctText(lowRow.real.two, lowRow.real.runs)}**, temel tohumda (1,75σ) **${pctText(baseRow.real.two, baseRow.real.runs)}**, 2,5σ'ta **${pctText(topRow.real.two, topRow.real.runs)}**. En üst tohumda koşu sayısı çok küçük olduğu için o pay gürültülüdür; karşılaştırma temel tohum ile kontrol arasında yapılır.`);
+  lines.push(`Tohum ${sigmaText(lowRow.seedZ, 1)}σ'dan ${sigmaText(topRow.seedZ, 1)}σ'a çıkınca eşiği geçen hücre **${lowRow.real.high} → ${topRow.real.high}**, ham koşu **${lowRow.real.runs} → ${topRow.real.runs}** oluyor. 2 hücrelik pay ${sigmaText(lowRow.seedZ, 1)}σ'da **${pctText(lowRow.real.two, lowRow.real.runs)}**, temel tohumda (${sigmaText(baseRow.seedZ)}σ) **${pctText(baseRow.real.two, baseRow.real.runs)}**, ${sigmaText(topRow.seedZ, 1)}σ'ta **${pctText(topRow.real.two, topRow.real.runs)}**. En üst tohumda koşu sayısı çok küçük olduğu için o pay gürültülüdür; karşılaştırma temel tohum ile kontrol arasında yapılır.`);
   lines.push("");
   lines.push("## 2) Karıştırılmış kontrol — aynı değerler, karışık konum");
   lines.push("");
@@ -336,7 +347,7 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
     lines.push(`| ${row.seedZ.toFixed(2)} | ${row.control.high} | ${row.control.runs} | ${row.control.two} | ${pctText(row.control.two, row.control.runs)} |`);
   }
   lines.push("");
-  lines.push(`Kontrolün 2 hücrelik payı 1,0σ'da **${pctText(lowRow.control.two, lowRow.control.runs)}**, temel tohumda **${pctText(baseRow.control.two, baseRow.control.runs)}**, 2,5σ'ta **${pctText(topRow.control.two, topRow.control.runs)}**. Aynı sayıda hücre eşiği geçtiği hâlde kontrol DAHA AZ koşu üretiyor: komşuluk yok, eşiği geçen hücrelerin çoğu tek başına kalıyor. Kalan az sayıda koşu ise neredeyse hep 2 hücrelik.`);
+  lines.push(`Kontrolün 2 hücrelik payı ${sigmaText(lowRow.seedZ, 1)}σ'da **${pctText(lowRow.control.two, lowRow.control.runs)}**, temel tohumda **${pctText(baseRow.control.two, baseRow.control.runs)}**, ${sigmaText(topRow.seedZ, 1)}σ'ta **${pctText(topRow.control.two, topRow.control.runs)}**. Aynı sayıda hücre eşiği geçtiği hâlde kontrol DAHA AZ koşu üretiyor: komşuluk yok, eşiği geçen hücrelerin çoğu tek başına kalıyor. Kalan az sayıda koşu ise neredeyse hep 2 hücrelik.`);
   lines.push("");
   lines.push("## 3) Gerçek ile kontrol farkı");
   lines.push("");
@@ -355,7 +366,7 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
   lines.push("");
   lines.push("## 4) Üst tohumda kalma — bu ölçü AYIRMIYOR");
   lines.push("");
-  lines.push(`Temel tohumda (1,75σ) 2 hücrelik koşu olan her parçanın iki hücresi, **${(calculateSensitivityParameters(SENSITIVITY).seedZ + UP_STEP).toFixed(2)}σ** eşiğini de geçiyor mu? Geçiyorsa parça daha sıkı eşikte de ayakta kalır.`);
+  lines.push(`Temel tohumda (${sigmaText(baseRow.seedZ)}σ) 2 hücrelik koşu olan her parçanın iki hücresi, **${upSeed}σ** eşiğini de geçiyor mu? Geçiyorsa parça daha sıkı eşikte de ayakta kalır.`);
   lines.push("");
   lines.push("| ölçüm | gerçek | kontrol |");
   lines.push("|---|---:|---:|");
@@ -363,9 +374,9 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
   lines.push(`| üst tohumda kalan | **${survived}** | ${controlSurvived} |`);
   lines.push(`| kalma payı | **${pctText(survived, baseTwo)}** | ${pctText(controlSurvived, controlBaseTwo)} |`);
   lines.push("");
-  lines.push(`İki pay birbirine çok yakın (${pctText(survived, baseTwo)} ve ${pctText(controlSurvived, controlBaseTwo)}). Bu ölçü yalnız "iki hücre de eşiğin üstünde mi" diye bakar; bu, hücre değerinin kendisinden gelir, komşuluğundan gelmez. Karıştırılmış değerlerde de aynı koşul aynı sıklıkla sağlanır. Sonuç: **üst tohumda kalma ölçüsü gerçek ince duvarı eşik gürültüsünden ayırmaz.** Ayrım için komşuluk okunmalıdır (bölüm 5).`);
+  lines.push(`İki pay birbirine çok yakın (${pctText(survived, baseTwo)} ve ${pctText(controlSurvived, controlBaseTwo)}). Bu ölçü yalnız "iki hücre de eşiğin üstünde mi" diye bakar; bu, hücre değerinin kendisinden gelir, komşuluğundan gelmez. Karıştırılmış değerlerde de aynı koşul aynı sıklıkla sağlanır. Sonuç: **üst tohumda kalma ölçüsü gerçek ince duvarı eşik gürültüsünden ayırmaz.** Ayrım için komşuluk okunmalıdır (bölüm 5b).`);
   lines.push("");
-  lines.push("## 5) Yan karşıtlığı — ayırt edici ölçü");
+  lines.push("## 5) Yan karşıtlığı — bu ölçü de AYIRMADI (ters yön)");
   lines.push("");
   lines.push("Temel tohumda 2 hücrelik her koşu için: koşu hücrelerinin ortalama z'si eksi iki yanındaki (koşuya dik) hücrelerin ortalama z'si. Gerçek ince duvarda koşu yüksek, yanlar düşük olur; eşik gürültüsünde yanlar da rastgeledir ve karşıtlık 0'a yakın kalır. Bu bir eşik değil, sayıdır.");
   lines.push("");
@@ -378,15 +389,15 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
   lines.push(`| karşıtlığı ≥ 1σ olan | **${pctText(realContrasts.filter((gap) => gap >= 1).length, realContrasts.length)}** | ${pctText(controlContrasts.filter((gap) => gap >= 1).length, controlContrasts.length)} |`);
   lines.push("");
   const gapAhead = Number.isFinite(realGap) && Number.isFinite(controlGap) && realGap > controlGap;
-  if (gapAhead) {
-    lines.push(`Gerçek kayıtta 2 hücrelik koşuların yanlarına karşıtlığı kontrolden yüksek (medyan ${nf(realGap, 2)}σ'a karşı ${nf(controlGap, 2)}σ; ≥1σ oranı ${pctText(realContrasts.filter((gap) => gap >= 1).length, realContrasts.length)}'e karşı ${pctText(controlContrasts.filter((gap) => gap >= 1).length, controlContrasts.length)}). Yani 2 hücrelik parçalar rastgele dağılmış eşik gürültüsünden farklı: komşuluğunda daha yüksek manyetik şerit oluşturuyorlar. Bu, ${realGap > 0 ? "o parçaların çoğunun ince duvar adayı olduğunu destekler" : "yönü gösterir ama tek başına duvar hükmü vermez"}.`);
-  } else {
-    lines.push(`Gerçek kayıtta yan karşıtlığı kontrolden yüksek DEĞİL (medyan ${nf(realGap, 2)}σ'a karşı ${nf(controlGap, 2)}σ); ≥1σ oranı da düşük (${pctText(realContrasts.filter((gap) => gap >= 1).length, realContrasts.length)}). Yön ters: gerçekte 2 hücrelik koşunun YANLARI da yüksek.`);
-    lines.push("");
-    lines.push("Yan karşıtlığı, yanların eşiği GEÇİP geçmediğini söylemez; yalnız «yanlar yüksek mi» der. Eşiği geçen komşu sorusu bölüm 5b'de ölçülüyor (yığılma ölçümüyle çelişmesin diye).");
-    lines.push("");
-    lines.push("Karar: 2 hücrelik pay, eşik gürültüsünü gerçek ince duvardan ayıran bir gösterge DEĞİL. Bu parçalar üretimde zaten yığılma birleşmesiyle tek panele girer (`duvar-parca-yigilma.md`); panel kalınlığı `thicknessCells` olarak ölçülü kalır, 'ince duvar' iddiası yazılmaz.");
-  }
+  lines.push(
+    gapAhead
+      ? `Gerçek kayıttaki karşıtlık kontrolden yüksek (medyan ${nf(realGap, 2)}σ'a karşı ${nf(controlGap, 2)}σ). Bu yön duvar lehinedir, ama yanların eşiği geçip geçmediğini söylemez; eşik kararı bölüm 5b'de ölçülür.`
+      : `Gerçek kayıttaki karşıtlık kontrolden yüksek DEĞİL (medyan ${nf(realGap, 2)}σ'a karşı ${nf(controlGap, 2)}σ); ≥1σ oranı da düşük (${pctText(realContrasts.filter((gap) => gap >= 1).length, realContrasts.length)}). Yön ters: gerçekte 2 hücrelik koşunun YANLARI da yüksek.`,
+  );
+  lines.push("");
+  lines.push("Yan karşıtlığı yalnız «yanlar yüksek mi» der; eşiği geçen komşu sorusunu yanıtlamaz. Karar bölüm 5b'nin ölçüsüne dayanır.");
+  lines.push("");
+  lines.push("2 hücrelik parça, eşik gürültüsünü gerçek ince duvardan ayıran bir gösterge DEĞİL. Bu parçalar üretimde zaten yığılma birleşmesiyle tek panele girer (`duvar-parca-yigilma.md`); panel kalınlığı `thicknessCells` olarak ölçülü kalır, 'ince duvar' iddiası yazılmaz.");
   lines.push("");
   lines.push("## 5b) Eşiği geçen komşu var mı? (yığılma ölçümüyle çelişki kontrolü)");
   lines.push("");
@@ -398,16 +409,16 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
   lines.push("|---|---:|---:|");
   lines.push(`| 2 hücrelik koşu | ${realBacked.length} | ${controlBacked.length} |`);
   lines.push(`| eşiği geçen dik komşusu olan hücre | **${pctText(realBacked.reduce((total, value) => total + value, 0), realBacked.length * 2)}** | ${pctText(controlBacked.reduce((total, value) => total + value, 0), controlBacked.length * 2)} |`);
-  lines.push(`| yalıtılmış koşu (iki hücrenin de eşik üstü komşusu yok) | **${pctText(realBacked.filter((value) => value === 0).length, realBacked.length)}** | ${pctText(controlBacked.filter((value) => value === 0).length, controlBacked.length)} |`);
+  lines.push(`| yalıtılmış koşu (iki hücrenin de eşik üstü komşusu yok) | **${realIsolatedPct}** | ${controlIsolatedPct} |`);
   lines.push(`| iki hücresi de komşulu koşu | **${pctText(realBacked.filter((value) => value === 2).length, realBacked.length)}** | ${pctText(controlBacked.filter((value) => value === 2).length, controlBacked.length)} |`);
   lines.push("");
   const realIsolated = shareOf(realBacked.filter((value) => value === 0).length, realBacked.length);
   const controlIsolated = shareOf(controlBacked.filter((value) => value === 0).length, controlBacked.length);
-  if (Number.isFinite(realIsolated) && Number.isFinite(controlIsolated) && realIsolated < controlIsolated) {
-    lines.push(`Gerçek kayıtta 2 hücrelik koşuların **${pctText(realBacked.filter((value) => value === 0).length, realBacked.length)}**'i yalıtılmış; kontrolde **${pctText(controlBacked.filter((value) => value === 0).length, controlBacked.length)}**. Yani gerçekte bu koşular çoğunlukla eşiği geçen başka hücrelere DEĞİYOR, kontrolde ise tek başlarına duruyor. Bu, 2 hücrelik koşuların yalıtılmış ince duvar değil, daha geniş yüksek alanın KESİTİ olduğunu söyler; duvar-parca-yigilma.md dosyasının 'panellerin çoğu 1 hücre kalınlıkta' sonucuyla çelişmez: komşu hücre eşiği geçse bile ayrı bir KOŞU olmayabilir (tek hücre WALL_RUN_MIN_CELLS altında kalır), yani panel kalınlığı artmaz.`);
-  } else {
-    lines.push(`Gerçek ve kontrolün yalıtılmışlık payı ayrışmıyor (${pctText(realBacked.filter((value) => value === 0).length, realBacked.length)} ve ${pctText(controlBacked.filter((value) => value === 0).length, controlBacked.length)}). Bu örneklemde 2 hücrelik koşuların komşuluğu kontrolden farklı DEĞİL.`);
-  }
+  lines.push(
+    Number.isFinite(realIsolated) && Number.isFinite(controlIsolated) && realIsolated < controlIsolated
+      ? `Gerçek kayıtta 2 hücrelik koşuların **${realIsolatedPct}**'i yalıtılmış; kontrolde **${controlIsolatedPct}**. Yani gerçekte bu koşular çoğunlukla eşiği geçen başka hücrelere DEĞİYOR, kontrolde ise tek başlarına duruyor. Bu, 2 hücrelik koşuların yalıtılmış ince duvar değil, daha geniş yüksek alanın KESİTİ olduğunu söyler; duvar-parca-yigilma.md dosyasının 'panellerin çoğu 1 hücre kalınlıkta' sonucuyla çelişmez: komşu hücre eşiği geçse bile ayrı bir KOŞU olmayabilir (tek hücre WALL_RUN_MIN_CELLS altında kalır), yani panel kalınlığı artmaz.`
+      : `Gerçek ve kontrolün yalıtılmışlık payı ayrışmıyor (${realIsolatedPct} ve ${controlIsolatedPct}). Bu örneklemde 2 hücrelik koşuların komşuluğu kontrolden farklı DEĞİL.`,
+  );
   lines.push("");
   lines.push("## 6) Zincir kontrolü");
   lines.push("");
@@ -425,10 +436,9 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
   lines.push("Tekrar: `VOTEX_WALL_SEED_AUDIT=1 npx vitest run scripts/wallSeedThresholdProbe.test.js` · `VOTEX_BUILDING_ASSEMBLY_ROWS` ile kayıt sayısı sınırlanır.");
   lines.push("");
 
-  const text = lines.join("\n");
   try {
     fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
-    fs.writeFileSync(OUT_PATH, `${text}\n`, "utf-8");
+    writeSectionsReport({ reportPath: OUT_PATH, jsonPath: String(OUT_PATH).replace(/\.md$/, ".json"), lines: lines });
   } catch {
     // rapor yazılamazsa ölçüm yine döner
   }
@@ -445,9 +455,14 @@ export function runWallSeedThresholdProbe({ limit = null } = {}) {
     seedMismatch: seedMismatch.length,
     rawMismatch: rawMismatch.length,
     realShareBase: shareOf(baseRow.real.two, baseRow.real.runs),
-    controlShareBase: shareOf(baseRow.control.two, baseRow.control.runs),
-    realShareTop: shareOf(topRow.real.two, topRow.real.runs),
-    realGap,
-    controlGap,
   };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-bina/tohum-esigi-parca.md",
+];

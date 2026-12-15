@@ -90,4 +90,45 @@ describe("resolveArtifactLane — setup hattı ↔ kanal hattı", () => {
   it("yayın akışı arşiv temizliğini OTOMATİK koşmaz (karantinayı yeniden doğurmaz)", () => {
     expect(RELEASE_SRC).not.toContain("Arşiv temizliği (kırık Artemis paketlerini çek");
   });
+
+  it("kanal yayını MOTORU taşır: derleme adımı + --vpe/--vpe-version", () => {
+    // 0.4.796: kanalda VotexProb.exe yoktu, manifest `files.vpe` diyordu ve
+    // yayın adımı `--vpe` almıyordu → sahada sürümsüz `200 OK` yazan eski motor
+    // kaldı, HUD çipi toleransa bağlı kaldı. İkisi birlikte kilitlenir.
+    expect(RELEASE_SRC).toContain("cargo build --release --manifest-path votex-prob/Cargo.toml");
+    expect(RELEASE_SRC).toContain("--vpe ${VPE_REL} --vpe-version ${engineVersion}");
+    expect(RELEASE_SRC).toContain("VPE motoru yok (");
+    expect(RELEASE_SRC).toContain('"target/release/votex-elic.exe", VPE_REL');
+  });
+});
+
+describe("release.mjs — sıkı hook kapısı SIRA kilidi (yayın/sürüm yazımından önce)", () => {
+  it("kapı, ilk sürüm dosyası yazımından ÖNCE koşar", () => {
+    const gate = RELEASE_SRC.indexOf("if (!runHookGate({ dryRun })) process.exit(1);");
+    const firstVersionWrite = RELEASE_SRC.indexOf('edit("package.json"');
+    expect(gate).toBeGreaterThan(-1);
+    expect(firstVersionWrite).toBeGreaterThan(-1);
+    expect(gate).toBeLessThan(firstVersionWrite);
+  });
+
+  it("kapı, --publish-only yayınından ÖNCE koşar", () => {
+    const gate = RELEASE_SRC.indexOf("if (!runHookGate({})) process.exit(1);");
+    const publish = RELEASE_SRC.indexOf("publishChannelStep({ plan, version: pkgNow.version })");
+    expect(gate).toBeGreaterThan(-1);
+    expect(publish).toBeGreaterThan(-1);
+    expect(gate).toBeLessThan(publish);
+  });
+
+  it("--skip-tests yalnız vitest bloğunu atlar; zorunlu kapı blok DIŞINDA", () => {
+    const skipStart = RELEASE_SRC.indexOf("if (!skipTests) {");
+    const skipEnd = RELEASE_SRC.indexOf("// 3b.", skipStart);
+    expect(skipStart).toBeGreaterThan(-1);
+    expect(skipEnd).toBeGreaterThan(skipStart);
+    expect(RELEASE_SRC.slice(skipStart, skipEnd)).not.toContain("runHookGate");
+  });
+
+  it("kapıyı atlayan bir bayrak YOK", () => {
+    expect(RELEASE_SRC).not.toContain("skip-hook");
+    expect(RELEASE_SRC).not.toContain("skipHookGate");
+  });
 });

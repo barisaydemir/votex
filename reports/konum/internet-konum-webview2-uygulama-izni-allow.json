@@ -1,0 +1,33 @@
+{
+  "at": "2026-12-02T14:35:14.374Z",
+  "url": "http://localhost:1420/",
+  "runtime": {
+    "browser": "Edg/158.0.4370.45",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "mode": "launched"
+  },
+  "origin": "http://localhost:1420",
+  "mode": "allow",
+  "permission": {
+    "before": "prompt",
+    "after": "granted"
+  },
+  "settled": {
+    "kind": "position",
+    "ms": 6067,
+    "timestamp": 1796222114199
+  },
+  "prompt": {
+    "visibleBefore": false,
+    "visibleDuring": true,
+    "visibleAfter": false,
+    "text": "VOTEX konum izni istiyor"
+  },
+  "pendingMs": null,
+  "behavior": {
+    "measured": true,
+    "verdict": "uygulama isteminde 'İzin ver' → konum döndü, izin granted"
+  },
+  "verdict": "uygulama isteminde 'İzin ver' → konum döndü, izin granted",
+  "workDir": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-appperm-nGVLKA"
+}

@@ -39,6 +39,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -336,12 +337,14 @@ function main() {
   const dir = join(ROOT, CALIBRATION_DIR);
   mkdirSync(dir, { recursive: true });
   const md = reportMarkdown({ verdict, roots: scanRoots, generatedAt });
-  writeFileSync(join(dir, "latest.md"), md, "utf-8");
-  writeFileSync(
-    join(dir, "latest.json"),
-    `${JSON.stringify({ generatedAt, roots: scanRoots, perRoot, verdict, samples }, null, 2)}\n`,
-    "utf-8",
-  );
+  // Ölçüm alanları bölüm JSON'una yazılır; ham JSON üzerine yazım KALDIRILDI
+  // (bölüm yapısını siliyordu — ölçüldü 2026-12-13).
+  writeSectionsReport({
+    reportPath: join(dir, "latest.md"),
+    jsonPath: String(join(dir, "latest.md")).replace(/\.md$/, ".json"),
+    measurement: { generatedAt, roots: scanRoots, perRoot, verdict, samples },
+    lines: String(md).split("\n"),
+  });
 
   console.log("📊 Metal yayılım kalibrasyonu");
   console.log(`   vakalar: ${perRoot.map((p) => `${p.cases}`).join(" + ")} · metal kaydı: ${verdict.samples}`);
@@ -360,3 +363,12 @@ function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main();
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/metal-calibration/latest.md",
+];

@@ -2055,13 +2055,27 @@ import("./viewer/gpsTransform.js").then((gpsMod) => {
   function updateGpsStatus() {
     const s = gpsMod.getGpsState();
     if (s.active) {
-      statusEl.innerHTML = `✅ Referans aktif: <b>${s.gpsRef.lat.toFixed(6)}°N, ${s.gpsRef.lon.toFixed(6)}°E</b>`;
+      const coords = `<b>${s.gpsRef.lat.toFixed(6)}°N, ${s.gpsRef.lon.toFixed(6)}°E</b>`;
+      statusEl.innerHTML = `✅ Referans aktif: ${coords}`;
       statusEl.style.color = "#3edc8c";
+      // KÖKEN (kaynak + yaş + belirsizlik) TEK kaynaktan yazılır; modül
+      // yüklenemezse "kaynak yazılmadı" denir — kaynak UYDURULMAZ.
+      import("./konum/internetLocation.js")
+        .then((m) => {
+          statusEl.innerHTML = `✅ Referans aktif: ${coords} · ${m.gpsReferenceText(s.reference)}`;
+        })
+        .catch(() => {
+          statusEl.innerHTML = `✅ Referans aktif: ${coords} · kaynak yazılmadı`;
+        });
     } else {
       statusEl.innerHTML = "⚠ GPS referansı ayarlanmadı";
       statusEl.style.color = "#e85858";
     }
   }
+
+  // Referans başka yüzeyden de değişebilir (SİSTEM → Konum (internet) →
+  // "GPS referansına aktar"); tek olayla bu panel tazelenir.
+  window.addEventListener(gpsMod.GPS_REFERENCE_EVENT, updateGpsStatus);
 
   if (btnSet) {
     btnSet.addEventListener("click", () => {
@@ -2074,7 +2088,12 @@ import("./viewer/gpsTransform.js").then((gpsMod) => {
       }
       const localX = parseFloat(localXInput?.value) || 0;
       const localZ = parseFloat(localZInput?.value) || 0;
-      gpsMod.setGpsReference({ lat, lon }, { x: localX, z: localZ });
+      // Bu panel OPERATÖR girdisidir: köken "operatör girdisi — doğrulanmadı".
+      gpsMod.setGpsReference(
+        { lat, lon },
+        { x: localX, z: localZ },
+        { source: "manual", at: Date.now() },
+      );
       window.__gpsMod = gpsMod;
       updateGpsStatus();
       // Sonuç göster
@@ -2098,6 +2117,13 @@ import("./viewer/gpsTransform.js").then((gpsMod) => {
     });
   }
 }).catch(() => {});
+
+// ── Konum (internet): bilgisayarın konumu + yön (SİSTEM → NET) ──
+// Kaynak yalnız masaüstünde yüklenir; panel açılışta ağ isteği YAPMAZ.
+// `desktop` bayrağı: masaüstü WebView tarayıcı konumu iznini isteyemez — panel
+// not/satırı bunu söyler (tarayıcı görünümünde varsayılan `false`).
+desktopModule(() => import("./konum/internetLocationPanel.js"))
+  .then((m) => m?.bindInternetLocationPanel({ desktop: isTauriRuntime() }));
 
 // Tree section animasyonlu açılış/kapanış
 initTreeAnimations();

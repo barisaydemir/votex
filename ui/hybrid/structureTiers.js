@@ -14,6 +14,8 @@
 
 // TÜNEL KAPISI: karşılıklı duvar + derinlik ölçümü (`ui/hybrid/tunnelWalls.js`).
 import { opposingWalls, surfaceDepthReference, tunnelDepthGate } from "./tunnelWalls.js";
+// DİKEY YAPI KAPISI: ağız halkası + derinlik (`ui/hybrid/shaftGate.js`).
+import { ringCoverage, shaftGate } from "./shaftGate.js";
 
 const CONF_FLOOR = 0.05;
 const CONF_CEIL = 0.99;
@@ -309,6 +311,7 @@ export function gridMoranI(cells = [], gridRes = 64) {
 import { SHAPE_BANDS, classifyObjectShape } from "./objectShape.js";
 import { metalSignature } from "./metalSignature.js";
 import { SYMMETRY_AXIS_MIN, buildCellIndex, clusterSymmetry } from "./clusterSymmetry.js";
+import { applyVerticalPeers } from "./verticalColumn.js";
 
 /**
  * Simetrik düşük → ODA, tek eksende asimetrik düşük → TÜNEL, iki eksende
@@ -420,6 +423,10 @@ function tunnelGatePasses(cluster) {
 
 export function classifyCluster(cluster) {
   if (cluster.sign > 0) return "metal";
+  // DİKEY YAPI (kuyu): dar ağız + dört yanı kapalı halka (derinlik kapı değil,
+  // gerekçe `shaftGate`). Kanıt yoksa bu dal çalışmaz; küme eskisi gibi
+  // boşluk/iz olur.
+  if (cluster?.shaft?.ok === true) return "shaft";
   if (cluster.aspect >= 2.5 && cluster.area >= 5) {
     // Uzun + ince düşük bölge tek başına tünel DEĞİL: duvar çifti + derinlik.
     return tunnelGatePasses(cluster) ? "tunnel" : "void";
@@ -614,19 +621,6 @@ export function buildStructureDetections({
       gridRes,
     });
   };
-  const cohesionByCluster = new Map();
-  const claims = clusters.filter((cl) => {
-    if (cl.sign > 0) return true;
-    const spanXm = (cl.maxX - cl.minX) * spanW;
-    const spanYm = (cl.maxY - cl.minY) * spanL;
-    return Math.max(spanXm, spanYm) >= VOID_MIN_SPAN_M && cl.area >= VOID_MIN_CELLS;
-  }).filter((cl) => {
-    // MEKÂNSAL TUTARLILIK KAPISI (gerekçe/eşik: `MIN_CLUSTER_COHESION`).
-    // Ölçülemediyse (komşu yok) iddia ÜRETİLMEZ — kapı kanıt ister.
-    const cohesion = cohesionFor(cl);
-    cohesionByCluster.set(cl, cohesion);
-    return Number.isFinite(cohesion) && cohesion >= MIN_CLUSTER_COHESION;
-  });
   // TUR DERİNLİK DAĞILIMI (veriden): tünel derinlik kapısı MUTLAK metre eşiği
   // kullanmaz. Referans, turun TÜM derinlik ızgarasının medyanıdır — aday
   // listesinden değil, ölçülen yüzeyden gelir. Böylece turun tek düşük adayı
@@ -639,6 +633,49 @@ export function buildStructureDetections({
     return { depth: known ? depthCell.depth : 5, depthKnown: known };
   };
   const referenceDepthM = surfaceDepthReference(depthResult?.depthGrid);
+  // DİKEY YAPI KANITI (kuyu) — küme başına BİR kez, komşuluk kapısından ÖNCE.
+  const shaftByCluster = new Map();
+  const shaftOf = (cl) => {
+    if (cl.sign >= 0) return null;
+    const spanXm = (cl.maxX - cl.minX) * spanW;
+    const spanYm = (cl.maxY - cl.minY) * spanL;
+    const { depth, depthKnown } = depthOf(cl);
+    const gate = shaftGate({
+      footprint: {
+        widthM: spanXm + spanW / Math.max(1, gridRes),
+        lengthM: spanYm + spanL / Math.max(1, gridRes),
+      },
+      ring: ringCoverage({ cells: fusionGrid, cluster: cl, gridRes, stats, seedZ }),
+      depth,
+      depthKnown,
+      referenceDepthM,
+    });
+    shaftByCluster.set(cl, gate);
+    return gate;
+  };
+  const cohesionByCluster = new Map();
+  const claims = clusters.filter((cl) => {
+    if (cl.sign > 0) return true;
+    const spanXm = (cl.maxX - cl.minX) * spanW;
+    const spanYm = (cl.maxY - cl.minY) * spanL;
+    return Math.max(spanXm, spanYm) >= VOID_MIN_SPAN_M && cl.area >= VOID_MIN_CELLS;
+  }).filter((cl) => {
+    // DİKEY YAPI MUAFİYETİ: ağız halkası kanıtı geçen kompakt düşük
+    // küme komşuluk kapısına TAKILMAZ. Kuyu ağzının çevresi ZORUNLU olarak
+    // yüksektir; komşuluk ölçüsü (üye z × komşu z) bu biçimde negatife düşer.
+    // Ölçüldü: yapay kuyu fikstüründe sınıf 0/12 çıkıyordu, çünkü küme bu
+    // kapıda eleniyordu. Sınıfın gürültü sınavı karıştırılmış kontroldür
+    // (`reports/canli-bina/dikey-yapi.md`).
+    if (shaftOf(cl)?.ok === true) {
+      cohesionByCluster.set(cl, cohesionFor(cl));
+      return true;
+    }
+    // MEKÂNSAL TUTARLILIK KAPISI (gerekçe/eşik: `MIN_CLUSTER_COHESION`).
+    // Ölçülemediyse (komşu yok) iddia ÜRETİLMEZ — kapı kanıt ister.
+    const cohesion = cohesionFor(cl);
+    cohesionByCluster.set(cl, cohesion);
+    return Number.isFinite(cohesion) && cohesion >= MIN_CLUSTER_COHESION;
+  });
   // İZ İÇ DERİNLİĞİ: izin KENDİ hücrelerindeki derinliklerin ARALIĞI.
   // Neden: sinyal taban çizgisinin altındaki hücrede model taban değerini
   // basıyor (7 × hücre boyu × yayılım) — tek sayı obje ölçüsü değil. İz için
@@ -666,7 +703,7 @@ export function buildStructureDetections({
     }
     return interiorDepthBand(depths);
   };
-  return claims.map((cl) => {
+  const detections = claims.map((cl) => {
     const cohesion = cohesionByCluster.get(cl) ?? null;
     // Sınıflandırmanın okuduğu uzama ORANI metrik olmalı: en/boy farklıysa
     // normalize yayılım oranı yanıltır (kare çerçevede ikisi aynıdır).
@@ -682,13 +719,12 @@ export function buildStructureDetections({
     const cellStepL = spanL / Math.max(1, gridRes);
     const widthM = spanXm + cellStepM;
     const lengthM = spanYm + cellStepL;
-    // Simetri/birim ölçüsü YALNIZ düşük kümelerde gerekir (metal sınıfı
-    // yayılımdan okunur); pahalı ızgara indeksi boşuna kurulmaz.
+    // Simetri ÖLÇÜSÜ TÜM kümelere koşar: düşük bölgede oda/tünel ayrımı,
+    // metal bölgede BİNA gövdesi kararı bu ölçüye bağlanır (2026-12-12).
+    // Izgara indeksi ilk kümede bir kez kurulur.
     let symmetry = null;
-    if (cl.sign < 0) {
-      if (!cellIndex) cellIndex = buildCellIndex(fusionGrid);
-      symmetry = clusterSymmetry({ cluster: cl, gridIndex: cellIndex, stats, region: true });
-    }
+    if (!cellIndex) cellIndex = buildCellIndex(fusionGrid);
+    symmetry = clusterSymmetry({ cluster: cl, gridIndex: cellIndex, stats, region: true });
     // DERİNLİK (sınıftan ÖNCE): tünel kapısı derinliği okur, bu yüzden ölçüm
     // sınıflandırmadan önce yapılır — aynı hücre, ikinci bir derinlik yolu yok.
     const { depth, depthKnown } = depthOf(cl);
@@ -703,7 +739,12 @@ export function buildStructureDetections({
     const depthGate = tunnelCandidate
       ? tunnelDepthGate({ depth, depthKnown, referenceDepthM })
       : null;
+    // DİKEY YAPI KANITI (kuyu): komşuluk kapısından ÖNCE ölçüldü (aynı küme,
+    // ikinci bir ölçüm yolu yok). Kanıt yoksa `ok:false` — tip üretilmez.
+    const shaft = shaftByCluster.get(cl) ?? null;
     const clusterType = classifyCluster({
+      // DİKEY YAPI: dar ağız + kapalı halka (kanıt yoksa alan yok).
+      shaft,
       ...cl,
       aspect,
       // ODA/BOŞLUK kanıtı: kümenin KAPLADIĞI AÇIKLIK (m). Gösterilen ayak izi
@@ -731,7 +772,9 @@ export function buildStructureDetections({
       : (clusterType === "tunnel"
         && wallPair?.ok === true
         && Number.isFinite(wallCoverage)
-        && wallCoverage >= WALL_MIN_COVERAGE);
+        && wallCoverage >= WALL_MIN_COVERAGE)
+        // DİKEY YAPI: kanıt kapısı geçtiyse (ağız bandı + halka + derinlik).
+        || (clusterType === "shaft" && shaft?.ok === true);
     const type = structureVerified ? clusterType : "trace";
     // İZ İÇ DERİNLİĞİ: yalnız GÖSTERİM/ölçü alanı. `depth` (tepe hücresi) ve
     // yerleşim DEĞİŞMEZ — sinyal→derinlik davranışı ve kapılar aynı kalır.
@@ -739,7 +782,9 @@ export function buildStructureDetections({
     // DEĞER KURALI: güç/güven ÖLÇÜLEN manyetik sınıfa aittir. BOŞLUK/İZ değer
     // üretmez — sınıfı genlikten değil ölçülen biçimden gelir (açıklık +
     // simetri). Satıra "%… güven · güçlü" yazılırsa operatör onu ölçüm sanır.
-    const valueMeasured = type === "metal" || (structureVerified && type !== "void");
+    // DİKEY YAPI da değer ÜRETMEZ: kanıtı genlik değil ağız halkası + derinlik.
+    const valueMeasured = type === "metal"
+      || (structureVerified && type !== "void" && type !== "shaft");
     const strength = valueMeasured ? Math.min(1, cl.peakZ / 4) : null;
     const confidence = valueMeasured
       ? Math.max(CONF_FLOOR, Math.min(CONF_CEIL, 0.55 * strength + 0.45 * cl.dataConf))
@@ -761,7 +806,18 @@ export function buildStructureDetections({
       const halo = haloCellsForCluster({ cluster: cl, fusionGrid, stats, seedZ, gridRes });
       metal = metalSignature({ peakZ: cl.peakZ, coreCells: cl.area, haloCells: halo });
     }
-    const shape = classifyObjectShape({ type, widthM, lengthM, region });
+    // DİKEY METAL: ölçülen derinlik biçim kararına girer (metal + kompakt iz +
+    // `depthKnown` → `column`). Derinlik yoksa metal kutusu kalır.
+    const shape = classifyObjectShape({
+      type, widthM, lengthM, region,
+      depthM: depthKnown ? depth : null,
+      depthKnown,
+      // BİNA: ölçülen simetri burada GEÇİRİLİR; güvenilir değilse biçim
+      // "çizim kararı" olarak işaretlenir (`objectShape.shapeEvidence`).
+      symmetric: symmetry?.reliable === true && Number(symmetry?.symmetryMin) >= SYMMETRY_AXIS_MIN,
+      symmetryMin: Number.isFinite(Number(symmetry?.symmetryMin)) ? Number(symmetry.symmetryMin) : null,
+      symmetryReliable: symmetry?.reliable === true,
+    });
 
     const det = {
       type,
@@ -778,6 +834,13 @@ export function buildStructureDetections({
       shape: shape.shape,
       shapeWhy: shape.why,
       shapeInBand: shape.inBand,
+      // BİNA biçiminin kanıtı: "symmetry" (ölçüldü) · "drawing" (çizim kararı)
+      // · null (bina değil). Satır/rapor bu alanı okur, ikinci kural yazmaz.
+      shapeEvidence: shape.shapeEvidence ?? null,
+      // DİKEY GÖVDE bayrağı: sahne gövdeyi yüzeyden derinliğe çizer, satır
+      // "dikey metal" sayılır (`objectSummary`). Kanıt: metal + kompakt iz +
+      // ölçülen derinlik — yeni eşik yok.
+      vertical: shape.vertical === true,
       // Ölçülen biçim simetrisi (en asimetrik eksen). Sınıf kararı buna
       // dayanır; satır/kart sayıyı ve gerekçeyi buradan basar.
       symmetry: symmetry?.symmetryMin ?? null,
@@ -799,6 +862,8 @@ export function buildStructureDetections({
       interiorDepth,
       // TÜNEL KAPISI ölçüsü (kanıt kadar iddia): duvar çifti + derinlik.
       wallPair,
+      // DİKEY YAPI KAPISI ölçüsü: ağız halkası + ölçü bandı (derinlik bilgi).
+      shaft,
       tunnelWhy: tunnelCandidate
         ? [wallPair?.why, depthGate?.why].filter(Boolean).join(" · ")
         : null,
@@ -850,6 +915,9 @@ export function buildStructureDetections({
 
     return det;
   });
+  // DİKEY METAL KAPISI: aynı derinlikte kompakt metal komşu YOKSA dikey iddia
+  // düşer (tespit silinmez). Ölçüm/gerekçe `verticalColumn.js`te.
+  return applyVerticalPeers(detections);
 }
 
 /**

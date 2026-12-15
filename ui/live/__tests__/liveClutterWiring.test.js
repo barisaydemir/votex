@@ -33,6 +33,23 @@ describe("kayıt kartları katlanır — varsayılan KAPALI", () => {
     });
   }
 
+  it("kayıt BAŞLAT/DURDUR katlamanın DIŞINDA — kapalıyken de basılır", () => {
+    // Ölçülen kusur (0.4.833): düğme kapalı katlamanın içindeydi; kutusu
+    // duruyordu ama boyanmıyordu, gerçek tıklama alttaki tarama kartına
+    // gidiyordu. Kural: iki düğme katlamanın DIŞINDA, her zaman görünür.
+    const start = html.indexOf('id="live-record-fold"');
+    const end = html.indexOf("</details>", start);
+    const foldBlock = html.slice(start, end);
+    expect(foldBlock).not.toContain('id="btn-live-record-start"');
+    expect(foldBlock).not.toContain('id="btn-live-record-stop"');
+    const controls = html.indexOf('id="live-record-controls"');
+    expect(controls).toBeGreaterThan(-1);
+    expect(controls).toBeLessThan(start);
+    const row = html.slice(controls, html.indexOf("</div>", controls));
+    expect(row).toContain('id="btn-live-record-start"');
+    expect(row).toContain('id="btn-live-record-stop"');
+  });
+
   it("kimlik testi de kapalı kalır (önceki kural bozulmadı)", () => {
     const start = html.indexOf('id="live-identity-fold"');
     expect(html.slice(start - 120, start)).not.toContain(" open");

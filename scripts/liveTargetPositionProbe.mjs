@@ -38,6 +38,7 @@ import {
 } from "./liveAutoAnalyzeCadenceProbe.mjs";
 import { measureTracking, TRACK_INTERVAL_MS } from "./liveTrackProbe.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -284,7 +285,16 @@ export function runPositionProbe({ limit: limitArg = null, dir: dirArg = null, s
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "konum-tahmini.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath: reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines: lines });
   console.log(`\nrapor: ${reportPath}`);
   return { files: files.length, seconds: span, records, totalFrames, totalEstimated, totalMissing, totalEstimates, reportPath };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/konum-tahmini.md",
+];

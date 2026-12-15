@@ -68,7 +68,7 @@ describe("detectionBodyColor — kutupluluk kuralı", () => {
 });
 
 describe("motor kutupluluğu taşır (üretim yolu)", () => {
-  it("düşük bölge sign −1, tepe sign +1 — renk aynı yerden okunur", () => {
+  it("düşük bölge sign −1 ama YAPI DEĞİL → gri; tepe sign +1 → kutup rengi", () => {
     const dets = buildStructureDetections({
       fusionGrid: grid(),
       frameWidthM: 12,
@@ -78,10 +78,13 @@ describe("motor kutupluluğu taşır (üretim yolu)", () => {
     });
     const negative = dets.filter((d) => d.sign < 0);
     const positive = dets.filter((d) => d.sign > 0);
-    // İki yol da doğdu: düşük bölge (mavi) + tepe (kırmızı).
+    // İki yol da doğdu: düşük bölge (manyetik iz) + tepe (metal).
     expect(negative.length).toBeGreaterThan(0);
     expect(positive.length).toBeGreaterThan(0);
-    expect(negative.every((d) => detectionBodyColor(d) === ANOMALY_SIGN_COLORS.negative)).toBe(true);
+    // 0.4.862: düşük alan yapı olarak doğrulanmıyor → kutup rengi değil, GRİ
+    // "manyetik iz" rengi. Yüksek tepede (metal) kutup rengi korunur.
+    expect(negative.every((d) => d.type === "trace")).toBe(true);
+    expect(negative.every((d) => detectionBodyColor(d) === STRUCTURE_COLORS.trace)).toBe(true);
     expect(positive.every((d) => detectionBodyColor(d) === ANOMALY_SIGN_COLORS.positive)).toBe(true);
     // Kutupluluk ÖLÇÜLMÜŞ bir alan: hepsinde sonlu bir işaret var.
     expect(dets.every((d) => Number.isFinite(d.sign))).toBe(true);

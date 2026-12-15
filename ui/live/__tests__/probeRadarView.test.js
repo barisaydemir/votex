@@ -17,6 +17,7 @@ import {
   probeBeamDepthM,
   setProbeBeamDepth,
   gravitySceneVector,
+  rotateSceneAzimuth,
 } from "../probeRadarView.js";
 
 describe("probeRadarView", () => {
@@ -93,6 +94,42 @@ describe("probeRadarView", () => {
     expect(probe.quaternion.equals(new THREE.Quaternion())).toBe(true);
   });
 
+  it("ba (yaw) ölçüldüyse prob gövdesi o yöne döner — animasyon ile yön oku aynı azimutta", () => {
+    const headDirection = (probe) => {
+      probe.updateMatrixWorld(true);
+      const head = probe.getObjectByName("probeHead");
+      const headPos = head.getWorldPosition(new THREE.Vector3());
+      const base = probe.getWorldPosition(new THREE.Vector3());
+      return headPos.sub(base).normalize();
+    };
+
+    // Ba yokken eğim cihaz çerçevesinde kalır (eski davranış korunur).
+    const probe = createVirtualProbeGroup();
+    updateVirtualProbe(probe, { gravity: [1040, 0, 0] });
+    expect(headDirection(probe).x).toBeCloseTo(1, 5);
+
+    // Cihaz 90° dönmüşse aynı eğim haritada +z'ye bakar: model ile ok
+    // (0° = +x · 90° = +z) AYNI azimuttadır — operatörün bildirdiği sapma buydu.
+    updateVirtualProbe(probe, { gravity: [1040, 0, 0], headingDeg: 90 });
+    expect(headDirection(probe).z).toBeCloseTo(1, 5);
+    expect(probe.userData.stance.direction).toEqual([0, 0, 1]);
+
+    // 180°: ters yön. Düşey eğim yaw'dan etkilenmez.
+    updateVirtualProbe(probe, { gravity: [1040, 0, 0], headingDeg: 180 });
+    expect(headDirection(probe).x).toBeCloseTo(-1, 5);
+    updateVirtualProbe(probe, { gravity: [0, 0, 1040], headingDeg: 37 });
+    const down = headDirection(probe);
+    expect(down.x).toBeCloseTo(0, 6);
+    expect(down.y).toBeCloseTo(-1, 5);
+    expect(down.z).toBeCloseTo(0, 6);
+
+    // Dönüş yardımcısı: harita dili, Y değişmez, ölçüm yoksa AYNEN döner.
+    expect(gravitySceneVector([1040, 0, 0], 90)).toEqual([0, 0, 1]);
+    expect(gravitySceneVector([0, 1040, 0], 90)).toEqual([-1, 0, 0]);
+    expect(rotateSceneAzimuth([1, 2, 0], null)).toEqual([1, 2, 0]);
+    expect(rotateSceneAzimuth([1, 2, 0], Number.NaN)).toEqual([1, 2, 0]);
+  });
+
   it("createRadarDiskGroup zemin diskini ve halkalarını kurar", () => {
     const radar = createRadarDiskGroup({ radiusM: 4 });
     expect(radar).toBeInstanceOf(THREE.Group);
@@ -114,6 +151,50 @@ describe("probeRadarView", () => {
     clearRadarDisk(radar);
     expect(radar.userData.sectors[9]).toBe(0);
     expect(radar.userData.lastHeadingDeg).toBe(0);
+  });
+
+  it("baş ÖLÇÜLMEDİYSE (null) tarama çizgisi ve dilim çizilmez — uydurma 0° yok", () => {
+    // `headingIndicator` kapısı geçmediyse panel null geçer; eskiden bu 0°'ye
+    // düşüp "kuzeydoğu" gibi sahte bir yön çiziyordu.
+    const arcs = [];
+    const lines = [];
+    let lastMove = null;
+    const ctx = {
+      set fillStyle(_v) {},
+      set strokeStyle(_v) {},
+      set lineWidth(_v) {},
+      clearRect() {},
+      beginPath() {},
+      closePath() {},
+      fill() {},
+      stroke() {},
+      arc(x, y, r, start, end) { arcs.push({ x, y, r, start, end }); },
+      moveTo(x, y) { lastMove = { x, y }; },
+      lineTo(x, y) { lines.push({ x, y, from: lastMove }); lastMove = { x, y }; },
+    };
+    const canvas = { width: 512, height: 512, style: {}, getContext: () => ctx };
+    const radar = createRadarDiskGroup({ radiusM: 4 });
+    radar.userData.canvas = canvas;
+
+    updateRadarSweep(radar, { headingDeg: null, magneticNorm: 350 });
+
+    expect(radar.userData.lastHeadingDeg).toBeNull();
+    expect(radar.userData.sectors.every((value) => value === 0)).toBe(true);
+    // Çapraz eksenler de `lineTo` kullanır: ayıran şey MERKEZDEN çıkan çizgidir
+    // (tarama ışını merkezden başlar, eksenler kenardan).
+    const centre = { x: 256, y: 256 };
+    const fromCentre = lines.filter(
+      (line) => line.from && Math.hypot(line.from.x - centre.x, line.from.y - centre.y) < 1e-6,
+    );
+    expect(fromCentre).toHaveLength(0);
+    // Yalnız arka plan/halka yayları: tam yarıçaplı DAR açı yayı (dilim) yok.
+    const maxR = Math.max(...arcs.map((a) => a.r));
+    expect(arcs.some((a) => a.r === maxR && a.end - a.start < 0.2)).toBe(false);
+
+    // Baş gelince aynı disk yine çizer: çizim yolu bozulmadı.
+    updateRadarSweep(radar, { headingDeg: 45, magneticNorm: 350 });
+    expect(radar.userData.lastHeadingDeg).toBe(45);
+    expect(radar.userData.sectors[9]).toBe(350);
   });
 
   it("AÇI DİLİ TEK: tarama çizgisi ve boyanan dilim AYNI tarafa düşer (0° sağ · 90° aşağı)", () => {

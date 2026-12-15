@@ -26,6 +26,7 @@ import { findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { pointsFromRecordingBase64 } from "../ui/live/liveStream.js";
 import { recordings } from "./liveSurfaceSplitProbe.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 /** Kayıt → noktalar; canlı hatla aynı kanal (|B| + mag vektörü). */
 export function pointsWithVectors(file, roles) {
@@ -120,9 +121,18 @@ export function runMergeAudit({ dirArg = null, limit = 3 } = {}) {
   const out = path.join(OUT_DIR, "nokta-birlestirme.md");
   try {
     fs.mkdirSync(OUT_DIR, { recursive: true });
-    fs.writeFileSync(out, `${text}\n`, "utf-8");
+    writeSectionsReport({ reportPath: out, jsonPath: String(out).replace(/\.md$/, ".json"), lines: String(text).split("\n") });
   } catch {
     // Rapor yazılamazsa ölçüm metinde kalır.
   }
   return { records, text, reportPath: out };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/nokta-birlestirme.md",
+];

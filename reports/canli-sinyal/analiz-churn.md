@@ -1,36 +1,46 @@
 # Analiz aralığı → tespit listesi churn'ü
 
+Bu dosya ELLE yazılır, SAYILARI elle yazılmaz: aşağıdaki `AUTO` blokları sonda
+koşumunda ölçümden üretilir (`scripts/liveChurnCadenceProbe.mjs` →
+`scripts/reportBlocks.mjs`). Sayı kaynağı `reports/canli-sinyal/analiz-churn.json`dur.
+
+<!-- AUTO:header -->
 - Kayıt klasörü: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
 - Alan eşlemesi: `ble:PROTON`
 - Zaman modeli: cihaz turu 250 ms · ölçüm penceresi 60 s (simülasyon — gerçek BLE paket zamanlaması yok)
 - Kapı: `liveAnalysis.shouldAutoAnalyze({ minIntervalMs })` — aralıklar operatör seçenekleri (`AUTO_ANALYZE_INTERVAL_CHOICES`)
-- Ölçüm: 2026-11-10T05:14:07.234Z
+- Ölçüm: 2026-12-13T11:48:33.165Z
+<!-- /AUTO:header -->
 
 ## Havuz (tüm kayıtlar)
 
+<!-- AUTO:pool -->
 | aralık | analiz | karşılaştırma | eklenen | geri çekilen | churn/dk | churn/karşılaştırma | listesi değişen | tespit | kayma medyan | kayma p90 | hücreden büyük | bayat (max) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1000 ms | 172 | 169 | 485 | 430 | 320.9 | 5.41 | 157 | 0–47 | 0 m | 1.15 m | 167/1474 | 28 |
-| 2500 ms | 70 | 67 | 276 | 200 | 166.9 | 7.1 | 67 | 2–45 | 0 m | 1.84 m | 116/646 | 33 |
-| 5000 ms | 35 | 32 | 154 | 77 | 81 | 7.22 | 32 | 1–41 | 0 m | 1.26 m | 31/279 | 30 |
+| 1000 ms | 151 | 148 | 205 | 1 | 82.2 | 1.39 | 84 | 0–159 | 0 m | 2.46 m | 704/4765 | 122 |
+| 2500 ms | 61 | 58 | 159 | 0 | 63.5 | 2.74 | 46 | 0–121 | 0 m | 5.93 m | 402/1390 | 82 |
+| 5000 ms | 31 | 28 | 118 | 0 | 47.1 | 4.21 | 25 | 2–89 | 0 m | 9.39 m | 188/493 | 50 |
+<!-- /AUTO:pool -->
 
 ## Kayıt bazında
 
+<!-- AUTO:records -->
 | kayıt | aralık | analiz | eklenen | geri çekilen | churn/dk | kayma p90 |
 |---|---|---|---|---|---|---|
-| cihaz-ble-20261109-161614-336.bin | 1000 ms | 58 | 267 | 239 | 523.4 | 0.92 m |
-| cihaz-ble-20261109-161614-336.bin | 2500 ms | 24 | 132 | 91 | 230.7 | 1.79 m |
-| cihaz-ble-20261109-161614-336.bin | 5000 ms | 12 | 68 | 27 | 98.3 | 1.03 m |
-| cihaz-ble-20261109-160906-037.bin | 1000 ms | 59 | 114 | 106 | 226.6 | 0.47 m |
-| cihaz-ble-20261109-160906-037.bin | 2500 ms | 24 | 66 | 54 | 123.6 | 0 m |
-| cihaz-ble-20261109-160906-037.bin | 5000 ms | 12 | 38 | 27 | 67 | 0 m |
-| cihaz-ble-20261109-155225-404.bin | 1000 ms | 55 | 104 | 85 | 207.1 | 1.88 m |
-| cihaz-ble-20261109-155225-404.bin | 2500 ms | 22 | 78 | 55 | 145.8 | 2.49 m |
-| cihaz-ble-20261109-155225-404.bin | 5000 ms | 11 | 48 | 23 | 77.8 | 1.74 m |
+| cihaz-ble-20261213-113347-960.bin | 1000 ms | 49 | 27 | 0 | 33.1 | 0.82 m |
+| cihaz-ble-20261213-113347-960.bin | 2500 ms | 20 | 23 | 0 | 28.2 | 3.33 m |
+| cihaz-ble-20261213-113347-960.bin | 5000 ms | 10 | 17 | 0 | 20.8 | 4.2 m |
+| cihaz-ble-20261213-113046-968.bin | 1000 ms | 57 | 159 | 0 | 169.6 | 2.89 m |
+| cihaz-ble-20261213-113046-968.bin | 2500 ms | 23 | 121 | 0 | 129.1 | 6.65 m |
+| cihaz-ble-20261213-113046-968.bin | 5000 ms | 12 | 89 | 0 | 94.9 | 10.38 m |
+| cihaz-ble-20261213-113017-489.bin | 1000 ms | 45 | 19 | 1 | 26.7 | 0.83 m |
+| cihaz-ble-20261213-113017-489.bin | 2500 ms | 18 | 15 | 0 | 20 | 3.91 m |
+| cihaz-ble-20261213-113017-489.bin | 5000 ms | 9 | 12 | 0 | 16 | 3.68 m |
+<!-- /AUTO:records -->
 
 ## Sınırlar (hüküm değil)
 
-- SİMÜLASYON: kayıt 250 ms'lik turlara eşit bölünür; gerçek paket zamanlaması, BLE gecikmesi ve operatör etkileşimi yoktur.
+- SİMÜLASYON: kayıt, cihaz turuna eşit bölünür; gerçek paket zamanlaması, BLE gecikmesi ve operatör etkileşimi yoktur.
 - Churn yalnız ANALİZ KOŞAN turlar arasında ölçülür; koşmayan turda liste basılmaz (kapı `same-cells`/`throttled` der).
 - `eklenen`/`geri çekilen` defter KİMLİĞİNE göredir; kaymış "aynı cisim" yeni kimlik alırsa eklenen+geri çekilen olarak görünür — kayma sütunu bunu ayırır.
 - Tespitler nesne kanıtı değildir; "daha sakin liste" nesne doğruluğu iddiası değildir.

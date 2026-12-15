@@ -102,6 +102,58 @@ export function browserCandidates(env = process.env, platform = process.platform
 }
 
 /** Sayfa betiğinin döndürdüğü raporu okunur satırlara çevir. */
+/**
+ * İzin durumunu 'prompt'a ZORLA ve DOĞRULA.
+ *
+ * Ölçüldü (0.4.755): `Browser.resetPermissions` WebView2'de "izinler
+ * sıfırlandı" diye loglarken sayfa hâlâ `granted` okuyabiliyor — ardından
+ * yapılan ölçüm cihaz yoluna düşüp dört sözleşmeyi bozuyordu. Bu yüzden açık
+ * `Browser.setPermission(setting:"prompt")` + sayfadan durum okuma yapılır;
+ * `prompt`a dönmezse çağıran ölçümü GEÇERSİZ sayar (uydurma A–E yazmaz).
+ *
+ * @returns {Promise<string>} sayfanın okuduğu son durum (`prompt` = temiz)
+ */
+export async function forcePermissionPrompt(client, {
+  origin,
+  pageEval,
+  sessionId = null,
+  log = () => {},
+  timeoutMs = 6000,
+} = {}) {
+  const stateOf = async () => {
+    try {
+      const state = await pageEval(
+        'navigator.permissions.query({name:"geolocation"}).then((s) => s.state).catch((e) => `hata: ${e && e.message || e}`)',
+        5000,
+      );
+      return typeof state === "string" && state ? state : "yok";
+    } catch {
+      return "okunamadı";
+    }
+  };
+  try {
+    await client.send("Browser.setPermission", {
+      permission: { name: "geolocation" },
+      setting: "prompt",
+      origin,
+    }, sessionId);
+  } catch (error) {
+    log(`⚠ izin 'prompt'a ayarlanamadı: ${error?.message || error}`);
+  }
+  try {
+    await client.send("Browser.resetPermissions", {}, sessionId);
+  } catch {
+    /* yok say: doğrulama aşağıda */
+  }
+  const t0 = Date.now();
+  let state = await stateOf();
+  while (state !== "prompt" && Date.now() - t0 < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 200));
+    state = await stateOf();
+  }
+  return state;
+}
+
 export function summarize(report = {}) {
   const checks = Array.isArray(report.checks) ? report.checks : [];
   const failed = checks.filter((c) => !c.ok);
@@ -134,7 +186,7 @@ export function formatReport(report = {}) {
 
 /* ── CDP istemcisi ──────────────────────────────────────────────────── */
 
-async function cdpTargets(port) {
+export async function cdpTargets(port) {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/json/list`);
     if (!res.ok) return [];
@@ -144,7 +196,7 @@ async function cdpTargets(port) {
   }
 }
 
-async function waitForTargets(port, timeoutMs) {
+export async function waitForTargets(port, timeoutMs) {
   const t0 = Date.now();
   for (;;) {
     const list = await cdpTargets(port);
@@ -155,7 +207,7 @@ async function waitForTargets(port, timeoutMs) {
   }
 }
 
-async function waitForServer(url, timeoutMs) {
+export async function waitForServer(url, timeoutMs) {
   const t0 = Date.now();
   for (;;) {
     try {
@@ -169,12 +221,20 @@ async function waitForServer(url, timeoutMs) {
   }
 }
 
-class CdpClient {
+export class CdpClient {
   constructor(wsUrl) {
     this.ws = new WebSocket(wsUrl);
     this.id = 0;
     this.pending = new Map();
     this.events = [];
+    this.handlers = new Map();
+  }
+
+  /** Olay dinleyicisi (ör. `Fetch.requestPaused`) — oturum bilgisi de gelir. */
+  on(method, handler) {
+    const list = this.handlers.get(method) || [];
+    list.push(handler);
+    this.handlers.set(method, list);
   }
 
   static async connect(wsUrl) {
@@ -187,6 +247,13 @@ class CdpClient {
         msg.error ? rej(new Error(JSON.stringify(msg.error))) : res(msg.result);
       } else if (msg.method) {
         client.events.push(msg);
+        for (const handler of client.handlers.get(msg.method) || []) {
+          try {
+            handler(msg.params, msg);
+          } catch {
+            /* dinleyici hatası koşumu durdurmaz; sayfa betiği ölçer */
+          }
+        }
       }
     };
     await new Promise((res, rej) => {
@@ -196,11 +263,11 @@ class CdpClient {
     return client;
   }
 
-  send(method, params = {}) {
+  send(method, params = {}, sessionId = undefined) {
     const mid = ++this.id;
     return new Promise((res, rej) => {
       this.pending.set(mid, { res, rej });
-      this.ws.send(JSON.stringify({ id: mid, method, params }));
+      this.ws.send(JSON.stringify({ id: mid, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
   }
 
@@ -213,14 +280,14 @@ class CdpClient {
   }
 }
 
-async function evaluate(client, expression, timeoutMs) {
+export async function evaluate(client, expression, timeoutMs, sessionId = undefined) {
   const out = await Promise.race([
     client.send("Runtime.evaluate", {
       expression,
       awaitPromise: true,
       returnByValue: true,
       userGesture: true,
-    }),
+    }, sessionId),
     new Promise((_, rej) => setTimeout(() => rej(new Error("Runtime.evaluate zaman aşımı")), timeoutMs)),
   ]);
   if (out.exceptionDetails) {

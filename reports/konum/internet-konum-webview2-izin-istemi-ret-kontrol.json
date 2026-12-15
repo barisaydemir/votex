@@ -1,0 +1,93 @@
+{
+  "at": "2026-12-02T13:53:04.838Z",
+  "url": "http://localhost:1420/",
+  "runtime": {
+    "browser": "Edg/158.0.4370.45",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "mode": "launched"
+  },
+  "origin": "http://localhost:1420",
+  "mode": "denied",
+  "permission": {
+    "before": "denied",
+    "after": "denied"
+  },
+  "settled": {
+    "kind": "error",
+    "ms": 0,
+    "code": 1,
+    "message": "User denied Geolocation"
+  },
+  "baseline": {
+    "ocrLines": [],
+    "windows": [
+      {
+        "pid": 29256,
+        "text": "",
+        "cls": "Tao Thread Event Target",
+        "rect": "0,0,18x18"
+      },
+      {
+        "pid": 29256,
+        "text": "Votex 0.4.758 — Magnetic Anomaly Analysis",
+        "cls": "Tauri Window",
+        "rect": "192,83,1393x997"
+      }
+    ],
+    "visibleChildren": 5
+  },
+  "during": {
+    "first": {
+      "atMs": 2000,
+      "ocrLines": [],
+      "windows": [
+        {
+          "pid": 29256,
+          "text": "",
+          "cls": "Tao Thread Event Target",
+          "rect": "0,0,18x18"
+        },
+        {
+          "pid": 29256,
+          "text": "Votex 0.4.758 — Magnetic Anomaly Analysis",
+          "cls": "Tauri Window",
+          "rect": "192,83,1393x997"
+        }
+      ],
+      "visibleChildren": 5
+    },
+    "second": {
+      "atMs": 3500,
+      "ocrLines": [],
+      "windows": [
+        {
+          "pid": 29256,
+          "text": "",
+          "cls": "Tao Thread Event Target",
+          "rect": "0,0,18x18"
+        },
+        {
+          "pid": 29256,
+          "text": "Votex 0.4.758 — Magnetic Anomaly Analysis",
+          "cls": "Tauri Window",
+          "rect": "-9,-9,1938x1038"
+        }
+      ],
+      "visibleChildren": 5
+    }
+  },
+  "visual": {
+    "contentSeen": false,
+    "shown": true,
+    "promptWords": [],
+    "newWords": []
+  },
+  "windowChange": true,
+  "behavior": {
+    "measured": true,
+    "verdict": "kontrol — ret uygulandı (kod 1)",
+    "ms": 0
+  },
+  "verdict": "kontrol — ret uygulandı (kod 1)",
+  "workDir": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-prompt-FsnZpj"
+}

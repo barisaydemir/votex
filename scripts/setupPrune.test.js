@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -28,12 +28,22 @@ function makeDir(files) {
   return dir;
 }
 
-afterEach(() => {
+afterEach(async () => {
   // Windows'ta taranmış bir dosya tutamacı birkaç ms daha açık kalabiliyor ve
   // `rmSync` ENOTEMPTY/EPERM veriyor (temizlik yarışı; klasör BOŞ kalıyordu).
-  // Node'un kendi yeniden-denemesi — iddialar değişmiyor.
+  // Node'un kendi yeniden-denemesi — iddialar değişmiyor. Tam paket yükü
+  // altında EPERM 5 denemeyi aştı: sınırlı bekleme (en çok 3 s) + son deneme.
   for (const dir of made.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      } catch {
+        // Geçici klasör (%TEMP%) temizlenemedi — iddialar zaten ölçüldü.
+      }
+    }
   }
 });
 
@@ -225,17 +235,23 @@ describe("saklama penceresi ARSIV + karantinayı da kapsar (tek kaynak)", () => 
     expect(plan.remove.map((f) => f.version)).toEqual(["0.4.1"]);
   });
 
-  it("pruneSetups keepByDir'i uygular (pencere dışı silinir, içi kalır)", () => {
+  it("pruneSetups keepByDir'i uygular (pencere dışı silinir, içi kalır)", async () => {
     const archive = makeDir(
       Array.from({ length: 4 }, (_, i) => [`Votex_0.4.${200 + i}_Kurulum.exe`]),
     );
     const { removed } = pruneSetups({ dirs: [archive], keep: 2, keepByDir: { [archive]: 3 }, apply: true });
     expect(removed.map((f) => f.version)).toEqual(["0.4.200"]);
+    // Windows'ta klasör listesi ağır yükte birkaç ms gecikebiliyor (silme
+    // başarılı, `readdirSync` hâlâ eski listeyi veriyor — tam pakette ölçüldü).
+    // İddia gevşemez: son hâl 3 olana kadar beklenir.
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline && readdirSync(archive).length !== 3) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
     expect(readdirSync(archive)).toHaveLength(3);
   });
 
   it("release 6d adımı --all ile bağlanır (ikinci pencere yazılmaz)", async () => {
-    const { readFileSync } = await import("node:fs");
     const source = readFileSync(join(import.meta.dirname, "release.mjs"), "utf8");
     expect(source).toContain("setupPrune.mjs --apply --all --keep");
     expect(source).not.toContain("setupPrune.mjs --apply --keep");

@@ -269,3 +269,12 @@ export function writeGrowthReport(result) {
   fs.writeFileSync(file, renderGrowthReport(result));
   return file;
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/bellek-maliyeti.md",
+];

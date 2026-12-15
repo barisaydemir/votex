@@ -38,6 +38,7 @@ import { createBuildUpStabilityGate } from "../ui/live/buildUpStability.js";
 import { buildDataGrid } from "../ui/hybrid/dataGrid.js";
 import { recordingFiles } from "./buildUpProbe.mjs";
 import { pointsOf, savedRoles, shuffled } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -164,7 +165,7 @@ export function runBuildUpShadowMatrix({
   if (!files.length || !roles) {
     lines.push(`**Ölçülemedi:** ${files.length ? "kayıtlı alan eşlemesi yok" : "kayıt dosyası yok"}.`);
     fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
-    fs.writeFileSync(REPORT_PATH, `${lines.join("\n")}\n`);
+    writeSectionsReport({ reportPath: REPORT_PATH, jsonPath: String(REPORT_PATH).replace(/\.md$/, ".json"), lines: lines });
     for (const line of lines) console.log(line);
     return { reportPath: REPORT_PATH, files: files.length, measured: 0, variants: [], records: [] };
   }
@@ -363,7 +364,16 @@ export function runBuildUpShadowMatrix({
   lines.push("- Bu matris bir ürün kararı değildir; hiçbir gölge varyantı `livePanel`/`liveScene` yoluna bağlanmadı. Kararlılık kapısı ayrı bir üretim kuralıdır ve panelde otomatik çalışır.");
 
   fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
-  fs.writeFileSync(REPORT_PATH, `${lines.join("\n")}\n`);
+  writeSectionsReport({ reportPath: REPORT_PATH, jsonPath: String(REPORT_PATH).replace(/\.md$/, ".json"), lines: lines });
   for (const line of lines) console.log(line);
   return { reportPath: REPORT_PATH, files: files.length, measured: measured.length, variants: variantRows, records };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-insa/golge-matris.md",
+];

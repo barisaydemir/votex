@@ -170,8 +170,8 @@ function quantile(values, p) {
  * zayıf anomali derin; ayak izi genişliği çarpanı eklenir. Sabit 30 m tavanı
  * YOK — gerçek kayıtta hücrelerin %85'i tavana yapışıyordu (ölçüldü).
  */
-function calibratedDepth(cell, baseline, span, cellSizeM, soilFactor, spreadFactor) {
-  const abs = Math.abs(Number(cell.magnetic) || 0);
+function calibratedDepth(absMagnetic, baseline, span, cellSizeM, soilFactor, spreadFactor) {
+  const abs = Math.abs(Number(absMagnetic) || 0);
   // t SINIRLANMAZ: p90 üstü güçlü tepeler de birbirinden ayrışsın. 1/r³
   // eğilimini andıran karşılıklı ölçek; sabit tavan yok.
   const t = Math.max(0, (abs - baseline) / Math.max(1e-6, span));
@@ -183,6 +183,88 @@ function calibratedDepth(cell, baseline, span, cellSizeM, soilFactor, spreadFact
   const depthBySpread = depthBySignal * Math.min(2, spreadFactor);
   return { depthBySignal, depthBySpread, depth: Math.max(0.5, depthBySpread) };
 }
+
+/** Derinlik bandı — `depthAnalysis` bant sınırları (3 m · 10 m). */
+function depthBandOf(depth) {
+  if (depth < 3) return 'shallow';
+  if (depth < 10) return 'mid';
+  return 'deep';
+}
+
+/** Sıralı listeden medyan (çift sayıda alt/üst ortalamanın ortası). */
+function medianOf(values) {
+  const list = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (!list.length) return null;
+  const mid = Math.floor(list.length / 2);
+  return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
+}
+
+/**
+ * |B| ALANI — ızgara hücrelerinin mutlak genliği (gx,gy → |B|).
+ * Aynı hücre çiftinde `buildCellIndex` gibi İLK kayıt kazanır.
+ */
+function buildAbsField(grid) {
+  const field = new Map();
+  for (const cell of grid) {
+    const gx = Number(cell?.gx);
+    const gy = Number(cell?.gy);
+    const abs = Math.abs(Number(cell?.magnetic));
+    if (!Number.isFinite(gx) || !Number.isFinite(gy) || !Number.isFinite(abs)) continue;
+    const key = `${gx},${gy}`;
+    if (!field.has(key)) field.set(key, abs);
+  }
+  return field;
+}
+
+/**
+ * Hücrenin 3×3 komşuluğundaki |B| ORTALAMASI — merkez 2× sayılır.
+ *
+ * Ağırlık ÖLÇÜMDEN seçildi: düz ortalama (merkez 1×) küçük ızgarada (2×2)
+ * tüm hücrelere aynı komşuluk ortalamasını verip güçlü/zayıf sinyal
+ * karşıtlığını siliyordu (test yakaladı). Merkez 2× ile karşıtlık korunur ve
+ * kazanç neredeyse aynı kalır (p50 1,17 → 1,21 m · p90 4,21 → 4,29 m).
+ * Boş komşu atlanır; komşu yoksa hücre kendi değerinde kalır.
+ */
+function neighbourhoodMean(field, gx, gy, self) {
+  let sum = 0;
+  let count = 0;
+  let hasSelf = false;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const value = field.get(`${gx + dx},${gy + dy}`);
+      if (!Number.isFinite(value)) continue;
+      sum += value;
+      count += 1;
+      if (dx === 0 && dy === 0) hasSelf = true;
+    }
+  }
+  if (count === 0) return self;
+  // Merkez İKİ kez sayılır (kendi ağırlığı).
+  const center = hasSelf ? 1 : 0;
+  return (sum + center * self) / (count + center);
+}
+
+/**
+ * DERİNLİK KAYMASINI AZALTAN GİRDİ DÜZELTMESİ (yalnız kalibrasyonlu yol).
+ *
+ * Ölçüm (80 gerçek kayıt · 4 kümülatif tur · aynı yerler 1 m toleransla
+ * eşleşti · 69 978 hücre çifti): aynı yerdeki derinlik hücresi |Δ| p50
+ * **1,93 m** · p90 **6,00 m**; sınıf (sığ/orta/derin) değişen çift **%35,4**.
+ *
+ * Kaymanın kaynağı yayılım çarpanı DEĞİL (çiftlerin %99,1'inde 2'de doyuyor),
+ * tek hücrenin GİRDİSİDİR: tarama büyürken aynı yerin |B| değeri komşularıyla
+ * yeniden örnekleniyor; modelin türevi bu aralıkta dik olduğu için küçük girdi
+ * oynaması metrelerce derinlik zıplamasına dönüşüyor.
+ *
+ * Düzeltme: sinyal parçası hücrenin |B|'si yerine **3×3 komşuluk ortalamasıyla**
+ * (merkez 2× ağırlıklı) hesaplanır. Eşik YOKTUR (sabit metre sınırı yazılmaz);
+ * pencere ızgaradan gelir, çözünürlükle ölçeklenir. Ortalama, tek hücrelik
+ * tepeleri medyan gibi komşuya ÇÖKERTMEZ (güçlü sinyal hâlâ sığ okunur).
+ *
+ * Ölçülen sonuç (aynı çiftler): |Δ| p50 **1,93 → 1,21 m** · p90 **6,00 →
+ * 4,29 m** · >2 m olan çift **%49,1 → %36,8**. Yayılım çarpanı ve toprak
+ * çarpanı DEĞİŞMEDİ; `depthRaw` hücrenin kendi |B|'sinden gelen ham değeri taşır.
+ */
 
 // ── Ana Analiz Fonksiyonları ──
 
@@ -230,15 +312,14 @@ export function analyzeDepth(options) {
     : 0;
   const span = calibrated ? Math.max(1e-6, rangeTop - baseline) : 0;
   const anomalyFloor = calibrated ? baseline + span * 0.2 : 0;
+  // GİRDİ DÜZELTMESİ: |B| alanı (3×3 ortalaması için) yalnız kalibrasyonlu
+  // yolda kurulur; legacy hesap DEĞİŞMEZ.
+  const absField = calibrated ? buildAbsField(fusionGrid) : null;
   // TÜM hücreler için derinlik hesaplanır (tespit/işaret katmanı bir hücrenin
   // derinliğini arayabilir); radar bulutuna yalnız `depthMeasured` olanlar
   // girer (`voxelDepthCloud.depthCellsFromAnalysis`). Arka plan "derin gövde"
   // olarak çizilmez ama komşuluk/tespit hesabı bozulmaz.
   const work = fusionGrid;
-  let totalDepth = 0;
-  let measuredCount = 0;
-  let depthMin = Infinity, depthMax = -Infinity;
-  let shallowCount = 0, midCount = 0, deepCount = 0;
 
   for (const cell of work) {
     // Gradyan hesapla
@@ -248,17 +329,32 @@ export function analyzeDepth(options) {
     let depthBySignal;
     let depthBySpread;
     let estimatedDepth;
+    let rawDepth;
+    let spreadFactor = null;
+    const absMagnetic = Math.abs(Number(cell?.magnetic) || 0);
     if (calibrated) {
+      spreadFactor = spreadFactorOf(cell, cellIndex, gridRes);
+      // Sinyal parçası 3×3 komşuluk ORTALAMASINDAN (girdi düzeltmesi);
+      // ham değer `depthRaw` alanında kalır (ölçüm/teşhis).
+      const smoothedAbs = neighbourhoodMean(absField, cell.gx, cell.gy, absMagnetic);
       const depthModel = calibratedDepth(
-        cell,
+        smoothedAbs,
         baseline,
         span,
         cellSizeM,
         soil.factor,
-        spreadFactorOf(cell, cellIndex, gridRes),
+        spreadFactor,
       );
       ({ depthBySignal, depthBySpread } = depthModel);
       estimatedDepth = Math.max(minDepth, depthModel.depth);
+      rawDepth = Math.max(minDepth, calibratedDepth(
+        absMagnetic,
+        baseline,
+        span,
+        cellSizeM,
+        soil.factor,
+        spreadFactor,
+      ).depth);
     } else {
       depthBySignal = signalToDepth(cell.magnetic, ntRange, soil.factor, cellSizeM);
       depthBySpread = spreadToDepth(cell, cellIndex, gridRes, ntRange, soil.factor, cellSizeM);
@@ -266,33 +362,17 @@ export function analyzeDepth(options) {
       estimatedDepth = Math.max(minDepth, Math.min(maxDepth,
         depthBySignal * 0.6 + depthBySpread * 0.4,
       ));
+      rawDepth = estimatedDepth;
     }
 
-    const absMagnetic = Math.abs(Number(cell?.magnetic) || 0);
     const depthMeasured = !calibrated || !anomalyOnly || absMagnetic >= anomalyFloor;
-    if (depthMeasured) measuredCount += 1;
 
     // Güven skoru (gradient düşükse → daha güvenilir)
     const gradientConfidence = Math.max(0, 1 - gradient.magnitude / 200);
     const sourceConfidence = cell.confidence || 0.5;
     const depthConfidence = gradientConfidence * 0.4 + sourceConfidence * 0.6;
 
-    // Derinlik bandı
-    let band;
-    if (estimatedDepth < 3) band = 'shallow';
-    else if (estimatedDepth < 10) band = 'mid';
-    else band = 'deep';
-
-    if (depthMeasured) {
-      if (band === 'shallow') shallowCount++;
-      else if (band === 'mid') midCount++;
-      else deepCount++;
-
-      totalDepth += estimatedDepth;
-      if (estimatedDepth < depthMin) depthMin = estimatedDepth;
-      if (estimatedDepth > depthMax) depthMax = estimatedDepth;
-    }
-
+    // Bant ve istatistik aşağıdaki tek geçişte hesaplanır (tek kaynak).
     depthGrid.push({
       gx: cell.gx,
       gy: cell.gy,
@@ -301,17 +381,38 @@ export function analyzeDepth(options) {
       worldX: cell.worldX,
       worldY: cell.worldY,
       depth: estimatedDepth,
+      // HAM formül çıktısı: hücrenin KENDİ |B|'sinden (girdi düzeltmesi
+      // olmadan) gelen derinlik — ölçüm ve teşhis bunu okur.
+      depthRaw: rawDepth,
       depthBySignal,
       depthBySpread,
+      // Yayılım çarpanı (ham). Ölçüm/teşhis bunu okur; model kararı değil.
+      spreadFactor,
       depthMeasured,
       depthCalibrated: calibrated,
       confidence: depthConfidence,
-      band,
+      band: depthBandOf(estimatedDepth),
       gradient: gradient.magnitude,
       gradientDir: { x: gradient.dirX, y: gradient.dirY },
       magnetic: cell.magnetic,
       sources: cell.sources,
     });
+  }
+
+  let totalDepth = 0;
+  let measuredCount = 0;
+  let depthMin = Infinity, depthMax = -Infinity;
+  let shallowCount = 0, midCount = 0, deepCount = 0;
+  for (const cell of depthGrid) {
+    cell.band = depthBandOf(cell.depth);
+    if (!cell.depthMeasured) continue;
+    measuredCount += 1;
+    if (cell.band === 'shallow') shallowCount += 1;
+    else if (cell.band === 'mid') midCount += 1;
+    else deepCount += 1;
+    totalDepth += cell.depth;
+    if (cell.depth < depthMin) depthMin = cell.depth;
+    if (cell.depth > depthMax) depthMax = cell.depth;
   }
 
   const stats = {
@@ -332,9 +433,12 @@ export function analyzeDepth(options) {
     cellSizeM: Number(cellSizeM) || 0,
     // Künye bu iki alanı okur: model adı + kalibrasyonun OLMADIĞI.
     depthModel: calibrated ? 'relative-amplitude' : 'legacy-amplitude',
+    // Düzeltme künyesi: kalibrasyonlu yolda sinyal parçası 3×3 komşuluk
+    // ortalamasından hesaplanır (girdi düzeltmesi; eşik yok).
+    depthSmoothing: calibrated ? '3x3-mean-input-center2' : 'none',
     calibrated: false,
     calibrationNote: calibrated
-      ? 'mutlak derinlik kalibrasyonu yok — görünür derinlik (medyan/p90 + hücre geometrisi)'
+      ? 'mutlak derinlik kalibrasyonu yok — görünür derinlik (medyan/p90 + hücre geometrisi; sinyal 3×3 komşuluk ortalaması)'
       : '',
     signalBaseline: baseline,
     signalSpan: span,

@@ -110,6 +110,14 @@ export function buildLiveState({
       frame: text(acquisition?.frame, 160),
       replay: text(acquisition?.replay, 160),
       replaySpeed: number(acquisition?.replaySpeed) ?? null,
+      // TEK MODÜL KÜNYESİ (`recording/sessionPlayback`): DTA ve relay aynı
+      // alanları okur. Ölçülemeyen değer null kalır ("—" diye yazılmaz).
+      name: text(acquisition?.name, 200),
+      recordFps: number(acquisition?.recordFps) ?? null,
+      playbackFps: number(acquisition?.playbackFps) ?? null,
+      frameIndex: number(acquisition?.frameIndex) ?? 0,
+      frameCount: number(acquisition?.frameCount) ?? 0,
+      resolution: text(acquisition?.resolution, 160),
     },
     analysis: {
       ran: analysis?.ran === true,

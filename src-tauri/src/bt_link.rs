@@ -674,10 +674,22 @@ pub async fn connect(app: AppHandle, device_id: &str) -> ConnectOutcome {
         .and_then(|p| p.local_name);
     let counter = Arc::new(AtomicU64::new(0));
     let task_counter = counter.clone();
+    // İKİ ZAMAN EKSENİ: bildirimin geldiği MONOTON an (bağlantı başından beri
+    // ms) ile UI'ın kendi duvar saati ayrı taşınır. btleplug
+    // `ValueNotification` yalnız `uuid` + `value` verir (kaynak: btleplug-0.11.8
+    // `src/api/mod.rs:86`) — radyo/Windows damgası YOK, bu yüzden monoton damga
+    // burada, akış döngüsünün girişinde alınır.
+    let rx_started = Instant::now();
     let stream_device_id = device_id.to_string();
     let task = tauri::async_runtime::spawn(async move {
         while let Some(n) = notifications.next().await {
             task_counter.fetch_add(1, Ordering::Relaxed);
+            // Radyo damgası YALNIZ yükte taşınır: `rx_at_ms` bildirimin
+            // geldiği monoton andır; UI kuyruk ölçümü (`deviceSession.
+            // noteRxStamp`) bunu tüketir. Arşive ikinci eksen YAZILMAZ
+            // (platformda radyo damgası yok) — arşiv yalnız yazma anını yazar.
+            let rx_at_ms = rx_started.elapsed().as_millis() as u64;
+            crate::session_record::append(&app.state::<AppState>(), &n.value);
             let _ = app.emit(
                 "bt-data",
                 serde_json::json!({
@@ -685,12 +697,10 @@ pub async fn connect(app: AppHandle, device_id: &str) -> ConnectOutcome {
                     "uuid": n.uuid.to_string(),
                     "b64": B64.encode(&n.value),
                     "len": n.value.len(),
+                    // UI duvar saatinden BAĞIMSIZ taşıma damgası (ms).
+                    "rx_at_ms": rx_at_ms,
                 }),
             );
-            // Açık oturum kaydı varsa aynı bayt ANINDA dosyaya yazılır.
-            if let Some(state) = app.try_state::<AppState>() {
-                crate::session_record::append(&state, &n.value);
-            }
         }
         // Akış bitti → bağlantı koptu; aynı cihazın oturumunu bırak ve bildir.
         if let Some(state) = app.try_state::<AppState>() {
@@ -728,6 +738,7 @@ pub async fn connect(app: AppHandle, device_id: &str) -> ConnectOutcome {
         services: inventory,
     }
 }
+
 
 /// Aktif oturumu kapatır (bildirim görevi + bağlantı).
 ///

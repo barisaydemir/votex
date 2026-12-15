@@ -27,12 +27,19 @@
  */
 
 import { facingPlaneVector } from "../hybrid/directionIndicator.js";
+import { proximityText } from "./sensorRay.js";
 
 /** Satırın DOM kimliği (index.html + CSS aynı kimliği okur). */
 export const GUIDANCE_ID = "live-target-guidance";
 
 /** Cihaz yönü ölçülmediğinde yazılan sebep (tek kaynak). */
 export const GUIDANCE_NO_HEADING = "cihaz yönü ölçülmedi — dönüş yazılmadı";
+
+/**
+ * Elle girilen yönle yönlendirme yapıldığında başlık (tek kaynak).
+ * "cihaz yönüne göre" YAZILMAZ: elle yön operatör girdisidir, ölçüm değildir.
+ */
+export const GUIDANCE_MANUAL_HEADING = "elle yön (doğrulanmadı)";
 
 /** Menzil de yoksa yazılan sebep. */
 export const GUIDANCE_NO_RANGE = "menzil ölçülmedi";
@@ -415,21 +422,35 @@ export function guidanceModel({
   headingNowDeg = null,
   dtMs = null,
   bands = GUIDANCE_BANDS,
+  // CİHAZ–OBJE UZAKLIĞI (ÖLÇÜLMÜŞ sahne noktaları, `sensorRay`): menzil RF
+  // ölçümü yoksa satır "menzil ölçülmedi"de susmak yerine bunu yazar.
+  proximityM = null,
 } = {}) {
-  const hidden = { visible: false, text: "", alert: null, relativeDeg: null, turn: null, swingDegPerSec: null };
+  const hidden = { visible: false, text: "", alert: null, relativeDeg: null, turn: null, swingDegPerSec: null, manual: false };
   if (!detection || typeof detection !== "object") return { ...hidden };
   const range = detection.range && typeof detection.range === "object" ? detection.range : null;
   const rangeText = typeof range?.text === "string" ? range.text.trim() : "";
   const rangeReason = typeof range?.reason === "string" ? range.reason.trim() : "";
   const relative = relativeBearingDeg(facing, range?.bearingDeg ?? null);
-  const distanceM = finite(range?.rangeM);
-  const turn = turnInstruction({ relativeDeg: relative, distanceM, bands });
+  // ELLE YÖN: çizimi besleyen operatör girdisi; cümle "cihaz yönüne göre" demez.
+  const manual = facing?.manual === true;
+  // MENZİL önce ÖLÇÜLEN RF menzilidir; yoksa cihaz–obje uzaklığı (`sensorRay`,
+  // ölçülmüş iki sahne noktası) kullanılır — TEK sayı, uydurma yok.
+  const proximity = proximityText(proximityM);
+  const measured = finite(range?.rangeM) ?? finite(proximityM);
+  const turn = turnInstruction({ relativeDeg: relative, distanceM: measured, bands });
   const parts = [];
   const when = typeof atText === "string" ? atText.trim() : "";
   if (when) parts.push(`${when}'te bulundu`);
-  parts.push(rangeText || rangeReason || GUIDANCE_NO_RANGE);
+  // Menzil satırı: RF menzili → cihaz–obje uzaklığı (+ RF sebebi) → sebep.
+  const rangeLine = rangeText
+    || (proximity && rangeReason ? `${proximity} · ${rangeReason}` : proximity)
+    || rangeReason
+    || GUIDANCE_NO_RANGE;
+  parts.push(rangeLine);
   if (relative !== null && turn) {
-    parts.push(`cihaz yönüne göre ${String(Math.abs(relative)).replace(".", ",")}° ${relative >= 0 ? "sağda" : "solda"} — ${turn.text}`);
+    const headingWords = manual ? GUIDANCE_MANUAL_HEADING : "cihaz yönüne göre";
+    parts.push(`${headingWords} ${String(Math.abs(relative)).replace(".", ",")}° ${relative >= 0 ? "sağda" : "solda"} — ${turn.text}`);
   } else {
     parts.push(GUIDANCE_NO_HEADING);
   }
@@ -442,12 +463,140 @@ export function guidanceModel({
     text: parts.join(" · "),
     alert,
     // Ölçüm halkasına yazılan mesafe (metre kanıtlı değilse null).
-    distanceM: finite(range?.rangeM),
+    distanceM: measured,
     relativeDeg: relative,
+    manual,
     turn,
     // Bant anahtarı ölçüm sayacının da okuduğu alandır (panel kendi sınıfını
     // yeniden hesaplamaz).
     band: turn ? turn.key : null,
     swingDegPerSec: swing,
+  };
+}
+
+/**
+ * Cihaza GÖRE YÖN sözcükleri — TEK tablo.
+ *
+ * Sekiz sektör: `relativeBearingDeg` işaretli açısı (sağ = +) bu tabloyu okur.
+ * `maxDeg` mutlak açı sınırıdır; 180'den büyüğü yoktur (tam arka = 180).
+ */
+export const DEVICE_DIRECTION_SECTORS = Object.freeze([
+  { maxDeg: 22.5, key: "onde", text: "önde" },
+  { maxDeg: 67.5, key: "onde-sagda", text: "önde sağda" },
+  { maxDeg: 112.5, key: "sagda", text: "sağda" },
+  { maxDeg: 157.5, key: "arkada-sagda", text: "arkada sağda" },
+  { maxDeg: 180, key: "arkada", text: "arkada" },
+]);
+
+/**
+ * Hedefin cihaza göre yatay yön sözcüğü ("önde · önde sağda · sağda …").
+ *
+ * Açı ölçülmediyse `null` — "önde" varsayılmaz. İşaret sağ/sol'u seçer:
+ * tablo TEK, ikinci bir eşleme yazılmaz.
+ *
+ * @param {number|null} relativeDeg — `relativeBearingDeg` çıktısı
+ * @returns {string|null}
+ */
+export function deviceDirectionWord(relativeDeg) {
+  const deg = finite(relativeDeg);
+  if (deg === null) return null;
+  const abs = Math.min(180, Math.abs(deg));
+  const sector = DEVICE_DIRECTION_SECTORS.find((item) => abs <= item.maxDeg)
+    || DEVICE_DIRECTION_SECTORS[DEVICE_DIRECTION_SECTORS.length - 1];
+  if (sector.key === "onde" || sector.key === "arkada") return sector.text;
+  return deg >= 0 ? sector.text : sector.text.replace("sağda", "solda");
+}
+
+/** Dikey sözcüğün en küçük ölçülmüş farkı (m) — gösterim politikası. */
+export const DEVICE_VERTICAL_MIN_M = 0.5;
+
+/**
+ * Hedefin cihaza göre DİKEY yönü ("üstünde" | "altında" | `null`).
+ *
+ * Yalnız ÖLÇÜLMÜŞ fark `DEVICE_VERTICAL_MIN_M`i geçerse yazılır; iki uçtan
+ * biri okunamıyorsa `null` (uydurma "üstünde" yok).
+ *
+ * @param {number|null} offsetM — `targetLock.verticalOffsetM` (pozitif = üstte)
+ * @param {{minM?:number}} [options]
+ * @returns {string|null}
+ */
+export function deviceVerticalWord(offsetM, { minM = DEVICE_VERTICAL_MIN_M } = {}) {
+  const offset = finite(offsetM);
+  if (offset === null) return null;
+  const limit = finite(minM) ?? DEVICE_VERTICAL_MIN_M;
+  if (Math.abs(offset) < limit) return null;
+  return offset > 0 ? "üstünde" : "altında";
+}
+
+/** Hedef kilidi yokken rozetin yazdığı sebep — tek kaynak. */
+export const TARGET_BADGE_NO_TARGET = "hedef kilidi yok — obje seçilmedi";
+
+/**
+ * CANLI 3D'nin SAĞ ÜST rozeti: kilit durumu + cihaza göre yön oku + yazısı.
+ *
+ * Ölçüm YAPILMAZ: açı `guidanceModel`in `relativeDeg`i, mesafe onun
+ * `distanceM`i, dikey fark `targetLock.verticalOffsetM`sidir. Rozet yalnız
+ * sözcüğü seçer (tablo yukarıda) — ikinci bir atan2/menzil hesabı yoktur.
+ *
+ * @param {{model?:Object|null, lock?:Object|null, verticalOffsetM?:number|null}} [input]
+ * @returns {{visible:boolean, deg:number|null, locked:boolean, words:string,
+ *   vertical:string|null, text:string, reason:string|null}}
+ *   `deg`: okun dönüşü (0 = önde) — ölçüm yoksa `null` (ok çizilmez)
+ */
+export function targetLockBadge({ model = null, lock = null, verticalOffsetM = null, proximityM = null } = {}) {
+  const locked = lock?.ok === true;
+  // Kilit BIRAKILDIYSA rozet bunu saklamaz: "hedef kayboldu" bilgisi sağ üstte
+  // kalır (yoksa operatör kilidin düştüğünü yalnız yokluktan anlardı).
+  const released = !locked && lock?.released === true;
+  const prefix = locked ? "kilitli · " : released ? "kilit bırakıldı · " : "";
+  const lockReason = typeof lock?.reason === "string" && lock.reason ? lock.reason : null;
+  if (!model || model.visible !== true) {
+    return {
+      visible: false,
+      deg: null,
+      locked,
+      words: "",
+      vertical: null,
+      text: "",
+      reason: lockReason || (lock === null ? TARGET_BADGE_NO_TARGET : null),
+    };
+  }
+  const deg = finite(model.relativeDeg);
+  if (deg === null) {
+    return {
+      visible: true,
+      deg: null,
+      locked,
+      words: "",
+      vertical: null,
+      text: `${prefix}${GUIDANCE_NO_HEADING}`,
+      released,
+      reason: lockReason,
+    };
+  }
+  const word = deviceDirectionWord(deg);
+  const vertical = deviceVerticalWord(verticalOffsetM);
+  const parts = [];
+  if (locked) parts.push("kilitli");
+  else if (released) parts.push("kilit bırakıldı");
+  // Elle yönle kurulan rozet de ölçüm gibi okunmasın: sözcük satırda yazar.
+  parts.push(`hedef ${word}${vertical ? ` · ${vertical}` : ""}${model.manual === true ? " · elle yön" : ""}`);
+  const dist = finite(model.distanceM);
+  if (dist !== null) parts.push(`${String(round1(dist)).replace(".", ",")} m`);
+  else {
+    // Menzil okunamadıysa rozet SAYI UYDURMAZ: ölçülmüş cihaz–obje uzaklığını
+    // "cihaz–obje 3,4 m · yakın" diye yazar (`sensorRay` — tek kaynak).
+    const prox = proximityText(proximityM);
+    if (prox) parts.push(prox);
+  }
+  return {
+    visible: true,
+    deg,
+    locked,
+    released,
+    words: word,
+    vertical,
+    text: parts.join(" · "),
+    reason: lockReason,
   };
 }

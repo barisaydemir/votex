@@ -1,23 +1,25 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.865",
-  "votexVersion": "0.4.865",
+  "version": "0.4.895",
+  "votexVersion": "0.4.895",
   "vpeVersion": "0.1.1-D",
-  "releasedAt": "2026-12-12",
+  "releasedAt": "2026-12-14",
   "notes": [
-    "İz iç derinliği: objenin kendi hücrelerinden bant",
-    "İz (trace) derinliği artık modelin taban değeri değil: kümenin kendi hücrelerindeki derinlik aralığı ('6.9–10.9 m iç derinlik'). Tek hücreli/tek değerli kümede bant yazılmaz; tünel/boşluk kapıları ve sinyal→derinlik davranışı değişmedi. Ölçüm: 581 kayıtta 940 izin 471'i (%50,1) bant taşıyor; rapor reports/canli-sinyal/iz-ic-derinligi.md."
+    "Güncelleme zinciri uçtan uca sınandı — arayüz paketi kapısı",
+    "Postflight artık kanal indirmesini ayrı klasöre kopyalıyor ve gerçek updater kopyalama yolunu o kopyadan koşuyor; indirilen ikili bu turun derlemesiyle hash üzerinden karşılaştırılıyor.",
+    "Yeni kapı: dist içinde yeni plan kodunu taşıyan arayüz dosyasının adı hedef ikilide VAR, eski ikilde YOK olmalı — sürüm numarası yeni, çalışan kod eski olamaz.",
+    "Ölçüm: 0.4.822 kurulumundan 0.4.894 izole yükseltmesi GEÇTİ; hedef hash 12f66722…, dosya sürümü 0.4.894, liveScene-Bn4ut-Ot.js hedef ikilide var, eski ikilde yok. Rapor reports/guncelleme/0.4.894-postflight.md."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "b0dcfc95bc98460af4900e4b0eae7e5f0560d64d",
+    "gitSha": "e6cf5b8b62f8deb50dea125e0372aa2760d39a70",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 599,
+    "dirtyCount": 830,
     "dirtyFiles": [
       "M AGENTS.md",
       "M CHANGELOG.md",
@@ -26,25 +28,25 @@
       "M Derin_Tarama_Asistan/main.py",
       "M Derin_Tarama_Asistan/tests/test_votex_live_state.py",
       "M index.html",
+      "M manifest.json",
       "M modules/dft_packager/DFT_Suite.iss",
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
+      "M reports/birlesik-bosluk/esikler-latest.md",
       "M reports/canli-bina/bina-dogrulama.md",
+      "M reports/canli-bina/derinlik-kararliligi.md",
       "M reports/canli-bina/latest.md",
+      "M reports/canli-bina/plan.svg",
       "M reports/canli-bina/tohum-esigi-parca.md",
-      "M reports/canli-sinyal/defter-eslestirme.md",
-      "M reports/canli-sinyal/kurtarilan-ciftler.md",
-      "M reports/canli-sinyal/tespit-takip.md",
-      "D reports/guncelleme/0.4.563-negative-postflight.md",
-      "D reports/installer-scan/latest.json",
-      "D reports/installer-scan/latest.md"
+      "M reports/canli-bina/tunel-kapisi-olcumu.md",
+      "M reports/canli-insa/golge-matris.md"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.865",
+  "dtaVersion": "0.4.895",
   "dtaUi": {
-    "version": "0.4.865",
+    "version": "0.4.895",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

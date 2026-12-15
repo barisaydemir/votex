@@ -31,6 +31,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { collectLegacyRows, createBtJsonAssembler } from "../ui/device/btStream.js";
 import { positionPairEvidence } from "../ui/device/positionSource.js";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (name, fallback = "") => {
@@ -387,7 +388,7 @@ export function runProbe({ directory = "" } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   const out = path.join(outDir, "measured-cift-sinamasi.md");
   // Sonda TEK satır sonu: fazladan boş satır `git diff --check`i düşürüyordu.
-fs.writeFileSync(out, `${lines.join("\n").replace(/\n+$/, "")}\n`, "utf8");
+writeSectionsReport({ reportPath: out, jsonPath: String(out).replace(/\.md$/, ".json"), lines: lines });;
   return { results, controls, sessionCount, out, lines };
 }
 
@@ -403,3 +404,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     })}`,
   );
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/konum-kaynagi-ag/measured-cift-sinamasi.md",
+];

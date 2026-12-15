@@ -139,6 +139,10 @@ const loadPanel = async () => {
   return panelModule;
 };
 
+// Panel ön yüklemesi — DOM taklidi önce; import COLLECT'te bitirir, hook'ta await kalmaz.
+installPanelDom();
+await loadPanel();
+
 const bind = (mod) => {
   mod.bindLivePanel({
     readPoints,

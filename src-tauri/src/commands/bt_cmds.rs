@@ -75,3 +75,30 @@ pub async fn bt_disconnect(state: State<'_, AppState>) -> Result<bt_link::BtLink
 pub fn bt_link_status(state: State<'_, AppState>) -> Result<bt_link::BtLinkStatus, String> {
     Ok(bt_link::status(&state))
 }
+
+/// Eşleşmiş/eşleşmemiş Bluetooth cihazlarını WinRT AEP üzerinden listeler.
+///
+/// BLE taraması Classic/SPP cihazı hiç görmez; bu yol görür (ölçüldü:
+/// ELIC V2 · AssociationEndpoint · PIN'li). Blocklayan PowerShell çağrısı
+/// runtime'ı tutmasın diye `spawn_blocking` içinde koşar.
+#[tauri::command]
+pub async fn bt_pair_list() -> Result<crate::bt_pair::PairListResult, String> {
+    tauri::async_runtime::spawn_blocking(crate::bt_pair::list)
+        .await
+        .map_err(|e| format!("Eşleştirme listesi işi düştü: {e}"))?
+}
+
+/// Cihazı verilen PIN ile eşleştirir (WinRT özel eşleştirme yolu).
+///
+/// PIN boşsa operatörün bildirdiği varsayılana (1234) düşer; bozuksa hata döner.
+/// Başarı iddiası YOK: sonuç `PairOutcome` (paired YENİDEN okunur) olarak döner.
+#[tauri::command]
+pub async fn bt_pair_device(
+    device_id: String,
+    pin: Option<String>,
+) -> Result<crate::bt_pair::PairOutcome, String> {
+    let pin = crate::bt_pair::normalise_pin(pin.as_deref().unwrap_or(""))?;
+    tauri::async_runtime::spawn_blocking(move || crate::bt_pair::pair(&device_id, &pin))
+        .await
+        .map_err(|e| format!("Eşleştirme işi düştü: {e}"))?
+}

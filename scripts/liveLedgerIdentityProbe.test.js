@@ -58,7 +58,9 @@ describe("kural sözleşmesi", () => {
     const ids = MATCH_RULES.map((rule) => rule.id);
     expect(new Set(ids).size).toBe(ids.length);
     // Adaylar üretim aralığını değiştirmez: yalnız ölçüm listesi.
-    expect(ids).toEqual(["korunan", "bosluk-1h", "bosluk-2h", "merkez-1h", "merkez-2h"]);
+    expect(ids).toEqual(["korunan", "kuresel", "bosluk-1h", "bosluk-2h", "merkez-1h", "merkez-2h"]);
+    // ÜRETİM açgözlü örtüşmedir; küresel atama yalnız A/B adayıdır.
+    expect(MATCH_RULES.find((rule) => rule.id === "kuresel").kind).toBe("global");
   });
 });
 
@@ -105,13 +107,51 @@ describe("eşleştirme", () => {
     expect(matchDetections(prev, [det(0.1, 0)], { rule: ruleOf("merkez-1h"), cellM: CELL }).matched).toBe(1);
   });
 
-  it("açgözlü eşleştirme en iyi adayı seçer ve her eski kaydı bir kez kullanır", () => {
+  it("ÜRETİM (açgözlü) en iyi adayı seçer ve her eski kaydı bir kez kullanır", () => {
     const prev = [det(0, 0), det(0.3, 0)];
     const next = [det(0.5, 0)];
     const result = matchDetections(prev, next, { rule: BASELINE_RULE, cellM: CELL });
     expect(result.matched).toBe(1);
     expect(result.matches[0].prevIndex).toBe(1);
     expect(result.dropped).toBe(1);
+  });
+
+  it("ADAY (küresel) açgözlünün kaçırdığı ikinci çifti bulur (kapı aynı)", () => {
+    // Açgözlü (üretim): D1 en iyi A'yı yer → D2 boşta (1 çift). Küresel: D1→B, D2→A.
+    const prev = [det(0, 0), det(1.1, 0)];
+    const next = [det(0.4, 0), det(-0.1, 0)];
+    const greedy = matchDetections(prev, next, { rule: BASELINE_RULE, cellM: CELL });
+    expect(greedy.matched).toBe(1);
+    expect(greedy.added).toBe(1);
+    expect(greedy.dropped).toBe(1);
+
+    const global = matchDetections(prev, next, { rule: ruleOf("kuresel"), cellM: CELL });
+    expect(global.matched).toBe(2);
+    expect(global.added).toBe(0);
+    expect(global.dropped).toBe(0);
+    expect(global.matches.map((entry) => [entry.index, entry.prevIndex])).toEqual([[0, 1], [1, 0]]);
+    // Kapı AYNI: iki çift de GERÇEKTEN kesişiyor (kutu boşluğu 0).
+    expect(global.matches.every((entry) => entry.gapM === 0)).toBe(true);
+  });
+
+  it("ADAY (küresel) de kutup ayrımına uyar (boşluk ile metal eşleşmez)", () => {
+    const prev = [det(0, 0), det(0.6, 0)];
+    const next = [det(0.1, 0, { type: "metal", sign: 1 })];
+    const result = matchDetections(prev, next, { rule: ruleOf("kuresel"), cellM: CELL });
+    expect(result.matched).toBe(0);
+    expect(result.added).toBe(1);
+    expect(result.dropped).toBe(2);
+  });
+
+  it("ADAY (küresel) deterministiktir: aynı girdi aynı eşleşmeler", () => {
+    const prev = [det(0, 0), det(1.1, 0), det(2.2, 0)];
+    const next = [det(0.4, 0), det(-0.1, 0), det(2.6, 0)];
+    const a = matchDetections(prev, next, { rule: ruleOf("kuresel"), cellM: CELL });
+    const b = matchDetections(prev, next, { rule: ruleOf("kuresel"), cellM: CELL });
+    expect(a.matches).toEqual(b.matches);
+    // Her iki listeden birer kez: kopya eşleşme yok.
+    expect(new Set(a.matches.map((entry) => entry.index)).size).toBe(a.matches.length);
+    expect(new Set(a.matches.map((entry) => entry.prevIndex)).size).toBe(a.matches.length);
   });
 
   it("kimlik kaybı en yakın aynı kutuplu kutunun boşluğunu yazar", () => {

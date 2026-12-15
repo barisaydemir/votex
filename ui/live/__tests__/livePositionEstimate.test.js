@@ -102,6 +102,17 @@ describe("livePositionEstimate — sentetik geometri", () => {
     expect(livePositionSummaryText(out.estimates, { unit: "m" })).toContain("saha tarama konumu");
   });
 
+  it("kestirim sınıfa özgü IMM hareket modeli taşır", () => {
+    const moving = Array.from({ length: 10 }, (_, index) => det(index * 0.8, 0, { pass: index + 1 }));
+    const out = run(moving, { unit: "m", cellSizeM: 0.25 });
+    const estimate = out.estimates[0];
+    expect(estimate.motion.ok).toBe(true);
+    expect(estimate.motion.model).toBe("moving");
+    expect(estimate.motion.speedUnit).toBe("m/tur");
+    expect(estimate.motion.class).toBe("metal");
+    expect(livePositionRowText(estimate)).toContain("hareket hareketli");
+  });
+
   it("çağıranın durumunu mutasyona uğratmaz (saf güncelleme)", () => {
     const estimator = createPositionEstimator();
     const before = JSON.stringify(estimator);

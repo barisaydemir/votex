@@ -23,10 +23,25 @@
 let _gpsRef = null;   // { lat, lon }
 let _localRef = null;  // { x, z } — GPS referansının lokal karşılığı
 let _bearing = 0;      // Kuzey yönü (gradyan)
+let _refMeta = null;   // { source, at, accuracyM, place } — referansın KÖKENİ
 
 // ── Haversine ──────────────────────────────────────────────────
 
 const EARTH_R = 6371000; // metre
+
+/** GPS referansı değişti — iki arayüz (CSV paneli + SİSTEM/NET) tek kaynaktan tazelenir. */
+export const GPS_REFERENCE_EVENT = "votex:gps-reference";
+
+function announceGpsReference() {
+  const Ctor = globalThis.CustomEvent;
+  const target = globalThis.window || globalThis;
+  if (!Ctor || typeof target?.dispatchEvent !== "function") return;
+  try {
+    target.dispatchEvent(new Ctor(GPS_REFERENCE_EVENT));
+  } catch {
+    /* olay yoksa ekranlar bir sonraki açılışta okur */
+  }
+}
 
 function toRad(deg) { return deg * Math.PI / 180; }
 function toDeg(rad) { return rad * 180 / Math.PI; }
@@ -53,18 +68,51 @@ function haversine(lat1, lon1, lat2, lon2) {
   return { distance, bearing };
 }
 
+/**
+ * İki GPS noktası arası mesafe (m) + kerteriz (°, 0 = kuzey, saat yönü).
+ *
+ * TEK jeodezi kaynağı: `konum/internetLocation` yön/mesafe hesabını buradan
+ * okur — ikinci bir haversine/atan2 yazmayın. Geçersiz girdi `null` döner.
+ *
+ * @param {number} lat1
+ * @param {number} lon1
+ * @param {number} lat2
+ * @param {number} lon2
+ * @returns {{distanceM:number, bearingDeg:number}|null}
+ */
+export function greatCircle(lat1, lon1, lat2, lon2) {
+  const a = [lat1, lon1, lat2, lon2].map(Number);
+  if (!a.every(Number.isFinite)) return null;
+  const d = haversine(a[0], a[1], a[2], a[3]);
+  return { distanceM: d.distance, bearingDeg: d.bearing };
+}
+
 // ── Public API ─────────────────────────────────────────────────
 
 /**
  * GPS referans noktasını ayarla.
+ *
  * @param {{ lat: number, lon: number }} gps - GPS koordinatı
  * @param {{ x: number, z: number }} [local] - Lokal karşılığı (varsayılan: 0,0)
+ * @param {{source?:string, at?:number, accuracyM?:number|null, place?:string}|null}
+ *   [meta] - referansın KÖKENİ (ağ/tarayıcı/elle + zaman + belirsizlik).
+ *   Verilmezse köken yazılmamış sayılır — kaynak UYDURULMAZ.
  */
-export function setGpsReference(gps, local) {
+export function setGpsReference(gps, local, meta = null) {
   _gpsRef = { lat: gps.lat, lon: gps.lon };
   _localRef = local || { x: 0, z: 0 };
   _bearing = 0;
+  const source = meta && typeof meta === "object" ? meta.source : null;
+  _refMeta = meta && typeof meta === "object"
+    ? {
+      source: source === "ip" || source === "device" || source === "manual" ? source : "unknown",
+      at: Number.isFinite(Number(meta.at)) ? Number(meta.at) : null,
+      accuracyM: Number.isFinite(Number(meta.accuracyM)) ? Number(meta.accuracyM) : null,
+      place: typeof meta.place === "string" ? meta.place : "",
+    }
+    : null;
   console.log(`[GPS] Referans: ${gps.lat.toFixed(6)}°N, ${gps.lon.toFixed(6)}°E → lokal (${_localRef.x}, ${_localRef.z})`);
+  announceGpsReference();
 }
 
 /**
@@ -84,7 +132,9 @@ export function clearGpsReference() {
   _gpsRef = null;
   _localRef = null;
   _bearing = 0;
+  _refMeta = null;
   console.log("[GPS] Referans temizlendi");
+  announceGpsReference();
 }
 
 /**
@@ -96,6 +146,8 @@ export function getGpsState() {
     gpsRef: _gpsRef ? { ..._gpsRef } : null,
     localRef: _localRef ? { ..._localRef } : null,
     bearing: _bearing,
+    // Köken: CSV/KML/SİSTEM satırları bunu yazar (kaynak + yaş + belirsizlik).
+    reference: _refMeta ? { ..._refMeta } : null,
   };
 }
 

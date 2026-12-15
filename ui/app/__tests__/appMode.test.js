@@ -133,6 +133,9 @@ describe("modül sahiplik kaydı — tek kaynak", () => {
     expect(moduleFoldGroups().legacy).toEqual(["legacy-fold"]);
     // Tablet bağlantısı HTML'de var; SİSTEM listesinden düşerse kat gizlenir.
     expect(moduleFoldGroups().sys).toContain("tablet-fold");
+    // NET (Konum · internet) SİSTEM katı: listede yoksa rail katı gizler —
+    // gerçek arayüzde ölçüldü (0.4.745).
+    expect(moduleFoldGroups().sys).toContain("netkonum-fold");
     expect(moduleFoldGroups().bilinmeyen).toBeUndefined();
   });
 

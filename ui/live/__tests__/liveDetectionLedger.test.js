@@ -55,7 +55,7 @@ const cellsAt = (mx, mz, count = 9) => {
   return out;
 };
 
-const run = (ledger, detections, cells = []) => updateDetectionLedger(ledger, detections, { frame: FRAME, gridRes: GRID, cells });
+const run = (ledger, detections, cells = [], options = {}) => updateDetectionLedger(ledger, detections, { frame: FRAME, gridRes: GRID, cells, ...options });
 
 describe("tespit defteri — kaybolma", () => {
   it("yakalanan boşluk sonraki turda bulunamasa da KALIR ve işaretlenir", () => {
@@ -102,6 +102,26 @@ describe("tespit defteri — kaybolma", () => {
     expect(out.detections).toHaveLength(1);
     expect(out.detections[0].ledger.misses).toBe(0);
     expect(out.retracted).toBe(0);
+  });
+
+  it("üretim (açgözlü) kesişen iki tespitte BİR çift kurar; küresel atama A/B adayıdır", () => {
+    const ledger = createDetectionLedger();
+    // Açgözlü (üretim): D1 en iyi A'yı yer, D2 için aday kalmaz → 1 tazelenen
+    // + 1 yeni. Küresel atama aynı geometride D1→B, D2→A kurardı (2 çift);
+    // 0.4.775'te üretimdeydi, ölçülen churn/kimlik kaybı düşmediği için geri
+    // alındı — yalnız `scripts/liveLedgerIdentityProbe` A/B ölçümünde koşar.
+    // Kutular 1 m geniş: A [−0,5;0,5] · B [0,6;1,6] · D1 [−0,1;0,9] · D2 [−0,6;0,4].
+    // Süreklilik aşamaları KAPALI: bu test yalnız açgözlü ÖRTÜŞME atamasını
+    // kilitler (sabit yarıçap/motion A/B bayrakları ayrı testlerde).
+    run(ledger, [voidAt(0, 0, { widthM: 1 }), voidAt(1.1, 0, { widthM: 1 })], null, { matchRadiusCells: 0, motionMatch: false });
+    const out = run(ledger, [voidAt(0.4, 0, { widthM: 1 }), voidAt(-0.1, 0, { widthM: 1 })], null, { matchRadiusCells: 0, motionMatch: false });
+    // HAREKET KAPISI (2026-12-12): D2 → B uzaklığı 1,2 m, kutu 1 m, kapı 1,15 m
+    // → BAĞLANMAZ (komşu ayrı cisim birleşmez). Açgözlü atama tek çift kurar.
+    expect(out.refreshed).toBe(1);
+    expect(out.added).toBe(1);
+    expect(out.retracted).toBe(0);
+    // Bir tazelenen + bir yeni + dokunulmayan boşluk satırı: 3 satır.
+    expect(out.detections).toHaveLength(3);
   });
 
   it("kutup ayrıdır: metal ile boşluk aynı satıra girmez", () => {
@@ -261,4 +281,31 @@ describe("tespit defteri — listede işaret", () => {
     // Okunamayan sayı sıfır sayılır (satıra "NaN tespit" yazılmaz).
     expect(liveLedgerSummaryText({ kept: "abc" })).toBe("");
   });
+});
+
+describe("kimlik sürekliliği (2026-12-12)", () => {
+  it("kutunun 1 hücre kayması yeni satır açmaz: aynı id korunur", () => {
+    const ledger = createDetectionLedger();
+    const base = { type: "metal", sign: 1, depth: 3, depthKnown: true, widthM: 2, lengthM: 2 };
+    const first = updateDetectionLedger(ledger, [{ ...base, x: 10, z: 10 }], { frame: { widthM: 11, lengthM: 6.3 }, gridRes: 64 });
+    const id = first.detections[0].ledger.id;
+    // 1,2 m kayma: kutular ARTIK ÖRTÜŞMÜYOR (2 m'lik kutu 1,2 m kayınca
+    // 0,8 m örtüşür → örtüşme var; 2,2 m kaydır ki örtüşme bitsin).
+    const second = updateDetectionLedger(ledger, [{ ...base, x: 12.2, z: 10 }], { frame: { widthM: 11, lengthM: 6.3 }, gridRes: 64 });
+    expect(second.added).toBe(0);
+    expect(second.detections).toHaveLength(1);
+    expect(second.detections[0].ledger.id).toBe(id);
+  });
+
+  it("süreklilik KAPALIYKEN (matchRadiusCells 0) aynı kayma yeni satır açar", () => {
+    const ledger = createDetectionLedger();
+    const base = { type: "metal", sign: 1, depth: 3, depthKnown: true, widthM: 2, lengthM: 2 };
+    updateDetectionLedger(ledger, [{ ...base, x: 10, z: 10 }], { frame: { widthM: 11, lengthM: 6.3 }, gridRes: 64 });
+    const out = updateDetectionLedger(ledger, [{ ...base, x: 12.2, z: 10 }], {
+      frame: { widthM: 11, lengthM: 6.3 }, gridRes: 64, matchRadiusCells: 0, motionMatch: false,
+    });
+    expect(out.detections.length).toBe(2);
+  });
+
+
 });

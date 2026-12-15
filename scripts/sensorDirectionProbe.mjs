@@ -59,7 +59,11 @@ export const FACING_STEP_DEG = 45;
 export const SURFACE_SAMPLE_DEG = Object.freeze([0, 90, 180, 270]);
 
 /** Objenin haritadaki yönü: cihaz +y (operatörün baktığı yön) = 90°. */
-export const OBJECT_BEARING_DEG = 90;
+/**
+ * Obje operatörün ÖNÜNDE: cihaz +y haritada kuzeye (0°) bakar. 0.4.803'ten
+ * sonra iğne cihazın kendi yönünü gösterdiği için bu fark her yönde 0'dır.
+ */
+export const OBJECT_BEARING_DEG = 0;
 
 const round = (value, digits = 1) =>
   (Number.isFinite(value) ? Number(value.toFixed(digits)) : null);
@@ -117,8 +121,9 @@ export function needleForFacing(facingDeg) {
 /**
  * TABLO A — iğne, obje yönüne göre nerede?
  *
- * Obje operatörün önünde varsayılır (cihaz +y = haritada 90°). Fark 180° ise
- * iğne objenin TAM TERS tarafındadır (operatörün bildirdiği durum).
+ * Obje operatörün önünde varsayılır (cihaz +y = haritada 0°). 0.4.803'ten
+ * sonra iğne cihazın YÖNÜNÜ gösterir: fark her satırda 0° olmalıdır; 180°
+ * çıkan bir satır işaret hatasının geri geldiğini gösterir.
  */
 export function facingTable({ step = FACING_STEP_DEG } = {}) {
   const rows = [];
@@ -319,12 +324,12 @@ export function buildReport({ facing = facingTable(), surfaces = surfaceAngleTab
   const opposite = facing.filter((row) => Math.abs(Math.abs(row.deltaToObject ?? 0) - 180) < 1);
   lines.push("");
   lines.push(
-    `Ölçülen: iğne, manyetik alanın cihaz çerçevesindeki yönünü gösterir — yani`
-      + " **kuzeyi**. Fark operatörün yönüyle döner;"
+    `Ölçülen: iğne, cihazın KENDİ yönünü gösterir (0.4.803) —`
+      + " manyetik referans yalnız ham açıyı verir, gösterim ekseni +y'dir. Fark;"
       + (opposite.length > 0
         ? ` yalnız ${opposite.map((r) => `${r.facing}°`).join(" · ")} bakan operatörde tam 180° (obje tam ters tarafta).`
         : " hiçbir yönde tam 180° değil.")
-      + " Bu, işaret hatası değil, iğnenin anlamıdır (etiket: \"manyetik kuzey · cihaz çerçevesi\").",
+      + " Sıfırdan büyük fark işaret/eksen hatasıdır (etiket: \"cihaz yönü · manyetik referans\").",
   );
   lines.push("");
   lines.push("## B — Aynı derece hangi yüzeyde hangi tarafa düşüyor?");
@@ -364,8 +369,8 @@ export function buildReport({ facing = facingTable(), surfaces = surfaceAngleTab
   lines.push("");
   lines.push("## Hüküm");
   lines.push("");
-  lines.push("- İğne obje yönünü değil kuzeyi gösterir; obje güneydeyken tam ters tarafta");
-  lines.push("  görünür. Bu bir işaret hatası değil, gösterilen büyüklüğün tanımı.");
+  lines.push("- 0.4.803: iğne cihazın yönünü gösterir (obje öndeyse fark 0°); eski");
+  lines.push("  \"manyetik kuzey\" anlamı kaldırıldı — o, aynalı işaretin sonucuydu.");
   lines.push(
     polarMismatch.length === 0
       ? "- Kutup görünümü harita ve cetvelle AYNI açı dilinde (0° sağ · 90° aşağı); düşey ayna 0.4.533'te kaldırıldı."
@@ -395,3 +400,12 @@ export function writeReport(options = {}) {
   fs.writeFileSync(REPORT_PATH, buildReport(options), "utf8");
   return REPORT_PATH;
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/yon-tersligi.md",
+];

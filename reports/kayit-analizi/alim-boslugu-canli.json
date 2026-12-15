@@ -1,0 +1,3744 @@
+{
+  "version": 1,
+  "measuredAt": "2026-12-03T09:12:11.469Z",
+  "gateMs": 2500,
+  "device": {
+    "name": "PROTON · -58 dBm",
+    "id": "PeripheralId(98:DA:C0:00:73:A0)"
+  },
+  "page": {
+    "title": "Votex 0.4.763 — Magnetic Anomaly Analysis",
+    "href": "http://tauri.localhost/",
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+  },
+  "result": {
+    "ok": false,
+    "reason": "veri dönmeden bağlantı koptu",
+    "silentText": "Bağlı ama 2.9 sn veri yok — cihaz sessiz",
+    "silentMs": 2900,
+    "lastDataAt": 1796289052950,
+    "silentAt": 1796289055850
+  },
+  "samples": [
+    {
+      "t": 1796288965906,
+      "level": "ok",
+      "text": "Bağlı · hız ölçülüyor · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288966851,
+      "level": "ok",
+      "text": "Bağlı · 12 paket/sn · son veri 205 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288966901,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288966902,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967021,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967140,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967202,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967203,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967381,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967501,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967560,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967627,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967801,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967848,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 47 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967860,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288967862,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288968160,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288968282,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288968400,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288968581,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288968640,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288968761,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288968848,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 87 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288968940,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288969000,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288969061,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288969240,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288969301,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288969360,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288969607,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288969720,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288969851,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 70 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288969900,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288970080,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288970201,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288970320,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288970381,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288970601,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288970601,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288970851,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 110 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288970860,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288971851,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 31 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288972180,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288972421,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288972422,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288972601,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288972720,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288972852,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 70 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288972960,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288973851,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 50 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288973920,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288974161,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288974281,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288974462,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288974520,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288974851,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 29 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288974940,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288975180,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288975842,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 2 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288975842,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288975962,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288976621,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288976681,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288976802,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288976850,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 48 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288976921,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288976981,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288977101,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288977461,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288977581,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288977820,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288977848,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 28 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288977880,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288978121,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288978121,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288978421,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288978421,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288979321,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288979382,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288979502,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288979502,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288979850,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 109 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288979861,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288980700,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288980851,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 30 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288980881,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288981481,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288981848,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 67 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288981961,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288982142,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288982202,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288982741,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288982801,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288982853,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 50 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288982861,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288983162,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288983221,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288983462,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288983463,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288983520,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288983763,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288983763,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288983847,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 27 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288983940,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288984062,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288984062,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288984600,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288984780,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288984841,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288984850,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 9 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288984901,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288984903,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288985141,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288985851,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 170 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288985921,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288986041,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288986101,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288986222,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288986341,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288986521,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288986581,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288986761,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288986847,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 84 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288986881,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288987421,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288987541,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288987543,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288987781,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288987851,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 70 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288987901,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288988021,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288988080,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288988561,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288988681,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288988801,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288988852,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 51 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288989041,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288989402,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288989852,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 29 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288989941,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288990842,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288991021,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288991141,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288991261,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288991381,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288991851,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 49 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288991921,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288992342,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288992462,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288992821,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288992845,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 23 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288992941,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288993843,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 2 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288993961,
+      "level": "ok",
+      "text": "Bağlı · 13 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288994021,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288994383,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288994442,
+      "level": "ok",
+      "text": "Bağlı · 14 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288994561,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288994847,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 45 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288994861,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288994922,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288995043,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288995522,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288995642,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288995763,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288995850,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 27 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288995882,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288995942,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288996062,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288996063,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288996122,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288996602,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288996722,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288996842,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288996962,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997082,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997203,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997321,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997503,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997562,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997621,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997802,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997849,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 47 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997862,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997863,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997922,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288997982,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288998222,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288998283,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288998404,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288998851,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 28 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288998883,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288999182,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288999242,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288999363,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288999722,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796288999782,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289000022,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289000144,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289000262,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289000383,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289000622,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289000851,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 108 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289000862,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289001102,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289001103,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289001342,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289001462,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289001582,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289001642,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289001847,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 24 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289001882,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289002242,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289002302,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289002482,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289002542,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289002663,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289002782,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289002844,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 2 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289002902,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003022,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003082,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003262,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003263,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003503,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003562,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003563,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003742,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003852,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 47 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003922,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289003982,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289004163,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289004286,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289004851,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 87 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289004882,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289005062,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289005123,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289005302,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289005363,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289005542,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289005602,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289006382,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289006502,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289006563,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289006742,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289006807,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289006852,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 46 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289006862,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289006982,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289007042,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289007222,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289007282,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289007462,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289007523,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289007703,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289007822,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289007852,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 29 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289007942,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289008782,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289008842,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009023,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009143,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009262,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009382,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009502,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009565,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009742,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009802,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009857,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 55 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289009862,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289010643,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289010703,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289010822,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289010852,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 30 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289010883,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289010942,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289011122,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289011182,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289012442,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289012443,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289012682,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289012743,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289012850,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 48 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289012862,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289012923,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289012982,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289013163,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289013164,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289013849,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 27 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289013883,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289014242,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289014302,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289014422,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289014542,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289014603,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289014843,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289014903,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289015262,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289015382,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289015502,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289015624,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289015742,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289015852,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 109 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289015863,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289016852,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 30 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289016883,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289016943,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017063,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017182,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017303,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017423,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017483,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017542,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017662,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017663,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017843,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289017903,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289018443,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289018503,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289018848,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 45 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289018921,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289019642,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289019644,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289019852,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 89 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289019883,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020003,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020122,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020242,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020363,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020364,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020482,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020603,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020723,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020843,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020843,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289020903,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289021743,
+      "level": "ok",
+      "text": "Bağlı · 20 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289021803,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289021852,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 50 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289021863,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289021984,
+      "level": "ok",
+      "text": "Bağlı · 20 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289022043,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289022223,
+      "level": "ok",
+      "text": "Bağlı · 20 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289022282,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289022464,
+      "level": "ok",
+      "text": "Bağlı · 20 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289022523,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289022852,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 29 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289022943,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023063,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023064,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023303,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023305,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023422,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023543,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023662,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023783,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023852,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 69 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023902,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289023962,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024022,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024143,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024262,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024383,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024503,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024563,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024743,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024849,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 106 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024863,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024923,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289024983,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289025103,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289025223,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289025283,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289025463,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289025464,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289025703,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289025763,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289025848,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 25 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289025883,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289026183,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289026243,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289026423,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289026483,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289026723,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289026904,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289026963,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289027084,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289027205,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289027848,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 43 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289027863,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289028583,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289028703,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289028764,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289028823,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289028848,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 26 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289028883,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289028943,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289029003,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289029663,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289029664,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289030382,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289030385,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289030623,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289030624,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289030852,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 108 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289030862,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289030983,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289031103,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289031223,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289031344,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289031523,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289031583,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289031763,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289031823,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289031852,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 29 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289031883,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289032006,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289032063,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289032184,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289032312,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289032363,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289032364,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289032543,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289032603,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289033844,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 41 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289033864,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289034283,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289034284,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289034583,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289034764,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289034845,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 81 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289034883,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289035964,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289036083,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289036263,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289036323,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289036443,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289036563,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289036623,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289036804,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289036846,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 42 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289036863,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289037048,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289037104,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289037845,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 22 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289037943,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289038064,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289038183,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289038303,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289038424,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289038543,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289038844,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 60 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289038904,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289039844,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 41 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289039863,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289039923,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289039983,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289040103,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289040223,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289040284,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289040463,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289040464,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289040853,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 29 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289040883,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289041723,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289041724,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289041963,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289042083,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289042203,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289042323,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289042444,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289042843,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 39 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289042863,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289042864,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289042923,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289043343,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289043403,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289043523,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289043643,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289043764,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289043853,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 30 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289043884,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289043943,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289044064,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289044064,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289044843,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 60 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289044843,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289045384,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289045504,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289045803,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289045844,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 39 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289045864,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289045865,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289046105,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289046224,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289046344,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289046853,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 29 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289046884,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289047484,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289047544,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289047663,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289047783,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289047844,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289047844,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289047903,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289048444,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289048504,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289048563,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289048842,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 39 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289048864,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289049293,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289049293,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289049644,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289049853,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 89 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050004,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050123,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050244,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050363,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050484,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050605,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050724,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050844,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050844,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050904,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289050964,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289051144,
+      "level": "ok",
+      "text": "Bağlı · 17 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289051204,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289051384,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289051444,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289051851,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 48 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289051864,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 1 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289051865,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289052284,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289052344,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289052464,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289052584,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289052764,
+      "level": "ok",
+      "text": "Bağlı · 19 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289052824,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289052853,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 29 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289052884,
+      "level": "ok",
+      "text": "Bağlı · 18 paket/sn · son veri 0 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289053852,
+      "level": "ok",
+      "text": "Bağlı · 15 paket/sn · son veri 909 ms önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289054851,
+      "level": "ok",
+      "text": "Bağlı · 11 paket/sn · son veri 1.9 sn önce",
+      "hidden": false
+    },
+    {
+      "t": 1796289055850,
+      "level": "silent",
+      "text": "Bağlı ama 2.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289056849,
+      "level": "silent",
+      "text": "Bağlı ama 3.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289057849,
+      "level": "silent",
+      "text": "Bağlı ama 4.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289058844,
+      "level": "silent",
+      "text": "Bağlı ama 5.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289059848,
+      "level": "silent",
+      "text": "Bağlı ama 6.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289060851,
+      "level": "silent",
+      "text": "Bağlı ama 7.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289061853,
+      "level": "silent",
+      "text": "Bağlı ama 8.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289062846,
+      "level": "silent",
+      "text": "Bağlı ama 9.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289063844,
+      "level": "silent",
+      "text": "Bağlı ama 10.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289064844,
+      "level": "silent",
+      "text": "Bağlı ama 11.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289065846,
+      "level": "silent",
+      "text": "Bağlı ama 12.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289066853,
+      "level": "silent",
+      "text": "Bağlı ama 13.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289067845,
+      "level": "silent",
+      "text": "Bağlı ama 14.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289068843,
+      "level": "silent",
+      "text": "Bağlı ama 15.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289069853,
+      "level": "silent",
+      "text": "Bağlı ama 16.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289070853,
+      "level": "silent",
+      "text": "Bağlı ama 17.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289071843,
+      "level": "silent",
+      "text": "Bağlı ama 18.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289072845,
+      "level": "silent",
+      "text": "Bağlı ama 19.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289073846,
+      "level": "silent",
+      "text": "Bağlı ama 20.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289074847,
+      "level": "silent",
+      "text": "Bağlı ama 21.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289075846,
+      "level": "silent",
+      "text": "Bağlı ama 22.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289076853,
+      "level": "silent",
+      "text": "Bağlı ama 23.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289077854,
+      "level": "silent",
+      "text": "Bağlı ama 24.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289078853,
+      "level": "silent",
+      "text": "Bağlı ama 25.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289079852,
+      "level": "silent",
+      "text": "Bağlı ama 26.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289080854,
+      "level": "silent",
+      "text": "Bağlı ama 27.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289081853,
+      "level": "silent",
+      "text": "Bağlı ama 28.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289082854,
+      "level": "silent",
+      "text": "Bağlı ama 29.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289083844,
+      "level": "silent",
+      "text": "Bağlı ama 30.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289084849,
+      "level": "silent",
+      "text": "Bağlı ama 31.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289085852,
+      "level": "silent",
+      "text": "Bağlı ama 32.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289086851,
+      "level": "silent",
+      "text": "Bağlı ama 33.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289087852,
+      "level": "silent",
+      "text": "Bağlı ama 34.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289088849,
+      "level": "silent",
+      "text": "Bağlı ama 35.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289089848,
+      "level": "silent",
+      "text": "Bağlı ama 36.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289090844,
+      "level": "silent",
+      "text": "Bağlı ama 37.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289091847,
+      "level": "silent",
+      "text": "Bağlı ama 38.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289092849,
+      "level": "silent",
+      "text": "Bağlı ama 39.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289093851,
+      "level": "silent",
+      "text": "Bağlı ama 40.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289094849,
+      "level": "silent",
+      "text": "Bağlı ama 41.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289095855,
+      "level": "silent",
+      "text": "Bağlı ama 42.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289096848,
+      "level": "silent",
+      "text": "Bağlı ama 43.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289097849,
+      "level": "silent",
+      "text": "Bağlı ama 44.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289098846,
+      "level": "silent",
+      "text": "Bağlı ama 45.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289099845,
+      "level": "silent",
+      "text": "Bağlı ama 46.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289100845,
+      "level": "silent",
+      "text": "Bağlı ama 47.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289101848,
+      "level": "silent",
+      "text": "Bağlı ama 48.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289102847,
+      "level": "silent",
+      "text": "Bağlı ama 49.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289103843,
+      "level": "silent",
+      "text": "Bağlı ama 50.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289104843,
+      "level": "silent",
+      "text": "Bağlı ama 51.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289105842,
+      "level": "silent",
+      "text": "Bağlı ama 52.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289106844,
+      "level": "silent",
+      "text": "Bağlı ama 53.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289107845,
+      "level": "silent",
+      "text": "Bağlı ama 54.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289108849,
+      "level": "silent",
+      "text": "Bağlı ama 55.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289109848,
+      "level": "silent",
+      "text": "Bağlı ama 56.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289110850,
+      "level": "silent",
+      "text": "Bağlı ama 57.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289111846,
+      "level": "silent",
+      "text": "Bağlı ama 58.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289112847,
+      "level": "silent",
+      "text": "Bağlı ama 59.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289113844,
+      "level": "silent",
+      "text": "Bağlı ama 60.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289114855,
+      "level": "silent",
+      "text": "Bağlı ama 61.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289115855,
+      "level": "silent",
+      "text": "Bağlı ama 62.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289116854,
+      "level": "silent",
+      "text": "Bağlı ama 63.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289117855,
+      "level": "silent",
+      "text": "Bağlı ama 64.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289118855,
+      "level": "silent",
+      "text": "Bağlı ama 65.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289119852,
+      "level": "silent",
+      "text": "Bağlı ama 66.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289120855,
+      "level": "silent",
+      "text": "Bağlı ama 67.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289121853,
+      "level": "silent",
+      "text": "Bağlı ama 68.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289122848,
+      "level": "silent",
+      "text": "Bağlı ama 69.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289123843,
+      "level": "silent",
+      "text": "Bağlı ama 70.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289124855,
+      "level": "silent",
+      "text": "Bağlı ama 71.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289125851,
+      "level": "silent",
+      "text": "Bağlı ama 72.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289126852,
+      "level": "silent",
+      "text": "Bağlı ama 73.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289127855,
+      "level": "silent",
+      "text": "Bağlı ama 74.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289128848,
+      "level": "silent",
+      "text": "Bağlı ama 75.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289129852,
+      "level": "silent",
+      "text": "Bağlı ama 76.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289130856,
+      "level": "silent",
+      "text": "Bağlı ama 77.9 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289131245,
+      "level": "silent",
+      "text": "Bağlı ama 78.3 sn veri yok — cihaz sessiz",
+      "hidden": false
+    },
+    {
+      "t": 1796289131270,
+      "level": "offline",
+      "text": "Bağlı değil",
+      "hidden": true
+    }
+  ]
+}

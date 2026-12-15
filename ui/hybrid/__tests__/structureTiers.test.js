@@ -473,7 +473,9 @@ describe("structureTiers.js — küme birleştirme + şekil sınıflandırma", (
       sensitivityParams: { seedZ: 1.75 },
     })[0];
     expect(metal.type).toBe("metal");
-    expect(metal.symmetry).toBeNull();
+    // 2026-12-12: simetri artık TÜM kümelere ölçer (metal bölge "bina" biçimi
+    // kararı bu ölçüyü okur). Ölçü sayı ya da (ızgara yetersizse) null olabilir.
+    expect(metal.symmetry === null || Number.isFinite(metal.symmetry)).toBe(true);
   });
 
   it("tek adaylı sığ şerit TÜNEL DEĞİL — referans turun derinlik dağılımından gelir", () => {

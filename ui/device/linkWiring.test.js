@@ -12,6 +12,7 @@ import { join } from 'node:path';
 const read = (...parts) => readFileSync(join(process.cwd(), ...parts), 'utf8');
 
 const deviceSrc = read('ui', 'ui', 'deviceLink.js');
+const promptSrc = read('ui', 'device', 'recordNamePrompt.js');
 const liveSrc = read('ui', 'live', 'livePanel.js');
 const htmlSrc = read('index.html');
 
@@ -95,9 +96,15 @@ describe('cihaz profili (eşleme · birim · alan ölçüsü tek depo)', () => {
 
 describe('bağlantı sağlığı bekçisi', () => {
   it('veri olayı sayaç + son veri zamanını OTURUMA yazar (tek ölçer)', () => {
-    expect(deviceSrc).toContain('noteHealthData(payload.len);');
-    const body = fnBody(deviceSrc, 'function noteHealthData(bytes)', 400);
+    // Radyo damgası da geçirilir (Rust `rx_at_ms`); alan yoksa undefined.
+    expect(deviceSrc).toContain('noteHealthData(payload.len, payload.rx_at_ms);');
+    const body = fnBody(deviceSrc, 'function noteHealthData(bytes, rxAtMs = null)', 400);
+    expect(body).toContain('SESSION.noteArrivalGap()');
+    // Rust radyo damgası (monoton ms) OTURUMA geçirilir; yoksa null kalır.
+    expect(body).toContain('SESSION.noteRxStamp(rxAtMs ?? null)');
     expect(body).toContain('SESSION.noteData({ bytes })');
+    // Yükten gelen `rx_at_ms` alanı çağrıya geçirilir (alan yoksa undefined).
+    expect(deviceSrc).toContain('noteHealthData(payload.len, payload.rx_at_ms)');
     expect(deviceSrc).not.toContain('_linkState.messageCount += 1');
   });
 
@@ -221,6 +228,21 @@ describe('bağlantı adım dökümü (adaptör · tarama · bağlanma · servis 
 });
 
 describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
+  it("isim penceresi SON ADLARI kitaplıktan okur — tek depo analiz notu", () => {
+    // Adlar `sessionRecordingLibrary().recent[].name`ten gelir (Rust künye
+    // taramasının okuduğu analiz notu); ikinci ad deposu/ikinci tarama yok.
+    expect(deviceSrc).toContain('sessionRecordingLibrary');
+    expect(deviceSrc).toContain('fillRecordNameChoices(library?.recent, {');
+    // Gizlenen adlar TERCİH deposundan okunur/yazılır (ad deposu değişmez).
+    expect(deviceSrc).toContain('hidden: hiddenRecordNames(),');
+    expect(deviceSrc).toContain('onHide: (name) => rememberHiddenRecordName(name),');
+    // Düğme yalnız girdiyi doldurur: seçim kendi başına kaydetmez
+    // (kaydetme operatörün Enter/Kaydet kararı — gövdede `finish` YOK).
+    const body = fnBody(promptSrc, 'function renderChoiceButtons(', 1800);
+    expect(body).toContain('input.value = name;');
+    expect(body).not.toContain('finish(');
+  });
+
   it("markup birim seçicisini ve rapor yuvasını taşır", () => {
     expect(htmlSrc).toContain('id="bt-coord-unit"');
     expect(htmlSrc).toContain('id="bt-conversion"');
@@ -378,7 +400,9 @@ describe('harita modu bağlantısı (canlı)', () => {
   });
 
   it('metre gösterimi açık: künye notu cetvel metrini kapatmaz', () => {
-    const mapBody = liveSrc.slice(liveSrc.indexOf('renderLivePlan({'), liveSrc.indexOf('renderLivePlan({') + 900);
+    // Pencere çağrının TAMAMINI kapsar: çağrıya yeni alanlar (bodies/assembly)
+    // eklenince 900 karakter kesiyordu; denetlenen satırlar aynı.
+    const mapBody = liveSrc.slice(liveSrc.indexOf('renderLivePlan({'), liveSrc.indexOf('renderLivePlan({') + 1600);
     expect(mapBody).toContain('positionNote: magneticActive ? "" : mapNote');
     expect(mapBody).toContain('magneticNote: magneticActive ? mapNote : ""');
     const viewSrc = read('ui', 'ui', 'livePlanView.js');
@@ -415,5 +439,60 @@ describe('BLE tarama kaybı kapısı', () => {
     expect(rustSrc).toContain('list.push(scan_entry(');
     expect(rustSrc).not.toContain('if let Some(props) = props');
     expect(rustSrc).toContain('pub fn sort_scan_list(');
+  });
+});
+
+/**
+ * KAYDA İSİM VER (operatör isteği): canlı bağlantı ELLE başlatılınca kayıt
+ * otomatik açılır ve operatöre ad sorulur; "Hayır" derse tarih ve saatle
+ * kaydedilir. Ad TEK depoya (`saveDeckRecordingName` → analiz notu) yazılır.
+ */
+describe('kayda isim penceresi bağlantısı', () => {
+  it('soru KAYIT BAŞLANGICINDA ve TEK yerde: `startSessionRecording`', () => {
+    // Kayıt hangi yüzeyden başlarsa başlasın aynı kapıdan geçer — CANLI 3D
+    // "Kaydı başlat", ARAÇLAR düğmesi ve panel kapalı delegasyon.
+    // Pencere 2400: gövde künye çözümü + çift-başlatma kapısı + ad kapısı
+    // (~2 100. karakter) taşıyor; kuralların hiçbiri daraltılmadı.
+    const start = fnBody(deviceSrc, 'export async function startSessionRecording(meta = {})', 2400);
+    expect(start).toContain('if (meta.promptName !== false) void promptRecordingName();');
+    // Bağlantıya bağlı ikinci bir soru yolu YOK: panel kendi penceresini açmaz.
+    expect(liveSrc).toContain('startSessionRecording(recordCues())');
+    expect(liveSrc).not.toContain('promptRecordingName');
+    expect(liveSrc).not.toContain('openRecordNameDialog');
+    // ARAÇLAR "Kaydı Başlat" da aynı fonksiyondur (ayrı yol yok).
+    expect(deviceSrc).toContain('$("btn-bt-record-start")?.addEventListener("click", () => void startSessionRecording());');
+    // Aynı tıklamadan gelen ikinci başlatma düşürülür (ad yanlış dosyaya gitmez).
+    expect(deviceSrc).toContain('RECORD_START_GUARD_MS');
+    expect(deviceSrc).toContain('if (startedAt - _recordStartAt < RECORD_START_GUARD_MS)');
+  });
+
+  it('elle bağlantı isim ister, yeniden bağlanma SORMAZ', () => {
+    const connect = fnBody(deviceSrc, 'async function handleConnect()', 4200);
+    expect(connect).toContain('autoStartRecordingOnConnect({ promptName: true })');
+    const auto = fnBody(deviceSrc, 'async function autoStartRecordingOnConnect', 700);
+    expect(auto).toContain('await startSessionRecording({ promptName });');
+    // Yeniden bağlanma aynı kapıyı argümansız kullanır → promptName false → pencere açılmaz.
+    const reconnect = fnBody(deviceSrc, 'async function runReconnect()', 2200);
+    expect(reconnect).toContain('await autoStartRecordingOnConnect();');
+  });
+
+  it('ad tek yoldan yazılır (deste → analiz notu) ve sonuç satırı tazelenir', () => {
+    const body = fnBody(deviceSrc, 'async function promptRecordingName()', 1600);
+    expect(body).toContain('recordNamePromptState(SESSION.record())');
+    expect(body).toContain('openRecordNameDialog({ state })');
+    expect(body).toContain('saveDeckRecordingName({');
+    expect(body).toContain('recordNameResultText(answer, saved)');
+    expect(body).toContain('_recordNameNote');
+    // Panel kendi ad deposu/kuralı yazmaz.
+    expect(body).not.toContain('write_analysis_note');
+    expect(body).not.toContain('saveRecordingAnalysis');
+    // Sonuç satırı kayıt durumu tazelenince KAYBOLMAZ.
+    expect(deviceSrc).toContain('const parts = [recordNoteText(record), _recordNameNote];');
+  });
+
+  it('markup pencerenin düğümlerini taşır (panel modal KURMAZ)', () => {
+    for (const id of ['record-name-modal', 'record-name-input', 'btn-record-name-save', 'btn-record-name-skip', 'record-name-msg']) {
+      expect(htmlSrc, id).toContain(`id="${id}"`);
+    }
   });
 });

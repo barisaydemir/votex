@@ -27,7 +27,12 @@
 import { objectRow } from "../hybrid/objectSummary.js";
 import { targetRange } from "../hybrid/targetRange.js";
 import { focusWindowFor } from "./targetFocus.js";
-import { GUIDANCE_BANDS, relativeBearingDeg, turnInstruction } from "./targetGuidance.js";
+import {
+  GUIDANCE_BANDS,
+  GUIDANCE_MANUAL_HEADING,
+  relativeBearingDeg,
+  turnInstruction,
+} from "./targetGuidance.js";
 
 /** Ayrıntılı taramada en çok kaç geçiş planlanır (GÖSTERİM POLİTİKASI). */
 export const REFINE_MAX_PASSES = 8;
@@ -369,10 +374,13 @@ export function navigationStep({
   const head = turn?.key === "duz" && distanceM !== null
     ? `hedef önünde · ${fmt(distanceM)} m — ilerle`
     : `${range.text} · ${turn.text}`;
+  // ELLE YÖN: ölçüm yokken/bayatken yönlendirmeyi tamamlar ama sözcüğü
+  // "elle yön (doğrulanmadı)"dır — ölçülmüş baş cümlesi taklit edilmez.
+  const manualNote = facing?.manual === true ? ` · ${GUIDANCE_MANUAL_HEADING}` : "";
   return {
     ok: true,
     state: "navigate",
-    text: `${head}${trendText}${step ? ` · ${step.text}` : ""}`,
+    text: `${head}${manualNote}${trendText}${step ? ` · ${step.text}` : ""}`,
     onTarget: false,
     range,
     relativeDeg,

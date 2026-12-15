@@ -11,6 +11,8 @@ import {
   attachSessionRecord,
   btScan,
   btConnect,
+  btPairDevice,
+  btPairList,
   getAppSettings,
   isTauriRuntime,
   linkConnect,
@@ -18,15 +20,34 @@ import {
   linkPorts,
   linkProbe,
   linkRecordStart,
+  linkRecordHeadingRef,
+  linkRecordCapture,
   linkScanPorts,
+  linkRecordRotate,
   linkRecordStatus,
   linkRecordStop,
   linkStatus,
+  sessionRecordingLibrary,
   fieldLabels,
   saveFileDialog,
   setDeviceLinkPrefs,
   setDeviceProfile,
 } from "../api/tauri.js";
+import { headingReferenceNoteText } from "../live/headingReference.js";
+import { resolveRecordCues } from "../device/recordCues.js";
+import { applyRecordRow, bindUnboundRecordClicks } from "../device/recordRow.js";
+import { markRecordedHeading } from "../device/recordMark.js";
+// KAYDA İSİM VER: canlı bağlantı başlayınca (kayıt otomatik açılır) veri giriş
+// penceresi açılır; ad TEK depoya yazılır (`saveDeckRecordingName` → analiz notu).
+import {
+  fillRecordNameChoices,
+  openRecordNameDialog,
+  recordNamePromptState,
+  recordNameResultText,
+} from "../device/recordNamePrompt.js";
+// Gizlenen adlar arayüz tercihidir (ad deposu DEĞİL): isim penceresindeki ×.
+import { hiddenRecordNames, rememberHiddenRecordName } from "../app/uiMemory.js";
+import { saveDeckRecordingName } from "../recording/recordingDeck.js";
 import {
   buildLegacyJsonFromMessages,
   collectLegacyRows,
@@ -42,11 +63,31 @@ import {
 } from "../device/btStream.js";
 import { createDeviceRowAssembler } from "../device/deviceRowAssembler.js";
 import { positionDrawPolicy } from "../device/positionSource.js";
+// KALİBRASYONLU CİHAZ KONUMU: kalibrasyon okuma + kapılı iz (`device/positionTrack`).
+// Panel "cihaz nerede" sorusunu bu tek kanaldan okur; ikinci bir konum yolu yok.
+import {
+  calibrationFromMeasurement,
+  devicePositionTrack,
+  loadPositionCalibration,
+} from "../device/positionTrack.js";
 import { findStepColumn, stepGridPoints, fitStepGridToBox } from "../live/stepGrid.js";
 // Canlı sinyal hattı (Rust ölçümü) — süzme/eşik/metin o modülde; panel okur.
 import { magSignalFeed } from "../device/magSignal.js";
 // Bağlantı sonucu yorumu (iki taşıma biçimi) — TEK kural orada; panel okur.
 import { readLinkOutcome } from "../device/linkOutcome.js";
+import {
+  emptyScanText,
+  pairGuideText,
+  pairingFailureHint,
+} from "../device/pairGuide.js";
+// Panel metinleri (seçenek/liste/sonuç) saf modülde; panel yalnız yazar.
+import {
+  deviceOptionLabel,
+  pairAttemptAllowed,
+  pairDevices,
+  pairListLine,
+  pairStatusLine,
+} from "../device/pairPanel.js";
 import {
   builtinProfileFor,
   deviceProfileIsEmpty,
@@ -150,6 +191,12 @@ let _profileAdoptedKey = "";
 // Oturum kaydı durumu (`session_record`): panel kaydı yalnız oturumdan okur;
 // CANLI 3D de AYNI kaydı görür — ikinci bir kayıt kopyası yok.
 let _recordTimer = null;
+// Son ad sonucunun satırı (kayıt durumu her saniye tazelenir; ad cümlesi
+// kaybolmasın diye `renderRecord` bu satırı da basar).
+let _recordNameNote = "";
+// Aynı tıklamadan gelen ikinci kayıt başlatmayı düşüren kısa kapı (ms).
+const RECORD_START_GUARD_MS = 400;
+let _recordStartAt = 0;
 // Rol seçicileri yalnız akıştaki ALAN KÜMESİ değişince yeniden basılır
 // (her profilde yeniden basmak açık seçicinin odağını kaçırırdı).
 let _rolesInventoryKey = "";
@@ -609,8 +656,17 @@ function renderLinkServices(services) {
   if (gap) fold.open = true;
 }
 
-/** Veri geldi: sayaç + son veri zamanı + hız örneği TEK çağrıda güncellenir. */
-function noteHealthData(bytes) {
+/**
+ * Veri geldi: sayaç + son veri zamanı + hız örneği TEK çağrıda güncellenir.
+ *
+ * İKİ ZAMAN EKSENİ (0.4.765): `rxAtMs` Rust'ın monoton taşıma damgasıdır;
+ * kadans `noteData`dan ÖNCE ölçülür (o an `lastDataAt` hâlâ önceki parçadır),
+ * kuyruk gecikmesi iki eksenin farkından okunur. Eksen yoksa (COM/eski
+ * yayın) kadans yine ölçülür, kuyruk `null` kalır — sayı uydurulmaz.
+ */
+function noteHealthData(bytes, rxAtMs = null) {
+  SESSION.noteArrivalGap();
+  SESSION.noteRxStamp(rxAtMs ?? null);
   SESSION.noteData({ bytes });
   renderHealth();
 }
@@ -787,7 +843,7 @@ function renderRecord() {
   const recordPath = String(record?.path || "").trim();
   const attachedHere = !!recordPath && attached.path === recordPath && attached.caseId === target;
   if (noteEl) {
-    const parts = [recordNoteText(record)];
+    const parts = [recordNoteText(record), _recordNameNote];
     if (attachedHere) parts.push(recordAttachedNote({ caseId: attached.caseId, bytes: record?.bytes }));
     noteEl.textContent = parts.filter(Boolean).join(" · ");
     noteEl.classList.toggle("is-attached", attachedHere);
@@ -824,6 +880,10 @@ function applyRecordStatus(st) {
   // Durum OTURUMA yazılır: CANLI 3D aynı kaydı görür (`SESSION_EVENTS.RECORD`).
   SESSION.setRecord(mergeRecordStatus(SESSION.record(), st));
   renderRecord();
+  // CANLI 3D satırı PANEL BAĞLI OLMASA DA gerçek durumu gösterir: oturum
+  // durumu (Rust) tek kaynaktır — "kayıt yok" diyen satır ile Rust'ta açık
+  // kayıt arasında fark kalmaz.
+  applyRecordRow(SESSION.record(), { connected: !!_linkState.connected });
   const active = !!SESSION.record()?.active;
   if (active) {
     if (!_recordTimer) _recordTimer = setInterval(() => void refreshRecordStatus(), 1000);
@@ -850,8 +910,13 @@ async function refreshRecordStatus() {
  * Rust künyeye yazar, oynatma ilk tercih olarak okur; verilmezse künye eskisi
  * gibi yalnız taşıma/port taşır.
  *
+ * `meta.promptName:false` künyeye YAZILMAZ: yalnız AD PENCERESİ kapısıdır
+ * (yeniden bağlanma kaydı sessizce sürdürür). Ad sorusu TEK YERDE, burada
+ * yönetilir — CANLI 3D · ARAÇLAR düğmesi · panel kapalı delegasyon aynı kapıdan
+ * geçer; panele/bağlantıya ikinci bir soru yolu yazılmaz.
+ *
  * @param {{fieldRoles?:object|null, unit?:string|null, frame?:object|null,
- *   mappingKey?:string|null}} [meta]
+ *   mappingKey?:string|null, promptName?:boolean}} [meta]
  * @returns {Promise<{ok:boolean, text:string, status?:object, reason?:string}>}
  */
 export async function startSessionRecording(meta = {}) {
@@ -860,24 +925,169 @@ export async function startSessionRecording(meta = {}) {
     setStatus(text);
     return { ok: false, reason: "offline", text };
   }
+  // ÇİFT BAŞLATMA YOK: panel bağlı değilken ARAÇLAR düğmesi + belge delegasyonu
+  // aynı tıklamada iki kez çağırabiliyor; ikinci çağrı kaydı kapatıp yenisini
+  // açardı (ve ad penceresi yanlış dosyaya yazılırdı). Bağlantısız deneme
+  // pencereyi TÜKETMEZ (kapı bağlantı kontrolünden SONRA).
+  const startedAt = Date.now();
+  if (startedAt - _recordStartAt < RECORD_START_GUARD_MS) {
+    return { ok: false, reason: "busy", text: "kayıt başlatma zaten sürüyor" };
+  }
+  _recordStartAt = startedAt;
   try {
+    // ÇÖZÜM İZLERİ: eksik alan VARSAYILANDAN (bağlı cihazın kayıtlı profili)
+    // tamamlanır. Otomatik başlatma boş `meta` ile gelir; künye yine doludur.
+    const base = resolveRecordCues({
+      transport: _linkState.transport || transport(),
+      port: _linkState.port || "",
+      deviceName: _linkState.deviceName || "",
+      savedRoles: savedFieldRoleMaps(),
+      savedProfiles: savedDeviceProfiles(),
+    });
+    const cues = {
+      fieldRoles: meta.fieldRoles ?? base.fieldRoles,
+      unit: meta.unit ?? base.unit,
+      mappingKey: meta.mappingKey ?? base.mappingKey,
+      frame: meta.frame ?? base.frame,
+    };
     const st = await linkRecordStart(
       _linkState.transport || transport(),
       _linkState.port || "",
       _linkState.baud || baudValue() || null,
-      meta
+      cues
     );
     applyRecordStatus(st);
+    // YENİ KAYIT = YENİ AD: önceki oturumun ad cümlesi yeni kayda taşınmaz.
+    _recordNameNote = "";
     SESSION.clearRunCase(); // yeni kayıt = yeni tur; önceki vakanın kaydı karışmaz
     const text = `Oturum kaydı başladı — ${recordStatusText(SESSION.record())}`;
     setStatus(text);
     logLine(`[link] oturum kaydı açıldı: ${st?.path || "?"}`);
+    // AD PENCERESİ (TEK YER): kayıt HANGİ yüzeyden başlarsa başlasın (CANLI 3D
+    // "Kaydı başlat" · ARAÇLAR düğmesi · panel kapalı delegasyon) ad burada
+    // sorulur. Kayıt akışını KİLİTLEMEZ (beklemeden açılır).
+    if (meta.promptName !== false) void promptRecordingName();
     return { ok: true, text, status: SESSION.record() };
   } catch (e) {
     console.warn("[link] kayıt başlatılamadı:", e);
     const text = `Oturum kaydı: ${e instanceof Error ? e.message : String(e)}`;
     setStatus(text);
     return { ok: false, reason: "error", text };
+  }
+}
+
+/**
+ * CANLI BAĞLANTI BAŞLAYINCA operatöre kaydın ADINI sorar.
+ *
+ * Neden burada: kayıt cihaza bağlanınca OTOMATİK açılıyor (ham baytlar anında
+ * diske yazılır) ve dosya adı yalnız cihaz damgasıdır. Ad penceresi kayıt
+ * başladıktan hemen sonra açılır; yazım kaydı DURDURMAZ/kilitlemez.
+ *
+ * "Hayır" (ya da boş girdi) → kayıt TARİH VE SAATLE adlandırılır
+ * (`recordNameFallback`, `gg.aa.yyyy ss:dd`). Ad tek depoya gider: kaydın
+ * yanındaki analiz notu (`saveDeckRecordingName`) — ikinci ad deposu yok.
+ *
+ * Yeniden bağlanmada ÇAĞRILMAZ: kayıt zaten açık ve ad verilmiş olabilir.
+ *
+ * @returns {Promise<{answer:object, saved:object}|null>}
+ */
+async function promptRecordingName() {
+  const state = recordNamePromptState(SESSION.record());
+  if (!state.show) return null;
+  const pending = openRecordNameDialog({ state });
+  // HIZLI AD: son kullanılan adlar kitaplıktan (analiz notu = TEK depo) okunur.
+  // Pencere bu taramayı BEKLEMEZ; adlar tarama bitince düğme olur.
+  void (async () => {
+    try {
+      const library = await sessionRecordingLibrary();
+      // Gizli adlar süzülür (tek kaynak: `hiddenRecordNames`); × basılınca ad
+      // kalıcı olarak gizlenir ve liste yeniden basılır (boşalan yer dolar).
+      fillRecordNameChoices(library?.recent, {
+        hidden: hiddenRecordNames(),
+        onHide: (name) => rememberHiddenRecordName(name),
+      });
+    } catch (err) {
+      // Kitaplık okunamazsa öneri yok — pencere yine çalışır (ad uydurulmaz).
+      console.warn("[link] son adlar okunamadı:", err);
+    }
+  })();
+  const answer = await pending;
+  const saved = await saveDeckRecordingName({
+    path: state.path,
+    fileName: state.fileName,
+    name: answer.name,
+  });
+  _recordNameNote = recordNameResultText(answer, saved);
+  logLine(`[link] kayıt adı: ${answer.name}${saved?.ok ? " (diske yazıldı)" : " (yazılamadı)"}`);
+  renderRecord();
+  // Ad değişimi TEK olayla duyurulur (KAYIT ANALİZİ listesi tazelenir).
+  const EventCtor = globalThis.CustomEvent;
+  if (saved?.ok && typeof EventCtor === "function" && typeof globalThis.document?.dispatchEvent === "function") {
+    globalThis.document.dispatchEvent(
+      new EventCtor("recording-deck:renamed", { detail: { name: saved.name, path: state.path } }),
+    );
+  }
+  return { answer, saved };
+}
+
+/**
+ * KAYIT SÜRERKEN bilinen yön işareti ekler (künye `cues.headings`).
+ *
+ * Kaydın akışında bağımsız yön kanalı yok; gerçek referansı operatör verir.
+ * Metin TEK kaynaktan (`live/headingReference.headingReferenceNoteText`).
+ *
+ * @param {number} headingDeg — 0..360 (bilinen yön; kuzey = 0)
+ * @param {string|null} [note]
+ * @returns {Promise<{ok:boolean, count:number, text:string}>}
+ */
+export async function markRecordHeadingReference(headingDeg, note = null, measuredDeg = null) {
+  if (!isTauriRuntime()) {
+    return { ok: false, count: 0, text: "bilinen yön işareti masaüstünde kaydedilir (tarayıcıda değil)" };
+  }
+  try {
+    const count = Number(await linkRecordHeadingRef(headingDeg, note, measuredDeg)) || 0;
+    logLine(`[link] bilinen yön işareti: ${headingDeg}° (kayıtta ${count} adet)`);
+    return { ok: true, count, text: headingReferenceNoteText(count) };
+  } catch (e) {
+    const text = e instanceof Error ? e.message : String(e);
+    return { ok: false, count: 0, text: `bilinen yön kaydedilemedi: ${text}` };
+  }
+}
+
+/**
+ * PANEL HİÇ AÇILMADAN bilinen yön damgası: girdi/aralık/ana yön aynı yoldan
+ * (`device/recordMark`), açık kayıt kapısı Rust oturum yansımasından okunur.
+ * Ölçülen açı panelde hesaplandığı için burada YOKTUR (`null`) — uydurulmaz.
+ *
+ * @returns {Promise<{ok:boolean, reason:string|null, count:number, text:string}>}
+ */
+export async function markSessionHeadingReference() {
+  return markRecordedHeading({
+    active: SESSION.record()?.active === true,
+    mark: markRecordHeadingReference,
+  });
+}
+
+/**
+ * Yakalanan objeyi AÇIK kaydın künyesine yazar (`cues.captures`).
+ *
+ * Etiket panelde kurulur; burada yalnız taşınır. Tarayıcıda (tablet) kayıt
+ * masaüstünde yazıldığı için komut gönderilmez — çağıran satırda söylenir.
+ */
+export async function markRecordCapture(tag = null) {
+  if (!isTauriRuntime()) {
+    return { ok: false, count: 0, text: "yakalama künyesi masaüstünde yazılır (tarayıcıda değil)" };
+  }
+  if (!tag || !Number.isFinite(Number(tag.atMs))) {
+    return { ok: false, count: 0, text: "yakalama etiketi zaman taşımıyor — künyeye yazılmadı" };
+  }
+  try {
+    const count = Number(await linkRecordCapture(tag)) || 0;
+    logLine(`[link] yakalama künyeye yazıldı (kayıtta ${count} adet)`);
+    return { ok: true, count };
+  } catch (e) {
+    const text = e instanceof Error ? e.message : String(e);
+    return { ok: false, count: 0, text: `yakalama künyeye yazılamadı: ${text}` };
   }
 }
 
@@ -907,6 +1117,36 @@ export async function stopSessionRecording() {
   } catch (e) {
     console.warn("[link] kayıt durdurulamadı:", e);
     const text = `Oturum kaydı: ${e instanceof Error ? e.message : String(e)}`;
+    setStatus(text);
+    return { ok: false, text };
+  }
+}
+
+/**
+ * BÖLÜT DÖNÜŞÜ: açık kaydı Rust'ta SATIR SINIRINDA kapatır, yenisini açar.
+ *
+ * Neden `stop` + `start` değil: ham bayt yazıcıya akıyor; iki komut arasında
+ * gelen baytlar kaybolur ve satır ortasında kesilir. `link_record_rotate` tek
+ * kilidin altında keser, kalan baytları yeni dosyanın başına taşır.
+ *
+ * Izgara dondurma ve tespit defteri PANELDE kalır — bu fonksiyon onlara
+ * dokunmaz (aynı cisim yeni bölütte "yeni" sayılmasın).
+ *
+ * @param {{reason?:string, trigger?:object|null}} [input]
+ * @returns {Promise<{ok:boolean, text:string, status?:object}>}
+ */
+export async function rotateSessionRecording({ reason = "bölüt dönüşü", trigger = null } = {}) {
+  try {
+    const st = await linkRecordRotate(reason, trigger);
+    applyRecordStatus(st);
+    const segment = Number(st?.segmentIndex) || 0;
+    const text = `Bölüt ${segment || "?"} açıldı — ${recordStatusText(SESSION.record())}`;
+    setStatus(text);
+    logLine(`[link] bölüt dönüşü (${reason}): ${st?.path || "?"}`);
+    return { ok: true, text, status: SESSION.record() };
+  } catch (e) {
+    console.warn("[link] bölüt dönüşü yapılamadı:", e);
+    const text = `Bölüt dönüşü: ${e instanceof Error ? e.message : String(e)}`;
     setStatus(text);
     return { ok: false, text };
   }
@@ -1038,6 +1278,111 @@ function heatAccumulator() {
 // Ham akış HİBRİT'in veri-yerlisi ızgarasına METRE uzayında verilir
 // (`legacyRowsToMeterPoints`): ısı haritasının piksel ölçeği oraya taşınmaz.
 let _meterPoints = { count: -1, points: [], positionNote: "", positionShortNote: "" };
+
+// ── KALİBRASYONLU CİHAZ KONUMU ──
+// İki kaynak: (1) `shared/positionCalibration.json` (dosya), (2) oturum içi
+// kimlik koşumunun ölçümü (`setDevicePositionCalibration`). İkisi de AYNI
+// sözleşmeye çevrilir (`device/positionTrack`); ayrı okuma yolu yoktur.
+const POSITION_CALIBRATION_NONE = Object.freeze({
+  ok: false,
+  code: "no-calibration",
+  reason: "konum kalibrasyonu yok — shared/positionCalibration.json okunmadı",
+  calibration: null,
+  source: "none",
+});
+let _positionCalibration = { ...POSITION_CALIBRATION_NONE };
+let _measuredTrack = { count: -1, result: null };
+
+/**
+ * Oturum içi kimlik koşumunun KONUM ÖLÇÜMÜNÜ çalışma zamanına bağla.
+ *
+ * Ölçüm geçmediyse (kapı/anlam yok) kalibrasyon TEMİZLENİR: eski bir ölçüm
+ * yeni koşumun sonucu gibi kullanılmaz.
+ *
+ * @param {object|null} measured — `positionCalibration.calibratePosition` çıktısı
+ * @returns {object} kalibrasyon durumu
+ */
+export function setDevicePositionCalibration(measured) {
+  const payload = calibrationFromMeasurement(measured);
+  _positionCalibration = payload
+    ? {
+      ok: true,
+      code: "measured",
+      reason: measured?.reason || "konum kalibrasyonu: kimlik koşumu",
+      calibration: payload,
+      source: "identity",
+    }
+    : {
+      ...POSITION_CALIBRATION_NONE,
+      reason: measured?.reason || POSITION_CALIBRATION_NONE.reason,
+      source: "identity",
+    };
+  _measuredTrack = { count: -1, result: null };
+  return { ..._positionCalibration };
+}
+
+/**
+ * Kalibrasyonu `shared/positionCalibration.json`ten oku (varsa).
+ *
+ * Dosya yok/bozuksa durum "kalibrasyon yok" olur; oturum içi ölçüm varsa o
+ * KORUNUR (dosya yokluğu, geçerli kimlik ölçümünü silmez).
+ *
+ * @returns {Promise<object>} kalibrasyon durumu
+ */
+export async function refreshPositionCalibration() {
+  const loaded = await loadPositionCalibration();
+  if (loaded.ok) {
+    _positionCalibration = {
+      ok: true,
+      code: "measured",
+      reason: loaded.reason,
+      calibration: loaded.calibration,
+      source: loaded.source,
+    };
+  } else if (_positionCalibration.source !== "identity" || _positionCalibration.ok !== true) {
+    _positionCalibration = { ...loaded };
+  }
+  _measuredTrack = { count: -1, result: null };
+  return { ..._positionCalibration };
+}
+
+/** KALİBRASYON DURUMU (panel/rapor okur; kopya döner). */
+export function devicePositionCalibrationState() {
+  return { ..._positionCalibration };
+}
+
+/**
+ * KALİBRASYONLU cihaz izi — "cihaz nerede" sorusunun tek cevabı.
+ *
+ * Kalibrasyon yoksa HİÇ satır çözülmez (pahalı yol kapalı) ve 0 nokta döner.
+ * Kalibrasyon varsa satırlar `devicePositionTrack`e verilir: kapı `measured`
+ * demezse yine 0 nokta. Izgara/harita noktaları (`deviceMeterPoints`) AYRI
+ * kalır — bu iz yalnız ölçülmüş konumdur.
+ *
+ * @returns {object} `device/positionTrack.devicePositionTrack` sonucu
+ */
+export function deviceMeasuredTrack() {
+  if (!_positionCalibration.ok) {
+    return {
+      ok: false,
+      code: "no-calibration",
+      points: [],
+      reason: _positionCalibration.reason || POSITION_CALIBRATION_NONE.reason,
+      relative: true,
+      evidence: null,
+    };
+  }
+  const count = assembler().length();
+  if (count === _measuredTrack.count && _measuredTrack.result) return _measuredTrack.result;
+  const { columns, rows } = collectLegacyRows(assembler().values());
+  const result = devicePositionTrack({
+    rows,
+    names: columns,
+    calibration: _positionCalibration.calibration,
+  });
+  _measuredTrack = { count, result };
+  return result;
+}
 
 /**
  * BU cihaz için doğrulanmış alan eşlemesi (yoksa boş nesne).
@@ -1343,36 +1688,74 @@ function clearLiveHeat() {
   }
 }
 
+/**
+ * `bt-data` yükünü (ham baytlar, base64) TEK yoldan işler.
+ *
+ * Rust `bt_link`/`serial_link` bildirimi buraya düşer: çerçeveler hem analiz
+ * hattına hem CANLI SİNYAL hattına gider — süzme (12 sütun) ve gönderim eşiği
+ * `device/magSignal`ta; burada ikinci bir kural yazılmaz, aynı baytlar iki
+ * tüketiciye dağıtılır.
+ */
+function feedDevicePayload(payload) {
+  if (payload.b64) {
+    magSignalFeed().accept(assembler().pushBase64(payload.b64));
+    // Aynı baytlar HAM döküme ve ALAN ENVANTERİNE de gider: protokolü
+    // çözülemeyen cihazda tek okuma yolu budur (JSON birleştirici başarısız
+    // olsa da veri ve alanlar durur).
+    pushRawBytes(payload.b64);
+    // Aynı bildirim teşhis satırına da gider: ham metin + ayrıştırılan alan
+    // yan yana yazılır (bayt sayısı Rust'ın ölçtüğü `len`).
+    noteRawFrame({ b64: payload.b64, len: payload.len });
+    profile().pushBase64(payload.b64);
+    scheduleProfile();
+    // Sayaç + son veri + hız TEK yerde (oturum): panel ikinci kez saymaz.
+    noteHealthData(payload.len, payload.rx_at_ms);
+    scheduleRawDump();
+  }
+  updateStreamStatus();
+  updateDumpStatus();
+  scheduleLiveHeat();
+}
+
+// SINAMA KAPISI (yalnız sınama; işaret yoksa HİÇBİR ŞEY kurulmaz): paketlenmiş
+// kabukta WebView2 IPC köprüsü dondurulmuş (`__TAURI_INTERNALS__.invoke`
+// yazılamaz, ölçüldü) → bağlantı kurulamadığı için `bt-data` dinleyicisi de
+// kurulamıyor. Sayfa başında `__VOTEX_TEST_FEED__ === true` işaretini gören
+// sınama HAM satırı AYNI çözücüye verir; üretimde bayrak yoktur.
+if (globalThis.__VOTEX_TEST_FEED__ === true) {
+  globalThis.__votexFeedDeviceRow = (text) => {
+    const bytes = new TextEncoder().encode(String(text ?? ""));
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    feedDevicePayload({ b64: btoa(binary), len: bytes.length });
+    return bytes.length;
+  };
+  // SINAMA: cihazsız KAYIT BAŞLANGICI. Paketlenmiş kabukta IPC dondurulmuş
+  // olduğu için gerçek bağlantı kurulamıyor; oysa Rust `link_record_start`
+  // TAŞIMA İSTEMİYOR (yalnız dosya açar). Bu yüzden sınama yalnız bağlantı
+  // DURUMUNU işaretler; kaydı gerçek Rust komutu açar, ad penceresi ve ad
+  // yazımı üretim kodudur. Üretimde bayrak yoktur → hiçbir şey kurulmaz.
+  globalThis.__votexTestConnect = () => {
+    _linkState.connected = true;
+    _linkState.transport = transport();
+    _linkState.deviceName = "SINAMA · cihaz yok";
+    setLinkUi({
+      connected: true,
+      transport: _linkState.transport,
+      deviceName: _linkState.deviceName,
+    });
+    renderRecord();
+    return { connected: _linkState.connected, transport: _linkState.transport };
+  };
+}
+
 async function startListeners() {
   if (!isTauriRuntime()) return;
   try {
     const { listen } = await import("@tauri-apps/api/event");
     if (_unlistenData) { _unlistenData(); _unlistenData = null; }
     if (_unlistenLink) { _unlistenLink(); _unlistenLink = null; }
-    _unlistenData = await listen("bt-data", (event) => {
-      const payload = event?.payload || {};
-      if (payload.b64) {
-        // Çerçeveler hem analiz hattına hem CANLI SİNYAL hattına gider: süzme
-        // (12 sütun) ve gönderim eşiği `device/magSignal`ta — burada ikinci bir
-        // kural yazılmaz, aynı baytlar iki tüketiciye dağıtılır.
-        magSignalFeed().accept(assembler().pushBase64(payload.b64));
-        // Aynı baytlar HAM döküme ve ALAN ENVANTERİNE de gider: protokolü
-        // çözülemeyen cihazda tek okuma yolu budur (JSON birleştirici
-        // başarısız olsa da veri ve alanlar durur).
-        pushRawBytes(payload.b64);
-        // Aynı bildirim teşhis satırına da gider: ham metin + ayrıştırılan alan
-        // yan yana yazılır (bayt sayısı Rust'ın ölçtüğü `len`).
-        noteRawFrame({ b64: payload.b64, len: payload.len });
-        profile().pushBase64(payload.b64);
-        scheduleProfile();
-        // Sayaç + son veri + hız TEK yerde (oturum): panel ikinci kez saymaz.
-        noteHealthData(payload.len);
-        scheduleRawDump();
-      }
-      updateStreamStatus();
-      updateDumpStatus();
-      scheduleLiveHeat();
-    });
+    _unlistenData = await listen("bt-data", (event) => feedDevicePayload(event?.payload || {}));
     _unlistenLink = await listen("bt-link", (event) => {
       if (event?.payload?.connected === false) {
         const reason = event?.payload?.reason;
@@ -1447,6 +1830,10 @@ function setLinkUi(st = {}) {
 function applyTransportUi() {
   const serial = transport() === "serial";
   const connected = _linkState.connected;
+  // PIN'li eşleştirme kartı YALNIZ masaüstü uygulamasında görünür (WinRT yolu).
+  // Tarayıcıda böyle bir yol yok — sahte düğme gösterme.
+  const pairFold = $("bt-pair-fold");
+  if (pairFold) pairFold.hidden = !isTauriRuntime();
   const serialRows = $("bt-serial-rows");
   if (serialRows) {
     serialRows.hidden = !serial;
@@ -1523,6 +1910,14 @@ async function handleScan() {
       listEl.disabled = list.length === 0;
       const connectBtn = $("btn-bt-connect");
       if (connectBtn) connectBtn.disabled = list.length === 0;
+    }
+    if (!list.length) {
+      // PIN'li/Classic cihaz BLE taramasında HİÇ görünmez (eşleşme öncesi
+      // port da yoktur): boş liste "cihaz yok" değil "eşleştirilmemiştir".
+      const guide = emptyScanText({ transport: transport() });
+      setStatus(guide);
+      logLine(`[BT] tarama boş — ${guide}`);
+      return;
     }
     setStatus(`${list.length} Bluetooth cihazı bulundu`);
     logLine(`[BT] tarama: ${list.length} cihaz`);
@@ -1640,9 +2035,13 @@ async function runReconnect() {
  * Cihaz bağlanınca kaydı otomatik başlatır (her gelen parça bilgisayar alım
  * zamanıyla damgalanır). Kayıt zaten açıksa yeniden başlatılmaz.
  */
-async function autoStartRecordingOnConnect() {
+async function autoStartRecordingOnConnect({ promptName = false } = {}) {
   if (SESSION.record()?.active) return;
-  await startSessionRecording({});
+  // Künye `startSessionRecording` içinde çözülür: otomatik yol ile panel
+  // düğmesi AYNI çözüm alanlarını yazar — yol ayrışması yok. `promptName`
+  // yalnız ad penceresi kapısıdır: ELLE bağlantı true (kayıt başlıyor, ad
+  // sorulur), YENİDEN bağlanma false (kayıt sessizce sürer).
+  await startSessionRecording({ promptName });
 }
 
 async function handleConnect() {
@@ -1692,10 +2091,16 @@ async function handleConnect() {
       setStatus(`Bağlandı — ${st.deviceName || deviceId}${channels}`);
       logLine(`[BT] bağlanıldı: ${st.deviceName || deviceId}`);
     }
-    await autoStartRecordingOnConnect();
+    // ELLE BAĞLANTI: kayıt otomatik açılır ve operatöre AD sorulur.
+    await autoStartRecordingOnConnect({ promptName: true });
   } catch (e) {
     console.warn("[link] bağlantı:", e);
-    setStatus(`Cihaz bağlantısı: ${e instanceof Error ? e.message : String(e)}`);
+    const msg = e instanceof Error ? e.message : String(e);
+    // Eşleşme hatası ÖLÇÜLEN metinden tanınır: "bağlanılamadı" tek başına
+    // operatöre yolu göstermiyordu (PIN'li cihaz eşleştirilmemişti).
+    const hint = pairingFailureHint(msg);
+    setStatus(`Cihaz bağlantısı: ${msg}${hint ? ` · ${hint}` : ""}`);
+    if (hint) logLine(`[link] ${hint}`);
     setLinkUi({ connected: false });
   }
 }
@@ -1731,7 +2136,11 @@ async function refreshPorts(preferred = null) {
       listEl.appendChild(opt);
       listEl.disabled = true;
       applyTransportUi();
-      setStatus("Seri port yok — USB-serial takın ya da Bluetooth SPP eşleşmesi yapın");
+      // PIN'li cihaz eşleşmeden COM portu OLUŞMAZ: boş liste "port yok"
+      // değil "eşleştirilmemiş" olabilir — ad + PIN ile yol yazılır.
+      setStatus(
+        `Seri port yok — USB-serial takın ya da ${pairGuideText({ transport: "serial" })}`
+      );
       return;
     }
     for (const p of ports) {
@@ -1752,7 +2161,7 @@ async function refreshPorts(preferred = null) {
     setStatus(
       btCount
         ? `${ports.length} seri port · ${btCount} Bluetooth SPP`
-        : `${ports.length} seri port · Bluetooth SPP portu yok — Windows'ta cihazı eşleştirin (Ayarlar → Bluetooth → Diğer cihazlar); eşleşme COM portu oluşturur`
+        : `${ports.length} seri port · Bluetooth SPP portu yok — ${pairGuideText({ transport: "serial" })}`
     );
     logLine(`[link] seri portlar: ${ports.map((p) => p.name).join(", ")}`);
   } catch (e) {
@@ -2199,11 +2608,102 @@ async function handleAnalyze() {
   }
 }
 
+/** PIN'li eşleştirme durum satırını yazar (tek satır; ölçüm Rust'ta). */
+function setPairStatus(text) {
+  const el = $("bt-pair-status");
+  if (el) el.textContent = text;
+  setStatus(text);
+}
+
+/**
+ * "📋 Cihazları Listele": WinRT AEP listesi.
+ *
+ * BLE taraması Classic/SPP cihazı hiç görmez; bu yol eşleşmiş/eşleşmemiş
+ * cihazları görür (ölçüldü: ELIC V2 · AssociationEndpoint). Liste alınamazsa
+ * MANUEL REHBER YEDEK kalır (ad + PIN ile Windows adımı).
+ */
+async function handlePairList() {
+  const listEl = $("bt-pair-device-list");
+  const pairBtn = $("btn-bt-pair");
+  setPairStatus("Cihazlar listeleniyor…");
+  try {
+    const result = await btPairList();
+    const devices = pairDevices(result);
+    if (listEl) {
+      listEl.innerHTML = "";
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = devices.length ? "— cihaz seçin —" : "— cihaz bulunamadı —";
+      listEl.appendChild(empty);
+      for (const device of devices) {
+        const opt = document.createElement("option");
+        opt.value = device.id;
+        opt.textContent = deviceOptionLabel(device);
+        listEl.appendChild(opt);
+      }
+      listEl.disabled = !devices.length;
+      // Operatör aramasın: eşleşmemiş ELIC V2 varsa kendiliğinden seçilir.
+      const preferred = devices.find(
+        (d) => d.paired !== true && /ELIC/i.test(String(d.name || "")),
+      );
+      if (preferred) listEl.value = preferred.id;
+    }
+    if (pairBtn) pairBtn.disabled = !devices.length;
+    setPairStatus(pairListLine(result));
+    logLine(`[BT] eşleştirme listesi: ${pairListLine(result)}`);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    setPairStatus(`Cihaz listesi: ${msg} · ${pairGuideText({ transport: transport() })}`);
+    if (pairBtn) pairBtn.disabled = true;
+  }
+}
+
+/**
+ * "🔗 Eşleştir": PIN ile WinRT özel eşleştirmesi (`PairAsync(ProvidePin)`).
+ *
+ * Başarı YALNIZ Rust'ın yeniden okuduğu `paired` kanıtıdır; eşleştikten sonra
+ * SPP portları doğar (ölçüldü) → port listesi tazelenir, oturumu BAĞLAN açar.
+ */
+async function handlePair() {
+  const deviceId = $("bt-pair-device-list")?.value || "";
+  const parsed = pairAttemptAllowed(deviceId, $("bt-pair-pin")?.value);
+  if (!parsed.ok) {
+    setPairStatus(parsed.error);
+    return;
+  }
+  const pairBtn = $("btn-bt-pair");
+  if (pairBtn) pairBtn.disabled = true;
+  setPairStatus("Eşleştiriliyor… (PIN gönderiliyor)");
+  try {
+    const outcome = await btPairDevice(deviceId, parsed.pin);
+    setPairStatus(pairStatusLine(outcome));
+    logLine(`[BT] eşleştirme: ${pairStatusLine(outcome)}`);
+    if (outcome?.paired === true) await refreshPorts();
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    // Yol yoksa manuel rehber YEDEK: ad + PIN ile Windows adımı.
+    setPairStatus(
+      `Eşleşme hatası: ${msg} · ${pairGuideText({ transport: transport() })}`
+    );
+  } finally {
+    if (pairBtn) pairBtn.disabled = !(deviceId && $("bt-pair-device-list")?.value);
+  }
+}
+
 export function bindDeviceLink() {
   if (_bound) return;
   const box = $("bt-device-box");
   if (!box) return;
   _bound = true;
+  // CANLI paneli hiç açılmadan da kayıt durdurulabilsin: düğmeler belge
+  // düzeyinde dinlenir (panel bağlıyken panel kendi yolunu çağırır).
+  if (isTauriRuntime()) {
+    bindUnboundRecordClicks({
+      start: startSessionRecording,
+      stop: stopSessionRecording,
+      mark: markSessionHeadingReference,
+    });
+  }
   $("btn-bt-scan")?.addEventListener("click", () => void handleScan());
   $("btn-bt-connect")?.addEventListener("click", () => void handleConnect());
   $("btn-bt-disconnect")?.addEventListener("click", () => void handleDisconnect());
@@ -2241,6 +2741,12 @@ export function bindDeviceLink() {
   $("btn-bt-port-refresh")?.addEventListener("click", () => void refreshPorts());
   $("btn-bt-port-probe")?.addEventListener("click", () => void handlePortProbe());
   $("btn-bt-port-scan")?.addEventListener("click", () => void handlePortScan());
+  $("btn-bt-pair-list")?.addEventListener("click", () => void handlePairList());
+  $("btn-bt-pair")?.addEventListener("click", () => void handlePair());
+  $("bt-pair-device-list")?.addEventListener("change", () => {
+    const pairBtn = $("btn-bt-pair");
+    if (pairBtn) pairBtn.disabled = !$("bt-pair-device-list")?.value;
+  });
   $("bt-heat-style")?.addEventListener("change", () => renderLiveHeat());
   // Birim değişimi HEM belgeyi HEM ısı haritasını/HİBRİT köprüsünü etkiler:
   // biriktirici eşlemeyle birlikte kurgulandığı için sıfırlanır, eski analiz

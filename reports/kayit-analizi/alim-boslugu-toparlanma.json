@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "kind": "recovery",
+  "artificial": true,
+  "manualReconnect": false,
+  "measuredAt": "2026-12-03T09:18:56.889Z",
+  "cutAt": 1796289536885,
+  "reconnectBaseDelayMs": 1500,
+  "device": {
+    "link": "Bağlı: PROTON",
+    "option": "PROTON · -62 dBm",
+    "dbm": -62
+  },
+  "page": {
+    "title": "Votex 0.4.763 — Magnetic Anomaly Analysis",
+    "href": "http://tauri.localhost/"
+  },
+  "result": {
+    "ok": true,
+    "cutAt": 1796289523694,
+    "cutLevel": "offline",
+    "offlineAt": 1796289532336,
+    "resumedAt": 1796289536884,
+    "outageMs": 13190,
+    "baselineText": "Bağlı · 16 paket/sn · son veri 33 ms önce",
+    "resumeText": "Bağlı · 16 paket/sn · son veri 33 ms önce",
+    "rateBefore": 16,
+    "rateAfter": 16
+  },
+  "samples": [
+    {
+      "t": 1796289523694,
+      "level": "offline",
+      "text": "Bağlı değil",
+      "hidden": true,
+      "link": "Bağlı değil",
+      "option": null
+    },
+    {
+      "t": 1796289532336,
+      "level": "offline",
+      "text": "Bağlı değil",
+      "hidden": true,
+      "link": "Bağlı değil",
+      "option": null
+    },
+    {
+      "t": 1796289535460,
+      "level": "waiting",
+      "text": "Bağlı · henüz veri yok (2 ms)",
+      "hidden": false,
+      "link": "Bağlı: PROTON",
+      "option": "PROTON · -62 dBm"
+    },
+    {
+      "t": 1796289535614,
+      "level": "ok",
+      "text": "Bağlı · hız ölçülüyor · son veri 0 ms önce",
+      "hidden": false,
+      "link": "Bağlı: PROTON",
+      "option": "PROTON · -62 dBm"
+    },
+    {
+      "t": 1796289536884,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 33 ms önce",
+      "hidden": false,
+      "link": "Bağlı: PROTON",
+      "option": "PROTON · -62 dBm"
+    },
+    {
+      "t": 1796289536888,
+      "level": "ok",
+      "text": "Bağlı · 16 paket/sn · son veri 71 ms önce",
+      "hidden": false,
+      "link": "Bağlı: PROTON",
+      "option": "PROTON · -62 dBm"
+    }
+  ]
+}

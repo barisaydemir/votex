@@ -48,6 +48,7 @@ import { applyIntelGroups } from "../app/intelPanels.js";
 import { readUiMemory, rememberModule, resolveStartModule } from "../app/uiMemory.js";
 import { ANALYTICS_EVENTS, trackEvent } from "../app/analytics.js";
 import { syncStagePaneTab } from "../ui/stageLayout.js";
+import { paintScreenActions } from "../app/screenActions.js";
 
 // Tüm modüllerin sözlüğü ve her modülün gösterdiği üst içerik, modül
 // sahipliğinin TEK kaynağından gelir (ui/app/appMode.js → MODULE_REGISTRY).
@@ -83,8 +84,17 @@ const LAZY_LOADERS = {
     if (current()) bindLivePanel();
   },
   recording: async (current = () => true) => {
-    const { bindRecordingPanel } = await import("../recording/recordingPanel.js");
-    if (current()) bindRecordingPanel();
+    // KAYIT DESTESİ (kaydet · ad · seç · oynat · kare) üç ekranda AYNI
+    // bileşendir; bu sekmede de canlı panel bağlayıcısı koşar. Aksi hâlde
+    // deste burada ölü kalıyordu (radar yükleyicisi bunu zaten yapıyor).
+    const [{ bindLivePanel }, { bindRecordingPanel }] = await Promise.all([
+      import("../live/livePanel.js"),
+      import("../recording/recordingPanel.js"),
+    ]);
+    if (current()) {
+      bindLivePanel();
+      bindRecordingPanel();
+    }
   },
   // RADAR sekmesi TEK kayıt/oynatma panelini paylaşır: aynı bağlayıcı koşar
   // (ikinci bir dinleyici/ID yok), böylece kayıt düğmeleri burada da çalışır.
@@ -302,6 +312,18 @@ export async function setModule(name) {
   // Son seçilen sekme oturumlar arası hatırlanır (arayüz belleği TEK kaynak:
   // ui/app/uiMemory.js). Sekmeyi değiştiren tek yol burasıdır.
   rememberModule(name);
+  // KAYIT DESTESİ + KLAVYE — TEK BAĞLAMA YOLU. Deste kendi `bind()`ini
+  // getirir (livePanel'e bağımlı değil); üç ölçüm sekmesinde de buradan
+  // bağlanır. Idempotent: düğüm/belge dinleyicileri bir kez kurulur, sekme
+  // değişimi ikinci bir dinleyici eklemez.
+  if (name === "live" || name === "radar" || name === "recording") {
+    try {
+      const { bindRecordingDeck } = await import("../recording/recordingDeck.js");
+      if (current()) bindRecordingDeck();
+    } catch (e) {
+      console.warn("[Rail] Kayıt destesi bağlanamadı:", e);
+    }
+  }
   // Sekme kullanımı = özellik benimseme ölçüsü (rıza yoksa olay sessizce düşer).
   trackEvent(ANALYTICS_EVENTS.tabOpened, { tab: name });
 
@@ -314,6 +336,9 @@ export async function setModule(name) {
 
   // SOL/SAĞ/DTA düzeni sekme başına hatırlanır: yeni sekmenin kendi düzenini uygula.
   syncStagePaneTab();
+  // ORTAK EYLEM ÇUBUĞU: üç ölçüm ekranında etiket/ipucu tek kaynaktan basılır
+  // (panel metin yazmaz); sekme değişiminde de tazelenir.
+  paintScreenActions();
   heartbeatSet(`${MODULES[name].label} · ${MODULES[name].note}`);
 
   // HİBRİT'ten çıkınca birleşik analiz sahnesini tamamen kaldır (gizlemek yerine).
@@ -352,6 +377,17 @@ export async function setModule(name) {
     } catch (e) {
       console.warn("[Rail] CANLI 3D sahne temizliği:", e);
     }
+    // HUD MODÜL DURUMU da oturumla biter: panelin alt künye/kilit rozeti
+    // `stageHud`ta tutulur ve her karede yeniden basılır. Temizlenmezse
+    // kendi künyesini yazmayan bir sekmede eski CANLI 3D sayıları görünürdü.
+    // Panelin KENDİ kapanış fonksiyonu çağrılır (KAYIT ANALİZİ ile aynı
+    // sözleşme); tam panel kapanışı (`stopLivePanel`) burada ÇAĞRILMAZ.
+    try {
+      const { stopLivePanelSurfaces } = await import("../live/livePanel.js");
+      stopLivePanelSurfaces();
+    } catch (e) {
+      console.warn("[Rail] CANLI 3D HUD temizliği:", e);
+    }
   }
 
   // KAYIT ANALİZİ kendi 3B çıktısını (ölçülen yüzey + gövdeler + cihaz izi)
@@ -364,6 +400,17 @@ export async function setModule(name) {
       if (clearRecordingStructures(state.scene)) console.log("[Rail] KAYIT ANALİZİ sahnesi temizlendi");
     } catch (e) {
       console.warn("[Rail] KAYIT ANALİZİ sahne temizliği:", e);
+    }
+    // ALT KÜNYE de oturumla biter: panelin `setStageFootTargets` ile yazdığı
+    // Hedef/Değerli metni HUD'un modül durumunda durur ve her karede yeniden
+    // basılır — temizlenmezse kendi künyesini yazmayan bir sekmede (GÖRÜNTÜ)
+    // eski kaydın sayıları görünürdü (CANLI 3D'de aynı sızıntı ölçüldü).
+    // Panelin KENDİ kapanış fonksiyonu çağrılır; analiz düşmez.
+    try {
+      const { stopRecordingPanel } = await import("../recording/recordingPanel.js");
+      stopRecordingPanel();
+    } catch (e) {
+      console.warn("[Rail] KAYIT ANALİZİ künye temizliği:", e);
     }
   }
 
@@ -399,6 +446,15 @@ export async function setModule(name) {
     } catch (e) {
       console.warn("[Rail] 3D Radar katmanı kaldırılamadı:", e);
     }
+    // RADAR sekmesi CANLI 3D'nin ÖLÇÜM HATTINI kullanır: aynı panel aynı HUD
+    // modül durumuna yazar. Sekmeden çıkışta o durum da bırakılır.
+    if (!current()) return;
+    try {
+      const { stopLivePanelSurfaces } = await import("../live/livePanel.js");
+      stopLivePanelSurfaces();
+    } catch (e) {
+      console.warn("[Rail] 3D Radar HUD temizliği:", e);
+    }
   }
 
   // Modül JS'ini ilk açılışta yükle (lazy chunk)
@@ -419,7 +475,12 @@ export async function setModule(name) {
   // kur (yeni analiz YOK; sadece aynı tespitlerin sahnesi).
   if (name === "recording") {
     try {
-      const { redrawRecordingScene } = await import("../recording/recordingPanel.js");
+      const { bindRecordingPanel, redrawRecordingScene } = await import("../recording/recordingPanel.js");
+      // BAĞLAMA GARANTİSİ: lazy yükleme sekme değişimiyle yarıda kaldıysa
+      // `current()` kapısı bağlamayı atlıyor, modül yine `loaded` sayılıyordu —
+      // sekmeye dönüşte kayıt seçme/analiz düğmeleri ÖLÜ kalıyordu (tarayıcıda
+      // ölçüldü). Bağlayıcı idempotenttir: her girişte çağrılır.
+      bindRecordingPanel();
       if (current()) redrawRecordingScene();
     } catch (e) {
       console.warn("[Rail] KAYIT ANALİZİ sahnesi yeniden çizilemedi:", e);

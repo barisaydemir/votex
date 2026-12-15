@@ -65,6 +65,7 @@ import { pointsFromRecordingBase64 } from "../ui/live/liveStream.js";
 import { STEP_GRID_FREEZE, findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { OPERATOR_FRAME, chunkSizes } from "./liveAnalysisChurnProbe.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -491,7 +492,7 @@ export function writeSplitReport({ records = [], dir = null, turns = 0, generate
   const out = path.join(OUT_DIR, "iki-yarim.md");
   try {
     fs.mkdirSync(OUT_DIR, { recursive: true });
-    fs.writeFileSync(out, `${lines.join("\n")}\n`, "utf-8");
+    writeSectionsReport({ reportPath: out, jsonPath: String(out).replace(/\.md$/, ".json"), lines: lines });
   } catch {
     return { path: null, text: lines.join("\n") };
   }
@@ -505,3 +506,12 @@ export function runSplitAudit({ dirArg = null, limit = 3, turns = 30 } = {}) {
   const records = picked.files.map((file) => measureSplit(file, roles, { turns }));
   return { ...picked, roles: roles?.key ?? null, records, report: writeSplitReport({ records, dir: picked.dir, turns }) };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/iki-yarim.md",
+];

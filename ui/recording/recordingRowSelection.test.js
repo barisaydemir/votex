@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { els, flushDom, installRecordingDom } from "./helpers/recordingDom.js";
 
 /**
  * TABLO SATIRI SEÇİMİ — KİLİT.
@@ -225,68 +226,8 @@ vi.mock("../api/tauri.js", () => ({
 
 /* ---------------------------------------------------------------- DOM ---- */
 
-function makeEl(id) {
-  const el = {
-    id,
-    tagName: "DIV",
-    className: "",
-    textContent: "",
-    title: "",
-    value: "",
-    checked: false,
-    disabled: false,
-    hidden: false,
-    type: "",
-    style: {},
-    dataset: {},
-    attrs: {},
-    children: [],
-    _handlers: {},
-    width: 320,
-    height: 200,
-    setAttribute(name, value) {
-      this.attrs[name] = String(value);
-    },
-    removeAttribute(name) {
-      delete this.attrs[name];
-    },
-    hasAttribute(name) {
-      return Object.prototype.hasOwnProperty.call(this.attrs, name);
-    },
-    append(...nodes) {
-      this.children.push(...nodes);
-    },
-    appendChild(node) {
-      this.children.push(node);
-      return node;
-    },
-    replaceChildren(...nodes) {
-      this.children = [...nodes];
-    },
-    addEventListener(type, fn) {
-      (this._handlers[type] = this._handlers[type] || []).push(fn);
-    },
-    click() {
-      for (const fn of this._handlers.click || []) fn({ target: this });
-    },
-  };
-  let inner = "";
-  Object.defineProperty(el, "innerHTML", {
-    get: () => inner,
-    set: (value) => {
-      inner = String(value ?? "");
-      if (!inner) el.children = [];
-    },
-  });
-  return el;
-}
 
-const els = {};
-const flush = async () => {
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
-};
+const flush = flushDom;
 
 let panel = null;
 
@@ -307,21 +248,12 @@ const clickReference = (index) => {
   for (const fn of els["recording-rows"]._handlers.click || []) fn({ target });
 };
 
+// Kayıt paneli ön yüklemesi — gerekçe/ölçüm: helpers/recordingDom.js.
+installRecordingDom();
+const panelModule = await import("./recordingPanel.js");
+
 beforeAll(async () => {
-  globalThis.document = {
-    body: { dataset: {} },
-    getElementById: (id) => {
-      if (!els[id]) els[id] = makeEl(id);
-      return els[id];
-    },
-    querySelectorAll: () => [],
-    createElement: (tag) => {
-      const node = makeEl(`${tag}#${els.__n = (els.__n || 0) + 1}`);
-      node.tagName = String(tag).toUpperCase();
-      return node;
-    },
-  };
-  panel = await import("./recordingPanel.js");
+  panel = panelModule;
   panel.bindRecordingPanel();
   await flush();
 });

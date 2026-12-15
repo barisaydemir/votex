@@ -23,6 +23,18 @@ export const SHAPE_BANDS = {
   jar: { sizeMin: 0.45, sizeMax: 0.95, maxAspect: 1.6, label: "küp" },
   tombRoom: { minBoth: 2.5, label: "oda-mezar" },
   tunnel: { minAspect: 2.5, minLength: 4, label: "tünel" },
+  // DİKEY YAPI (kuyu): ağız dar ve kareye yakın. Bant SINIRLARI UYDURULMAZ —
+  // uygulamanın kendi ölçülerinden türetilir: en küçük adlandırılmış obje
+  // (küp `sizeMin`) ile oda bandının alt sınırı (`tombRoom.minBoth`) arası;
+  // karelik sınırı küpün oranıdır. Kuyunun DİKEY olduğunu ölçü belirlemez —
+  // kanıtı `shaftGate` (ağız halkası + derinlik).
+  shaft: { sizeMin: 0.45, sizeMax: 2.5, maxAspect: 1.6, label: "kuyu (dikey yapı)" },
+  // DİKEY METAL (donatı/boru): metal imzası + kompakt ayak izi + ÖLÇÜLEN
+  // derinlik. Bant SINIRLARI YENİ DEĞİL: kuyu ağzıyla aynı kompakt bant
+  // (en küçük adlandırılmış obje ↔ oda alt sınırı, karelik = küp oranı).
+  // Dikeyliği ölçü belirlemez; kanıtı `structureTiers` → `vertical` bayrağı
+  // (metal + kompakt iz + `depthKnown`).
+  column: { sizeMin: 0.45, sizeMax: 2.5, maxAspect: 1.6, label: "dikey metal" },
 };
 
 /** Sahne/panel sözcükleri (ikinci bir sözlük yazma). */
@@ -32,6 +44,11 @@ export const SHAPE_LABELS = {
   jar: SHAPE_BANDS.jar.label,
   tombRoom: SHAPE_BANDS.tombRoom.label,
   tunnel: SHAPE_BANDS.tunnel.label,
+  shaft: SHAPE_BANDS.shaft.label,
+  column: SHAPE_BANDS.column.label,
+  // Bina bir ÖLÇÜ BANDI değildir: mod operatör beyanıdır (`structureMerge`
+  // bina ayak izi modu). Bu yüzden `SHAPE_BANDS`te bina satırı YOKTUR.
+  building: "bina",
   metal: "metal",
   region: "anomali alanı",
   unknown: "belirsiz",
@@ -107,7 +124,7 @@ function bandMatch(s, aspect, sizeText) {
  * @returns {{shape:string, label:string, why:string, inBand:boolean,
  *   expected:string|null, measured:{widthM:number, lengthM:number}|null}}
  */
-export function classifyObjectShape({ type = "", widthM = null, lengthM = null, region = false, evidence = null } = {}) {
+export function classifyObjectShape({ type = "", widthM = null, lengthM = null, region = false, evidence = null, depthM = null, depthKnown = false, symmetric = false, symmetryMin = null, symmetryReliable = false } = {}) {
   const s = sides(widthM, lengthM);
   const kind = String(type ?? "").toLowerCase();
   const measured = s ? { widthM: s.widthM, lengthM: s.lengthM } : null;
@@ -120,7 +137,9 @@ export function classifyObjectShape({ type = "", widthM = null, lengthM = null, 
     measured,
   });
 
-  if (region) {
+  // METAL bölgesi "anomali alanı" olarak bırakılmaz: büyük metal ayak izi
+  // bina biçimine girer (aşağıdaki metal dalı). Diğer türlerde alan = anomali.
+  if (region && kind !== "metal") {
     return base(
       "region",
       `ölçülen yayılım ${s ? `${fmt(s.widthM)} × ${fmt(s.lengthM)} m` : "okunamadı"} — obje değil anomali alanı`,
@@ -159,14 +178,87 @@ export function classifyObjectShape({ type = "", widthM = null, lengthM = null, 
     );
   }
 
+  // MANYETİK İZ: yapı değil, doğrulanmamış düşük alan ayak izi. Ölçü
+  // bantlarından mezar/sandık/oda biçimi ÇIKARILMAZ (uydurma tür olurdu).
+  if (kind === "trace") {
+    return base("unknown", `manyetik iz: ${sizeText} — yapı biçimi iddia edilmez`);
+  }
+
   // Metal: kimlik kaynaktan; değerli/taban ayrımı `metalSignature`te.
   if (kind === "metal") {
+    // BİNA GÖVDESİ: obje ölçeğini aşan (anomali alanı) VE ÖLÇÜLEN simetrisi
+    // güvenilir olan metal ayak izi bina olarak çizilir. Simetri ölçülmeden
+    // (veya güvenilmezse) bina iddiası kurulmaz — biçim kaynaktan gelir.
+    // BİNA BİÇİMİ: büyük metal ayak izi (anomali alanı ya da iki kenarı da
+    // oda bandını geçer, ≥ 2,5 m) küre/oktahedron değil SİMETRİK BİNA KÜTLESİ
+    // olarak çizilir (operatör: "bina simetrik, tünel/boru gibi çizilmesin").
+    // Simetri ölçüldüyse gerekçeye yazılır; GÜVENİLİR değilse (kaba ızgarada
+    // 5 sütun altı) biçim ÇİZİM kararıdır — `shapeEvidence:"drawing"` bunu
+    // satırda/raporda söyler, "ölçülen simetri" iddiası kurulmaz.
+    const buildingScale = region === true || s.short >= SHAPE_BANDS.tombRoom.minBoth;
+    if (buildingScale) {
+      const measured = symmetryReliable === true && Number.isFinite(Number(symmetryMin));
+      return {
+        ...base(
+          "building",
+          measured
+            ? `bina: simetrik metal ayak izi ${sizeText} (oran ${fmt(aspect)}) · ölçülen simetri ${Math.round(Number(symmetryMin) * 100)}%`
+            : `bina: metal ayak izi ${sizeText} (oran ${fmt(aspect)}) · simetri ölçülemedi (ızgara kaba) — biçim çizim kararı`,
+          { inBand: measured },
+        ),
+        shapeEvidence: measured ? "symmetry" : "drawing",
+      };
+    }
     if (aspect >= SHAPE_BANDS.tunnel.minAspect && s.long >= SHAPE_BANDS.tunnel.minLength) {
       return base("metal", `metal tespiti · yayılım ${sizeText} (uzun eksende ince şerit)`, {
         inBand: true,
       });
     }
+    // DİKEY METAL: kompakt iz + ÖLÇÜLEN derinlik → yüzeyden derinliğe gövde.
+    // İki ölçü de kaynaktan gelir; yeni eşik yok. Derinlik yoksa dikey iddia
+    // kurulmaz (gövde boyu uydurulmaz) ve metal kutusu kalır.
+    const cb = SHAPE_BANDS.column;
+    const depth = num(depthM);
+    const compact = s.short >= cb.sizeMin && s.long <= cb.sizeMax && aspect <= cb.maxAspect;
+    if (compact && depthKnown === true && depth !== null) {
+      return {
+        ...base(
+          "column",
+          `dikey metal: kompakt ayak izi ${sizeText} (oran ${fmt(aspect)}) · model derinliği ${fmt(depth)} m — yüzeyden bu derinliğe dikey gövde (donatı/boru)`,
+          { inBand: true, expected: `${fmt(cb.sizeMin)}–${fmt(cb.sizeMax)} m (oran ≤ ${cb.maxAspect})` },
+        ),
+        vertical: true,
+      };
+    }
     return base("metal", `metal tespiti · ayak izi ${sizeText}`, { inBand: true });
+  }
+
+  // DİKEY YAPI (kuyu): tür kaynaktan gelir (`structureTiers` → `shaftGate`),
+  // ölçü bandı onu yalnız DOĞRULAR; band dışıysa tür EZİLMEZ, gerekçe yazılır.
+  if (kind === "shaft") {
+    const sb = SHAPE_BANDS.shaft;
+    const inBand = s.short >= sb.sizeMin && s.long <= sb.sizeMax && aspect <= sb.maxAspect;
+    return base(
+      "shaft",
+      inBand
+        ? `dikey yapı: kuyu ağzı ${sizeText} (oran ${fmt(aspect)})`
+        : `dikey yapı tespiti ama ağız bandı dışı: ${sizeText} (beklenen ${fmt(sb.sizeMin)}–${fmt(sb.sizeMax)} m · oran ≤ ${sb.maxAspect})`,
+      { inBand, expected: `${fmt(sb.sizeMin)}–${fmt(sb.sizeMax)} m (oran ≤ ${sb.maxAspect})` },
+    );
+  }
+
+  // DİKEY METAL: kaynak türü `metal`, biçim satırdan/sahneden gelir; bandı
+  // doğrular, türü EZMEZ.
+  if (kind === "column" || kind === "dikey") {
+    const cb = SHAPE_BANDS.column;
+    const inBand = s.short >= cb.sizeMin && s.long <= cb.sizeMax && aspect <= cb.maxAspect;
+    return base(
+      "column",
+      inBand
+        ? `dikey metal: kompakt ayak izi ${sizeText} (oran ${fmt(aspect)})`
+        : `dikey metal tespiti ama ayak izi bandı dışı: ${sizeText} (beklenen ${fmt(cb.sizeMin)}–${fmt(cb.sizeMax)} m · oran ≤ ${cb.maxAspect})`,
+      { inBand, expected: `${fmt(cb.sizeMin)}–${fmt(cb.sizeMax)} m (oran ≤ ${cb.maxAspect})` },
+    );
   }
 
   // Tünel: kaynak türü ya da ölçünün kendisi (uzun, ince) söyler.

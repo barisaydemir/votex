@@ -213,7 +213,9 @@ export function classifyMetalSpread({
     return out(METAL_CLASS.UNCERTAIN, "yayılım ölçülmedi — metal sınıfı verilmedi");
   }
 
-  const spreadText = `yayılım %${pct(measuredSpread)}${source ? ` ${source}` : ""}`;
+  // EKSEN ADI: oran "yayılım" değil HALE/ÇEKİRDEK oranıdır; "düşük" değerli
+  // olasılığıdır. İki eksen yan yana okununca çelişki gibi görünmesin.
+  const spreadText = `hale/çekirdek %${pct(measuredSpread)}${source ? ` ${source}` : ""}`;
   const strongMagnetic = Number.isFinite(z) && z >= MAGNETIC_CONTRADICTION_Z;
 
   if (measuredSpread >= SPREAD_OXIDIZED) {
@@ -290,7 +292,7 @@ export function preciousProbability(detections = []) {
     // EN DÜŞÜK yayılım okunur: "içlerinden biri keskin" olasılığı yükseltir.
     const lowest = measured.reduce((best, item) => (item.spread < best.spread ? item : best));
     const spread = Number(lowest.spread.toFixed(2));
-    const spreadText = `en düşük metal yayılımı %${pct(spread)}`;
+    const spreadText = `en düşük hale/çekirdek oranı %${pct(spread)}`;
     // HANGİ OBJE: en düşük yayılımı veren tespitin kimliği (tablo numarası
     // panelde `preciousObjectText` ile çözülür — burada numara üretilmez).
     const index = list.indexOf(lowest.det);
@@ -379,7 +381,7 @@ export function preciousProbability(detections = []) {
  *
  * @param {{index?:number|null, objectType?:string|null, spreadPercent?:number|null}|null} precious
  * @param {{rows?:Array<{index?:number, number?:string|number}>}} [options]
- * @returns {string} ör. "#3 metal · yayılım %30"; obje yoksa boş dize
+ * @returns {string} ör. "#3 metal · hale/çekirdek %30"; obje yoksa boş dize
  */
 export function preciousObjectText(precious = null, { rows = [] } = {}) {
   const index = Number(precious?.index);
@@ -394,7 +396,7 @@ export function preciousObjectText(precious = null, { rows = [] } = {}) {
   const ratio = precious.spreadPercent === null || precious.spreadPercent === undefined
     || !Number.isFinite(spreadPercent)
     ? ""
-    : ` · yayılım %${Math.round(spreadPercent)}`;
+    : ` · hale/çekirdek %${Math.round(spreadPercent)}`;
   return `#${number} ${type}${ratio}`;
 }
 

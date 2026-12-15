@@ -1,0 +1,118 @@
+{
+  "at": "2026-12-13T12:38:47.703Z",
+  "version": "0.4.887",
+  "recordDir": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "roles": "ble:PROTON",
+  "turns": 20,
+  "sensitivity": 50,
+  "budget": {
+    "totalMs": 360,
+    "stages": [
+      {
+        "id": "capture",
+        "label": "yakalama",
+        "budgetMs": 35
+      },
+      {
+        "id": "ledger",
+        "label": "defter",
+        "budgetMs": 5
+      },
+      {
+        "id": "detection",
+        "label": "tespit",
+        "budgetMs": 145
+      },
+      {
+        "id": "note",
+        "label": "analiz notu",
+        "budgetMs": 5
+      },
+      {
+        "id": "render",
+        "label": "panel çizimi",
+        "budgetMs": 170
+      }
+    ]
+  },
+  "pooled": {
+    "capture": 0.8,
+    "ledger": 0.4,
+    "detection": 7,
+    "note": 0,
+    "render": 8.3
+  },
+  "pooledTotal": 16.5,
+  "overPooled": [],
+  "slowest": {
+    "id": "render",
+    "label": "panel çizimi",
+    "ms": 8.3
+  },
+  "anyOverStage": false,
+  "records": [
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "source": "step-grid",
+      "error": null,
+      "turns": 20,
+      "stages": {
+        "capture": 0.8,
+        "ledger": 0.4,
+        "detection": 7,
+        "note": 0,
+        "render": 8.3
+      },
+      "totalMs": 16.5,
+      "totalBudgetMs": 360,
+      "bottleneck": {
+        "id": "render",
+        "label": "panel çizimi",
+        "ms": 14.7,
+        "share": 0.51
+      }
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "source": "step-grid",
+      "error": null,
+      "turns": 20,
+      "stages": {
+        "capture": 3.1,
+        "ledger": 1.6,
+        "detection": 31.7,
+        "note": 0,
+        "render": 36.7
+      },
+      "totalMs": 73.1,
+      "totalBudgetMs": 360,
+      "bottleneck": {
+        "id": "render",
+        "label": "panel çizimi",
+        "ms": 100,
+        "share": 0.499
+      }
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "source": "step-grid",
+      "error": null,
+      "turns": 20,
+      "stages": {
+        "capture": 0.5,
+        "ledger": 0.1,
+        "detection": 3.9,
+        "note": 0,
+        "render": 4.8
+      },
+      "totalMs": 9.3,
+      "totalBudgetMs": 360,
+      "bottleneck": {
+        "id": "render",
+        "label": "panel çizimi",
+        "ms": 7.7,
+        "share": 0.503
+      }
+    }
+  ]
+}

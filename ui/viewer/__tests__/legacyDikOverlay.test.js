@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import * as THREE from "three";
+import { buildLegacyRealisticLayer } from "../legacy3dEngine.js";
 import { footprintPoints, createFootprintFill, polygonToWorldPoints, polygonToPlanPoints, formatLegacyObjectLabel, setLegacyLabelMode, getLegacyLabelMode, applyLegacyStepVisibility, setLegacySelectedStep } from "../legacyDikOverlay.js";
 import { state } from "../../app/state.js";
 import { createLegacyTargetSession } from "../legacyTargetSession.js";
@@ -40,7 +41,6 @@ describe("legacyDikOverlay.labels", () => {
   });
 
   it("signal-only geometri için gövde yerine yalnız sinyal katmanı üretilir", async () => {
-    const { buildLegacyRealisticLayer } = await import("../legacy3dEngine.js");
     const layer = buildLegacyRealisticLayer({
       gridWidthM: 4,
       gridDepthM: 4,

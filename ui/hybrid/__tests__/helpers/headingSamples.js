@@ -4,7 +4,9 @@
  * Gerçek kayıtlarda manyetik kanalın DC bileşeni yok (ölçüldü: |ort|/SD
  * 0,029–0,14), yani orada baş ölçülemez. Kapının AÇIK tarafını sınamak için
  * pusula gibi davranan bir akış üretilir: yerçekimi sabit (yer düzlemi) ve
- * manyetik üçlü sabit bir yönü gösterir.
+ * manyetik üçlü sabit bir yönü gösterir. Fiziksel işaretler 0.4.803'te
+ * düzeltildi (ivme = aşağı; gösterim ekseni +y) — `compassSamples(deg)`
+ * EKRANDAKİ cihaz yönünü verir.
  */
 
 /**
@@ -14,8 +16,12 @@
  *   `tilt`: yerçekimi üçlüsü (varsayılan düz zemin `[0,0,1000]`).
  */
 export function compassSamples(deg, { count = 12, magLen = 300, tilt = null } = {}) {
-  const rad = (deg * Math.PI) / 180;
-  const mag = [magLen * Math.cos(rad), magLen * Math.sin(rad), 0];
+  // `deg` EKRANDAKİ cihaz yönüdür (0° = +x, saat yönü). Fizik: cihazın +x'i
+  // ψ = deg − 90° azimutundadır (gösterim ekseni +y, sabit `HEADING_DEVICE_AXIS_DEG`);
+  // kuzeyin (harita +x) cihaz çerçevesindeki bileşeni (cosψ, −sinψ, 0), ivme
+  // üçlüsü AŞAĞI yönüdür ([0,0,+1] düz tutuş) — 0.4.803 kinematik tablosu.
+  const psi = ((deg - 90) * Math.PI) / 180;
+  const mag = [magLen * Math.cos(psi), -magLen * Math.sin(psi), 0];
   const acc = Array.isArray(tilt) ? tilt.slice() : [0, 0, 1000];
   return Array.from({ length: count }, () => ({ acc: acc.slice(), mag: mag.slice() }));
 }

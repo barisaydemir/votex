@@ -119,3 +119,37 @@ def test_missing_values_say_unknown_not_zero():
         {"schema": "votex_live_state", "revision": 1, "scene": {}}, "scene"
     )
     assert "çerçeve yok" in scene
+
+
+def test_acquisition_reads_the_single_playback_module_fields():
+    state = _state()
+    state["acquisition"].update(
+        {
+            "name": "Kuzey tünel · cihaz-ble-1.bin",
+            "recordFps": 2.0,
+            "playbackFps": 8.3,
+            "frameIndex": 4,
+            "frameCount": 10,
+            "resolution": "hücre 0,25 m · 120 nokta",
+        }
+    )
+    text = votex_live_state.format_live_state(state, "acquisition")
+    assert "Kayıt künyesi: Kuzey tünel · cihaz-ble-1.bin" in text
+    assert "kayıt 2 kare/sn (ölçülen)" in text
+    assert "oynatma 8,3 kare/sn (gösterim)" in text
+    assert "Kare: 4/10" in text
+    assert "Çözünürlük: hücre 0,25 m · 120 nokta" in text
+
+
+def test_acquisition_does_not_invent_missing_fps_or_resolution():
+    state = _state()
+    state["acquisition"] = {
+        "record": "kayıt kapalı",
+        "frame": "kare kaydı kapalı",
+        "replay": "oynatma yok",
+        "replaySpeed": 1.0,
+    }
+    text = votex_live_state.format_live_state(state, "acquisition")
+    assert "kare/sn" not in text
+    assert "Çözünürlük:" not in text
+    assert "Kare:" not in text

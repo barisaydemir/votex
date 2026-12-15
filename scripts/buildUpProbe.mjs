@@ -198,3 +198,12 @@ export function runBuildUpProbe({ dir = path.join(APPDATA, "Votex", "recordings"
   for (const line of lines) console.log(line);
   return { reportPath: REPORT_PATH, files: files.length, measured: measured.length, voids, proposals, results };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-insa/latest.md",
+];

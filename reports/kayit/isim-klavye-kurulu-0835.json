@@ -1,0 +1,484 @@
+{
+  "at": "2026-12-09T20:46:49.005Z",
+  "version": "0.4.835",
+  "sha256": "e4de43d22c3c4a8f7ce0fcc01a6ba12f4d4a1fcb87911ca089352d5f59b959ac",
+  "channelSha256": "e4de43d22c3c4a8f7ce0fcc01a6ba12f4d4a1fcb87911ca089352d5f59b959ac",
+  "exe": {
+    "path": "C:\\Program Files\\VOTEX\\Votex.exe",
+    "bytes": 12135936,
+    "installedCopy": true
+  },
+  "appdata": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-kurulu-klavye-ojvZuo\\appdata",
+  "recordFolder": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-kurulu-klavye-ojvZuo\\appdata\\Votex\\recordings",
+  "pageUrl": "http://tauri.localhost/",
+  "native": true,
+  "modal": {
+    "open": true,
+    "title": "Kayda isim ver",
+    "width": 440,
+    "height": 277
+  },
+  "initial": {
+    "tag": "INPUT",
+    "id": "record-name-input",
+    "cls": "record-name-input",
+    "text": "",
+    "inside": true,
+    "outline": true,
+    "clip": false,
+    "inset": false,
+    "outlineWidth": "0.8px",
+    "outlineStyle": "auto",
+    "ring": true
+  },
+  "tab": {
+    "expected": [
+      {
+        "tag": "INPUT",
+        "id": "record-name-input",
+        "cls": "record-name-input",
+        "text": "",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 7",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 6",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 5",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 4",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 3",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 2",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "kaya2",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-record-name-save",
+        "cls": "mil accent",
+        "text": "Kaydet",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-record-name-skip",
+        "cls": "mil",
+        "text": "Hayır",
+        "inside": true
+      }
+    ],
+    "seen": [
+      {
+        "tag": "INPUT",
+        "id": "record-name-input",
+        "cls": "record-name-input",
+        "text": "",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-record-name-save",
+        "cls": "mil accent",
+        "text": "Kaydet",
+        "inside": true,
+        "outline": true,
+        "clip": true,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-record-name-skip",
+        "cls": "mil",
+        "text": "Hayır",
+        "inside": true,
+        "outline": true,
+        "clip": true,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-lang-tr",
+        "cls": "lang-btn active",
+        "text": "TR",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-lang-en",
+        "cls": "lang-btn",
+        "text": "EN",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "theme-toggle",
+        "cls": "theme-toggle",
+        "text": "☀️\n            Aydınlık",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-launch-dta",
+        "cls": "mil dta-launch",
+        "text": "DTA Aç",
+        "inside": false,
+        "outline": true,
+        "clip": true,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-launch-vpe",
+        "cls": "mil dta-launch",
+        "text": "VPE Aç",
+        "inside": false,
+        "outline": true,
+        "clip": true,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-interpret-votex",
+        "cls": "mil dta-interpret",
+        "text": "Ekranı yorumla",
+        "inside": false,
+        "outline": true,
+        "clip": true,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": false
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "vr-btn",
+        "text": "🖥 GÖRÜNTÜ",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "vr-btn",
+        "text": "📊 CSV VERİ",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "vr-btn",
+        "text": "🛠 ARAÇLAR",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "vr-btn",
+        "text": "🔀 HİBRİT",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "vr-btn active",
+        "text": "⚡ CANLI 3D",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "vr-btn",
+        "text": "⬡ 3D RADAR",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "vr-btn",
+        "text": "🗂 KAYIT ANALİZİ",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "vr-btn",
+        "text": "⚙ SİSTEM",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "INPUT",
+        "id": "recording-name",
+        "cls": "",
+        "text": "",
+        "inside": false,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-recording-name-save",
+        "cls": "mil compact",
+        "text": "💾 ad",
+        "inside": false,
+        "outline": true,
+        "clip": true,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": false
+      }
+    ],
+    "wrapped": false
+  },
+  "shiftTab": {
+    "to": "btn-recording-name-save",
+    "inside": false
+  },
+  "escape": {
+    "closed": true,
+    "note": "09.12.2026 23:46"
+  },
+  "enter": {
+    "closed": true,
+    "typed": "klavye kaya",
+    "note": "klavye kaya"
+  },
+  "seed": {
+    "linked": 1205,
+    "copied": 0
+  },
+  "screenshots": [
+    "reports/kayit/kurulu-isim-klavye-odak.png"
+  ],
+  "checks": [
+    {
+      "name": "paketlenmiş uygulama kanal sürümünde (kurulu kopya kanalla aynı bayt)",
+      "ok": true,
+      "detail": "kanal sürümü 0.4.835 · sha256 e4de43d22c3c…"
+    },
+    {
+      "name": "sayfa paketlenmiş masaüstü kabuğu (Vite değil)",
+      "ok": true,
+      "detail": "http://tauri.localhost/ · native true"
+    },
+    {
+      "name": "pencere açılınca odak İSİM GİRDİSİNDE",
+      "ok": true,
+      "detail": "odak record-name-input"
+    },
+    {
+      "name": "Tab sırası girdi → ad (ad + ×) → Kaydet → Hayır ve pencere dışına çıkmaz",
+      "ok": false,
+      "detail": "beklenen 19 durak · görülen 19 · dışarı çıktı 16 kez"
+    },
+    {
+      "name": "her Tab durağında GÖRÜNÜR odak halkası var (clip-path kırpmıyor)",
+      "ok": false,
+      "detail": "btn-record-name-save(outline 0.8px auto · clip true) · btn-record-name-skip(outline 0.8px auto · clip true) · btn-launch-dta(outline 0.8px auto · clip true) · btn-launch-vpe(outline 0.8px auto · clip true) · btn-interpret-votex(outline 0.8px auto · clip true) · btn-recording-name-save(outline 0.8px auto · clip true)"
+    },
+    {
+      "name": "odak girdideyken Shift+Tab GERİ sarar (Hayır düğmesine)",
+      "ok": false,
+      "detail": "Shift+Tab → btn-recording-name-save"
+    },
+    {
+      "name": "Escape pencereyi kapattı ve TARİH-SAAT adını yazdı",
+      "ok": true,
+      "detail": "kapandı true · ad \"09.12.2026 23:46\""
+    },
+    {
+      "name": "Enter yazılan adı kaydetti",
+      "ok": true,
+      "detail": "yazılan \"klavye kaya\" · yazılan ad \"klavye kaya\""
+    }
+  ],
+  "ok": false
+}

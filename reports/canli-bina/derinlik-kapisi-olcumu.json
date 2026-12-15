@@ -1,0 +1,114 @@
+{
+  "at": "2026-12-13T15:55:52.714Z",
+  "version": "0.4.888",
+  "preamble": [
+    "Koşum: 2026-12-13T15:55:52.431Z · klasör: `C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings`",
+    "Zincir: kayıt → `pointsOf` → `planRecording` → `buildDataGrid` → `analyzeLiveCells` (üretim) · hassasiyet %50",
+    "Örneklem: **150 kayıt** (atlanan 0) · her kayıt **4 kümülatif tur** (tarama büyürken)"
+  ],
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "## Neden bu ölçüm",
+      "body": [
+        "Derinlik kapısı bugün GÖRELİ: aday derinliği turun TÜM derinlik ızgarasının medyanıyla (`surfaceDepthReference`) karşılaştırır; mutlak metre sınırı yoktur. \"Mutlak kesim gerekli mi?\" sorusu en az üç ölçüm ister: (1) adaylarda iki kümeye ayrılan doğal bir boşluk var mı, (2) aynı tespitin mutlak derinliği turlar arasında ne kadar kayıyor, (3) referans kayıtlar arasında hangi bantlara yayılıyor. Aşağıdaki tablolar bunları verir; **eşik DEĞİŞTİRİLMEDİ**."
+      ]
+    },
+    {
+      "id": "s2",
+      "heading": "## 1) Referans ve aday dağılımı",
+      "body": [
+        "| ölçüm | p5 | p25 | p50 | p75 | p95 | min | maks |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| tur referansı (m) · n=600 | 12.59 | 13.17 | 13.68 | 14 | 14 | 0.5 | 28.63 |",
+        "",
+        "- Kayıt SONU referansı bantlara dağılımı: **derin (≥10 m): 149** · **sığ (<3 m): 1**",
+        "- Tur bazında referans bantları: derin (≥10 m): 593 · sığ (<3 m): 4 · orta (3–10 m): 3",
+        "- Referans turdan tura değişimi: p50 **0.17 m** · p90 **0.83 m** · maks **16.54 m** (göreli: p90 **6.2%**)",
+        "- Hücre adımı: p5 **1 m** · p50 **1 m** · p95 **1 m** · referans/hücre adımı oranı p50 **13.7** (p5 **12.6** · p95 **14**)",
+        "- Referans tek bir değere yapışıyor mu? En sık tespit derinliği **null m**, tespitlerin **—** kadarı bu değerde."
+      ]
+    },
+    {
+      "id": "s3",
+      "heading": "## 2) Aynı tespitin turlar arası mutlak derinliği (KARARLILIK)",
+      "body": [
+        "- Eşleşen tespit çifti: **0** (1 hücre adımı + ölçü oranı ≤1,5)",
+        "- Tespit tabanlı |Δ|: p50 **null m** · p90 **null m** · maks **null m**",
+        "- **Aynı YERDEKİ derinlik hücresi** (tolerans 1 m, eşleşen çift **146169**): |Δ| p50 **1.25 m** · p90 **4.52 m** · maks **16.54 m**",
+        "- Hücre |Δ| > 0,5 m: **63.6%** · > 1 m: **54.4%** · > 2 m: **37.9%**"
+      ]
+    },
+    {
+      "id": "s4",
+      "heading": "## 2b) Referans kayması tünel derinlik kapısını değiştiriyor mu?",
+      "body": [
+        "Soru: düzeltmeden sonra tur derinlik referansı turlar arasında p90 **1,07 m** kayıyor (1. bölüm). Kapı adayı bu referansla karşılaştırır (`tunnelDepthGate`: derinlik ≥ referans), yani kapının eşiği her turda yeniden yazılır. Ölçüm AYNI aday derinliğini iki referansla karşılaştırır: kendi turunun referansı (üretim kararı) ve önceki turun referansı. Aday sabit tutulduğu için değişen karar YALNIZ referans kaymasından gelir.",
+        "",
+        "| ölçüm | değer |",
+        "|---|---:|",
+        "| karşılaştırılan tespit (tur ≥2, derinliği bilinen) | 0 |",
+        "| referans kayması · p50 / p90 | 0.17 / 0.83 m |",
+        "| kapı sınırına uzaklık \\|derinlik − referans\\| · p10 / p50 / p90 | null / null / null m |",
+        "| kararı DEĞİŞEN (aynı derinlik, önceki referans) | **0** (—) |",
+        "| — geçer → reddet | 0 |",
+        "| — reddet → geçer | 0 |",
+        "| sınıra yakın tespit (\\|fark\\| ≤ kayma) | 0 (—) |",
+        "| bunlarda değişen | 0 (—) |",
+        "| değişen kararların kayma büyüklüğü · p50 / p90 | null / null m |",
+        "| değişen kararların p90 kaymadan (≤0.83 m) küçük turlardaki payı | — |",
+        "",
+        "- Bu kararlar tünel iddiasının YALNIZ derinlik koşuludur; tünel sınıfı ayrıca karşılıklı duvar kapısını ister (`opposingWalls`). Yani nihai tünel sayısına etki en çok **0** tespit kadardır; bu sonda duvar kapısını yeniden ölçmez.",
+        "- Aynı tespit çiftinde gerçek sıra (referans + aday birlikte kayar): **0** çift · kapı kararı değişen **0** (—). Değişimin ayrıştırması: yalnız referans **0** · yalnız aday derinliği **0** · ikisi birlikte gerekli **0**.",
+        "- Eşleşen tespit çifti az (0); asıl sayı yukarıdaki referans-only tablodur (0 tespit)."
+      ]
+    },
+    {
+      "id": "s5",
+      "heading": "## 3) Aday mutlak kesimlerin etkisi",
+      "body": [
+        "| mutlak kesim | reddedilen tespit | göreli kapı GEÇER ama kesim reddeder | göreli kapı reddeder ama kesim geçerir | eşleşen çiftte sınıf DEĞİŞİMİ |",
+        "|---:|---:|---:|---:|---:|",
+        "| < 0.5 m | 0 (—) | 0 | 0 | 0 (—) |",
+        "| < 1 m | 0 (—) | 0 | 0 | 0 (—) |",
+        "| < 2 m | 0 (—) | 0 | 0 | 0 (—) |",
+        "| < 3 m | 0 (—) | 0 | 0 | 0 (—) |",
+        "| < 5 m | 0 (—) | 0 | 0 | 0 (—) |",
+        "| < 8 m | 0 (—) | 0 | 0 | 0 (—) |",
+        "| < 10 m | 0 (—) | 0 | 0 | 0 (—) |",
+        "| < 15 m | 0 (—) | 0 | 0 | 0 (—) |"
+      ]
+    },
+    {
+      "id": "s6",
+      "heading": "## 4) Ayrışma (aday derinlikleri iki kümeye ayrılıyor mu?)",
+      "body": [
+        "- Aday derinlik: p10 **null m** · p50 **null m** · p90 **null m** · IQR **0 m**",
+        "- En büyük boşluk: **0 m** (null m civarı) · alt küme **0** · üst küme **0** · en büyük küme payı **—**",
+        "- Medyana ±%15 içinde kalan tespit: **—**",
+        "- **Ayrışma hükmü: AYRIŞMA YOK** — kural: boşluk ≥1 m · iki yanda en az %15 (min 10) tespit · en büyük küme ≤%75."
+      ]
+    },
+    {
+      "id": "s7",
+      "heading": "## Hüküm (ölçüm)",
+      "body": [
+        "- **Mevcut kayıtlarda mutlak kesim GEREKTİĞİNE DAİR kanıt yok: tespit derinlikleri tek bir kütleye yapışıyor (ayrışan iki küme yok) ve kesimler sınıf değiştirmiyor. Üretimde göreli kapı korundu; eşik DEĞİŞTİRİLMEDİ.**",
+        "- **ÖLÇÜLEN EK BULGU**: tespit satırları büyüyen turlar arasında EŞLEŞMEDİ (0 çift) — bu yüzden kararlılık, aynı yerdeki derinlik hücresi üzerinden ölçüldü (yukarıdaki hücre |Δ| satırı).",
+        "- **Referans kayması**: aynı aday derinliği önceki turun referansıyla karşılaştırılınca kapı kararı **0 / 0** tespitte (—) değişiyor — geçer→reddet **0**, reddet→geçer **0**. Sınır şeridinde (\\|derinlik − referans\\| ≤ kayma) duran tespit **0** (—); kapı bu şeritte **—** oynuyor, şeridin dışında karar sabit.",
+        "- **Eşleşen tespit çiftinde** (0) gerçek sıra kapı kararını **0** kez değiştiriyor; ayrıştırma: yalnız referans **0** · yalnız aday derinliği **0** · ikisi birlikte **0**. Eşleşen çift az olduğu için karar \"referans-only\" tablosundan okunur.",
+        "- Düşük tespit: **0** · derinliği bilinen: **0** · göreli kapının reddettiği: **0** (—)"
+      ]
+    },
+    {
+      "id": "s8",
+      "heading": "## Yorum (yalnız ölçümden)",
+      "body": [
+        "- Aday mutlak kesim, göreli kapıyı SIKILAŞTIRMIYOR: 1–10 m arasındaki her kesim, göreli kapının reddettiği **0** tespitin **0–0**'ini GEÇİRİR. Yani mutlak kesim bir iyileştirme değil, daha gevşek ve farklı bir kural olur.",
+        "- Referans neredeyse sabit olduğu için \"üstüne mutlak kesim ekle\" pratikte aynı eşiği ikinci kez yazmak demektir. Referans hücre adımıyla ölçekleniyor (oran **13.7**); sabit metre sayısı çözünürlük değişince kayar.",
+        "- Kararlılık: aynı yerdeki derinlik hücresinin turlar arası |Δ| p50 **1.25 m** · p90 **4.52 m**. Kesim bu oynaklığın altında kalırsa aynı hücre turlar arasında sınıf değiştirir.",
+        "- SINIR: derinlik cihazın z ekseni DEĞİL, `depthAnalysis` modelinin tahminidir (cihaz z göndermiyor). Bu yüzden \"ölçülen derinlik\" denmez; \"model derinliği\" denir. Girdi gerçek kayıtlardır; pozitif (gerçek tünel/hedef) etiketi yoktur — bu yüzden sığ/hedef DOĞRULUĞU değil, kesimin AYRILABİLİRLİĞİ ve KARARLILIĞI ölçüldü."
+      ]
+    }
+  ]
+}

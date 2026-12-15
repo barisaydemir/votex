@@ -21,6 +21,7 @@ import { applyFieldRoles } from "./fieldRoles.js";
 import { cellNumber, coordUnit, convertRowsForAnalysis } from "./deviceUnits.js";
 import { positionPairEvidence, positionSourceShortText, positionSourceText } from "./positionSource.js";
 import { classifyStreamLine, shiftCompleteLine } from "./lineFrames.js";
+import { burstEffectiveTimes, createCadenceMeter } from "./cadence.js";
 
 /** Legacy cihaz çıktılarının standart sütun dizilimi (6 sütunlu satırlar için). */
 export const LEGACY_STANDARD_COLUMNS = ["time", "x", "y", "z", "x_coords", "y_coords"];
@@ -138,6 +139,10 @@ export function createBtJsonAssembler() {
   // her satırın geliş zamanını (ms) tutar; kuyruk yaşı ve artımlı analiz bunu okur.
   let values = [];
   let arrivedAt = [];
+  // Demet-farkında ETKİN zaman: birleştirme bunu okur, `arrivedAt` HAM kalır.
+  let effectiveAt = [];
+  let lastChunkAt = null;
+  const cadence = createCadenceMeter();
   // Her `reset` yeni bir nesil açar: artımlı tüketiciler eski imleci atar.
   let generation = 0;
   let byteCount = 0;
@@ -147,6 +152,21 @@ export function createBtJsonAssembler() {
   function append(value) {
     values.push(value);
     arrivedAt.push(Date.now());
+  }
+
+  /**
+   * Bir varış (chunk) kapandı: yeni satırlara etkin zaman yaz, kadansı besle.
+   * HAM damga `arrivedAt`ta durur; `effectiveAt` demet içi sırayı koruyarak
+   * kadansla geriye serer (son kare varışta, ilki en eskide).
+   */
+  function commitChunk(chunkAt, before) {
+    const added = values.length - before;
+    if (added <= 0) return;
+    if (lastChunkAt !== null) cadence.sampleGap(chunkAt - lastChunkAt);
+    lastChunkAt = chunkAt;
+    for (const t of burstEffectiveTimes(chunkAt, added, cadence.cadenceMs())) {
+      effectiveAt.push(t);
+    }
   }
 
   /**
@@ -185,6 +205,8 @@ export function createBtJsonAssembler() {
   }
 
   function absorb(text) {
+    const chunkAt = Date.now();
+    const before = values.length;
     buffer += String(text ?? "");
     const frames = drainLineFrames();
     // JSON birleştirici YALNIZ tamponda JSON başlangıcı varsa koşar: aksi hâlde
@@ -201,6 +223,7 @@ export function createBtJsonAssembler() {
         frames.push(...r.values);
       }
     }
+    commitChunk(chunkAt, before);
     return frames;
   }
 
@@ -225,6 +248,8 @@ export function createBtJsonAssembler() {
      * yoksa kaybolurdu.
      */
     flush() {
+      const chunkAt = Date.now();
+      const before = values.length;
       buffer += decoder.decode();
       const lastBreak = Math.max(buffer.lastIndexOf("\n"), buffer.lastIndexOf("\r"));
       let tail = "";
@@ -252,6 +277,7 @@ export function createBtJsonAssembler() {
       }
       if (buffer.length) droppedCount += 1; // yarım kalan JSON / çözülemeyen artık
       buffer = "";
+      commitChunk(chunkAt, before);
       return extracted;
     },
     /** Tüm satırların KOPYASI (eski tüketiciler için). Sıcak yol `length`/`valuesFrom` kullanır. */
@@ -266,9 +292,25 @@ export function createBtJsonAssembler() {
     valuesFrom(start) {
       return values.slice(Math.max(0, start | 0));
     },
-    /** Satırın geliş zamanı (ms), yoksa null. */
+    /** Satırın HAM geliş zamanı (ms), yoksa null. */
     arrivedAtOf(index) {
       return index >= 0 && index < arrivedAt.length ? arrivedAt[index] : null;
+    },
+    /** Satırın DEMET-FARKINDA etkin zamanı (ms), yoksa null. */
+    effectiveAtOf(index) {
+      return index >= 0 && index < effectiveAt.length ? effectiveAt[index] : null;
+    },
+    /** Oturum kadansı (ms) — ölçüm yoksa varsayılan. */
+    cadenceMs() {
+      return cadence.cadenceMs();
+    },
+    /** Oturum p90 boşluğu (ms) — yeterli örnek yoksa null. */
+    cadenceP90Ms() {
+      return cadence.p90Ms();
+    },
+    /** Kadans örneği sayısı. */
+    cadenceCount() {
+      return cadence.count();
     },
     /** Nesil: `reset` her çağrıldığında artar; eski artımlı imleç geçersizdir. */
     generation() {
@@ -288,6 +330,9 @@ export function createBtJsonAssembler() {
       buffer = "";
       values = [];
       arrivedAt = [];
+      effectiveAt = [];
+      lastChunkAt = null;
+      cadence.reset();
       generation += 1;
       byteCount = 0;
       droppedCount = 0;

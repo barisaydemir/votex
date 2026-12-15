@@ -39,7 +39,7 @@ export async function refreshProbEngine() {
     applyProbEngineStatus({
       online: false,
       fallback: true,
-      label: "Hesap motoru kapalı · yerel",
+      label: "VPE kapalı · masaüstü köprüsü yok",
       addr: "127.0.0.1:18766",
     });
     return null;

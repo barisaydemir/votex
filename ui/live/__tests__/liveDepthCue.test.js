@@ -100,8 +100,11 @@ describe("sahne — derinlik ipucu uygulaması", () => {
     expect(nearMat.opacity).toBeGreaterThan(farMat.opacity);
     expect(nearBody.userData.depthCue.known).toBe(true);
     expect(farBody.userData.depthCue.known).toBe(true);
-    expect(nearBody.position.y).toBe(-1);
-    expect(farBody.position.y).toBe(-5);
+    // 2026-12-12: gövdenin ÜSTÜ ölçülen derinlikte durur → kota −derinlik −
+    // boy/2 (yüzeye taşmaz).
+    const offsetOf = (body) => (Number(body.userData?.heightM) || 0) / 2;
+    expect(nearBody.position.y + offsetOf(nearBody)).toBeCloseTo(-1, 6);
+    expect(farBody.position.y + offsetOf(farBody)).toBeCloseTo(-5, 6);
     // Ölçülen ayak izi korunur.
     expect(nearBody.userData.structure.widthM).toBe(1);
     expect(farBody.userData.structure.widthM).toBe(1);

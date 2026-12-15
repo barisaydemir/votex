@@ -30,6 +30,7 @@ import { analyzeRecording } from "../ui/recording/recordingAnalysis.js";
 import { radarDepthFromPoints } from "../ui/radar/radarReplay.js";
 import { recordingTrackOf } from "../ui/recording/recordingRange.js";
 import { sliceIntoWindows } from "../ui/recording/timeWindows.js";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 /** Tespit türü sözcüğü (tek kaynak: tespit nesnesinin kendi `type`ı). */
 export const METAL_TYPE = "metal";
@@ -662,6 +663,16 @@ export async function runMetalRepeatProbe({
   const markdown = revisits
     ? revisitMarkdown(rows, totals)
     : metalRepeatMarkdown(rows, totals, { windows, overlap });
-  writeFileSync(target, `${markdown}\n`, "utf8");
+  writeSectionsReport({ reportPath: target, jsonPath: String(target).replace(/\.md$/, ".json"), lines: String(markdown).split("\n") });;
   return { ok: true, mode, rows, totals, skipped, skippedTrack, reportPath: target };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/kayit-analizi/metal-tekrar.md",
+  "reports/kayit-analizi/metal-tekrar-ziyaret.md",
+];

@@ -21,6 +21,7 @@ import {
   revisitMetalStats,
   revisitPasses,
   revisitTotalsOf,
+  runMetalRepeatProbe,
   totalsOf,
   trackCellsOf,
   visitCountsOf,
@@ -258,7 +259,6 @@ const AUDIT = process.env.VOTEX_METAL_REPEAT_AUDIT === "1";
 
 describe.skipIf(!AUDIT)("metalRepeatProbe — gerçek arşiv (opt-in)", () => {
   it("kayıtları koşar, raporu yazar ve sayıları basar", async () => {
-    const { runMetalRepeatProbe } = await import("./metalRepeatProbe.mjs");
     const limit = Math.max(1, Number(process.env.VOTEX_METAL_REPEAT_LIMIT) || 40);
     const windows = Math.max(2, Number(process.env.VOTEX_METAL_REPEAT_WINDOWS) || 8);
     const overlap = Number.isFinite(Number(process.env.VOTEX_METAL_REPEAT_OVERLAP))

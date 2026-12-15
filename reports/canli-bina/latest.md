@@ -745,6 +745,16 @@ tek adaylı sığ şerit tünel değil · iki yanda duvar tünel · metal birle�
 - Bina gövdesi 3B'de gözle doğrulandı (yukarıdaki 3b-1). Tünel etiketi hâlâ
   gözle görülmedi; gerçek tünel kaydı bulununca kontrol edilmeli.
 
+### Panel kalınlığı (12 Aralık 2026)
+- `panel-kalinligi.md` (sonda `scripts/wallPanelThicknessProbe.mjs`, 581 kayıt,
+  2532 üretim paneli): panellerin **%89,7**'si 1 hücre, **%10,3**'ü 2 hücre ve üstü
+  kalınlıkta; medyan 1, en kalın 30 hücre. Kalınlık panel sayısında küçük ama
+  duvar alanında büyük: uzunluğun **%29,3**'ü, panel kutusunun **%54,8**'i, ölçülen
+  hücrelerin **%46,7**'si kalın panellerden. Karıştırılmış kontrolde kalın pay **%1,8** → kalınlık konum bağından
+  geliyor, eşik gürültüsünden değil. Kalın panellerin %95,8'inin boyu ≥3 hücre
+  (medyan 7); 2 hücrelik panellerin yalnız %0,8'i kalın — kısa kova çoğunlukla ince.
+- Üretim kodu değişmedi; sonda yalnız `analyzeLiveCells` çıktısını okur.
+
 ### Plan durumu (0.4.864)
 - Uygulanabilir açık madde YOK. Kalan maddeler bloke: duvar kapısının iki yanı
   birlikte geçen pozitif örneği (gerçek tünel kaydı) · tünel etiketi gözle

@@ -44,6 +44,7 @@ import { createDetectionLedger } from "../ui/live/liveDetectionLedger.js";
 import { planLiveGrid } from "../ui/live/liveGridPlan.js";
 import { findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { detectionBox } from "../ui/live/structureMerge.js";
+import { dateOf, packageVersion, refreshReport, withSourceData } from "./reportBlocks.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
@@ -206,7 +207,38 @@ export function measureCadence(file, roles, {
   return { name, rows: rows.length, ticks: sizes.length, runs };
 }
 
-/** Ölçüm satırlarını konsol/rapor metnine çevir (saf; test aynı biçimi okur). */
+/** Rapor dosyası — sayılar ölçümden (JSON) üretilir, iki yerde durmaz. */
+export const REPORT_MD = path.join(OUT_DIR, "analiz-ritmi.md");
+export const REPORT_JSON = path.join(OUT_DIR, "analiz-ritmi.json");
+
+/**
+ * Rapor blokları. Sayı taşıyan HER yer burada üretilir; markdown yalnız
+ * metni taşır (`scripts/reportBlocks.mjs` motoru).
+ */
+export const REPORT_BLOCKS = {
+  header: (d) => [
+    `- Kayıt klasörü: \`${d.recordDir}\``,
+    `- Alan eşlemesi: \`${d.roles ?? "(yok)"}\``,
+    `- Zaman modeli: cihaz turu ${d.tickMs} ms · ölçüm penceresi ${d.seconds} s`
+      + " (simülasyon — gerçek BLE paket zamanlaması yok)",
+    "- Kapı: `liveAnalysis.shouldAutoAnalyze` (üretim kuralı; adaylar yalnız `minIntervalMs` ile ayrılır)",
+    `- Ölçüm: ${d.at}`,
+  ].join("\n"),
+  rows: (d) => [
+    "| kayıt | aralık | analiz | analiz/dk | liste yenilendi | liste/dk | tespit | kapı gerekçeleri |",
+    "|---|---|---|---|---|---|---|---|",
+    ...(d.rows || []).map((row) => {
+      const reasons = Object.entries(row.reasons || {})
+        .filter(([, n]) => n > 0)
+        .map(([reason, n]) => `${reason} ${n}`)
+        .join(" · ");
+      return `| ${row.name} | ${row.intervalMs} ms | ${row.runs} / ${row.measuredSeconds} s | ${row.runsPerMinute}`
+        + ` | ${row.listChanges} | ${row.listChangesPerMinute} | ${row.detectionsRange[0]}–${row.detectionsRange[1]} | ${reasons} |`;
+    }),
+  ].join("\n"),
+};
+
+/** Ölçüm satırlarını konsol metnine çevir (saf; test aynı biçimi okur). */
 export function cadenceRowText(row) {
   return (
     `${row.name} · ${row.intervalMs} ms`
@@ -247,39 +279,36 @@ export function runCadenceProbe({ limit: limitArg = null, dir: dirArg = null, se
   const rows = records.flatMap((rec) => (rec.error ? [] : rec.runs.map((run) => ({ name: rec.name, ...run }))));
   for (const row of rows) console.log(cadenceRowText(row));
 
-  const lines = [
-    "# Eş zamanlı analiz ritmi — aralık adaylarının ölçümü",
-    "",
-    `- Kayıt klasörü: \`${dir}\``,
-    `- Alan eşlemesi: \`${roles ? roles.key : "(yok)"}\``,
-    `- Zaman modeli: cihaz turu ${DEVICE_TICK_MS} ms · ölçüm penceresi ${span} s (simülasyon — gerçek BLE paket zamanlaması yok)`,
-    `- Kapı: \`liveAnalysis.shouldAutoAnalyze\` (üretim kuralı; adaylar yalnız \`minIntervalMs\` ile ayrılır)`,
-    `- Ölçüm: ${new Date().toISOString()}`,
-    "",
-    "| kayıt | aralık | analiz | analiz/dk | liste yenilendi | liste/dk | tespit | kapı gerekçeleri |",
-    "|---|---|---|---|---|---|---|---|",
-  ];
-  for (const row of rows) {
-    const reasons = Object.entries(row.reasons)
-      .filter(([, n]) => n > 0)
-      .map(([reason, n]) => `${reason} ${n}`)
-      .join(" · ");
-    lines.push(
-      `| ${row.name} | ${row.intervalMs} ms | ${row.runs} / ${row.measuredSeconds} s | ${row.runsPerMinute}`
-      + ` | ${row.listChanges} | ${row.listChangesPerMinute} | ${row.detectionsRange[0]}–${row.detectionsRange[1]} | ${reasons} |`,
-    );
-  }
-  lines.push(
-    "",
-    "## Sınırlar (hüküm değil)",
-    "",
-    "- SİMÜLASYON: kayıt 250 ms'lik turlara eşit bölünür; gerçek paket zamanlaması, BLE gecikmesi ve operatör etkileşimi yoktur.",
-    "- `liste yenilendi` = analiz koştu ve tespit listesinin kimlik/konum kümesi DEĞİŞTİ; her analiz koşusu listeyi yeniden basar.",
-    "- Tespitler nesne kanıtı değildir; bu ölçüm yalnız ritmin kaç tazeleme ve kaç liste değişimi ürettiğini söyler.",
-  );
+  // TEK ölçüm kaynağı: JSON. Rapor bundan üretilir; markdown'a sayı yazılmaz.
+  const at = new Date().toISOString();
+  const measurement = {
+    at,
+    version: packageVersion(),
+    recordDir: dir,
+    roles: roles ? roles.key : null,
+    tickMs: DEVICE_TICK_MS,
+    seconds: span,
+    candidates: CADENCE_CANDIDATES,
+    rows,
+  };
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const reportPath = path.join(OUT_DIR, "analiz-ritmi.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
-  console.log(`\nrapor: ${reportPath}`);
-  return { files: files.length, seconds: span, rows, reportPath };
+  fs.writeFileSync(REPORT_JSON, `${JSON.stringify(withSourceData(measurement), null, 2)}\n`, "utf8");
+  const report = refreshReport({
+    reportPath: REPORT_MD,
+    measurement,
+    blocks: REPORT_BLOCKS,
+    meta: { date: dateOf(at), version: measurement.version },
+  });
+  console.log(`\nrapor: ${REPORT_MD} (${report.blocks} blok · ${report.changed ? "tazelendi" : "değişmedi"})`);
+  console.log(`ölçüm: ${REPORT_JSON}`);
+  return { files: files.length, seconds: span, rows, reportPath: REPORT_MD, jsonPath: REPORT_JSON, report };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/analiz-ritmi.md",
+];

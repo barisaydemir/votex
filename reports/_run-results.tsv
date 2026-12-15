@@ -1,0 +1,23 @@
+reports/birlesik-bosluk/esikler-latest.md	0	VOTEX_STRUCTURE_MERGE_AUDIT	
+reports/canli-bina/dikey-yapi.md	0	VOTEX_SHAFT_TYPE_AUDIT	
+reports/canli-sinyal/analiz-butcesi.md	0	VOTEX_BUDGET_AUDIT	
+reports/canli-sinyal/defter-eslestirme.md	1	VOTEX_LEDGER_IDENTITY_AUDIT	
+reports/canli-sinyal/egim-menzil.md	0	VOTEX_TILT_RANGE_AUDIT	
+reports/canli-sinyal/hareket-modeli.md	0	VOTEX_MOTION_AUDIT	
+reports/canli-sinyal/integral.md	0	VOTEX_INTEGRAL_AUDIT	
+reports/canli-sinyal/kalibrasyon-kaymasi.md	0	VOTEX_DRIFT_AUDIT	
+reports/canli-sinyal/konum-tahmini.md	0	VOTEX_POSITION_AUDIT	
+reports/canli-sinyal/kurtarilan-ciftler.md	1	VOTEX_LEDGER_IDENTITY_AUDIT	
+reports/canli-sinyal/nokta-sabitleme.md	1	VOTEX_POINT_CAP_AUDIT	
+reports/canli-sinyal/offline-konsensus.md	1	VOTEX_OFFLINE_CONSENSUS_AUDIT	
+reports/canli-sinyal/tespit-kalicilik.md	0	VOTEX_DWELL_AUDIT	
+reports/canli-sinyal/tespit-takip.md	0	VOTEX_TRACK_AUDIT	
+reports/kayit-analizi/saat-alim-sapmasi.md	0	VOTEX_CLOCK_ARRIVAL_AUDIT	
+reports/kayit/periyotlu-kayit-olcum.md	0	VOTEX_SEGMENT_AUDIT	
+reports/konum-kaynagi-ag/canli-cift-sinamasi.md	SKIP	?	scripts/livePairProbe.test.js
+reports/konum-kaynagi-ag/kapi-taramasi.md	SKIP	notest	scripts/positionGateScan.test.js
+reports/konum-kaynagi-ag/measured-cift-sinamasi.md	SKIP	?	scripts/measuredPairProbe.test.js
+reports/tarama/odak-penceresi-supurme.md	1	VOTEX_FOCUS_AUDIT	
+reports/tarama/odak-penceresi.md	1	VOTEX_FOCUS_AUDIT	
+reports/tarama/oruntu-tekrar.md	0	VOTEX_PATTERN_REPEAT_AUDIT	
+reports/tarama/p0-donus-olcumu.md	0	VOTEX_SCAN_PASS_AUDIT	

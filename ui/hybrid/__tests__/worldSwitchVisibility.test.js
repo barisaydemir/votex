@@ -15,12 +15,25 @@ import {
   clearHybridStage,
   installDomStubs,
   makeHybridStage,
+  preloadUnifiedPanel,
   restoreDomStubs,
 } from "./helpers/headlessScene.js";
 
 let panel = null;
 let savedWorld = null;
 const noteNode = { textContent: "" };
+
+// Panel ön yüklemesi — gerekçe/ölçüm: helpers/headlessScene.js → preloadUnifiedPanel.
+// Ray'ın "sekme değişti" dalı iki ağır chunk'ı (`stageDepthFocus`, `liveBodyPick`)
+// dinamik import eder; hook içinde await edilirse süresi hookTimeout'a sayılır
+// (ölçüldü: 20 yakıcı, H=50'de `setModule` 71 → 3 ms). Bu yüzden ikisi de COLLECT'te
+// çözülür ve `setModule` önbellekten okur.
+const [panelModule, , , railModule] = await Promise.all([
+  preloadUnifiedPanel(),
+  import("../../ui/stageDepthFocus.js"),
+  import("../../live/liveBodyPick.js"),
+  import("../../modules/rail.js"),
+]);
 
 beforeEach(async () => {
   installDomStubs();
@@ -37,11 +50,10 @@ beforeEach(async () => {
   };
   savedWorld = state.hybridWorld;
   makeHybridStage({ width: 800, height: 500 });
-  panel = panel || (await import("../unifiedPanel.js"));
+  panel = panel || (await panelModule);
   // Katman görünürlüğü AKTİF sekmeye göre çözülür (`worldForModule`): "HİBRİT"
-  // sekmesinde olmak için rayın kendi yolundan geçilir.
-  const rail = await import("../../modules/rail.js");
-  await rail.setModule("hybrid");
+  // sekmesinde olmak için rayın kendi yolundan geçilir (ray collect'te yüklendi).
+  await railModule.setModule("hybrid");
 
   const hybridScene = new THREE.Group();
   hybridScene.name = "unifiedScene";

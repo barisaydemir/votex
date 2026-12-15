@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { state } from "../../app/state.js";
 import { setStructureLabel, structureLabelRecord } from "../../viewer/structureLabels.js";
@@ -7,6 +7,7 @@ import {
   flushFrames,
   installDomStubs,
   makeHybridStage,
+  preloadUnifiedPanel,
   restoreDomStubs,
 } from "./helpers/headlessScene.js";
 
@@ -290,7 +291,10 @@ function resetSurface() {
   state.surfaceState = surface;
 }
 
-beforeEach(async () => {
+// Panel ön yüklemesi — gerekçe/ölçüm: helpers/headlessScene.js → preloadUnifiedPanel.
+const panelModule = await preloadUnifiedPanel();
+
+async function setupTest() {
   installDomStubs();
   resetSurface();
   previousState = {
@@ -368,11 +372,12 @@ beforeEach(async () => {
   };
 
   makeHybridStage({ width: 960, height: 540 });
-  panel = panel || (await import("../unifiedPanel.js"));
+  // Panel ön yüklemesi bittiyse bu await anında döner (bkz. dosya başı).
+  panel = panel || (await panelModule);
   panel.bindHybridStructureReview();
-});
+}
 
-afterEach(() => {
+function cleanupTest() {
   panel?.stopHybridTour?.("afterEach");
   panel?.setStructureVerdictWriter?.(null);
   flushFrames(4, performance.now() + 5000);
@@ -386,7 +391,28 @@ afterEach(() => {
     state.displayConfidencePercent = previousState.displayConfidencePercent;
     state.symmetryPercent = previousState.symmetryPercent;
   }
-});
+}
+
+/**
+ * Test yaşam döngüsü HOOK DIŞINDA (2026-12-07).
+ *
+ * Neden: `afterEach` temizliği 1–21 ms sürüyordu ve `--hookTimeout=50` altında
+ * toplam paket yarışında duvar saati 50 ms'yi aşabiliyordu. Vitest senkron
+ * hook'ta bile `now() - startTime >= timeout` kontrolü yapar (süreç askıya
+ * alınınca fark şişer) ve `onTestFinished`i de AYNI `hookTimeout` ile sarar
+ * (ölçüldü: runner `withTimeout(handler, timeout ?? hookTimeout, true)`).
+ * Çözüm hook'u tamamen kaldırmak: temizlik + kurulum test gövdesinde,
+ * `testTimeout` bütçesinde koşar. İddialar DEĞİŞMEDİ (13 test, aynı `expect`ler).
+ */
+let lifecycleArmed = false;
+function perTest(name, fn) {
+  it(name, async (context) => {
+    if (lifecycleArmed) cleanupTest();
+    await setupTest();
+    lifecycleArmed = true;
+    return fn(context);
+  });
+}
 
 /** Panelin bastığı satırlar (görünen sıra). */
 function rows() {
@@ -446,7 +472,7 @@ function press(key) {
 // ── Ölçümler ─────────────────────────────────────────────────
 
 describe("HİBRİT saha doğrulaması", () => {
-  it("ELIC satırı GÖRÜNTÜ ile aynı odak kimliğini ve mevcut kararı taşır", () => {
+  perTest("ELIC satırı GÖRÜNTÜ ile aynı odak kimliğini ve mevcut kararı taşır", () => {
     surface.structures.labels = [
       { focusId: "chamber-0", kind: "chamber", status: "confirmed", nx: 0.3, ny: 0.4, at: "" },
     ];
@@ -462,7 +488,7 @@ describe("HİBRİT saha doğrulaması", () => {
     expect(rowOf("chamber-1")).toMatchObject({ status: "", labelable: true });
   });
 
-  it("CSV dilim yapısı da kimlikli işaretlenir: kaynak/parmak izi/merkez/çerçeve yazıcıya gider", () => {
+  perTest("CSV dilim yapısı da kimlikli işaretlenir: kaynak/parmak izi/merkez/çerçeve yazıcıya gider", () => {
     state.csvData = { ...CSV_DATA };
     state.csvStructures = { chambers: [CSV_CHAMBER], tunnels: [], metals: [] };
     const write = installWriter();
@@ -505,7 +531,7 @@ describe("HİBRİT saha doğrulaması", () => {
     expect(objectsHost.innerHTML).toMatch(/✓ \d+ · ODA/);
   });
 
-  it("yeni analizde index kaysa da karar AYNI CSV tespitinde kalır", () => {
+  perTest("yeni analizde index kaysa da karar AYNI CSV tespitinde kalır", () => {
     state.csvData = { ...CSV_DATA };
     state.csvStructures = { chambers: [CSV_CHAMBER], tunnels: [], metals: [] };
     installWriter();
@@ -532,7 +558,7 @@ describe("HİBRİT saha doğrulaması", () => {
     expect(surface.structures.labels).toHaveLength(1); // kopya kayıt açılmadı
   });
 
-  it("girdi değişince eski karar ne satırda ne kartta görünür (karar başka veriye taşınmaz)", () => {
+  perTest("girdi değişince eski karar ne satırda ne kartta görünür (karar başka veriye taşınmaz)", () => {
     state.csvData = { ...CSV_DATA };
     state.csvStructures = { chambers: [CSV_CHAMBER], tunnels: [], metals: [] };
     installWriter();
@@ -563,7 +589,7 @@ describe("HİBRİT saha doğrulaması", () => {
     expect(surface.structures.labels).toHaveLength(1); // eski karar silinmedi
   });
 
-  it("boşluk satırı ve arşiv kaydı olmayan satır işaretlenmez — kart SEBEBİ yazar", () => {
+  perTest("boşluk satırı ve arşiv kaydı olmayan satır işaretlenmez — kart SEBEBİ yazar", () => {
     // Boşluk: GÖRÜNTÜ listesi bu tür için kart basmaz, iki yüzey aynı kümede.
     const VOID = { ...FUSION, type: "void" };
     runAnalysis({ allStructures: [VOID], tieredStructures: [VOID] });
@@ -583,7 +609,7 @@ describe("HİBRİT saha doğrulaması", () => {
     expect(cardHost.innerHTML).not.toContain('data-verdict="confirmed"');
   });
 
-  it("kart düğmesi kararı ÖLÇÜLEN merkezle bağlı yazıcıya verir", () => {
+  perTest("kart düğmesi kararı ÖLÇÜLEN merkezle bağlı yazıcıya verir", () => {
     const write = installWriter();
     runAnalysis();
     const row = rowOf("chamber-1");
@@ -602,7 +628,7 @@ describe("HİBRİT saha doğrulaması", () => {
     );
   });
 
-  it("GÖRÜNTÜ'de verilen karar olayla satıra yayılır (ikinci depo yok)", () => {
+  perTest("GÖRÜNTÜ'de verilen karar olayla satıra yayılır (ikinci depo yok)", () => {
     installWriter();
     runAnalysis();
     expect(rowOf("chamber-1").status).toBe("");
@@ -624,7 +650,7 @@ describe("HİBRİT saha doğrulaması", () => {
     expect(objectsHost.innerHTML).toContain("✗ 2 · ODA");
   });
 
-  it("tur yalnız işaretsiz işaretlenebilir satırları gezer (işaretli sorulmaz)", () => {
+  perTest("tur yalnız işaretsiz işaretlenebilir satırları gezer (işaretli sorulmaz)", () => {
     installWriter();
     surface.structures.labels = [
       { focusId: "chamber-0", kind: "chamber", status: "confirmed", nx: 0.3, ny: 0.4, at: "" },
@@ -638,7 +664,7 @@ describe("HİBRİT saha doğrulaması", () => {
     expect(tourStatus.textContent).toContain("Enter ✓");
   });
 
-  it("Enter kararı yazar, Boşluk atlar (atlamak karar değildir)", () => {
+  perTest("Enter kararı yazar, Boşluk atlar (atlamak karar değildir)", () => {
     const write = installWriter();
     runAnalysis();
     panel.startHybridTour();
@@ -662,7 +688,7 @@ describe("HİBRİT saha doğrulaması", () => {
     expect(note).toContain("2 atlandı");
   });
 
-  it("diğer yüzeyin turu başlayınca HİBRİT turu kapanır", () => {
+  perTest("diğer yüzeyin turu başlayınca HİBRİT turu kapanır", () => {
     installWriter();
     runAnalysis();
     panel.startHybridTour();
@@ -678,7 +704,7 @@ describe("HİBRİT saha doğrulaması", () => {
       .toContain("Tur durduruldu");
   });
 
-  it("yeni analiz açık turu kapatır (kuyruk eski listeye aitti)", () => {
+  perTest("yeni analiz açık turu kapatır (kuyruk eski listeye aitti)", () => {
     installWriter();
     runAnalysis();
     panel.startHybridTour();
@@ -690,7 +716,7 @@ describe("HİBRİT saha doğrulaması", () => {
       .toContain("Tur durduruldu");
   });
 
-  it("yazıcı bağlı değilken karar SESSİZCE yutulmaz", () => {
+  perTest("yazıcı bağlı değilken karar SESSİZCE yutulmaz", () => {
     runAnalysis();
     panel.setStructureVerdictWriter(null);
     expect(panel.applyHybridVerdict("chamber-0", "confirmed")).toBe(false);
@@ -698,7 +724,7 @@ describe("HİBRİT saha doğrulaması", () => {
       .toContain("yazım yolu bağlı değil");
   });
 
-  it("main.js yazımı tek yoldan bağlar ve kararı olayla yayar", () => {
+  perTest("main.js yazımı tek yoldan bağlar ve kararı olayla yayar", () => {
     const mainSrc = readFileSync(new URL("../../main.js", import.meta.url), "utf8");
     expect(mainSrc).toContain("setStructureVerdictWriter(applyStructureVerdict)");
     expect(mainSrc).toContain("STRUCTURE_LABEL_EVENT");

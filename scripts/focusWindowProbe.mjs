@@ -51,6 +51,7 @@ import {
   focusWindowFor,
 } from "../ui/live/targetFocus.js";
 import { savedRoles, shuffled } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -453,7 +454,7 @@ export function runFocusProbe({ limit: limitArg = null, dir: dirArg = null } = {
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "odak-penceresi.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines });
   console.log(`rapor: ${reportPath}`);
   return { files: files.length, records, summary, verdict, reportPath };
 }
@@ -559,7 +560,7 @@ export function runFocusSweep({ limit: limitArg = null, dir: dirArg = null, cand
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "odak-penceresi-supurme.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines });
   console.log(`rapor: ${reportPath}`);
   return { files: files.length, records, rows, decision, reportPath };
 }
@@ -568,3 +569,13 @@ if (process.argv[1] && process.argv[1].endsWith("focusWindowProbe.mjs")) {
   console.error("Bu sonda Vite gerektirir: VOTEX_FOCUS_AUDIT=1 npx vitest run scripts/focusWindowProbe.test.js");
   process.exitCode = 2;
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/tarama/odak-penceresi.md",
+  "reports/tarama/odak-penceresi-supurme.md",
+];

@@ -63,13 +63,21 @@ import { findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { detectionBox } from "../ui/live/structureMerge.js";
 import { DEVICE_TICK_MS, cadenceTicks } from "./liveAutoAnalyzeCadenceProbe.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "reports", "canli-sinyal");
 
-/** Karşılaştırılan üç yol — üretim sabitleri. */
-export const TRACK_MODES = Object.freeze(["snapshot", "ledger", "track"]);
+/**
+ * Karşılaştırılan yollar — üretim sabitleri.
+ *
+ * `track-anchor`: iz katmanı + KİMLİK ÇAPASI (`matchAnchor`) — eşleştirme izin
+ * ilk ölçü kutusuna göre, gösterilen ölçü yine tazelenir. Canlı liste iz
+ * katmanını okuduğu için "satır son ölçüye kayınca komşu tespiti yutuyor"
+ * hatasının canlı karşılığı bu satırda ölçülür.
+ */
+export const TRACK_MODES = Object.freeze(["snapshot", "ledger", "track", "track-anchor"]);
 
 /** Analiz aralığı: üretim varsayılanı 2,5 s. */
 export const TRACK_INTERVAL_MS = 2500;
@@ -291,10 +299,11 @@ export function measureTracking(file, roles, {
         gridRes: built.gridRes,
         sensitivity,
         ledger: mode === "ledger" ? state.ledger : null,
-        tracker: mode === "track" ? state.tracker : null,
+        tracker: mode === "track" || mode === "track-anchor" ? state.tracker : null,
         trackConfirmHits: TRACK_CONFIRM_HITS,
         trackMinVisiblePasses: TRACK_MIN_VISIBLE_PASSES,
         trackRetractPasses: TRACK_RETRACT_PASSES,
+        ...(mode === "track-anchor" ? { matchAnchor: true } : {}),
       });
       state.frames.push({
         detections: analysis.detections,
@@ -417,7 +426,7 @@ export function runTrackProbe({ limit: limitArg = null, dir: dirArg = null, seco
     `- Kayıt klasörü: \`${dir}\``,
     `- Alan eşlemesi: \`${roles ? roles.key : "(yok)"}\``,
     `- Zincir: kayıt → \`stepGridPoints\` (|B|) → \`planLiveGrid\` → \`buildDataGrid\` → \`shouldAutoAnalyze\` → \`analyzeLiveCells\``,
-    `- Modlar: \`snapshot\` (iz yok) · \`ledger\` (defter) · \`track\` (iz katmanı)`,
+    `- Modlar: \`snapshot\` (iz yok) · \`ledger\` (defter) · \`track\` (iz katmanı) · \`track-anchor\` (iz + ilk ölçü çapası)`,
     `- Zaman modeli: cihaz turu ${DEVICE_TICK_MS} ms · analiz aralığı ${TRACK_INTERVAL_MS} ms · pencere ${span} s (SİMÜLASYON)`,
     `- Ölçüm eşleştirmesi: kimlik varsa aynı id; yoksa aynı kutup + örtüşme/${TRACK_MATCH_CELLS} hücre yakınlığı`,
     `- Ölçüm: ${new Date().toISOString()}`,
@@ -468,6 +477,7 @@ export function runTrackProbe({ limit: limitArg = null, dir: dirArg = null, seco
     "## Okuma",
     "",
     "- `track` satırı ölçümün SONRASI, `snapshot` satırı iz katmanı olmadan ÖNCEsidir; `ledger` mevcut defterin referansıdır.",
+    "- `track-anchor` = `track` + kimlik çapası: eşleştirme izin İLK ölçü kutusuna göre; ölçü tazelenir. Fark (iz sayısı / ömür / oynaklık) çapanın canlı listeye etkisidir.",
     "- Tek kare kayıp = bir kare görünmeyip sonra aynı yerde yeniden görünen iz. İz katmanı bunu sönümleme penceresiyle yutar.",
     "- Derinlik sütunu `analyzeDepth` modelinin ÖLÇTÜĞÜ görünür derinliktir (cihaz z göndermiyor); `track` modunda kaç tespitin derinliği bilindiğini ve aralığını söyler.",
     "- Sayı oynaklığı = ardışık karelerde tespit sayısının ortalama mutlak değişimi / ortalama sayı; düşük olması liste titremesinin azaldığını gösterir.",
@@ -480,7 +490,16 @@ export function runTrackProbe({ limit: limitArg = null, dir: dirArg = null, seco
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "tespit-takip.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath: reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines: lines });
   console.log(`\nrapor: ${reportPath}`);
   return { files: files.length, seconds: span, records, pooled, reportPath };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/tespit-takip.md",
+];

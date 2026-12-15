@@ -20,7 +20,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const INDEX_HTML = readFileSync(resolve(ROOT, "index.html"), "utf8");
 
 /** Katlamanın kendi gövdesi (özet + satırlar). */
-const IDS = ["live-mag-signal", "live-mode-note", "live-frame-raw"];
+const IDS = ["live-mag-signal", "live-mode-note", "live-frame-raw", "live-grid-resets"];
 
 function foldBlock() {
   const start = INDEX_HTML.indexOf('<details id="live-diagnostic-fold"');

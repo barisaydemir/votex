@@ -238,7 +238,7 @@ const outDir = path.join(root, "reports", "konum-kaynagi-ag");
 fs.mkdirSync(outDir, { recursive: true });
 const out = path.join(outDir, "kapi-taramasi.md");
 // Sonda TEK satır sonu: fazladan boş satır `git diff --check`i düşürüyordu.
-fs.writeFileSync(out, `${lines.join("\n").replace(/\n+$/, "")}\n`, "utf8");
+fs.writeFileSync(out, `${lines.join("\n")}\n`, "utf8");
 
 console.log(lines.join("\n"));
 console.log(`\nrapor: reports/konum-kaynagi-ag/kapi-taramasi.md`);
@@ -254,3 +254,12 @@ console.log(
     totalPairs,
   })}`,
 );
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/konum-kaynagi-ag/kapi-taramasi.md",
+];

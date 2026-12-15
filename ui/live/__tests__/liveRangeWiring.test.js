@@ -60,3 +60,29 @@ describe("menzil/yön bağlantısı", () => {
     expect(analysis).not.toContain("Math.hypot(");
   });
 });
+
+describe("cihaz nerede → obje nerede bağlantısı", () => {
+  it("panel ölçülmüş cihaz izini analize geçirir (tek okuma noktası)", () => {
+    expect(panel).toContain("const deviceTrack = deviceTrackNow()");
+    expect(panel).toContain("deviceTrack,");
+    expect(panel).toContain("return deviceMeasuredTrack();");
+    expect(panel).toContain("if (typeof readDeviceTrack === \"function\") panel.readDeviceTrack = readDeviceTrack;");
+  });
+
+  it("kalibrasyon çalışma zamanına bağlı: dosya okunur, kimlik ölçümü yazılır", () => {
+    expect(panel).toContain("void refreshPositionCalibration()");
+    expect(panel).toContain("setDevicePositionCalibration(panel.positionCalibration)");
+  });
+
+  it("kalibrasyon kayması kimlik ölçümünden sonra koşar (referans/artık)", () => {
+    expect(panel).toContain("calibrationFromMeasurement(panel.positionCalibration)");
+    expect(panel).toContain("auditCalibrationDrift({");
+    expect(panel).toContain("calibrationDriftText(drift)");
+  });
+
+  it("menzil satırı cihaz izini tek kaynaktan okur", () => {
+    expect(analysis).toContain('from "./deviceTargetLink.js"');
+    expect(analysis).toContain("deviceTargetNote({ track: deviceTrack, detections, unit");
+    expect(analysis).toContain("deviceTrack,");
+  });
+});

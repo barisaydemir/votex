@@ -1,0 +1,63 @@
+{
+  "dir": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "exists": true,
+  "bins": 372,
+  "bytes": 95767999,
+  "sessions": 7,
+  "segmentedBins": 50,
+  "ungrouped": 322,
+  "singleSegmentSessions": 0,
+  "rowsFolded": 329,
+  "rowsExpanded": 372,
+  "detail": [
+    {
+      "name": "deneme",
+      "segments": 10,
+      "bytes": 374967,
+      "from": "2026-12-08T23:59:44.940Z",
+      "to": "2026-12-09T00:07:34.178Z"
+    },
+    {
+      "name": "(adsız)",
+      "segments": 4,
+      "bytes": 53072,
+      "from": "2026-12-08T17:01:36.523Z",
+      "to": "2026-12-08T17:02:34.486Z"
+    },
+    {
+      "name": "(adsız)",
+      "segments": 9,
+      "bytes": 166167,
+      "from": "2026-12-08T16:58:17.503Z",
+      "to": "2026-12-08T17:01:14.930Z"
+    },
+    {
+      "name": "(adsız)",
+      "segments": 3,
+      "bytes": 68977,
+      "from": "2026-12-08T16:55:28.355Z",
+      "to": "2026-12-08T16:56:48.825Z"
+    },
+    {
+      "name": "(adsız)",
+      "segments": 6,
+      "bytes": 226877,
+      "from": "2026-12-08T16:50:23.831Z",
+      "to": "2026-12-08T16:55:10.518Z"
+    },
+    {
+      "name": "(adsız)",
+      "segments": 8,
+      "bytes": 204009,
+      "from": "2026-12-08T16:44:25.166Z",
+      "to": "2026-12-08T16:49:37.775Z"
+    },
+    {
+      "name": "(adsız)",
+      "segments": 10,
+      "bytes": 242126,
+      "from": "2026-12-08T16:23:32.340Z",
+      "to": "2026-12-08T16:28:37.567Z"
+    }
+  ]
+}

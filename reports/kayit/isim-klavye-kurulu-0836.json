@@ -1,0 +1,484 @@
+{
+  "at": "2026-12-09T21:24:09.551Z",
+  "version": "0.4.836",
+  "sha256": "a83cda1dbc1f42b66e7d858e7a2683063fc84be6f3e5fbe9e08ce6b9a605786d",
+  "channelSha256": "a83cda1dbc1f42b66e7d858e7a2683063fc84be6f3e5fbe9e08ce6b9a605786d",
+  "exe": {
+    "path": "D:\\votex_Artemis\\Votex.exe",
+    "bytes": 12136448,
+    "installedCopy": false
+  },
+  "appdata": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-kurulu-klavye-Z1T8QO\\appdata",
+  "recordFolder": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-kurulu-klavye-Z1T8QO\\appdata\\Votex\\recordings",
+  "pageUrl": "http://tauri.localhost/",
+  "native": true,
+  "modal": {
+    "open": true,
+    "title": "Kayda isim ver",
+    "width": 440,
+    "height": 277
+  },
+  "initial": {
+    "tag": "INPUT",
+    "id": "record-name-input",
+    "cls": "record-name-input",
+    "text": "",
+    "inside": true,
+    "outline": true,
+    "clip": false,
+    "inset": false,
+    "outlineWidth": "1.6px",
+    "outlineStyle": "solid",
+    "ring": true
+  },
+  "tab": {
+    "expected": [
+      {
+        "tag": "INPUT",
+        "id": "record-name-input",
+        "cls": "record-name-input",
+        "text": "",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 7",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 6",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 5",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 4",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 3",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 2",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "kaya2",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-record-name-save",
+        "cls": "mil accent",
+        "text": "Kaydet",
+        "inside": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-record-name-skip",
+        "cls": "mil",
+        "text": "Hayır",
+        "inside": true
+      }
+    ],
+    "seen": [
+      {
+        "tag": "INPUT",
+        "id": "record-name-input",
+        "cls": "record-name-input",
+        "text": "",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "1.6px",
+        "outlineStyle": "solid",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 7",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "1.6px",
+        "outlineStyle": "solid",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 6",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "1.6px",
+        "outlineStyle": "solid",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 5",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "1.6px",
+        "outlineStyle": "solid",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 4",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "1.6px",
+        "outlineStyle": "solid",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 3",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "1.6px",
+        "outlineStyle": "solid",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme 2",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "1.6px",
+        "outlineStyle": "solid",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "deneme",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "1.6px",
+        "outlineStyle": "solid",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice",
+        "text": "kaya2",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "1.6px",
+        "outlineStyle": "solid",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "record-name-choice-hide",
+        "text": "×",
+        "inside": true,
+        "outline": true,
+        "clip": false,
+        "inset": false,
+        "outlineWidth": "0.8px",
+        "outlineStyle": "auto",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-record-name-save",
+        "cls": "mil accent",
+        "text": "Kaydet",
+        "inside": true,
+        "outline": false,
+        "clip": true,
+        "inset": true,
+        "outlineWidth": "2.4px",
+        "outlineStyle": "none",
+        "ring": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "btn-record-name-skip",
+        "cls": "mil",
+        "text": "Hayır",
+        "inside": true,
+        "outline": false,
+        "clip": true,
+        "inset": true,
+        "outlineWidth": "2.4px",
+        "outlineStyle": "none",
+        "ring": true
+      }
+    ],
+    "wrapped": true
+  },
+  "shiftTab": {
+    "to": "btn-record-name-skip",
+    "inside": true
+  },
+  "escape": {
+    "closed": true,
+    "note": "10.12.2026 00:24"
+  },
+  "enter": {
+    "closed": true,
+    "typed": "klavye kaya",
+    "note": "klavye kaya"
+  },
+  "seed": {
+    "linked": 1205,
+    "copied": 0
+  },
+  "screenshots": [
+    "reports/kayit/kurulu-isim-klavye-odak.png"
+  ],
+  "checks": [
+    {
+      "name": "paketlenmiş uygulama kanal sürümünde (kurulu kopya kanalla aynı bayt)",
+      "ok": true,
+      "detail": "kanal sürümü 0.4.836 · sha256 a83cda1dbc1f…"
+    },
+    {
+      "name": "sayfa paketlenmiş masaüstü kabuğu (Vite değil)",
+      "ok": true,
+      "detail": "http://tauri.localhost/ · native true"
+    },
+    {
+      "name": "pencere açılınca odak İSİM GİRDİSİNDE",
+      "ok": true,
+      "detail": "odak record-name-input"
+    },
+    {
+      "name": "Tab sırası girdi → ad (ad + ×) → Kaydet → Hayır ve pencere dışına çıkmaz",
+      "ok": true,
+      "detail": "beklenen 19 durak · görülen 19 · dışarı çıktı 0 kez"
+    },
+    {
+      "name": "her Tab durağında GÖRÜNÜR odak halkası var (clip-path kırpmıyor)",
+      "ok": true,
+      "detail": "19/19 durakta halka var"
+    },
+    {
+      "name": "odak girdideyken Shift+Tab GERİ sarar (Hayır düğmesine)",
+      "ok": true,
+      "detail": "Shift+Tab → btn-record-name-skip"
+    },
+    {
+      "name": "Escape pencereyi kapattı ve TARİH-SAAT adını yazdı",
+      "ok": true,
+      "detail": "kapandı true · ad \"10.12.2026 00:24\""
+    },
+    {
+      "name": "Enter yazılan adı kaydetti",
+      "ok": true,
+      "detail": "yazılan \"klavye kaya\" · yazılan ad \"klavye kaya\""
+    }
+  ],
+  "ok": true
+}

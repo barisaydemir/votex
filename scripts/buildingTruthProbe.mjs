@@ -34,6 +34,7 @@ import { buildDataGrid } from "../ui/hybrid/dataGrid.js";
 import { analyzeLiveCells } from "../ui/live/liveAnalysis.js";
 import { planRecording } from "../ui/live/liveRecording.js";
 import { pointsOf, savedRoles, shuffled } from "./buildingTunnelGateProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -291,7 +292,7 @@ export function runBuildingTruthProbe({ limit = null, dir = null, sensitivity = 
   const text = lines.join("\n");
   try {
     fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
-    fs.writeFileSync(OUT_PATH, `${text}\n`, "utf-8");
+    writeSectionsReport({ reportPath: OUT_PATH, jsonPath: String(OUT_PATH).replace(/\.md$/, ".json"), lines: String(text).split("\n") });
   } catch {
     // rapor yazılamazsa metin döner
   }
@@ -310,3 +311,12 @@ export function runBuildingTruthProbe({ limit = null, dir = null, sensitivity = 
     outPath: OUT_PATH,
   };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-bina/bina-dogrulama.md",
+];

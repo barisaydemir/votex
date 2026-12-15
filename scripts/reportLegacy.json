@@ -1,0 +1,332 @@
+[
+  {
+    "report": "reports/2b-harita/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/birlesik-bosluk/esik-olcumu.md",
+    "status": "blocked",
+    "reason": "node scripts/reportConvert.mjs reports/birlesik-bosluk/esik-olcumu.md → test raporu yazmadı (metalMergeCalibration.test.js exit 0, JSON yok); başsız node koşumu: \"TypeError [ERR_IMPORT_ATTRIBUTE_MISSING]: Module \"file:///D:/votex_Artemis/shared/sensitivity.json\" needs an import attribute of \"type: json\"\". Eksik olan: bu raporu yazan çalıştırılabilir vitest girişi (sonda JSON modülünü import attribute olmadan okuyor)."
+  },
+  {
+    "report": "reports/birlesik-bosluk/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/canli-adim-izgarasi/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/canli-bina/agac-gorsel-olcum.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/objectTreeRenderProbe.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/canli-bina/bina-ayak-izi-olcumu.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/buildingFootprintPanelProbe.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/canli-bina/derinlik-kapisi-olcumu.md",
+    "status": "blocked",
+    "reason": "VOTEX_DEPTH_ABSOLUTE_AUDIT=1 npx vitest run scripts/depthGateAbsoluteProbe.test.js → \"AssertionError: expected 0 to be greater than 0\" (depthGateAbsoluteProbe.test.js:68, refShiftStats.compared): bu makinedeki kayıtlarda tünel derinlik referansı KAYMASI ölçülen çift yok (0), raporun mutlak kesim tablosu üretilemiyor."
+  },
+  {
+    "report": "reports/canli-bina/dikey-govde-ekran.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/verticalBodyScreenProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-bina/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/canli-bina/satir-siniri-gercek-motor.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/rowLimitRealEngineProbe.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/canli-bina/satir-siniri-olcum.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/rowLimitPanelProbe.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/canli-bosluk/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/canli-insa/kadans-replay.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/buildUpCadenceProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-insa/kapi-politikalari.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/buildUpStabilityPolicyProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-insa/latest.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/buildUpProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-insa/saha-replay.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/buildUpReplayProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-simetri/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/canli-sinyal/bellek-maliyeti.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/liveGrowthCostProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-sinyal/dta-sayisal-okuma.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/dtaRead.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-sinyal/iz-capasi.md",
+    "status": "pending",
+    "reason": "Dönüşüm denendi: test 7/7 geçiyor ama raporu yazmıyor; başsız sonda oynatma düğmesini etkinleştiremedi (\"ölçüm noktası okunamadı\"), yani raporu üreten yol panel e2e oturumu ister."
+  },
+  {
+    "report": "reports/canli-sinyal/kafes-sifirlama.md",
+    "status": "pending",
+    "reason": "Dönüşüm denendi: test 10/10 geçiyor ama raporu yazmıyor; başsız sonda oynatma düğmesi etkinleşmedi (\"ölçüm noktası okunamadı\") — panel e2e oturumu gerekir."
+  },
+  {
+    "report": "reports/canli-sinyal/kilit-kayma-telafisi-gecmis.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/liveLockDriftProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-sinyal/kilit-kayma-telafisi.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/liveLockDriftProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-sinyal/metal-bosluk-etiket-kaniti.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/metalsInVoidProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-sinyal/metal-bosluk-tarama.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/metalsInVoidProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-sinyal/metal-bosluk.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/metalsInVoidProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-sinyal/poz-eksen.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/poseAxisProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-sinyal/yon-tersligi.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/sensorDirectionProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/canli-yuzey/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/cihaz-alanlari/latest.md",
+    "status": "pending",
+    "reason": "Dönüşüm denendi: test 16/16 geçiyor ama raporu yazmıyor (md yazan yol main() içinde); başsız node koşumu JSON üretmedi, bu yüzden geri alındı."
+  },
+  {
+    "report": "reports/cihaz-kimlik/eksen-kalibrasyonu.md",
+    "status": "blocked",
+    "reason": "node scripts/reportConvert.mjs koşumu: npx vitest run scripts/axisCalibration.test.js → \"No test files found, exiting with code 1\" · \"exclude: ... scripts/axisCalibration.test.js, scripts/columnClaim.test.js, scripts/deviceIdentityTest.test.js\". Test dosyası vitest yapılandırmasında dışlanmış; node ile koşunca \"Vitest failed to find the current suite\". Eksik olan: eksen kalibrasyonu ölçümünü koşan çalıştırılabilir giriş noktası (gerçek cihaz/panel oturumu)."
+  },
+  {
+    "report": "reports/cihaz-kimlik/kontrol.md",
+    "status": "blocked",
+    "reason": "npx vitest run scripts/deviceIdentityTest.test.js → \"No test files found, exiting with code 1\" (exclude listesinde bu dosya var). node ile koşunca \"Error: Vitest failed to find the current suite\". Eksik olan: cihaz kimlik kontrolünü koşan çalıştırılabilir giriş noktası (bağlı cihaz oturumu)."
+  },
+  {
+    "report": "reports/cihaz-kimlik/latest.md",
+    "status": "pending",
+    "reason": "Üretici `scripts/deviceIdentityTest.mjs` bu yolu bildiriyor (`REPORT_PATHS`); yazım yalnız `--write` ile ve dosya bu makinede yok. Bölüm motoruna taşınmadı: test dosyası vitest exclude listesinde (`cihaz-kimlik/kontrol.md` ile aynı kapı)."
+  },
+  {
+    "report": "reports/cihaz-veri-bicimi/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/cihaz-z-verisi/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/csv-vs-canli/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/dusuk-bolge-kapisi/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/green-line/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/guncelleme/0.4.563-negative-postflight.md",
+    "status": "pending",
+    "reason": "Üretici `scripts/updateNegativePostflight.mjs` bu yolu sabit olarak bildiriyor (`REPORT_PATHS`); tek seferlik negatif güncelleme kanıtı, dosya adı sürüme sabit."
+  },
+  {
+    "report": "reports/installer-scan/latest.md",
+    "status": "pending",
+    "reason": "Üretici `scripts/installerScan.mjs` bu yolu bildiriyor (`REPORT_PATHS`). Rapor sayılarını kendi metnine yazıyor; blok motoruna taşınmadı. Dosya bu makinede yok (tarama yalnız arşiv varken yazar)."
+  },
+  {
+    "report": "reports/installer-verify/latest.md",
+    "status": "pending",
+    "reason": "Üretici `scripts/installerVerify.mjs` bu yolu bildiriyor (`REPORT_PATHS`). Sandbox ölçümü olmadan yazılmaz; blok motoruna taşınmadı. Dosya bu makinede yok."
+  },
+  {
+    "report": "reports/kayit-analizi/alim-boslugu.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/arrivalGapProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/kayit-analizi/metal-tekrar.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/metalRepeatProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/kayit-analizi/puanlama.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/recordingScoreProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/konum-kanali/kalibrasyon.md",
+    "status": "pending",
+    "reason": "Üretici `scripts/positionCalibration.mjs` bu yolu bildiriyor (`REPORT_PATHS`); yazım yalnız `--write` ile. Blok motoruna taşınmadı; dosya bu makinede yok."
+  },
+  {
+    "report": "reports/konum-kanali/latest.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/livePositionAudit.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/konum-kaynagi-ag/kapi-taramasi.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/positionGateScan.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/konum-kaynagi-ag/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/konum-kaynagi/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/kutupluluk-rengi/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/live-export/latest.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/liveExportAudit.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/manyetik-analiz/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/mekansal-kapi/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/olcum-cubugu/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/ortak-cubuk/ekran-olcumu.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/e2e_screen_actions.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/radar/konum-cifti-olcumu.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/radarPositionPairProbe.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/saha-kerteriz/latest.md",
+    "status": "pending",
+    "reason": "Üretici betik var (scripts/e2e_field_bearing.mjs) ama çalıştırılabilir testi yok; sonda tarayıcı/panel oturumu açıyor. Başsız giriş eklenmeden bölüm motoruna taşınamaz."
+  },
+  {
+    "report": "reports/structure-labels/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/tarama/odak-penceresi-supurme.md",
+    "status": "pending",
+    "reason": "Üretici testi (scripts/focusWindowProbe.test.js) env kapılı: değişken verilmezse varsayılan koşumda atlanıyor. Bölüm motoruna taşınmadı; taşıma için kapıyı açan gerçek kayıt/oturum gerekir."
+  },
+  {
+    "report": "reports/tunnel-audit/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/vpe-http-durum/latest.md",
+    "status": "orphan",
+    "reason": "Tüm depo taraması (`git grep -n -i -e \"vpe-http-durum\" -e \"vpe-native\" -e \"vpeHud\" -- . ':!reports'` + `grep -rn --exclude-dir=reports --exclude-dir=node_modules vpeHud .`) tek aday gösteriyor: `scripts/vpeHudProof.mjs` (md/json yazan çağrısı YOK, yalnız `--screenshot` yolu var); `node scripts/vpeHudProof.mjs` koşuldu, çıkış 1: sayfa betiği `Failed to fetch` veriyor çünkü VPE motoru :18766 ve prob_probe :18767 çalışmıyor — eksik ölçüm canlı VPE motoru. — `REPORT_PATHS` bildirim taraması: bu yolu yazan betik yok."
+  },
+  {
+    "report": "reports/vpe-native/latest.md",
+    "status": "orphan",
+    "reason": "`git grep -n -i -e \"vpe-native\" -- . ':!reports'` yalnız `AGENTS.md` metnini buluyor; `grep -rl -i vpe-native tests ui .github src-tauri modules scripts` → tests 0 · ui 0 · .github 0 · src-tauri 0 · modules 0 (e2e dizini yok) — eksik ölçüm, kurulu VotexProb kopyalarını karşılaştıran bir üretici betik. — `REPORT_PATHS` bildirim taraması: bu yolu yazan betik yok."
+  },
+  {
+    "report": "reports/wall-ring/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/yon-bulma/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/yon-gostergesi/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  },
+  {
+    "report": "reports/yon-mesafe/latest.md",
+    "status": "orphan",
+    "reason": "`REPORT_PATHS` bildirimi yok: bu yolu yazan betik kaynakta bulunamadı (dosya adı tahmini kaldırıldı; bildirim taraması 0 eşleşme). Rapor elle yazılmış belge; sayılarını bir üreteç taşımıyor. Gerekli iş: gerçek üretici eklenecekse yolu bildirmeli, yoksa belge olarak arşivlenmeli — kullanıcı kararı."
+  }
+]

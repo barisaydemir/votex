@@ -11,6 +11,7 @@ import {
   DWELL_CANDIDATES,
   dwellRowText,
   measureDwell,
+  runDwellProbe,
   summariseDwell,
 } from "./liveDwellProbe.mjs";
 
@@ -66,7 +67,6 @@ const runAudit = process.env.VOTEX_DWELL_AUDIT === "1";
 
 describe.runIf(runAudit)("gerçek kayıt süpürmesi (opt-in)", () => {
   it("üç kayıtta pencereleri koşar ve raporu yazar", async () => {
-    const { runDwellProbe } = await import("./liveDwellProbe.mjs");
     const out = runDwellProbe();
     if (out.error) {
       console.log(`ÖLÇÜLEMEDİ: ${out.error}`);

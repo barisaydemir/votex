@@ -22,8 +22,11 @@ function row({
   bx = 10,
   by = 10,
   bz = 10,
-  hx = 0,
-  hy = -250,
+  hx = 250,
+  // Baş 90° = gövde +X doğuya bakar. 0.4.803: pusula başı cihaz +x'in
+  // azimutudur (ψ = 0 → 90° gösterim) ve kuzey bileşeni (cosψ, −sinψ) —
+  // bu yüzden satırda manyetik üçlü (+x, 0) okunur; eski fixture +y yazıyordu.
+  hy = 0,
   hz = 0,
   value = 0,
 } = {}) {
@@ -35,18 +38,18 @@ function walkingRows({ steps = 4, jitter = 0 } = {}) {
   const rows = [];
   let value = 1;
   for (let i = 0; i < 40; i += 1) {
-    rows.push(row({ value: value += 1, hx: jitter ? (i % 2 ? jitter : -jitter) : 0 }));
+    rows.push(row({ value: value += 1, hy: jitter ? (i % 2 ? jitter : -jitter) : 0 }));
   }
   for (let s = 0; s < steps; s += 1) {
     for (let k = 0; k < 3; k += 1) {
       rows.push(row({
         tiltY: 1050 + 90 - k * 20,
         value: value += 1,
-        hx: jitter ? (s % 2 ? jitter : -jitter) : 0,
+        hy: jitter ? (s % 2 ? jitter : -jitter) : 0,
       }));
     }
     for (let k = 0; k < 10; k += 1) {
-      rows.push(row({ value: value += 1, hx: jitter ? (k % 2 ? jitter : -jitter) : 0 }));
+      rows.push(row({ value: value += 1, hy: jitter ? (k % 2 ? jitter : -jitter) : 0 }));
     }
   }
   return rows;

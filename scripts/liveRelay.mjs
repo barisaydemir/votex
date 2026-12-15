@@ -387,10 +387,26 @@ export function shouldGzip({ type, bytes, acceptEncoding } = {}) {
 /**
  * Önbellek politikası: içerik karması taşıyan varlıklar SINIRSIZ, sayfa `no-store`
  * (yeni derleme hemen görünsün), kök dosyalar (logo) kısa süre.
+ *
+ * DİNAMİK UÇLAR `no-store` (0.4.785'te gerçek tarayıcıda ölçüldü):
+ * `/snapshot` `public, max-age=86400` dönüyordu — tablet ilk yanıtı bir GÜN
+ * önbelleğe alıp yeni ölçümleri hiç görmedi (canlı harita donuyordu; 3 321
+ * nokta iki kez basıldı, satırlar aynı konumda kaldı). Ölçüm hattı (snapshot,
+ * pair/pairing, command/commands, publish) asla önbelleklenmez.
  */
 export function relayCacheControl(pathname) {
   const p = String(pathname || "");
   if (p === "/" || p === "/index.html") return "no-store";
+  if (
+    p === "/snapshot"
+    || p === "/publish"
+    || p === "/command"
+    || p === "/commands"
+    || p === "/pair"
+    || p.startsWith("/pairing")
+  ) {
+    return "no-store";
+  }
   if (p.startsWith("/assets/")) return "public, max-age=31536000, immutable";
   return "public, max-age=86400";
 }

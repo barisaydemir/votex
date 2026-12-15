@@ -9,7 +9,7 @@ import {
   liveSceneGroup,
   updateLiveScene,
 } from "../liveScene.js";
-import { headingIndicator } from "../heading.js";
+import { headingIndicator, manualDeviceFacing } from "../heading.js";
 import { anomalySamples, compassSamples } from "../../hybrid/__tests__/helpers/headingSamples.js";
 import { installDomStubs, restoreDomStubs } from "../../hybrid/__tests__/helpers/headlessScene.js";
 
@@ -55,6 +55,25 @@ describe("CANLI 3D istikamet iğnesi", () => {
     expect(arrow.getObjectByName("directionArrowLabel")).toBeTruthy();
     expect(arrow.userData.label).toBe(facing.label);
     expect(liveFacingState(scene)).toEqual({ shown: true, note: null });
+  });
+
+  it("elle girilen yön iğneyi çizer; etiket DOĞRULANMADI der (ölçüm değil)", () => {
+    const scene = new THREE.Scene();
+    const facing = manualDeviceFacing(270, { referenceM: 20 });
+    expect(facing.ok).toBe(true);
+    const out = updateLiveScene(scene, {
+      cells: [],
+      frame: FRAME,
+      gridRes: 0,
+      lastCell: CELL,
+      facing,
+    });
+    const arrow = liveSceneGroup(scene).getObjectByName(LIVE_FACING_NAME);
+    expect(arrow).toBeTruthy();
+    expect(arrow.userData.label).toBe("270° · elle girildi — doğrulanmadı");
+    expect(arrow.userData.label).not.toContain("manyetik referans");
+    expect(liveFacingState(scene)).toEqual({ shown: true, note: null });
+    expect(out.facing).toBe(true);
   });
 
   it("veri zayıfsa iğne ÇİZİLMEZ ve sebep saklanır", () => {

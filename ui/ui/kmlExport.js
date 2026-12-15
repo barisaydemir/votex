@@ -10,6 +10,7 @@
  */
 import { state } from "../app/state.js";
 import { localToGps, getGpsState } from "../viewer/gpsTransform.js";
+import { gpsReferenceText } from "../konum/internetLocation.js";
 import { setStatus } from "../app/status.js";
 import { logLine } from "./telemetry.js";
 
@@ -256,7 +257,7 @@ export function exportToKml() {
   const now = new Date().toLocaleDateString('tr-TR');
   let kml = kmlHeader(
     `Votex Analiz — ${now}`,
-    `${total} yapı tespit edildi: ${chambers.length} oda, ${tunnels.length} tünel, ${metals.length} metal. GPS: ${gpsState.gpsRef.lat.toFixed(4)}°N, ${gpsState.gpsRef.lon.toFixed(4)}°E`
+    `${total} yapı tespit edildi: ${chambers.length} oda, ${tunnels.length} tünel, ${metals.length} metal. GPS: ${gpsState.gpsRef.lat.toFixed(4)}°N, ${gpsState.gpsRef.lon.toFixed(4)}°E · ${gpsReferenceText(gpsState.reference)}`
   );
 
   // GPS Referans noktası
@@ -264,7 +265,7 @@ export function exportToKml() {
     '📍 Referans Noktası',
     gpsState.gpsRef.lat, gpsState.gpsRef.lon, 0,
     'style-ref-point',
-    `GPS Referans: ${gpsState.gpsRef.lat.toFixed(6)}°N, ${gpsState.gpsRef.lon.toFixed(6)}°E`
+    `GPS Referans: ${gpsState.gpsRef.lat.toFixed(6)}°N, ${gpsState.gpsRef.lon.toFixed(6)}°E · ${gpsReferenceText(gpsState.reference)}`
   );
 
   // Oda/Mezarlar

@@ -39,6 +39,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { writeSectionsReport } from "./reportBlocks.mjs";
+
 import {
   defaultRoots,
   describeNumbers,
@@ -392,12 +394,14 @@ async function main() {
   const md = reportMarkdown({ samples, perRoot, roots: scanRoots, generatedAt, auc, tables, overlay, audit });
   const dir = join(ROOT, REPORT_DIR);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "esik-olcumu.md"), md, "utf-8");
-  writeFileSync(
-    join(dir, "esik-olcumu.json"),
-    `${JSON.stringify({ generatedAt, roots: scanRoots, perRoot, auc, tables, overlay, audit, samples }, null, 2)}\n`,
-    "utf-8",
-  );
+  // Rapor bölüm motoruna yazılır; ham JSON üzerine yazım KALDIRILDI
+  // (bölüm yapısını siliyordu — ölçüldü 2026-12-13).
+  writeSectionsReport({
+    reportPath: join(dir, "esik-olcumu.md"),
+    jsonPath: join(dir, "esik-olcumu.json"),
+    measurement: { generatedAt, roots: scanRoots, perRoot, auc, tables, overlay, audit, samples },
+    lines: String(md).split("\n"),
+  });
 
   console.log("📊 Değerli metal eşik ölçümü");
   console.log(`   metal: ${samples.length} · AUC ${auc.auc} (değerli ${auc.pos} / oksitlenmiş ${auc.neg})`);
@@ -410,3 +414,12 @@ async function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main();
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/degerli-metal/esik-olcumu.md",
+];

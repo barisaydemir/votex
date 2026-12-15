@@ -40,6 +40,7 @@ import { createRecording, recordingSlice } from "../ui/live/liveRecording.js";
 import { pointsFromRecordingBase64 } from "../ui/live/liveStream.js";
 import { followPatternConsistency } from "../ui/live/patternFollow.js";
 import { measureChurn } from "./liveAnalysisChurnProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
@@ -338,8 +339,13 @@ export function runPatternBadgeProbe({ limit: limitArg = null, dir: dirArg = nul
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "desen-rozeti.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
-  console.log(`\nrapor: ${reportPath}`);
+  // Bölüm blokları: sayılar JSON'dan, markdown ondan üretilir.
+  const report = writeSectionsReport({
+    reportPath,
+    jsonPath: path.join(OUT_DIR, "desen-rozeti.json"),
+    lines,
+  });
+  console.log(`\nrapor: ${reportPath} (${report.changed ? "tazelendi" : "değişmedi"})`);
   return {
     files: files.length,
     playable: playable.length,
@@ -352,3 +358,12 @@ export function runPatternBadgeProbe({ limit: limitArg = null, dir: dirArg = nul
     everBadged: everB,
   };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/desen-rozeti.md",
+];

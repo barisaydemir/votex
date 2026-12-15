@@ -13,7 +13,9 @@
  * defter YOK: turun HAM ölçümü) ve ardışık iki analiz turunun ham listelerini
  * ADAY eşleştirme kurallarıyla karşılaştırır:
  *
- *   `korunan`   — ÜRETİM kuralı: aynı kutup + ayak izi örtüşmesi (taban).
+ *   `korunan`   — ÜRETİM kuralı: aynı kutup + ayak izi örtüşmesi (açgözlü
+ *                 seçim; 0.4.775'te küresel atama üretimdeydi, geri alındı).
+ *   `kuresel`   — ADAY: küresel atama (en çok eşleşme + en büyük örtüşme).
  *   `bosluk-1h` — aynı kutup + kutu boşluğu ≤ 1 hücre.
  *   `bosluk-2h` — aynı kutup + kutu boşluğu ≤ 2 hücre.
  *   `merkez-1h` — aynı kutup + merkez mesafesi ≤ 1 hücre + aynı ölçü bandı.
@@ -54,6 +56,8 @@ import {
   AUTO_ANALYZE_MIN_INTERVAL_MS,
 } from "../ui/live/liveAnalysis.js";
 import { cellStepOf, detectionPolarity, overlapArea } from "../ui/live/liveDetectionLedger.js";
+// KÜRESEL VERİ İLİŞKİLENDİRME: üretim modülünün KENDİSİ (ikinci formül yok).
+import { assignGlobal } from "../ui/live/globalAssign.js";
 import { planLiveGrid } from "../ui/live/liveGridPlan.js";
 // DESEN TEK KAYNAK: sonda, üretim paneliyle AYNI modülden okur
 // (`ui/live/cellPattern.js`) — ikinci desen/korelasyon formülü yazma.
@@ -82,6 +86,7 @@ import { boxGapM, detectionBox, sameSizeBand } from "../ui/live/structureMerge.j
 import { movementStats } from "./liveAnalysisChurnProbe.mjs";
 import { DEVICE_TICK_MS, cadenceTicks } from "./liveAutoAnalyzeCadenceProbe.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -92,7 +97,10 @@ const OUT_DIR = path.join(ROOT, "reports", "canli-sinyal");
  * yalnız ölçüm adayıdır — üretim eşiği bu ölçümle değiştirilmez.
  */
 export const MATCH_RULES = Object.freeze([
-  { id: "korunan", label: "üretim: ayak izi örtüşmesi", kind: "overlap" },
+  // ÜRETİM: aynı kapı (aynı kutup + örtüşme > 0), AÇGÖZLÜ seçim.
+  { id: "korunan", label: "üretim: açgözlü örtüşme", kind: "overlap" },
+  // ADAY (ölçüm): küresel atama — 0.4.775'te üretimdeydi, geri alındı.
+  { id: "kuresel", label: "aday: küresel atama (en çok eşleşme)", kind: "global" },
   { id: "bosluk-1h", label: "kutu boşluğu ≤ 1 hücre", kind: "gap", cells: 1 },
   { id: "bosluk-2h", label: "kutu boşluğu ≤ 2 hücre", kind: "gap", cells: 2 },
   { id: "merkez-1h", label: "merkez ≤ 1 hücre + ölçü bandı", kind: "center", cells: 1 },
@@ -130,6 +138,11 @@ export function matchScore(rule, prevDetection, nextDetection, prevBox, nextBox,
     const distance = Math.hypot(nextBox.cx - prevBox.cx, nextBox.cz - prevBox.cz);
     return Number(cellM) > 0 && distance <= Number(rule.cells) * Number(cellM) ? distance : null;
   }
+  if (rule.kind === "global") {
+    // KÜRESEL: kapı AYNI (ayak izi örtüşmesi > 0); puan negatif maliyettir.
+    const area = overlapArea(prevBox, nextBox);
+    return area > 0 ? -area : null;
+  }
   return null;
 }
 
@@ -148,6 +161,41 @@ export function matchDetections(prevList, nextList, { rule = BASELINE_RULE, cell
   const used = new Set();
   const matchNext = new Set();
   const matches = [];
+  if (rule.kind === "global") {
+    // Küresel atama: aynı kapı, en çok eşleşme + en büyük toplam örtüşme.
+    const gains = next.map((detection) => {
+      const polarity = detectionPolarity(detection);
+      const nextBox = detectionBox(detection);
+      return prev.map((candidate) => {
+        if (detectionPolarity(candidate) !== polarity) return 0;
+        const prevBox = detectionBox(candidate);
+        const score = matchScore(rule, candidate, detection, prevBox, nextBox, cells);
+        return score === null || !(score < 0) ? 0 : -score;
+      });
+    });
+    for (const pair of assignGlobal(gains)) {
+      const detection = next[pair.row];
+      const candidate = prev[pair.col];
+      const prevBox = detectionBox(candidate);
+      const nextBox = detectionBox(detection);
+      used.add(pair.col);
+      matchNext.add(pair.row);
+      matches.push({
+        index: pair.row,
+        prevIndex: pair.col,
+        distanceM: prevBox && nextBox ? Math.hypot(nextBox.cx - prevBox.cx, nextBox.cz - prevBox.cz) : null,
+        gapM: prevBox && nextBox ? boxGapM(prevBox, nextBox) : null,
+        sizeBand: sameSizeBand(candidate, detection),
+      });
+    }
+    return {
+      matched: matches.length,
+      added: next.length - matches.length,
+      dropped: prev.length - matches.length,
+      matches: matches.sort((a, b) => a.index - b.index),
+      matchNext,
+    };
+  }
   next.forEach((detection, index) => {
     const polarity = detectionPolarity(detection);
     const nextBox = detectionBox(detection);
@@ -578,6 +626,9 @@ export function measureLedgerIdentity(file, roles, {
   sensitivity = 50,
   intervalMs = AUTO_ANALYZE_MIN_INTERVAL_MS,
   rules = MATCH_RULES,
+  // HAM TUR LİSTELERİ: kilit/kayma sondayı aynı üretim zincirinden besler
+  // (`liveLockDriftProbe`). Varsayılan KAPALI — rapor yolu değişmez.
+  collectPasses = false,
 } = {}) {
   const name = path.basename(file);
   const base64 = fs.readFileSync(file).toString("base64");
@@ -599,6 +650,7 @@ export function measureLedgerIdentity(file, roles, {
   let prevCellM = 0;
   let analyses = 0;
   const comparisons = [];
+  const passes = [];
 
   sizes.forEach((end, index) => {
     const nowMs = (index + 1) * tickMs;
@@ -711,6 +763,7 @@ export function measureLedgerIdentity(file, roles, {
       });
     }
 
+    if (collectPasses) passes.push({ tick: index + 1, nowMs, cellM, list });
     prevList = list;
     prevCellM = cellM;
     prevPatterns = patterns;
@@ -718,7 +771,15 @@ export function measureLedgerIdentity(file, roles, {
     lastMs = nowMs;
   });
 
-  return { name, intervalMs, rows: rows.length, ticks: sizes.length, analyses, comparisons };
+  return {
+    name,
+    intervalMs,
+    rows: rows.length,
+    ticks: sizes.length,
+    analyses,
+    comparisons,
+    ...(collectPasses ? { passes } : {}),
+  };
 }
 
 /** Konsol satırı (saf). */
@@ -782,7 +843,7 @@ export function runLedgerIdentityProbe({
         + ` · boşluk ${round(p.gapCells.median, 2)} hücre`
         + ` · olası aynı ${p.plausible ?? "—"})`;
     };
-    console.log(`  çiftler: ${[BASELINE_RULE.id, "bosluk-1h", "bosluk-2h", "rastgele"].map(group).join(" · ")}`);
+    console.log(`  çiftler: ${[BASELINE_RULE.id, "kuresel", "bosluk-1h", "bosluk-2h", "rastgele"].map(group).join(" · ")}`);
     return { ...rec, summary };
   });
 
@@ -841,12 +902,13 @@ export function runLedgerIdentityProbe({
     "",
     "- SİMÜLASYON: kayıt 250 ms'lik turlara eşit bölünür; gerçek BLE paket zamanlaması/operatör etkileşimi yoktur.",
     "- ADAY kurallar ÜRETİMDE KULLANILMAZ: bu tablo yalnız \"kayma eşleştirmeyi kırıyor mu?\" sorusunun ölçüsüdür; eşik bu ölçümle değiştirilmedi.",
+    "- `korunan` ÜRETİMDİR: açgözlü örtüşme (aynı kapı) — 0.4.775'te küresel atama üretime alınmıştı; kesişen tespitlerin yoğun olduğu kayıtta churn/kimlik kaybı düşmediği için giriş geri alındı. `kuresel` ADAYDIR (en çok eşleşme + en büyük toplam örtüşme) — yalnız A/B ölçümü; `kurtarılan` = tabanın ayırdığı ama adayın eşleştirdiği çift.",
     "- `kurtarılan` yalnız taban kuralın ayırdığı çiftlerdir; aynı tespit iki farklı adaya düşebilir (kurallar birbirini dışlamaz).",
     "- Tespitler nesne kanıtı değildir; \"kurtarılan çift aynı cisimdir\" hükmü bu ölçümle kurulmaz.",
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "defter-eslestirme.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines });
   console.log(`\nrapor: ${reportPath}`);
 
   // ODAK RAPORU: kurtarılan çiftlerin imzası (ölçü bandı + sinyal sürekliliği).
@@ -872,7 +934,7 @@ export function runLedgerIdentityProbe({
       `| grup | çift | olası aynı | olası (desenli) | bant | ölçü medyan | ölçü p90 | güç medyan | güç p90 | z medyan | desen ${PATTERN_METRIC_ID} | derinlik (n) | boşluk (hücre) |`,
       "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     );
-    for (const id of [BASELINE_RULE.id, "bosluk-1h", "bosluk-2h", "merkez-1h", "merkez-2h", "rastgele"]) {
+    for (const id of [BASELINE_RULE.id, "kuresel", "bosluk-1h", "bosluk-2h", "merkez-1h", "merkez-2h", "rastgele"]) {
       const p = rec.summary?.pairs?.[id];
       if (!p) continue;
       pairLines.push(
@@ -985,7 +1047,17 @@ export function runLedgerIdentityProbe({
     "- ADAYLAR üretimde kullanılmaz; bu tablo eşiği değiştirmez (ölçülmüş ayrışma olmadan eşik yazılmaz).",
   );
   const pairReportPath = path.join(OUT_DIR, "kurtarilan-ciftler.md");
-  fs.writeFileSync(pairReportPath, `${pairLines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath: pairReportPath, jsonPath: String(pairReportPath).replace(/\.md$/, ".json"), lines: pairLines });
   console.log(`çift raporu: ${pairReportPath}`);
   return { files: files.length, intervalMs: interval, seconds: span, records, pooled, reportPath, pairReportPath };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/defter-eslestirme.md",
+  "reports/canli-sinyal/kurtarilan-ciftler.md",
+];

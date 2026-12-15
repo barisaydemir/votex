@@ -7,6 +7,7 @@ import {
 } from "./recordingAnalysis.js";
 import { captureOriginAt } from "./recordingRange.js";
 import { approvalKey } from "./recordingApproval.js";
+import { planBoundsOf } from "./recordingScene.js";
 
 /**
  * Cihazın gerçek kayıt biçimi: başlıksız 12 alanlı CSV satırı.
@@ -105,7 +106,6 @@ describe("recordingAnalysis — operatör metrajı tüm geometriyi metreye çevi
   });
 
   it("çizim geometrisi de metre: 2B sınırlar ölçeklenir", async () => {
-    const { planBoundsOf } = await import("./recordingScene.js");
     const base = await analyzeRecording({ readRecording, path: "cihaz-ble-test.bin" });
     const metric = await analyzeRecording({
       readRecording,

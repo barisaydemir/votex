@@ -50,74 +50,9 @@ export const LIVE_MODE_WORDS = Object.freeze({
 
 /** Oynatmanın varsayılan kare sayısı (akış hissi; 120 ms'de ~5,8 sn). */
 export const PLAYBACK_TICKS_DEFAULT = 48;
-/** Kare aralığı (ms) — sahne her karede bir kez tazelenir. */
-export const PLAYBACK_TICK_MS = 120;
-/**
- * Oynatma hızı ARALIĞI (çarpan) — arayüzdeki ayarlanabilir çubuk bu uçları
- * kullanır: 0,1× yavaş çekim (1200 ms/kare) … 4× hızlı akış. Varsayılan 1×.
- * Adım 0,1: çubuk ondalık hızları da seçebilir (0,3× · 1,7×).
- */
-export const PLAYBACK_SPEED_MIN = 0.1;
-export const PLAYBACK_SPEED_MAX = 4;
-export const PLAYBACK_SPEED_STEP = 0.1;
-/**
- * Kare aralığının üst sınırı (ms). En yavaş çubuk değeri KENDİ çarpanıyla
- * koşar (0,1× = 1200 ms) — "0,25× yazıyor ama 0,3× gibi akıyor" olmaz. Sınır
- * yalnız çubuk dışı absürt girdileri (0,01×) donuk ekrana çevirmemek için durur.
- */
-export const PLAYBACK_MAX_INTERVAL_MS = 1200;
 /** Kare sayısı sınırları: 1 kare = tek seferde bas, çok kare = gereksiz yük. */
 export const PLAYBACK_TICKS_MIN = 2;
 export const PLAYBACK_TICKS_MAX = 600;
-
-/**
- * Hız çarpanını kare aralığına çevir (sahne tazeleme sıklığı).
- *
- * TEK kural: hız = 1/aralık. Bilinmeyen/geçersiz çarpan 1× sayılır (uydurma
- * hız yok) ve alt sınır 1 ms'dir (setInterval(0) sonsuz döngü olurdu).
- *
- * @param {number} speed — hız çarpanı (`normalisePlaybackSpeed`ten geçmiş)
- * @param {number} [baseMs=PLAYBACK_TICK_MS] — 1× aralığı
- * @returns {number} ms
- */
-export function playbackIntervalMs(speed = 1, baseMs = PLAYBACK_TICK_MS) {
-  const base = Number(baseMs) > 0 ? Number(baseMs) : PLAYBACK_TICK_MS;
-  const raw = Number(speed);
-  const factor = Number.isFinite(raw) && raw > 0 ? raw : 1;
-  return Math.max(1, Math.min(PLAYBACK_MAX_INTERVAL_MS, Math.round(base / factor)));
-}
-
-/**
- * Çubuk değerini geçerli hıza indirge (TEK normalizasyon).
- *
- * Okunamayan/0 çarpan varsayılana düşer (uydurma hız yok) ve değer çubuk
- * aralığına kırpılır. Kayan nokta artığı (1.7000000000000002) hız diye
- * yazılmaz: 0,1 adımına yuvarlanır.
- *
- * @param {number|string} value — çubuk değeri
- * @param {number} [fallback=1] — okunamayan değerde kullanılacak hız
- * @returns {number} 0,1 … 4 arası çarpan
- */
-export function normalisePlaybackSpeed(value, fallback = 1) {
-  const raw = Number(value);
-  const base = Number(fallback) > 0 ? Number(fallback) : 1;
-  if (!Number.isFinite(raw) || raw <= 0) return base;
-  const clamped = Math.min(PLAYBACK_SPEED_MAX, Math.max(PLAYBACK_SPEED_MIN, raw));
-  return Math.round(clamped * 10) / 10;
-}
-
-/**
- * Hız çarpanının satır sözcüğü: "1×" · "0,5×" · "0,1×" (panel kendi biçimini
- * yazmaz; ondalık Türkçe yazımla basılır).
- */
-export function playbackSpeedText(speed = 1) {
-  const raw = Number(speed);
-  const factor = Number.isFinite(raw) && raw > 0 ? raw : 1;
-  const rounded = Math.round(factor * 10) / 10;
-  const text = Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(".", ",");
-  return `${text}×`;
-}
-
 /**
  * Kademeli oynatma planı: her karede çizilecek TOPLAM nokta sayısı.
  *
@@ -332,6 +267,9 @@ export function pointsFromRecordingBase64(base64, {
     messageCount: Number(stats?.messageCount) || 0,
     droppedCount: Number(stats?.droppedCount) || 0,
     columns: Array.isArray(columns) ? columns : [],
+    // HAM SATIRLAR: adım ızgarası yolu (ikinci plan) ve sonraki ölçümler aynı
+    // çözümden okusun diye taşınır — dosya ikinci kez çözülmez.
+    rows: Array.isArray(rows) ? rows : [],
     // Eşleme UYGULANDI mı? Sütun adları kaydınkiyle tutmazsa `false` — panel
     // "eşleme var ama tutmadı" ile "eşleme yok"u ayırt eder (ikisi aynı cümleyi
     // yazsaydı sebep kaybolurdu).
@@ -624,6 +562,10 @@ export function liveFrameNoteText({
     const measured = mw !== null && ml !== null ? ` (ölçülen ${mw} × ${ml} m)` : "";
     // "cihazdan": kaynak cihaz verisidir; parantez ölçülen açıklığı zaten yazar.
     return `Çerçeve ${w} × ${l} m · cihazdan${measured}${pin}${fillClause}`;
+  }
+  if (source === "declared") {
+    // SABİT çekim: alan operatörün GİRDİSİDİR — "cihazdan/ölçüldü" denmez.
+    return `Çerçeve ${w} × ${l} m · girilen tarama alanı${pin}${fillClause}`;
   }
   if (source === "recording") {
     // Hangi çerçevenin çizildiği ve operatörün canlı tercihinin DEĞİŞMEDİĞİ

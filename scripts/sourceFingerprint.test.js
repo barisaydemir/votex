@@ -6,6 +6,12 @@ import { join } from "node:path";
 
 import { DIRTY_LIMIT, fingerprintLine, sourceFingerprint } from "./sourceFingerprint.mjs";
 
+// Testlerin her biri GERÇEK `git` süreçleri doğurur (bkz. `repo()`): tam paket
+// 530+ dosyayı paralel koşarken 5 s'lik varsayılan pay aşıldı (ölçüldü 9,2 s,
+// 5,2 s, 6,3 s; tek başına 0,6–0,8 s). Pay yalnız altyapı sınırıdır: iddialar
+// aynen durur, 20 s gerçek asılmayı yine yakalar.
+const SLOW_MS = 20_000;
+
 function git(cwd, ...args) {
   return execFileSync(
     "git",
@@ -32,7 +38,7 @@ describe("sourceFingerprint — temiz ağaç", () => {
     expect(fp.dirty).toBe(false);
     expect(fp.dirtyCount).toBe(0);
     expect(fp.dirtyFiles).toEqual([]);
-  });
+  }, SLOW_MS);
 });
 
 describe("sourceFingerprint — kirli ağaç", () => {
@@ -46,7 +52,7 @@ describe("sourceFingerprint — kirli ağaç", () => {
     expect(fp.dirtyCount).toBe(2);
     expect(fp.dirtyFiles).toContain("M a.txt");
     expect(fp.dirtyFiles).toContain("?? yeni.txt");
-  });
+  }, SLOW_MS);
 
   it("liste sınırı aşılırsa kırpar ama SAYIYI tam söyler", () => {
     const dir = repo();
@@ -54,7 +60,7 @@ describe("sourceFingerprint — kirli ağaç", () => {
     const fp = sourceFingerprint(dir);
     expect(fp.dirtyCount).toBe(DIRTY_LIMIT + 1);
     expect(fp.dirtyFiles).toHaveLength(DIRTY_LIMIT);
-  });
+  }, SLOW_MS);
 });
 
 describe("sourceFingerprint — depo değil", () => {
@@ -62,12 +68,12 @@ describe("sourceFingerprint — depo değil", () => {
     const dir = mkdtempSync(join(tmpdir(), "fp-yok-"));
     expect(sourceFingerprint(dir)).toBeNull();
     expect(fingerprintLine(null)).toContain("bilinmiyor");
-  });
+  }, SLOW_MS);
 
   it("tek satır özeti okunur", () => {
     const dir = repo();
     expect(fingerprintLine(sourceFingerprint(dir))).toMatch(/kaynak: [0-9a-f]{12} .* · temiz/);
     writeFileSync(join(dir, "yeni.txt"), "x\n");
     expect(fingerprintLine(sourceFingerprint(dir))).toContain("KİRLİ · 1 dosya");
-  });
+  }, SLOW_MS);
 });

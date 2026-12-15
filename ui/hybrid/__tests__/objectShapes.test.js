@@ -92,6 +92,8 @@ describe("objectShape — ölçü bandı", () => {
 
   it("anomali alanı obje sayılmaz", () => {
     const result = classifyObjectShape({ widthM: 22, lengthM: 12, region: true });
+    // (aşağıdaki eski beklenti "region" idi; metal bölgesi artık bina — bkz.
+    // "bina gövdesi" describe'ı)
     expect(result.shape).toBe("region");
     expect(shapeText(result)).toContain("anomali alanı");
   });

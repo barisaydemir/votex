@@ -53,6 +53,7 @@ import { findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { detectionBox } from "../ui/live/structureMerge.js";
 import { movementStats } from "./liveAnalysisChurnProbe.mjs";
 import { DEVICE_TICK_MS, cadenceTicks } from "./liveAutoAnalyzeCadenceProbe.mjs";
+import { dateOf, packageVersion, refreshReport, withSourceData } from "./reportBlocks.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
@@ -243,6 +244,48 @@ export function churnRowText(row) {
   );
 }
 
+/** Rapor dosyası — sayılar ölçümden (JSON) üretilir, iki yerde durmaz. */
+export const REPORT_MD = path.join(OUT_DIR, "analiz-churn.md");
+export const REPORT_JSON = path.join(OUT_DIR, "analiz-churn.json");
+
+/**
+ * Rapor blokları (ortak motor: `scripts/reportBlocks.mjs`). Sayı taşıyan HER
+ * yer burada üretilir; markdown yalnız metni taşır.
+ */
+export const REPORT_BLOCKS = {
+  header: (d) => [
+    `- Kayıt klasörü: \`${d.recordDir}\``,
+    `- Alan eşlemesi: \`${d.roles ?? "(yok)"}\``,
+    `- Zaman modeli: cihaz turu ${d.tickMs} ms · ölçüm penceresi ${d.seconds} s`
+      + " (simülasyon — gerçek BLE paket zamanlaması yok)",
+    "- Kapı: `liveAnalysis.shouldAutoAnalyze({ minIntervalMs })` — aralıklar operatör seçenekleri (`AUTO_ANALYZE_INTERVAL_CHOICES`)",
+    `- Ölçüm: ${d.at}`,
+  ].join("\n"),
+  pool: (d) => [
+    "| aralık | analiz | karşılaştırma | eklenen | geri çekilen | churn/dk | churn/karşılaştırma | listesi değişen | tespit | kayma medyan | kayma p90 | hücreden büyük | bayat (max) |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ...(d.pooled || []).map((row) => {
+      const s = row.summary || {};
+      const moves = s.moves || {};
+      const range = s.detectionsRange || [null, null];
+      return `| ${row.intervalMs} ms | ${s.analyses} | ${s.comparisons} | ${s.added} | ${s.dropped}`
+        + ` | ${s.churnPerMinute ?? "—"} | ${s.churnPerComparison ?? "—"} | ${s.listChanged}`
+        + ` | ${range[0]}–${range[1]}`
+        + ` | ${round(moves.median, 2)} m | ${round(moves.p90, 2)} m | ${s.overCell}/${s.movementTotal} | ${s.staleMax} |`;
+    }),
+  ].join("\n"),
+  records: (d) => [
+    "| kayıt | aralık | analiz | eklenen | geri çekilen | churn/dk | kayma p90 |",
+    "|---|---|---|---|---|---|---|",
+    ...(d.records || []).flatMap((rec) => (rec.runs || []).map((run) => {
+      if (run.error) return `| ${rec.name} | ${run.intervalMs} ms | — | — | — | — | ${run.error} |`;
+      const s = run.summary || {};
+      return `| ${rec.name} | ${run.intervalMs} ms | ${s.analyses} | ${s.added} | ${s.dropped}`
+        + ` | ${s.churnPerMinute ?? "—"} | ${round((s.moves || {}).p90, 2)} m |`;
+    })),
+  ].join("\n"),
+};
+
 /**
  * Kayıtları bul, seçenek aralıklarını ölç, raporu yaz.
  * @param {{limit?:number, dir?:string, seconds?:number, intervals?:number[]}} [options]
@@ -298,61 +341,54 @@ export function runChurnCadenceProbe({
     return { intervalMs, summary: summariseChurn(rows, { analyses, measuredMs }) };
   });
 
-  const lines = [
-    "# Analiz aralığı → tespit listesi churn'ü",
-    "",
-    `- Kayıt klasörü: \`${dir}\``,
-    `- Alan eşlemesi: \`${roles ? roles.key : "(yok)"}\``,
-    `- Zaman modeli: cihaz turu ${DEVICE_TICK_MS} ms · ölçüm penceresi ${span} s (simülasyon — gerçek BLE paket zamanlaması yok)`,
-    `- Kapı: \`liveAnalysis.shouldAutoAnalyze({ minIntervalMs })\` — aralıklar operatör seçenekleri (\`AUTO_ANALYZE_INTERVAL_CHOICES\`)`,
-    `- Ölçüm: ${new Date().toISOString()}`,
-    "",
-    "## Havuz (tüm kayıtlar)",
-    "",
-    "| aralık | analiz | karşılaştırma | eklenen | geri çekilen | churn/dk | churn/karşılaştırma | listesi değişen | tespit | kayma medyan | kayma p90 | hücreden büyük | bayat (max) |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
-  ];
-  for (const row of pooled) {
-    const s = row.summary;
-    lines.push(
-      `| ${row.intervalMs} ms | ${s.analyses} | ${s.comparisons} | ${s.added} | ${s.dropped}`
-      + ` | ${s.churnPerMinute ?? "—"} | ${s.churnPerComparison ?? "—"} | ${s.listChanged}`
-      + ` | ${s.detectionsRange[0]}–${s.detectionsRange[1]}`
-      + ` | ${round(s.moves.median, 2)} m | ${round(s.moves.p90, 2)} m | ${s.overCell}/${s.movementTotal} | ${s.staleMax} |`,
-    );
-  }
-  lines.push(
-    "",
-    "## Kayıt bazında",
-    "",
-    "| kayıt | aralık | analiz | eklenen | geri çekilen | churn/dk | kayma p90 |",
-    "|---|---|---|---|---|---|---|",
-  );
-  for (const rec of records) {
-    for (const run of rec.runs) {
-      if (run.error) {
-        lines.push(`| ${rec.name} | ${run.intervalMs} ms | — | — | — | — | ${run.error} |`);
-        continue;
-      }
-      const s = run.summary;
-      lines.push(
-        `| ${rec.name} | ${run.intervalMs} ms | ${s.analyses} | ${s.added} | ${s.dropped}`
-        + ` | ${s.churnPerMinute ?? "—"} | ${round(s.moves.p90, 2)} m |`,
-      );
-    }
-  }
-  lines.push(
-    "",
-    "## Sınırlar (hüküm değil)",
-    "",
-    "- SİMÜLASYON: kayıt 250 ms'lik turlara eşit bölünür; gerçek paket zamanlaması, BLE gecikmesi ve operatör etkileşimi yoktur.",
-    "- Churn yalnız ANALİZ KOŞAN turlar arasında ölçülür; koşmayan turda liste basılmaz (kapı `same-cells`/`throttled` der).",
-    "- `eklenen`/`geri çekilen` defter KİMLİĞİNE göredir; kaymış \"aynı cisim\" yeni kimlik alırsa eklenen+geri çekilen olarak görünür — kayma sütunu bunu ayırır.",
-    "- Tespitler nesne kanıtı değildir; \"daha sakin liste\" nesne doğruluğu iddiası değildir.",
-  );
+  // TEK ölçüm kaynağı: JSON. Karşılaştırma dizileri JSON'a GİRMEZ (özet yeter).
+  const at = new Date().toISOString();
+  const measurement = {
+    at,
+    version: packageVersion(),
+    recordDir: dir,
+    roles: roles ? roles.key : null,
+    tickMs: DEVICE_TICK_MS,
+    seconds: span,
+    intervals: candidates,
+    pooled,
+    records: records.map((rec) => ({
+      name: rec.name,
+      runs: rec.runs.map((run) => ({
+        name: run.name,
+        intervalMs: run.intervalMs,
+        error: run.error || null,
+        summary: run.summary || null,
+      })),
+    })),
+  };
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const reportPath = path.join(OUT_DIR, "analiz-churn.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
-  console.log(`\nrapor: ${reportPath}`);
-  return { files: files.length, seconds: span, intervals: candidates, records, pooled, reportPath };
+  fs.writeFileSync(REPORT_JSON, `${JSON.stringify(withSourceData(measurement), null, 2)}\n`, "utf8");
+  const report = refreshReport({
+    reportPath: REPORT_MD,
+    measurement,
+    blocks: REPORT_BLOCKS,
+    meta: { date: dateOf(at), version: measurement.version },
+  });
+  console.log(`\nrapor: ${REPORT_MD} (${report.blocks} blok · ${report.changed ? "tazelendi" : "değişmedi"})`);
+  console.log(`ölçüm: ${REPORT_JSON}`);
+  return {
+    files: files.length,
+    seconds: span,
+    intervals: candidates,
+    records,
+    pooled,
+    reportPath: REPORT_MD,
+    jsonPath: REPORT_JSON,
+    report,
+  };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/analiz-churn.md",
+];

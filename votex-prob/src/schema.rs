@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 pub const SCHEMA_VERSION: &str = "1";
-pub const ENGINE_VERSION: &str = "0.1.0-D";
+/// Motor sürümü (kanal manifesti `vpeVersion` AYNI değeri taşır — tek kaynak).
+/// 0.1.1-D: yanıt durum satırı `HTTP/1.1 200 OK` (0.1.0-D sürümsüz `200 OK`
+/// yazıyordu; istemci toleransı olmadan HUD motoru kapalı sanıyordu).
+pub const ENGINE_VERSION: &str = "0.1.1-D";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

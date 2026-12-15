@@ -159,3 +159,12 @@ fs.mkdirSync(reportDir, { recursive: true });
 fs.writeFileSync(path.join(reportDir, "latest.md"), `${report.join("\n")}\n`, "utf8");
 console.log(report.join("\n"));
 console.log(`\nrapor: reports/konum-kanali/latest.md`);
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/konum-kanali/latest.md",
+];

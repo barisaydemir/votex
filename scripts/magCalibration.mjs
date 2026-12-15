@@ -26,6 +26,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { fitMagCalibration, magCalibrationText } from "../ui/device/magCalibration.js";
 
+import { writeSectionsReport } from "./reportBlocks.mjs";
+
 const ROOT = join(import.meta.dirname, "..");
 
 /** Rapor klasörü (repo köküne göre). */
@@ -230,15 +232,30 @@ function main() {
     if (anomaly.length) comparison = { triple: ANOMALY_TRIPLE, summary: summarise(anomaly) };
   }
   const md = renderReport({ entries, triple, stamp, comparison });
-  writeFileSync(join(outDir, "latest.md"), md, "utf8");
-  writeFileSync(
-    join(outDir, "latest.json"),
-    JSON.stringify({ stamp, triple, entries: entries.map((e) => ({ file: e.file, rows: e.rows, dropped: e.dropped, result: e.result })) }, null, 2),
-    "utf8",
-  );
+  // Rapor bölüm motoruna yazılır; ham JSON üzerine yazım KALDIRILDI
+  // (bölüm yapısını siliyordu — ölçüldü 2026-12-13).
+  writeSectionsReport({
+    reportPath: join(outDir, "latest.md"),
+    jsonPath: join(outDir, "latest.json"),
+    measurement: {
+      stamp,
+      triple,
+      entries: entries.map((e) => ({ file: e.file, rows: e.rows, dropped: e.dropped, result: e.result })),
+    },
+    lines: String(md).split("\n"),
+  });
   console.log(`\nrapor: ${join(REPORT_DIR, "latest.md")}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main();
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/manyetik-kalibrasyon/latest.md",
+];

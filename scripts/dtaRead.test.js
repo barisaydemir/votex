@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PYTHON = path.join(
@@ -43,12 +43,16 @@ const PY_CODE = [
 
 let probe = null;
 
+// Sonda COLLECT'te koşar (dosya yüklenirken), hook'ta DEĞİL: alt süreç 20 yakıcı
+// yükünde 1 s'lik hook sınırını aşıyordu (`Hook timed out in 1000ms` — rapor §18).
+// Python yoksa hiç koşmaz; suite zaten atlanır (skipIf aynı koşulu okur).
+if (fs.existsSync(PYTHON)) {
+  const run = spawnSync(PYTHON, ["-c", PY_CODE], { cwd: ROOT, encoding: "utf8" });
+  if (run.status !== 0) throw new Error(`sonda çalışmadı: ${run.stderr || run.stdout}`);
+  probe = JSON.parse(run.stdout);
+}
+
 describe.skipIf(!fs.existsSync(PYTHON))("dta sayısal okuma · hata çevirisi", () => {
-  beforeAll(() => {
-    const run = spawnSync(PYTHON, ["-c", PY_CODE], { cwd: ROOT, encoding: "utf8" });
-    if (run.status !== 0) throw new Error(`sonda çalışmadı: ${run.stderr || run.stdout}`);
-    probe = JSON.parse(run.stdout);
-  });
 
   it("404: model emekli der ve güncellenecek sabiti gösterir", () => {
     expect(probe.hints[0]).toContain("model emekli/erişilemez (404)");

@@ -112,6 +112,9 @@ describe("eşik dosyası denetimi", () => {
     expect(out.sourceClean).toBe(true);
   });
 
+  // Denetim tüm depoyu tarar ve çalışma anı okumasını ayrı süreçte dener: tam
+  // paket paralel koşarken 5 s'lik varsayılan pay doldu (ölçüldü 5,1 s +
+  // "Test timed out in 5000ms"). Pay altyapı sınırıdır — iddialar aynen durur.
   it("denetim dosyanın yokluğunu, yazıcı/okuyucu yokluğunu ve modül sabitlerini raporlar", async () => {
     const audit = await thresholdAudit();
     expect(audit.file).toBe(THRESHOLD_FILE.replaceAll("\\", "/"));
@@ -125,7 +128,7 @@ describe("eşik dosyası denetimi", () => {
       oxidized: SPREAD_OXIDIZED,
       preciousClass: "precious",
     });
-  });
+  }, 20_000);
 });
 
 describe("rapor", () => {

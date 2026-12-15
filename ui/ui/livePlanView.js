@@ -34,6 +34,13 @@ import {
   planMapModel,
   planMapText,
 } from "../live/livePlanMap.js";
+// 2B HARİTA BİNDİRMESİ: iz (köprülenmiş) + belirsizlik elipsi. Karar tek
+// kaynakta (`live/planOverlay`); bu dosya yalnız çizer (ikinci ölçek/yön yok).
+import {
+  planOverlayText,
+  planTrailOverlay,
+  planUncertaintyEllipse,
+} from "../live/planOverlay.js";
 import {
   PLAN_COMPASS_DEGREE_FONT,
   PLAN_COMPASS_LETTER_FONT,
@@ -140,6 +147,75 @@ function drawMarks(ctx, marks) {
   ctx.restore();
 }
 
+/** Dikdörtgen plan (CAD) renkleri — haritanın koyu zemininde okunur tonlar. */
+const OUTLINE_WALL = "rgba(148, 226, 255, 0.95)";
+const OUTLINE_HALO = "rgba(4, 10, 16, 0.8)";
+const OUTLINE_GUIDE = "rgba(148, 226, 255, 0.30)";
+const OUTLINE_CORNER = "#f2f7fa";
+const OUTLINE_LABEL = "rgba(198, 238, 255, 0.92)";
+
+/**
+ * DİKDÖRTGEN PLANI çiz (CAD dili): kılavuz çizgileri → duvarlar → köşeler →
+ * kenar ölçüleri.
+ *
+ * Geometri `livePlanMap.planOutlineSpots`ten gelir (metre → harita izdüşümü
+ * orada yapıldı); burada hesap YOK. Kılavuzlar köşelerin yatay/dikey uzatma
+ * çizgileridir — "ipucu" işlevi görür, yapı iddiası taşımaz.
+ */
+function drawBuildingOutline(ctx, outline) {
+  if (!outline) return;
+  ctx.save();
+  // 1) Kılavuzlar: kesikli, soluk — duvarın altında kalır.
+  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = OUTLINE_GUIDE;
+  ctx.beginPath();
+  for (const guide of outline.guides || []) {
+    ctx.moveTo(guide.x1, guide.y1);
+    ctx.lineTo(guide.x2, guide.y2);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 2) Duvarlar: koyu hale + açık çizgi (zemin rengi ne olursa okunur).
+  ctx.lineJoin = "miter";
+  ctx.lineCap = "butt";
+  ctx.beginPath();
+  for (const wall of outline.walls || []) {
+    ctx.moveTo(wall.x1, wall.y1);
+    ctx.lineTo(wall.x2, wall.y2);
+  }
+  ctx.strokeStyle = OUTLINE_HALO;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = OUTLINE_WALL;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // 3) Köşeler: dolu nokta + ince halka — 90° birleşim gözle seçilir.
+  for (const corner of outline.corners || []) {
+    ctx.beginPath();
+    ctx.arc(corner.px, corner.py, 4.5, 0, Math.PI * 2);
+    ctx.strokeStyle = OUTLINE_WALL;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(corner.px, corner.py, 1.7, 0, Math.PI * 2);
+    ctx.fillStyle = OUTLINE_CORNER;
+    ctx.fill();
+  }
+  // 4) Kenar ölçüleri (≥1,5 m): orta noktada, duvarın üstünde.
+  ctx.font = "9px monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = OUTLINE_LABEL;
+  for (const label of outline.labels || []) {
+    // Dikey kenarda yazı duvarın yanına kayar (üstüne binmesin).
+    const dx = label.orientation === "vertical" ? 15 : 0;
+    const dy = label.orientation === "vertical" ? 0 : -9;
+    ctx.fillText(label.text, label.px + dx, label.py + dy);
+  }
+  ctx.restore();
+}
+
 /**
  * BULUNTU kareleri (2B): 3B gövdelerin üstten görünümü.
  *
@@ -186,6 +262,54 @@ function drawDetections(ctx, spots) {
     }
     ctx.fillText(String(spot.index), spot.px, spot.py - size - 7);
   }
+  ctx.restore();
+}
+
+/**
+ * KÖPRÜLENMİŞ İZ bindirmesi: `breakBefore` segmenti böler (uydurma çizgi
+ * yok); köprü noktaları KESİKLİ çizilir (ölçülen = düz, köprü = kesikli).
+ */
+function drawOverlayTrail(ctx, overlay) {
+  if (!overlay || overlay.ok !== true) return;
+  const segments = Array.isArray(overlay.segments) ? overlay.segments : [];
+  ctx.save();
+  ctx.strokeStyle = `rgba(${TRAIL_RGB}, 0.95)`;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  for (const segment of segments) {
+    if (segment.length < 2) continue;
+    // Köprü parçaları kesikli: ölçülen konumla karışmasın.
+    let index = 1;
+    while (index < segment.length) {
+      const a = segment[index - 1];
+      const b = segment[index];
+      ctx.setLineDash(b.bridged ? [3.2, 2.4] : []);
+      ctx.beginPath();
+      ctx.moveTo(a.px, a.py);
+      ctx.lineTo(b.px, b.py);
+      ctx.stroke();
+      index += 1;
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * BELİRSİZLİK ELİPSİ: `livePositionEstimate`in ÖLÇÜLEN belirsizliği (m) ×
+ * haritanın kendi ölçeği. Yarıçaplar modelden gelir; burada ikinci hesap YOK.
+ * Yön (dönme) yoktur: eksen-hizalı çizilir — hareket yönü iddiası değildir.
+ */
+function drawUncertaintyEllipse(ctx, ellipse) {
+  if (!ellipse || ellipse.ok !== true) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(ellipse.cx, ellipse.cy, ellipse.rx, ellipse.ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${TRAIL_RGB}, 0.16)`;
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${TRAIL_RGB}, 0.9)`;
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([2.4, 2]);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -369,10 +493,18 @@ export function renderLivePlan({
   marks = [],
   supported = null,
   detections = [],
+  // YAPI AYAK İZLERİ: plan geometrisi 3B gövdeyle aynı kaynaktan doğsun diye
+  // montaj ve birleşik gövdeler modele geçirilir (`livePlanMap`).
+  bodies = [],
+  assembly = null,
   selected = null,
   facing = null,
   positionNote = "",
   magneticNote = "",
+  // BİNDİRME girişleri: iz geçmişi (`trackGapSmoothing.tracks`) + en güvenli
+  // konum kestirimi. Verilmezse iki katman da çizilmez (uydurma yok).
+  trails = null,
+  estimate = null,
   size = LIVE_PLAN_SIZE,
   pad = LIVE_PLAN_PAD,
   // HARİTANIN ÜSTÜ = ÇEKİM EKSENİ (operatör seçeneği): `scanUpRotation` kanıtı
@@ -389,6 +521,8 @@ export function renderLivePlan({
     marks,
     supported,
     detections,
+    bodies,
+    assembly,
     selected,
     facing,
     width: size,
@@ -397,7 +531,23 @@ export function renderLivePlan({
   });
   // Konum kaynağı reddedildiyse künye sebebi yazar (2B harita boş kalırken
   // "ölçüm yok" demek veriyi yok saymak olurdu).
-  if (note) note.textContent = planMapText(model, { positionNote, magneticNote });
+  const overlayTrail = planTrailOverlay({
+    trails,
+    bounds: model.bounds,
+    layout: model.layout,
+  });
+  const overlayEllipse = planUncertaintyEllipse({
+    estimate,
+    bounds: model.bounds,
+    layout: model.layout,
+  });
+  if (note) {
+    const overlayText = planOverlayText({ trail: overlayTrail, ellipse: overlayEllipse });
+    note.textContent = [
+      planMapText(model, { positionNote, magneticNote }),
+      overlayText,
+    ].filter(Boolean).join(" · ");
+  }
   // ÇEKİM EKSENİ: dönme + işaret kararı TEK yerde (`live/scanUp`). Kanıt yoksa
   // `active:false` ve `note:""` — hiçbir şey yazılmaz, harita dönmez.
   const orientation = scanUp?.active === true ? scanUp : NO_SCAN_UP;
@@ -455,10 +605,16 @@ export function renderLivePlan({
   }
   // Taban harita yerleşimin KENDİSİNE çizilir: cetvel payı kadar içeride.
   ctx.drawImage(base, layout.ox, layout.oy);
+  // DİKDÖRTGEN PLAN: duvar/köşe/kılavuz katmanı tabanın hemen üstünde, ölçüm
+  // katmanlarının ALTINDA (plan "yapı"yı anlatır, canlı ölçüm onun üstünde).
+  drawBuildingOutline(ctx, model.outline);
   // İşaretler (operatör) → iz → imleç → istikamet oku: ok en üstte durur
   // (ölçülen yön hiçbir katmanın altında kalmasın).
   drawMarks(ctx, model.marks);
   drawTrail(ctx, model.trail);
+  // Bindirme katmanları: elips izin ALTINDA, köprülenmiş iz sonra.
+  drawUncertaintyEllipse(ctx, overlayEllipse);
+  drawOverlayTrail(ctx, overlayTrail);
   // Buluntular izin ÜSTÜNDE, imlecin altında: cihaz her zaman en üstte.
   drawDetections(ctx, model.detectionSpots);
   drawCursor(ctx, model.cursor);

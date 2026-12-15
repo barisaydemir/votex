@@ -39,6 +39,7 @@ import {
   setRecordingDeviceSpeed,
   stepRecordingDevice,
   stopRecordingDevice,
+  stepRecordingDeviceFrame,
 } from "./recordingScene.js";
 import { DRAWN_VERDICTS, VERDICT_STYLE, styleOf } from "./recordingStyle.js";
 import { drawnDetectionsOf, keptDetectionsOf, recordingVerdict } from "./recordingVerdict.js";
@@ -352,6 +353,34 @@ describe("recordingScene — 3B yüzey ve cihaz izi", () => {
       seekRecordingDevice(5.5);
       expect(recordingDeviceState().progress).toBeCloseTo(0.55, 6);
       expect(recordingDeviceState().progressMode).toBe("distance");
+    } finally {
+      stopRecordingDevice();
+    }
+  });
+
+  it("kare adımı düzensiz izde bir SONRAKİ noktaya oturur (düzgün varsayım yok)", () => {
+    const scene = new THREE.Scene();
+    try {
+      // Aralıklar çok düzensiz: 1 m, 0,25 m, 4 m.
+      const track = [
+        { x: 0, z: 0, row: 0, rows: 4 },
+        { x: 1, z: 0, row: 1, rows: 4 },
+        { x: 1.25, z: 0, row: 2, rows: 4 },
+        { x: 5.25, z: 0, row: 3, rows: 4 },
+      ];
+      drawRecordingDevice(track, { scene, autoplay: false, progressMode: "index" });
+      expect(recordingDeviceState().frameCount).toBe(4);
+      expect(recordingDeviceState().frameIndex).toBe(0);
+      stepRecordingDeviceFrame(1);
+      expect(recordingDeviceState().travelledM).toBeCloseTo(1, 6);
+      expect(recordingDeviceState().frameIndex).toBe(1);
+      stepRecordingDeviceFrame(1);
+      expect(recordingDeviceState().travelledM).toBeCloseTo(1.25, 6);
+      expect(recordingDeviceState().frameIndex).toBe(2);
+      stepRecordingDeviceFrame(-1);
+      expect(recordingDeviceState().travelledM).toBeCloseTo(1, 6);
+      expect(recordingDeviceState().frameIndex).toBe(1);
+      // Uniform "iz ÷ (satır−1)" olsaydı 5,25/3 = 1,75 m olurdu — noktada değil.
     } finally {
       stopRecordingDevice();
     }

@@ -1,0 +1,29 @@
+
+> votex@0.4.786 test:e2e:stage-lock-live
+> node scripts/stageTargetLockLiveProbe.mjs
+
+🔵 Köprü hazır: http://127.0.0.1:1422/
+🔵 Dev sunucusu hazır: http://127.0.0.1:1422/
+🔵 Tarayıcı başlatılıyor: C:\Program Files\Google\Chrome\Application\chrome.exe (headless)
+🔵 Sayfa tazeleniyor: http://127.0.0.1:1422/?run=1796384016002
+🔵 FAZ 1 ölçümü: HTTP 200 {"ok":true,"points":1225,"dropped":0,"revision":33}
+🔵 FAZ 2 ölçümü: HTTP 200 {"ok":true,"points":1225,"dropped":0,"revision":34}
+
+✓ uygulama açıldı (gerçek Vite sayfası) — http://127.0.0.1:1422/?run=1796384016002
+✓ CANLI 3D sekmesi açıldı (ray) — modül=live
+✓ canlı tur köprü noktalarını okudu (liste doldu) — 9 satır
+✓ HUD canlı yüzeyle KENDİLİĞİNDEN göründü — HUD görünür
+✓ listede seçilebilir satır var — 1 · METAL · 2.2 × 0.1 m · 0.5 birim derinlik · kanıt 9 hücre · konum x
+✓ seçimden sonra rozet 'kilitli' yazar — kilitli · cihaz yönü ölçülmedi — dönüş yazılmadı
+✓ cihaz yönü ölçülmedi: ok GİZLİ ve yazı sebebi söyler (canlı hat) — ok gizli · "kilitli · cihaz yönü ölçülmedi — dönüş yazılmadı"
+✓ kilit düştü: rozet 'kilit bırakıldı · …' yazar (canlı hat) — kilit bırakıldı · cihaz yönü ölçülmedi — dönüş yazılmadı
+✓ kilit düşünce ok KAPANIR ve kilit durumu boşalır — ok gizli · data-locked ""
+✓ kilit düşmesi de 'cihaz yönü ölçülmedi' sebebini taşır — kilit bırakıldı · cihaz yönü ölçülmedi — dönüş yazılmadı
+✓ kilit düşünce rozet GÖRÜNÜR kalır (sessizleşmez) — rozet gizli=false
+✓ kilit düştü: rozet 'kilit bırakıldı · …' yazar (canlı hat) — kilit bırakıldı · cihaz yönü ölçülmedi — dönüş yazılmadı
+✓ kilit düşünce ok KAPANIR ve kilit durumu boşalır — ok gizli · data-locked ""
+✓ kilit düşmesi de 'cihaz yönü ölçülmedi' sebebini taşır — kilit bırakıldı · cihaz yönü ölçülmedi — dönüş yazılmadı
+✓ kilit düşünce rozet GÖRÜNÜR kalır (sessizleşmez) — rozet gizli=false
+
+✅ TÜM KONTROLLER GEÇTİ (15)
+   bilgi: {"moduleBefore":"(yok)","railBound":"(yok)","before":"görünür","webgl":true,"viewer":true,"viewerRect":"576.90625 × 680.5625","canvasCount":0,"canvasSize":"(yok)","module":"live","loadedLive":[],"liveFoldOpen":true,"docCanvasTotal":30,"threeCanvas":[],"viewerChildren":["div#viewer-depth-ruler","div#stage-clock","div#hud-corners","div#stage-hud"],"docCanvases":["heartbeat-canvas@heartbeat-box 96x26","preview-marks-compact@preview-wrap-compact 300x150","csv-heatmap-yaxis@? 32x200","csv-heatmap-canvas@? 300x150","csv-heatmap-xaxis@? 300x150","csv-heatmap-legend@? 300x150","void-slice-canvas@void-slice-wrap 320x320","unified-image-canvas@? 300x150","unified-mask-canvas@? 300x150","unified-map-ca

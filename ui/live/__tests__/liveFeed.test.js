@@ -271,3 +271,43 @@ describe("runLiveTurn", () => {
     });
   });
 });
+
+describe("runLiveTurn — cihaz yönü çizim anahtarı (0.4.793)", () => {
+  it("noktalar birebir aynıyken BAŞ değişirse yüzey AYNI turda çizilir", () => {
+    const h = harness();
+    const points = [point(1, 1), point(2, 2)];
+    const facing53 = { ok: true, deg: 53, label: "53°" };
+    expect(h.turn(() => points, { drawKey: "ok:53.0", facing: facing53 }).drawn).toBe(true);
+    // Aynı nokta + aynı baş: boşuna çizim YOK (fırtına yok).
+    expect(h.turn(() => points, { drawKey: "ok:53.0", facing: facing53 }))
+      .toMatchObject({ drawn: false, reason: "unchanged" });
+    // YALNIZ baş değişti (nokta imzası sabit): çizim + yeni facing çizim portuna geçer.
+    const facing233 = { ok: true, deg: 233, label: "233°" };
+    const out = h.turn(() => points, { drawKey: "ok:233.0", facing: facing233 });
+    expect(out.drawn).toBe(true);
+    expect(h.draw.mock.calls.at(-1)[1].facing).toBe(facing233);
+  });
+
+  it("baş kapıdan geçmezse anahtar DEĞİŞİR (ölçüm yok çizilir), aynı sebep tekrar çizmez", () => {
+    const h = harness();
+    const points = [point(1, 1)];
+    expect(h.turn(() => points, { drawKey: "ok:53.0", facing: { ok: true, deg: 53 } }).drawn).toBe(true);
+    const failed = { ok: false, deg: null, reason: "pusula yok" };
+    expect(h.turn(() => points, { drawKey: "no:pusula yok", facing: failed }).drawn).toBe(true);
+    expect(h.turn(() => points, { drawKey: "no:pusula yok", facing: failed }))
+      .toMatchObject({ drawn: false, reason: "unchanged" });
+    expect(h.draw.mock.calls.at(-1)[1].facing).toBe(failed);
+  });
+
+  it("anahtar verilmezse (eski çağıran) davranış DEĞİŞMEZ; resetFeed anahtarı siler", () => {
+    const h = harness();
+    const points = [point(1, 1)];
+    expect(h.turn(() => points).drawn).toBe(true);
+    expect(h.turn(() => points)).toMatchObject({ drawn: false, reason: "unchanged" });
+    expect(h.feed.drawKey).toBe("");
+    h.turn(() => points, { drawKey: "ok:53.0" });
+    expect(h.feed.drawKey).toBe("ok:53.0");
+    resetFeed(h.feed);
+    expect(h.feed.drawKey).toBe("");
+  });
+});

@@ -27,9 +27,11 @@ import {
   createMagneticSurface,
   robustDisplayRange,
 } from "../hybrid/gridRender.js";
-import { buildStructureMesh, detectionBodyColor } from "../hybrid/structureMeshes.js";
+import { STRUCTURE_COLORS, buildStructureMesh, detectionBodyColor } from "../hybrid/structureMeshes.js";
+import { makeAssembledBody } from "../viewer/builders/assembled.js";
 import { objectSceneLabel } from "../hybrid/objectSummary.js";
 import { makeTextSprite } from "../hybrid/targetMarks.js";
+import { SENSOR_RAY_NAME, sensorRayModel } from "./sensorRay.js";
 import { normaliseFrame } from "../hybrid/frameScale.js";
 import { WORLD_HYBRID } from "../app/worldLayers.js";
 import { applyFramingRange, contentFraming, PLAN_MIN_ELEVATION_DEG, PLAN_TARGET_FILL, VIEW_DIRECTION } from "../hybrid/viewFit.js";
@@ -44,6 +46,8 @@ import {
   PROBE_VIEW_MODES,
   createVirtualProbeGroup,
   updateVirtualProbe,
+  PROBE_HOLD_HEIGHT_M,
+  RADAR_DISK_LIFT_M,
   createRadarDiskGroup,
   updateRadarSweep,
   clearRadarDisk,
@@ -51,6 +55,18 @@ import {
   setProbeBeamDepth,
 } from "./probeRadarView.js";
 import { LIVE_LEADERS_NAME, buildStructureLeaders } from "./structureLeader.js";
+// 3B BİNA AYAK İZİ PLANI: ölçülen kutulardan duvar/köşe/kılavuz. Geometri
+// `buildingCorners`ta; burada yalnız sahneye kurulur ve temizlenir.
+import { planBuildingOutline, structureFootprintRects } from "./buildingCorners.js";
+import {
+  LIVE_BUILDING_OUTLINE_NAME,
+  LIVE_STEP_GRID_OUTLINE_NAME,
+  buildBuildingOutlineGroup,
+  buildingOutlineSceneText,
+  outlineSceneSpots,
+} from "./liveBuildingOutline.js";
+// ADIM IZGARASI YOLU PLANI: ikinci çıktı (aynı kaydın tarama sırası ölçümü).
+import { STEP_GRID_PLAN_LABEL } from "./liveStepGridPlan.js";
 import { depthCueFor, depthRangeOf } from "./liveDepthCue.js";
 import { sortByFootprintDesc } from "../hybrid/objectSizeOrder.js";
 
@@ -58,6 +74,12 @@ export { VIRTUAL_PROBE_NAME, RADAR_DISK_NAME, PROBE_VIEW_MODES };
 
 /** Sahne grubunun adı (temizlik ve testler bunu arar). */
 export const LIVE_SCENE_NAME = "liveScene";
+/**
+ * ARAÇ ETİKETİ (2026-12-12): sanal prob + radar diskinin TESPİT olmadığını
+ * sahnede yazar. Operatör silindiri yapı sanıyordu.
+ */
+export const PROBE_ROLE_LABEL_NAME = "probeRoleLabel";
+export const PROBE_ROLE_LABEL_TEXT = "PROB · RADAR";
 /** Manyetik yüzeyin adı. */
 export const LIVE_SURFACE_NAME = "liveMagneticSurface";
 /** Radar kipinde görünen mavi düşük-alan (boşluk) katmanının adı. */
@@ -396,6 +418,13 @@ export function updateLiveScene(scene, {
     scene.add(group);
   }
 
+  // CİHAZ KONUMU TEK KAYNAK: sarı top, sanal prob ve radar diski AYNI ölçüm
+  // noktasına oturur (`lastCell` → `cellToScenePoint`, yüzeyle aynı çevrim).
+  const markY3D = Number(markY) || 0;
+  const markPoint = Number.isFinite(Number(lastCell?.x)) && Number.isFinite(Number(lastCell?.y))
+    ? cellToScenePoint({ x: Number(lastCell.x), y: Number(lastCell.y) }, resolved)
+    : null;
+
   // 1. Sanal 3B Prob ve Zemin Radar Diski yönetimi (Prob & Radar Modu)
   let probe = group.getObjectByName(VIRTUAL_PROBE_NAME);
   let radar = group.getObjectByName(RADAR_DISK_NAME);
@@ -407,14 +436,48 @@ export function updateLiveScene(scene, {
     }
     probe.visible = true;
 
+    // Yarıçap TEK kuraldan (`liveRadarFocus.radarDiskRadiusM`): hedef-kilit
+    // kadraj ölçümü de aynı sayıyı okur, ikinci bir tavan yazılmaz.
+    const radiusM = radarDiskRadiusM(resolved);
+    // ÇERÇEVE DEĞİŞTİYSE DİSK DE DEĞİŞİR: kilit kurulunca/bırakılınca alan
+    // büyür/küçülür; disk eski yarıçapta kalırsa radar başka alanı gösterir.
+    if (radar && Number(radar.userData?.radiusM) !== radiusM) {
+      group.remove(radar);
+      disposeObject(radar);
+      radar = null;
+    }
     if (!radar) {
-      // Yarıçap TEK kuraldan (`liveRadarFocus.radarDiskRadiusM`): hedef-kilit
-      // kadraj ölçümü de aynı sayıyı okur, ikinci bir tavan yazılmaz.
-      const radiusM = radarDiskRadiusM(resolved);
       radar = createRadarDiskGroup({ radiusM });
       group.add(radar);
     }
     radar.visible = true;
+
+    // CİHAZ TEK TEMSİL (operatör: "2 ayrı cihaz gösterimi var — gerçek cihaz
+    // nerede?"): prob ve radar diski çerçeve kökenine (0,0) çivilenmişti; veri
+    // nereye gitse model aynı yerde — haritanın solunda — kalıyordu. Artık
+    // ikisi de ÖLÇÜLEN son noktaya oturur; ölçüm noktası yoksa köken korunur
+    // (uydurma konum yazılmaz).
+    const deviceAt = markPoint || { x: 0, z: 0 };
+    probe.position.set(deviceAt.x, markY3D + PROBE_HOLD_HEIGHT_M, deviceAt.z);
+    radar.position.set(deviceAt.x, markY3D + RADAR_DISK_LIFT_M, deviceAt.z);
+    // TESPİT ↔ ARAÇ AYRIMI (2026-12-12): operatör sahne silindirini tespit
+    // sandı. Prob/radar ARAÇTIR: ikisi de `role:"probe"` taşır ve tek bir
+    // "PROB · RADAR" etiketi görünür (tespit gövdesi etiketi tür/biçim yazar).
+    probe.userData = { ...(probe.userData || {}), role: "probe", instrument: true };
+    radar.userData = { ...(radar.userData || {}), role: "radar", instrument: true };
+    if (!probe.getObjectByName(PROBE_ROLE_LABEL_NAME)) {
+      // Tuval yoksa (başsız koşum) etiket atlanır — prob yine çizilir.
+      try {
+        const label = makeTextSprite(PROBE_ROLE_LABEL_TEXT, { color: "#7ec8e8", heightM: 0.45 });
+        if (label) {
+          label.name = PROBE_ROLE_LABEL_NAME;
+          label.position.set(0, 1.05, 0);
+          probe.add(label);
+        }
+      } catch {
+        // etiket üretilemedi: sahne ve ölçümler etkilenmez
+      }
+    }
 
     if (probeOrientation) {
       updateVirtualProbe(probe, probeOrientation);
@@ -608,10 +671,6 @@ export function updateLiveScene(scene, {
   }
   group.userData.vectorGapBoxes = gapBoxes;
   const mark = group.getObjectByName(LIVE_LAST_MARK_NAME);
-  const markY3D = Number(markY) || 0;
-  const markPoint = Number.isFinite(Number(lastCell?.x)) && Number.isFinite(Number(lastCell?.y))
-    ? cellToScenePoint({ x: Number(lastCell.x), y: Number(lastCell.y) }, resolved)
-    : null;
   if (mark) {
     // Radar kipinde de görünür: son ölçüm noktası operatörün KONUMUDUR;
     // gizlenince "bana göre nerede" sorusunun ekranda cevabı kalmıyordu.
@@ -854,6 +913,128 @@ export function syncStructureLabels(group, selectedBodies = []) {
   return { shown, denied };
 }
 
+/** Sensör ucu → hedef ışınının rengi (prob/radar paletiyle aynı amber). */
+const SENSOR_RAY_COLOR = 0xffd23f;
+
+/**
+ * Sanal probun SENSÖR UCU (sahne metre) — ışının başlangıcı.
+ *
+ * Uç, probun LED gövdesidir (`probeRadarView.createVirtualProbeGroup` →
+ * "probeLed" sensör ucu). Prob sahnede yoksa (ızgara kipi) `null` döner —
+ * uydurma uç yazılmaz. Konum İKİNCİ kez hesaplanmaz: sahne matrisi okunur.
+ *
+ * @param {THREE.Scene} scene
+ * @returns {{x:number, y:number, z:number}|null}
+ */
+export function liveSensorTipM(scene) {
+  const host = liveSceneGroup(scene);
+  const probe = host?.getObjectByName?.(VIRTUAL_PROBE_NAME) || null;
+  const led = probe?.getObjectByName?.("probeLed") || null;
+  if (!led) return null;
+  probe.updateWorldMatrix?.(true, false);
+  const point = new THREE.Vector3();
+  led.getWorldPosition(point);
+  return { x: point.x, y: point.y, z: point.z };
+}
+
+/**
+ * Seçili tespitin SAHNEDEKİ gövde konumu — ışının hedefi.
+ *
+ * Gövde konumu `showLiveStructures`ın kurduğu mesh'tir (konum orada TEK
+ * yerde yazılır); burada ikinci bir yerleştirme kuralı YOK. Birleşik gövde
+ * seçili üyeyi taşıyorsa (üye indeksi `body.members`te) o gövde okunur.
+ *
+ * @param {THREE.Scene} scene
+ * @param {Object} detection — `liveAnalysis`in ürettiği tespit
+ * @param {{index?:number|null}} [options] — tespitin `detections` indeksi
+ * @returns {THREE.Vector3|null} gövde sahnede yoksa `null`
+ */
+export function liveStructureBodyPosition(scene, detection, { index = null } = {}) {
+  const group = liveStructuresGroup(scene);
+  if (!group || !detection) return null;
+  const body = group.children.find((child) => (
+    child?.userData?.structure === detection
+    || (Number.isInteger(index) && Array.isArray(child?.userData?.body?.members)
+      && child.userData.body.members.includes(index))
+  )) || null;
+  return body ? body.position.clone() : null;
+}
+
+/**
+ * Sensör ucu → seçili hedef IŞINI (kesikli çizgi + metre etiketi).
+ *
+ * Uzaklık TEK yerden (`sensorRay.sensorRayModel`) gelir; etiket metni de
+ * oradandır — sahne ikinci bir mesafe/biçim kuralı yazmaz. Uçlardan biri
+ * ölçülmediyse ışın ÇİZİLMEZ (`ok:false` + sebep döner, hayalet çizgi yok).
+ *
+ * @param {THREE.Scene} scene
+ * @param {{probe?:object|null, target?:object|null}} [input]
+ * @returns {{ok:boolean, lengthM:number|null, text:string, reason:string|null}}
+ */
+export function showSensorRay(scene, { probe = null, target = null } = {}) {
+  const host = liveSceneGroup(scene);
+  if (!host) {
+    return { ok: false, from: null, to: null, lengthM: null, word: null, text: "", reason: "canlı sahne yok" };
+  }
+  clearSensorRay(scene);
+  const model = sensorRayModel({ probe, target });
+  if (model.ok !== true) return model;
+  const group = new THREE.Group();
+  group.name = SENSOR_RAY_NAME;
+  // Metin de grupta taşınır: saha teşhisi (`liveSensorRay`) etiketi tuvalden
+  // okumak zorunda kalmasın (başsız/ölçüm yolu aynı metni görür).
+  group.userData = { votexLayer: "hybrid", sensorRay: true, lengthM: model.lengthM, text: model.text };
+  const from = new THREE.Vector3(model.from.x, model.from.y, model.from.z);
+  const to = new THREE.Vector3(model.to.x, model.to.y, model.to.z);
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([from, to]),
+    new THREE.LineDashedMaterial({
+      color: SENSOR_RAY_COLOR,
+      dashSize: 0.12,
+      gapSize: 0.08,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    }),
+  );
+  line.name = `${SENSOR_RAY_NAME}-line`;
+  line.computeLineDistances();
+  group.add(line);
+  const tip = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 12, 10),
+    new THREE.MeshBasicMaterial({ color: SENSOR_RAY_COLOR }),
+  );
+  tip.name = `${SENSOR_RAY_NAME}-tip`;
+  tip.position.copy(to);
+  group.add(tip);
+  try {
+    const label = makeTextSprite(model.text, { color: "#ffd23f", heightM: 0.26 });
+    if (label) {
+      label.name = `${SENSOR_RAY_NAME}-label`;
+      label.position.set(
+        (from.x + to.x) / 2,
+        (from.y + to.y) / 2 + 0.16,
+        (from.z + to.z) / 2,
+      );
+      group.add(label);
+    }
+  } catch {
+    // Tuval yoksa (başsız) ışın yine çizilir; metin `lengthM`de taşınır.
+  }
+  host.add(group);
+  return model;
+}
+
+/** Sensör ucu ışınını kaldır (seçim bırakıldı / yeni tur / sahne temizliği). */
+export function clearSensorRay(scene) {
+  const host = liveSceneGroup(scene);
+  const group = host?.getObjectByName?.(SENSOR_RAY_NAME) || null;
+  if (!host || !group) return false;
+  host.remove(group);
+  disposeObject(group);
+  return true;
+}
+
 /** Analiz gövdeleri grubu (yoksa null). */
 export function liveStructuresGroup(scene) {
   const host = liveSceneGroup(scene);
@@ -885,6 +1066,119 @@ export function liveStructuresGroup(scene) {
 /** Giriş adayı işaret rengi (amber) — yalnız ÖLÇÜLMÜŞ girişte çizilir. */
 const ENTRANCE_MARKER_COLOR = 0xffd166;
 
+/** 3B plan grubu (yoksa null). */
+export function liveBuildingOutlineGroup(scene) {
+  return liveSceneGroup(scene)?.getObjectByName?.(LIVE_BUILDING_OUTLINE_NAME) || null;
+}
+
+/**
+ * 3B BİNA AYAK İZİ PLANINI ÇİZ — ölçülen tespitlerden duvar + köşe + kılavuz.
+ *
+ * Çizim 2B haritanın planıyla AYNI geometriden gelir (`buildingCorners`), ama
+ * 3B ekranda görünür: operatörün baktığı yer orası. Saha metre → sahne metre
+ * çevrimi `liveBuildingOutline.outlineSceneSpots`ta tek yerde yazılır.
+ *
+ * Çizilemeyen durumlar SEBEBİYLE döner: sahne yok · çerçeve yok · ölçülen
+ * ayak izi yok · halka kapanmadı. Boş sahaya duvar uydurulmaz.
+ *
+ * @param {THREE.Scene} scene
+ * @param {Array} detections — `scanX/scanY/widthM/lengthM/type` taşıyan tespitler
+ * @param {{frame?:object|null, origin?:{x:number,y:number}|null,
+ *   gridRes?:number|null}} [options]
+ * @returns {{group:THREE.Group|null, ok:boolean, text:string, reason:string|null}}
+ */
+export function showBuildingOutline(scene, detections = [], {
+  frame = null,
+  origin = null,
+  gridRes = null,
+  // YAPI KAYNAĞI: montaj bileşenleri + birleşik gövdeler (2B haritayla AYNI).
+  bodies = [],
+  assembly = null,
+} = {}) {
+  const host = liveSceneGroup(scene);
+  if (!host) return { group: null, ok: false, text: "", reason: "canlı sahne yok" };
+  clearBuildingOutline(scene);
+  const frameLike = frame ?? host.userData?.liveFrame ?? null;
+  const widthM = Number(frameLike?.widthM);
+  const lengthM = Number(frameLike?.lengthM);
+  if (!(widthM > 0) || !(lengthM > 0)) {
+    return { group: null, ok: false, text: "", reason: "çizilen çerçeve yok" };
+  }
+  const res = Number(gridRes);
+  // Hücre adımı 2B haritanın KENDİ formülünden (`planMapModel`) — ikinci kural yok.
+  const cellM = res > 0 ? (widthM + lengthM) / 2 / res : null;
+  const structure = structureFootprintRects({ bodies, assembly, frame: frameLike, origin });
+  const outline = planBuildingOutline(detections, {
+    cellM,
+    rects: structure.rects,
+    source: structure.source,
+  });
+  const text = buildingOutlineSceneText(outline);
+  const spots = outlineSceneSpots(outline, { frame: frameLike, origin });
+  const group = buildBuildingOutlineGroup(spots, { text });
+  if (!group) {
+    return { group: null, ok: false, text, reason: outline.note || "sahada çizim yeri yok" };
+  }
+  host.add(group);
+  return { group, ok: true, text, reason: null };
+}
+
+/** 3B plan grubunu kaldır (yeni analiz / sahne temizliği). */
+export function clearBuildingOutline(scene) {
+  const host = liveSceneGroup(scene);
+  const group = host?.getObjectByName?.(LIVE_BUILDING_OUTLINE_NAME) || null;
+  if (!host || !group) return false;
+  host.remove(group);
+  disposeObject(group);
+  return true;
+}
+
+/** İkinci plan (adım ızgarası yolu) grubu — yoksa null. */
+export function liveStepGridOutlineGroup(scene) {
+  return liveSceneGroup(scene)?.getObjectByName?.(LIVE_STEP_GRID_OUTLINE_NAME) || null;
+}
+
+/**
+ * İKİNCİ PLANI 3B SAHNEYE ÇİZ — adım ızgarası yolunun ürettiği ayak izi.
+ *
+ * Neden ayrı çizim: aynı kaydın iki nokta kümesi iki farklı plan veriyor
+ * (konum yolu küçük halka, adım ızgarası koridor). İkisi BİRLİKTE görününce
+ * fark, ekranda ölçülebilir hâle gelir. Geometri `liveStepGridPlan`tan gelir;
+ * burada yalnız sahne çevrimi ve turuncu biçim vardır (ikinci kural yok).
+ *
+ * @param {THREE.Scene} scene
+ * @param {{ok?:boolean, outline?:object|null, frame?:object|null,
+ *   origin?:{x:number,y:number}|null, text?:string, note?:string}} plan
+ * @returns {{group:THREE.Group|null, ok:boolean, reason:string|null}}
+ */
+export function showStepGridOutline(scene, plan = null) {
+  const host = liveSceneGroup(scene);
+  if (!host) return { group: null, ok: false, reason: "canlı sahne yok" };
+  clearStepGridOutline(scene);
+  if (!plan || plan.ok !== true || !plan.outline?.ok) {
+    return { group: null, ok: false, reason: plan?.note || "adım ızgarası planı yok" };
+  }
+  const spots = outlineSceneSpots(plan.outline, { frame: plan.frame, origin: plan.origin });
+  const group = buildBuildingOutlineGroup(spots, {
+    text: plan.text || "",
+    variant: "stepgrid",
+    title: STEP_GRID_PLAN_LABEL,
+  });
+  if (!group) return { group: null, ok: false, reason: "sahada çizim yeri yok" };
+  host.add(group);
+  return { group, ok: true, reason: null };
+}
+
+/** İkinci planı kaldır (oynatma durunca / yeni kayıt yüklenince). */
+export function clearStepGridOutline(scene) {
+  const host = liveSceneGroup(scene);
+  const group = host?.getObjectByName?.(LIVE_STEP_GRID_OUTLINE_NAME) || null;
+  if (!host || !group) return false;
+  host.remove(group);
+  disposeObject(group);
+  return true;
+}
+
 /**
  * Defterde KORUNAN tespitin sahne dili (bu turda yeniden bulunmadı).
  *
@@ -892,7 +1186,12 @@ const ENTRANCE_MARKER_COLOR = 0xffd166;
  * "bu gövde önceki turdan" sahada bir bakışta okunur. Yeni bir renk/sınıf
  * kuralı yazma; sınıf hâlâ `detectionBodyColor`dan gelir.
  */
-export const STALE_BODY_STYLE = { opacity: 0.45, emissive: 0.4 };
+/**
+ * Solma tabanı 0,45 → 0,62 (0.4.790): operatör "çizilen yapı çok hızlı
+ * kayboluyor" dedi. Ölçü DEĞİŞMEDİ; yalnız korunan gövde son karede daha
+ * okunur kalır (kilitlenirken hedef gözden kaçmaz).
+ */
+export const STALE_BODY_STYLE = { opacity: 0.62, emissive: 0.4 };
 
 /**
  * KORUNAN tespitin kare kare solma çarpanı (1 → `STALE_BODY_STYLE.opacity`).
@@ -1108,7 +1407,33 @@ export function showLiveStructures(scene, detections = [], {
   // Ölçü DEĞİŞMEZ; yalnız gövdelerin kurulma sırası ve `renderOrder`ı bu
   // sırayla yazılır (büyük önce çizilir, küçük üstte kalır).
   sizeOrder = false,
+  // MONTAJ (`liveAssembly.assembleStructures`): verilirse KAPALI bileşenler
+  // ölçülen parçalardan gövde olur; içlerindeki ham tespit gövdesi ÇİZİLMEZ
+  // (çift çizim yok). Verilmezse davranış AYNEN eskisi gibidir.
+  assembly = null,
+  // Izgara çözünürlüğü: ayak izi planının hücre adımı 2B haritayla AYNI
+  // formülden türer (`(genişlik + boy) / 2 / gridRes`). Verilmezse çizim
+  // modülü kutuların en küçük kenarından türetir ve kaynağı yazar.
+  gridRes = null,
 } = {}) {
+  const assemblySpecs = Array.isArray(assembly?.specs) ? assembly.specs : [];
+  // SAHNEDE ÇİZİLEN montaj gövdeleri: oda (kapalı prizma) + koridor (D-süpürme).
+  // Tek duvar paneli tarifi hazırdır (builder testi kilitler) ama canlı yolda
+  // ayrıca çizilmez: duvar şeridi zaten tespit gövdesiyle ölçülen ayak izinde
+  // duruyor — çift çizim yapmıyoruz.
+  const drawnSpecs = assemblySpecs.filter((spec) => spec?.footprint
+    && (spec.componentKind === "room" || spec.componentKind === "corridor"));
+  const closedSpecs = drawnSpecs.filter((spec) => spec.closed === true);
+  const insideClosed = (det) => {
+    const x = Number(det?.x);
+    const z = Number(det?.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    return closedSpecs.some((spec) => {
+      const fp = spec.footprint;
+      return x >= fp.x - fp.widthM / 2 && x <= fp.x + fp.widthM / 2
+        && z >= fp.z - fp.lengthM / 2 && z <= fp.z + fp.lengthM / 2;
+    });
+  };
   const host = liveSceneGroup(scene);
   if (!host) return { group: null, bodies: 0, labels: 0 };
   clearLiveStructures(scene);
@@ -1131,6 +1456,9 @@ export function showLiveStructures(scene, detections = [], {
   group.userData.votexLayer = "hybrid";
   group.userData.depthRange = depthRange;
   ordered.forEach((det, index) => {
+    // KAPALI BİLEŞENİN İÇİ: gövde montajdan çıkar, ham tespit kutu olarak
+    // ikinci kez çizilmez (aynı hacim iki kez görünmez).
+    if (insideClosed(det)) return;
     // Renk TEK kuraldan: ölçülen kutupluluk varsa o (negatif MAVİ / pozitif
     // KIRMIZI), yoksa tür rengi (`detectionBodyColor`).
     const color = detectionBodyColor(det);
@@ -1161,6 +1489,10 @@ export function showLiveStructures(scene, detections = [], {
       metalClass: det.metalClass ?? null,
       metalSpread: det.metalSpread ?? null,
       independent: det.independent === true,
+      // DİKEY GÖVDE: boy ÖLÇÜLEN model derinliğinden (kuyu + dikey metal).
+      depthM: (det.type === "shaft" || det.shape === "column") && det.depthKnown === true
+        ? det.depth
+        : null,
       x0: det.x0,
       z0: det.z0,
       x1: det.x1,
@@ -1168,11 +1500,27 @@ export function showLiveStructures(scene, detections = [], {
     });
     mesh.name = `${LIVE_STRUCTURES_NAME}-${index + 1}`;
     const at = toScene(det.x, det.z);
-    mesh.position.set(at.x, Number(det.y) || 0, at.z);
+    // DİKEY GÖVDE YÜZEYDEN BAŞLAR: kuyu ve dikey metal çubuk aşağı iner; diğer
+    // gövdeler gibi derinlik kotasına oturtulursa ağız yeraltında kalır.
+    // Derinlik kotası `det.y`dir; dikey gövde için ağız y=0 (ölçülen yüzey).
+    //
+    // YATAY GÖVDE YÜZEYE YAPIŞMAZ (2026-12-12): gövdeler ORTADAN yerleştirilir,
+    // yani yarı boyu yüzeyin ÜSTÜNE taşıyordu (derinlik 1,1 m + 1,5 m gövde =
+    // 0,4 m'si havada). Artık gövdenin ÜSTÜ ölçülen derinlikte durur: kota
+    // `-(derinlik) − boy/2`. Bina gövdesi kendi yerelinde yüzeyden aşağı
+    // uzandığı için yalnız `-derinlik`. Ölçülen derinlik yoksa `det.y` korunur.
+    const heightM = Math.max(0, Number(mesh.userData?.heightM) || 0);
+    const verticalBody = det.type === "shaft" || det.shape === "column";
+    const depthKnown = det.depthKnown === true && Number.isFinite(Number(det.depth));
+    const measuredY = depthKnown ? -Math.abs(Number(det.depth)) : (Number(det.y) || 0);
+    const bodyY = verticalBody
+      ? 0
+      : (det.shape === "building" ? measuredY : measuredY - heightM / 2);
+    mesh.position.set(at.x, bodyY, at.z);
     // Sıra çizim sırasıdır: büyük gövde düşük `renderOrder`, küçük gövde üstte.
     if (sizeOrder === true) mesh.renderOrder = index;
     // Satır ↔ gövde bağı kaynak tespitle kurulur (kopya nesne değil).
-    mesh.userData = { structure: det, live: true, highlighted: false, stale, depthCue: cue };
+    mesh.userData = { structure: det, live: true, highlighted: false, stale, depthCue: cue, heightM };
     recordBaseStyle(mesh);
     group.add(mesh);
   });
@@ -1282,6 +1630,33 @@ export function showLiveStructures(scene, detections = [], {
       group.add(marker);
     }
   });
+  // MONTAJ GÖVDELERİ: oda kapalı prizma, koridor D-süpürme, tek duvar panel.
+  // Tarifler `structureGrammar`ten; burada geometri kararı YOK.
+  drawnSpecs.forEach((spec, index) => {
+    const color = spec.componentKind === "room"
+      ? STRUCTURE_COLORS.chamber
+      : spec.componentKind === "corridor" ? STRUCTURE_COLORS.tunnel : STRUCTURE_COLORS.trace;
+    const material = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: BODY_EMISSIVE * 0.8,
+      transparent: true,
+      opacity: BODY_OPACITY * 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const body = makeAssembledBody(spec, material);
+    if (!body) return;
+    body.name = `${LIVE_STRUCTURES_NAME}-assembly-${index + 1}`;
+    body.userData = { ...body.userData, assembly: spec, assembled: true, live: true, highlighted: false };
+    group.add(body);
+  });
+  group.userData.assembly = {
+    closed: closedSpecs.length,
+    components: drawnSpecs.length,
+    specs: assemblySpecs,
+    note: assembly?.note ?? "",
+  };
   // Etiket ölçeği grupta saklanır: seçim değişince etiket AYNI çerçeveyle kurulur.
   group.userData.labelFrame = labelFrame;
   host.add(group);
@@ -1310,7 +1685,23 @@ export function showLiveStructures(scene, detections = [], {
   host.add(leaders);
   // HAYALET ÖNERİ: gövdelerin sayısına/sayacına GİRMEZ; ayrı grupta kesikli çizilir.
   showBuildUpProposals(scene, buildUp);
-  return { group, bodies: group.children.length, labels: group.userData.labelsShown || 0 };
+  // CAD PLANI: ölçülen ayak izlerinden duvarlar, köşeler, kılavuzlar, ölçüler.
+  // Gövde sayacına GİRMEZ (ayrı grup); temizlikte gövdeyle birlikte kalkar.
+  const outline = showBuildingOutline(scene, list, {
+    frame: labelFrame,
+    origin,
+    gridRes,
+    bodies,
+    assembly,
+  });
+  group.userData.buildingOutline = outline.ok === true;
+  group.userData.buildingOutlineText = outline.text || "";
+  return {
+    group,
+    bodies: group.children.length,
+    labels: group.userData.labelsShown || 0,
+    assembly: group.userData.assembly,
+  };
 }
 
 /**
@@ -1633,7 +2024,7 @@ export function clearLiveStructures(scene) {
   if (!host) return false;
   // Gövdeler VE onlara ait yüzey bağ çizgileri/işaretleri birlikte kalkar.
   let removed = clearBuildUpProposals(scene);
-  for (const name of [LIVE_STRUCTURES_NAME, LIVE_LEADERS_NAME]) {
+  for (const name of [LIVE_STRUCTURES_NAME, LIVE_LEADERS_NAME, SENSOR_RAY_NAME, LIVE_BUILDING_OUTLINE_NAME]) {
     const group = host.getObjectByName?.(name);
     if (!group) continue;
     host.remove(group);

@@ -11,8 +11,17 @@
  * "hız ölçülüyor" denir. Bağlı değilken sessizlik iddiası yazılmaz.
  */
 
-/** Bu süre boyunca veri gelmezse "cihaz sessiz" uyarısı (ms). */
-export const LINK_SILENT_MS = 4000;
+/**
+ * Bu süre boyunca veri gelmezse "cihaz sessiz" uyarısı (ms).
+ *
+ * ÖLÇÜMDEN seçildi (0.4.762): `scripts/arrivalGapProbe.mjs` gerçek arşivde 91 alım
+ * dosyasında **483 606** boşluk ölçtü — p50 60 ms · p99,9 241 ms · en kötü
+ * **1 399** ms, ≥2 s boşluk **0**. Kapı = en kötünün 1,5 katı, 500 ms katına
+ * yukarı yuvarlanır = 2 500 ms (en kötü gerçek boşluğun 1,79 katı, 4 sn'den
+ * 1,5 sn erken uyarır). Rapor: `reports/kayit-analizi/alim-boslugu.md`.
+ * Ölçüm daraltma vermiyorsa bu sayıya dokunma; eşiği UYDURMA.
+ */
+export const LINK_SILENT_MS = 2500;
 
 /** Hızın ölçülebilmesi için gereken en az zaman aralığı (ms). */
 export const LINK_RATE_MIN_SPAN_MS = 1000;
@@ -116,8 +125,13 @@ export function linkHealthStatus({
   lastDataAt = null,
   connectedAt = null,
   meter = null,
+  // OTURUMDAN TÜRETİLEN KAPI (0.4.765): çağıran `cadence.sessionSilenceGateMs`
+  // verir; verilmezse kanıtlı taban `LINK_SILENT_MS` geçerlidir. Kapı burada
+  // ARİTMETİK YAPMAZ — ikinci eşik kuralı yazılmaz.
+  gateMs = LINK_SILENT_MS,
 } = {}) {
   const at = finiteOrNull(now) ?? 0;
+  const gate = finiteOrNull(gateMs) > 0 ? finiteOrNull(gateMs) : LINK_SILENT_MS;
   const rateSample = meter && typeof meter.snapshot === 'function' ? meter.snapshot() : null;
   const rate = rateSample && Number.isFinite(rateSample.rate) ? rateSample.rate : null;
   const rateText = formatRate(rate);
@@ -128,6 +142,7 @@ export function linkHealthStatus({
       text: 'Bağlı değil',
       clause: '',
       silentMs: 0,
+      gateMs: gate,
       rate: null,
       sinceDataMs: null,
     };
@@ -142,19 +157,21 @@ export function linkHealthStatus({
       text: `Bağlı · ${clause}`,
       clause,
       silentMs: 0,
+      gateMs: gate,
       rate: null,
       sinceDataMs: waitMs,
     };
   }
 
   const silentMs = Math.max(0, at - last);
-  if (silentMs >= LINK_SILENT_MS) {
+  if (silentMs >= gate) {
     const clause = `⚠ ${formatSeconds(silentMs)} veri yok — cihaz sessiz`;
     return {
       level: LINK_HEALTH_LEVELS.SILENT,
       text: `Bağlı ama ${clause.replace('⚠ ', '')}`,
       clause,
       silentMs,
+      gateMs: gate,
       rate,
       sinceDataMs: silentMs,
     };
@@ -169,6 +186,7 @@ export function linkHealthStatus({
     text: `Bağlı · ${clause}`,
     clause,
     silentMs,
+    gateMs: gate,
     rate,
     sinceDataMs: silentMs,
   };

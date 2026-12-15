@@ -99,16 +99,40 @@ def _channels(state: dict[str, Any]) -> str:
 
 
 def _acquisition(state: dict[str, Any]) -> str:
+    """Oynatma künyesi — TEK modül (recording/sessionPlayback) alanlarından.
+
+    DTA kendi FPS/çözünürlük hesabını YAPMAZ: panel ne yazdıysa onu okur.
+    Ölçülemeyen değer (None) satıra girmez — "0" ya da "—" uydurulmaz.
+    """
     acquisition = state.get("acquisition") or {}
     speed = _num(acquisition.get("replaySpeed"))
-    return "\n".join(
-        [
-            f"Oturum kaydı: {_text(acquisition.get('record'))}",
-            f"Kare kaydı: {_text(acquisition.get('frame'))}",
-            f"Oynatma: {_text(acquisition.get('replay'))}"
-            + (f" · hız {_tr(speed, 1)}×" if speed is not None else ""),
-        ]
-    )
+    record_fps = _num(acquisition.get("recordFps"))
+    playback_fps = _num(acquisition.get("playbackFps"))
+    frame_index = _num(acquisition.get("frameIndex"))
+    frame_count = _num(acquisition.get("frameCount"))
+    # Boş alan "—" diye yazılmaz: satır HİÇ doğmaz (uydurma künye yok).
+    name = _text(acquisition.get("name"), "")
+    resolution = _text(acquisition.get("resolution"), "")
+    lines = [
+        f"Oturum kaydı: {_text(acquisition.get('record'))}",
+        f"Kare kaydı: {_text(acquisition.get('frame'))}",
+        f"Oynatma: {_text(acquisition.get('replay'))}"
+        + (f" · hız {_tr(speed, 1)}×" if speed is not None else ""),
+    ]
+    if name:
+        lines.append(f"Kayıt künyesi: {name}")
+    fps_parts = []
+    if record_fps is not None:
+        fps_parts.append(f"kayıt {_tr(record_fps, 1)} kare/sn (ölçülen)")
+    if playback_fps is not None:
+        fps_parts.append(f"oynatma {_tr(playback_fps, 1)} kare/sn (gösterim)")
+    if fps_parts:
+        lines.append("Kare hızı: " + " · ".join(fps_parts))
+    if frame_count and frame_count > 0:
+        lines.append(f"Kare: {int(frame_index or 0)}/{int(frame_count)}")
+    if resolution:
+        lines.append(f"Çözünürlük: {resolution}")
+    return "\n".join(lines)
 
 
 def _analysis(state: dict[str, Any]) -> str:

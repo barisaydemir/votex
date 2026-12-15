@@ -10,6 +10,7 @@ import {
   flushFrames,
   installDomStubs,
   makeHybridStage,
+  preloadUnifiedPanel,
   restoreDomStubs,
 } from "./helpers/headlessScene.js";
 
@@ -100,6 +101,9 @@ function buildPeakScene(options = {}) {
   return { stage, mesh, peaks, camera, renderer: { domElement: canvas } };
 }
 
+// Panel ön yüklemesi — gerekçe/ölçüm: helpers/headlessScene.js → preloadUnifiedPanel.
+const panelModule = await preloadUnifiedPanel();
+
 beforeEach(async () => {
   installDomStubs();
   card = makeCardSink();
@@ -110,7 +114,7 @@ beforeEach(async () => {
     if (id === "unified-panel") return panelSink;
     return baseGetElementById(id);
   };
-  panel = panel || (await import("../unifiedPanel.js"));
+  panel = panel || panelModule;
 });
 
 afterEach(() => {

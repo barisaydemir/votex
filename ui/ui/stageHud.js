@@ -75,6 +75,8 @@ let _nowFitKey = "";
 let _footTargetsText = "";
 let _footPreciousText = "";
 let _footPreciousWhy = "";
+/** Kilit rozetinin son modeli — lider çizgi her karede bu modelden çizilir. */
+let _lockModel = null;
 
 function cardinalFromDeg(deg) {
   const d = ((deg % 360) + 360) % 360;
@@ -129,6 +131,14 @@ function ensureHudDom() {
         <span class="stage-compass-card" id="stage-compass-card">K</span>
       </div>
     </div>
+    <svg class="stage-lock-leader" id="stage-lock-leader" aria-hidden="true" hidden>
+      <line id="stage-lock-leader-line" />
+      <circle id="stage-lock-leader-dot" r="5" />
+    </svg>
+    <div class="stage-target-lock" id="stage-target-lock" hidden>
+      <span class="stage-target-lock-arrow" id="stage-target-lock-arrow" hidden></span>
+      <span class="stage-target-lock-text" id="stage-target-lock-text"></span>
+    </div>
     <div class="stage-depth-rail" id="stage-depth-rail">
       <div class="stage-depth-gradient"></div>
       <div class="stage-depth-ticks" id="stage-depth-ticks"></div>
@@ -146,15 +156,15 @@ function ensureHudDom() {
     </div>
     <div class="stage-foot" id="stage-foot">
       <span class="stage-foot-cell">
-        <b class="stage-foot-label">Derinlik</b>
+        <b class="stage-foot-label">Radar derinliği</b>
         <span class="stage-foot-value" id="stage-depth-readout">—</span>
       </span>
       <span class="stage-foot-cell">
-        <b class="stage-foot-label">Mesafe</b>
+        <b class="stage-foot-label">Kamera mesafesi</b>
         <span class="stage-foot-value" id="stage-foot-distance">—</span>
       </span>
       <span class="stage-foot-cell">
-        <b class="stage-foot-label">Görünüm</b>
+        <b class="stage-foot-label">Kamera açısı</b>
         <span class="stage-foot-value" id="stage-foot-view">—</span>
       </span>
       <span class="stage-foot-cell wide">
@@ -162,7 +172,7 @@ function ensureHudDom() {
         <span class="stage-foot-value" id="stage-foot-targets">—</span>
       </span>
       <span class="stage-foot-cell">
-        <b class="stage-foot-label">Değerli</b>
+        <b class="stage-foot-label">Değerli olasılığı</b>
         <span class="stage-foot-value" id="stage-foot-precious">—</span>
       </span>
     </div>
@@ -320,7 +330,9 @@ export function syncStageHudFromSurface(surface) {
   const range = depthRangeOf(surface);
   rebuildDepthScale(range, depthScaleCalibrated(surface));
   setStageHudVisible(!!surface);
-  updateStageHud(true);
+  // ALANLARI ZORLA YAZMA: sahnedeki çizim `updateStageHud()`u zaten her karede
+  // çağırır; zorla yazmak başka yüzeyden kalan künye metnini (alt künye
+  // tür sayımı) tazelik sanıp ezmesin.
 }
 
 export function updateStageHud(force = false) {
@@ -388,6 +400,9 @@ export function updateStageHud(force = false) {
     rebuildDepthScale(range, calibrated);
     ticks.dataset.range = scaleKey;
   }
+  // KİLİT LİDER ÇİZGİSİ: rozet ile SAHNEDEKİ vurgulu gövde arasında her karede
+  // güncellenir (kamera dönerken de kopmaz).
+  updateLockLeader();
 }
 
 /**
@@ -594,4 +609,140 @@ function fitLabelsInCanvas(ticksEl, caption, now) {
 export function initStageHud() {
   ensureHudDom();
   setStageHudVisible(false);
+}
+
+/**
+ * SAĞ ÜST ROZETİ: obje kilidi + cihaza göre yön oku ve yazısı.
+ *
+ * Model PANELDEN gelir (`livePanel` → `targetGuidance.targetLockBadge`); HUD
+ * yön sözcüğünü/sebebi HESAPLAMAZ, yalnız basar. `deg` ölçülmüşse ok döner
+ * (`0` = önde, saat yönü = sağ); ölçülmemişse ok çizilmez (`hidden`) ve yazı
+ * sebebi söyler. Rozet görünürlüğü modelin `visible`idir; `null` model rozeti
+ * gizler ve eski yazıyı siler (bayat rozet yeni sahneye yapışmaz).
+ *
+ * @param {{visible:boolean, deg:number|null, locked?:boolean, text?:string}|null} model
+ * @returns {Object|null} yazılan model
+ */
+export function setStageTargetLock(model = null) {
+  ensureHudDom();
+  const host = $("stage-target-lock");
+  if (!host) return null;
+  const visible = model?.visible === true && typeof model.text === "string" && model.text !== "";
+  host.hidden = !visible;
+  const text = $("stage-target-lock-text");
+  if (text) text.textContent = visible ? model.text : "";
+  const arrow = $("stage-target-lock-arrow");
+  // `Number(null) === 0` TUZAĞI: okunmamış açı "0°" sayılıp ok yukarı dönmesin.
+  const rawDeg = visible ? model.deg : null;
+  const measured = rawDeg !== null && rawDeg !== undefined && rawDeg !== "";
+  const deg = measured && Number.isFinite(Number(rawDeg)) ? Number(rawDeg) : null;
+  if (arrow) {
+    arrow.hidden = deg === null;
+    if (deg !== null) arrow.style.transform = `rotate(${deg}deg)`;
+  }
+  // Kilit durumu CSS'e: kilitli rozet camgöbeği, kilitsiz yeşil kalır.
+  if (host.dataset) host.dataset.locked = visible && model.locked === true ? "1" : "";
+  _lockModel = visible ? model : null;
+  updateLockLeader(true);
+  return model;
+}
+
+/** Sahnedeki VURGULU (seçili/kilitli) gövdenin dünya konumu — yoksa `null`. */
+function highlightedBodyPosition() {
+  const scene = state.scene;
+  if (!scene || typeof scene.traverse !== "function") return null;
+  let found = null;
+  scene.traverse((obj) => {
+    if (found) return;
+    if (obj?.isMesh !== true || obj.visible === false) return;
+    if (obj.userData?.highlighted !== true || !obj.userData?.structure) return;
+    found = obj.getWorldPosition(new THREE.Vector3());
+  });
+  return found;
+}
+
+/**
+ * KİLİT ROZETİ ↔ KİLİTLİ HEDEF BAĞI (lider çizgi + nokta).
+ *
+ * "12,7 m"nin hangi işarete ait olduğu ancak rozet hedefe bağlıyken okunur.
+ * Hedef, sahnenin kendi vurgu bayrağından okunur (`userData.highlighted`) —
+ * ikinci bir seçim kuralı yazılmaz. Hedef görünmüyorsa/ekran dışıysa çizgi
+ * saklanır (uydurma bağ yok).
+ *
+ * @param {boolean} [force]
+ */
+export function updateLockLeader(force = false) {
+  const svg = $("stage-lock-leader");
+  if (!svg) return;
+  // SVGElement'te `hidden` IDL özelliği YOK: `svg.hidden = false` yalnız expando
+  // yazar, `hidden` özniteliğini kaldırmaz → CSS `[hidden]` çizgiyi hep gizler.
+  // Görünürlük öznitelik API'siyle yönetilir (gerçek tarayıcıda ölçülen hata).
+  // Kısmi DOM (birim testi ikamesi) öznitelik API'si sunmayabilir; orada eski
+  // `hidden` özelliğine düş — gerçek SVGElement'te öznitelik yolu kullanılır.
+  const attrApi = typeof svg.hasAttribute === "function" && typeof svg.removeAttribute === "function";
+  const isHidden = () => (attrApi ? svg.hasAttribute("hidden") : svg.hidden === true);
+  const hideLeader = () => {
+    if (isHidden()) return;
+    if (attrApi) svg.setAttribute("hidden", "");
+    else svg.hidden = true;
+  };
+  const showLeader = () => {
+    if (!isHidden()) return;
+    if (attrApi) svg.removeAttribute("hidden");
+    else svg.hidden = false;
+  };
+  const host = $("stage-target-lock");
+  const viewer = $("viewer");
+  const camera = state.camera;
+  const locked = _lockModel?.locked === true && host && !host.hidden;
+  if (!locked || !viewer || !camera) {
+    hideLeader();
+    return;
+  }
+  const world = highlightedBodyPosition();
+  if (!world) {
+    hideLeader();
+    return;
+  }
+  const ndc = world.clone().project(camera);
+  const w = Number(viewer.clientWidth) || 0;
+  const h = Number(viewer.clientHeight) || 0;
+  if (!(w > 0) || !(h > 0) || ndc.z < -1 || ndc.z > 1) {
+    hideLeader();
+    return;
+  }
+  const tx = (ndc.x * 0.5 + 0.5) * w;
+  const ty = (-ndc.y * 0.5 + 0.5) * h;
+  if (tx < 0 || tx > w || ty < 0 || ty > h) {
+    hideLeader();
+    return;
+  }
+  const badge = host.getBoundingClientRect?.();
+  const box = viewer.getBoundingClientRect?.();
+  if (!badge || !box) return;
+  const sx = badge.left - box.left;
+  const sy = badge.top - box.top + badge.height / 2;
+  // Rozetin üstüne binmiş kısa çizgi bilgi taşımaz — gizle.
+  if (Math.hypot(tx - sx, ty - sy) < 18) {
+    hideLeader();
+    return;
+  }
+  const line = $("stage-lock-leader-line");
+  const dot = $("stage-lock-leader-dot");
+  if (line) {
+    line.setAttribute("x1", String(Math.round(sx)));
+    line.setAttribute("y1", String(Math.round(sy)));
+    line.setAttribute("x2", String(Math.round(tx)));
+    line.setAttribute("y2", String(Math.round(ty)));
+  }
+  if (dot) {
+    dot.setAttribute("cx", String(Math.round(tx)));
+    dot.setAttribute("cy", String(Math.round(ty)));
+  }
+  const key = `${Math.round(sx)},${Math.round(sy)},${Math.round(tx)},${Math.round(ty)},${w}x${h}`;
+  if (force || svg.dataset.key !== key) {
+    svg.dataset.key = key;
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    showLeader();
+  }
 }

@@ -57,10 +57,14 @@ describe("CANLI SİNYAL — panel bağlantısı", () => {
   });
 
   it("akış çerçeveleri hatta verilir (aynı baytlar, ikinci ayrıştırıcı yok)", () => {
-    const body = fnBody(deviceSrc, '"bt-data"', 600);
+    // Çerçeve işleme TEK yolda: `feedDevicePayload` — Rust dinleyicisi de
+    // sınama kapısı da aynı çözücüyü çağırır (ikinci ayrıştırıcı yok).
+    const body = fnBody(deviceSrc, "function feedDevicePayload(payload)", 700);
     expect(body).toContain("magSignalFeed().accept(assembler().pushBase64(payload.b64))");
     // Çerçeveyi panel kendisi süzmez.
     expect(body).not.toContain("length === 12");
+    // `bt-data` dinleyicisi doğrudan bu yolu çağırır.
+    expect(fnBody(deviceSrc, '"bt-data"', 200)).toContain("feedDevicePayload(");
   });
 
   it("yeni oturum ve 'Akışı Sıfırla' aynı kapıdan sıfırlar", () => {

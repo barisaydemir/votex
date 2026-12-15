@@ -64,7 +64,11 @@ export function recordStatusText(status, nowMs = Date.now()) {
     const started = Number(s.startedMs) || 0;
     const duration = formatRecordDuration(started > 0 ? nowMs - started : 0);
     const errorBit = error ? ` · ⚠ ${error}` : '';
-    return `● kayıt · ${file} · ${bytes} · ${duration}${errorBit}`;
+    // PERİYOTLU KAYIT: ikinci ve sonraki bölütler sırayı yazar (tek bölütte
+    // satır DEĞİŞMEZ — "bölüt 1" gürültüsü yok).
+    const segment = Math.round(Number(s.segmentIndex) || 0);
+    const segmentBit = segment > 1 ? `bölüt ${segment} · ` : '';
+    return `● kayıt · ${segmentBit}${file} · ${bytes} · ${duration}${errorBit}`;
   }
   const stopped = Number(s.stoppedMs) || 0;
   const started = Number(s.startedMs) || 0;
@@ -180,17 +184,53 @@ export function recordFolderOpenText(result) {
  *
  * @param {{path?:string, fileName?:string, bytes?:number, modifiedMs?:number,
  *          complete?:boolean|null}|null} entry
+ * @param {string} [segmentLabel] — `bölüt 2/3` (yalnız çok bölütlü oturumda; `recordRecentEntries` üretir)
  */
-export function recordRecentLabel(entry) {
+export function recordRecentLabel(entry, segmentLabel = '') {
   const e = entry || {};
   const name = recordFileName(e.path) || String(e.fileName ?? '').trim();
   if (!name) return '';
   const parts = [];
   const stamp = formatRecordStamp(e.modifiedMs);
   if (stamp) parts.push(stamp);
+  const segment = String(segmentLabel ?? '').trim();
+  if (segment) parts.push(segment);
   parts.push(name, formatRecordBytes(e.bytes));
   if (e.complete === false) parts.push('⚠ yarım');
   return parts.join(' · ');
+}
+
+/**
+ * Bir oturumun bölüt sayısı — TEK kural (liste hem etiketi hem sırayı buradan okur).
+ *
+ * Kimliği bilinmeyen (künyesiz/eski) kayıtlar sayılmaz: bölüt etiketi ancak
+ * AYNI oturumun birden çok dosyası görünüyorsa yazılır.
+ *
+ * @param {Array<{sessionId?:string}>} rows
+ * @returns {Map<string, number>}
+ */
+export function recordSegmentCounts(rows) {
+  const counts = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const id = String(row?.sessionId ?? '').trim();
+    if (!id) continue;
+    counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * Satırın bölüt etiketi: `bölüt 2/3` — tek bölütlü/ künyesiz kayıtta BOŞ.
+ *
+ * @param {{sessionId?:string, segmentIndex?:number}} row
+ * @param {Map<string, number>} counts `recordSegmentCounts` çıktısı
+ */
+export function recordSegmentLabel(row, counts) {
+  const id = String(row?.sessionId ?? '').trim();
+  const index = Math.round(Number(row?.segmentIndex) || 0);
+  const total = id ? Number(counts?.get?.(id)) || 0 : 0;
+  if (!id || index < 1 || total < 2) return '';
+  return `bölüt ${index}/${total}`;
 }
 
 /**
@@ -203,19 +243,24 @@ export function recordRecentLabel(entry) {
  *
  * @param {{recent?:Array, bridge?:boolean, error?:string, exists?:boolean}|null} library
  * @returns {Array<{path:string, label:string, fileName:string, stamp:string,
- *   name:string, bytes:number, complete:boolean|null}>}
+ *   name:string, bytes:number, complete:boolean|null, sessionId:string,
+ *   segmentIndex:number, segmentLabel:string}>}
  *   `name`: operatörün kayıt adı — Rust `session_record::scan_library`
  *   kaydın yanındaki analiz notundan okur (`RecordingAnalysisNote.name`),
  *   ayrı bir depo YOK; ad yoksa boş dize (çağıran dosya adını basar).
+ *   `segmentLabel`: `bölüt 2/3` — yalnız aynı oturumun birden çok bölütü
+ *   listedeyse (tek bölütte ve künyesiz kayıtta gürültü yok).
  */
 export function recordRecentEntries(library) {
   const lib = library || {};
   if (lib.bridge === false) return [];
   const list = Array.isArray(lib.recent) ? lib.recent : [];
+  const counts = recordSegmentCounts(list);
   const rows = [];
   for (const entry of list) {
     const path = String(entry?.path ?? '').trim();
-    const label = recordRecentLabel(entry);
+    const segmentLabel = recordSegmentLabel(entry, counts);
+    const label = recordRecentLabel(entry, segmentLabel);
     if (!path || !label) continue;
     rows.push({
       path,
@@ -223,9 +268,15 @@ export function recordRecentEntries(library) {
       fileName: recordFileName(path) || String(entry?.fileName ?? '').trim(),
       // Tarih: dosya damgası (Rust `modifiedMs`) — kayıt anının kendi izi.
       stamp: formatRecordStamp(entry?.modifiedMs),
+      // Ham damga: oturum başlığı zaman ARALIĞINI bundan kurar.
+      modifiedMs: Number(entry?.modifiedMs) || 0,
       name: String(entry?.name ?? '').trim(),
       bytes: Number(entry?.bytes) || 0,
       complete: entry?.complete ?? null,
+      // BÖLÜT: oturum kimliği + sıra künyeden gelir (Rust `scan_library`).
+      sessionId: String(entry?.sessionId ?? '').trim(),
+      segmentIndex: Math.round(Number(entry?.segmentIndex) || 0),
+      segmentLabel,
     });
   }
   return rows;

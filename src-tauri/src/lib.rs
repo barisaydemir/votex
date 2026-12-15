@@ -8,12 +8,14 @@ mod app_identity;
 mod app_settings;
 mod archive;
 mod bt_link;
+mod bt_pair;
 mod capture;
 mod commands;
 mod csv_import;
 mod dta_bridge;
 mod dta_chat;
 mod field_labels;
+mod geo_permission;
 #[cfg(test)]
 mod green_line_audit;
 mod license;
@@ -41,6 +43,24 @@ mod vision;
 use commands::AppState;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
+/// Teşhis: GERÇEK istemcinin (`prob_client`) gördüğü motor durumunu JSON döndürür.
+///
+/// Yalnız yerel teşhis/prova uçları okur (`src/bin/prob_probe.rs`); uygulama
+/// yolu bu fonksiyonu kullanmaz — ikinci bir durum kuralı yazılmadı.
+pub fn prob_engine_status_json() -> String {
+    let st = prob_client::probe_status();
+    serde_json::json!({
+        "online": st.online,
+        "label": st.label,
+        "version": st.version,
+        "policyId": st.policy_id,
+        "phase": st.phase,
+        "addr": st.addr,
+        "fallback": st.fallback,
+    })
+    .to_string()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -52,6 +72,12 @@ pub fn run() {
             // sayfası (1421) uygulama açılışında kendiliğinden açılır — ayrı
             // `npm run relay`/`dev:tablet` gerekmez (0.4.481'de ölçülen eksik).
             tablet_link::start(app.handle().clone());
+            // #1: tarayıcı konumu izin kararı uygulamanın elinde — WebView2
+            // `PermissionRequested` köprüsü ana pencereye kurulur.
+            app.manage(geo_permission::GeoPermissionState::default());
+            if let Some(window) = app.get_webview_window("main") {
+                geo_permission::install(app.handle(), &window);
+            }
             // Son kayÄ±tlÄ± 3D oturum + DTA ipuÃ§larÄ±nÄ± yÃ¼kle
             if let Some(work) = session_persist::load_work() {
                 let state = app.state::<AppState>();
@@ -136,6 +162,8 @@ pub fn run() {
             commands::bt_cmds::bt_connect,
             commands::bt_cmds::bt_disconnect,
             commands::bt_cmds::bt_link_status,
+            commands::bt_cmds::bt_pair_list,
+            commands::bt_cmds::bt_pair_device,
             commands::link_cmds::link_ports,
             commands::link_cmds::link_probe,
             commands::link_cmds::link_scan_ports,
@@ -147,6 +175,9 @@ pub fn run() {
             commands::link_cmds::set_device_profile,
             commands::link_cmds::link_record_start,
             commands::link_cmds::link_record_stop,
+            commands::link_cmds::link_record_rotate,
+            commands::link_cmds::link_record_heading_ref,
+            commands::link_cmds::link_record_capture,
             commands::link_cmds::link_record_status,
             commands::link_cmds::session_recording_library,
             commands::link_cmds::session_recording_export,
@@ -154,6 +185,7 @@ pub fn run() {
             commands::link_cmds::session_recording_open_folder,
             commands::link_cmds::pick_session_recording,
             commands::link_cmds::load_session_recording,
+            commands::link_cmds::load_session_recording_chain,
             commands::link_cmds::save_recording_analysis,
             commands::link_cmds::load_recording_analysis,
             commands::link_cmds::save_recording_label,
@@ -217,6 +249,7 @@ pub fn run() {
             commands::archive_cmds::reveal_archive_recording,
             commands::archive_cmds::set_structure_labels,
             commands::archive_cmds::delete_archive,
+            geo_permission::respond_geo_permission,
             commands::update_cmds::get_app_version,
             commands::update_cmds::get_update_status,
             commands::update_cmds::pick_update_package,

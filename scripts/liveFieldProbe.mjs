@@ -40,6 +40,7 @@ import { stepGridPoints } from "../ui/live/stepGrid.js";
 import { noiseFloor } from "../ui/live/noiseFloor.js";
 import { pointsFromRecordingBase64 } from "../ui/live/liveStream.js";
 // Alan eşlemesi TEK kaynaktan (diğer sondalarla aynı).
+import { writeSectionsReport } from "./reportBlocks.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
@@ -200,6 +201,8 @@ export function liveFieldMarkdown(records, summary) {
   const lines = [
     "# `field` (nT) gerçek kayıtta dolu mu?",
     "",
+    "## Özet",
+    "",
     `Ölçülen kayıt: ${summary.records} · sahnede hücresi olan: ${summary.withCells}`,
     `Taban dolu (oynatma): ${summary.medianDolu} · sigma: ${summary.sigmaDolu} · eşik: ${summary.thresholdDolu} · gürültü tabanı: ${summary.noiseDolu}`
     + (summary.noiseWhy.length ? ` (sebep: ${summary.noiseWhy.join(" · ")})` : "")
@@ -208,6 +211,8 @@ export function liveFieldMarkdown(records, summary) {
     summary.playEmpty.length
       ? `Boş kalan alanlar (oynatma): ${[...new Set(summary.playEmpty)].join(", ")}`
       : "Boş kalan alan yok.",
+    "",
+    "## Kayıt tablosu",
     "",
     "| Kayıt | Konum | Nokta | Hücre | Taban | sigma | Eşik | Düşük hücre | Pay | Gürültü | Dolu |",
     "|---|---|---|---|---|---|---|---|---|---|---|",
@@ -226,6 +231,8 @@ export function liveFieldMarkdown(records, summary) {
     );
   }
   lines.push(
+    "",
+    "## Not",
     "",
     "Not: taban/sigma `lowFieldSummary` (robust medyan/MAD), eşik = taban − k·sigma",
     "(`LOW_FIELD_K`); gürültü tabanı durgun durakların medyan sigma'sıdır. \"—\" ölçüm",
@@ -249,6 +256,21 @@ export function runLiveFieldProbe({
   }));
   const summary = summariseLiveField(records);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  fs.writeFileSync(outPath, liveFieldMarkdown(records, summary), "utf8");
-  return { records, summary, outPath };
+  // Bölüm blokları: sayılar JSON'dan, markdown ondan üretilir.
+  const jsonPath = outPath.replace(/\.md$/, ".json");
+  writeSectionsReport({
+    reportPath: outPath,
+    jsonPath,
+    lines: String(liveFieldMarkdown(records, summary)).split("\n"),
+  });
+  return { records, summary, outPath, jsonPath };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/alan-tabani.md",
+];

@@ -18,18 +18,29 @@ function row({ ax = 0, ay = 0, az = 1050, mx = 250, my = 0, mz = 0, a = 10 } = {
   return [ax, ay, az, a, a, a, mx, my, mz, 0, 0, 0];
 }
 
-/** Düz cihaz, ileri +X: baş 0 → kuzey; baş 90 → doğu (kuzey gövde −Y'sinde). */
+/**
+ * Düz cihaz, ileri +X: baş 0 → kuzey; baş 90 → doğu (kuzey gövde +Y'sinde).
+ *
+ * İşaret kuralı TEK kaynaktan (`ui/live/heading.js`): +Y = yerçekimine göre
+ * sol eksen (`u × x`). Doğuya bakan cihazda kuzey SOLda (+Y) kalır — eski
+ * fixture −Y yazıyordu ve pusula başı canlı başla ters okunuyordu
+ * (`reports/canli-sinyal/yon-tersligi.md`).
+ */
 function magneticForHeading(deg) {
-  const r = (deg * Math.PI) / 180;
-  return row({ mx: 250 * Math.cos(r), my: -250 * Math.sin(r) });
+  // 0.4.803: cihaz +x'in azimutu ψ = deg − 90° (gösterim ekseni +y);
+  // kuzeyin cihaz çerçevesindeki bileşeni (cosψ, −sinψ).
+  const psi = ((deg - 90) * Math.PI) / 180;
+  return row({ mx: 250 * Math.cos(psi), my: -250 * Math.sin(psi) });
 }
 
 describe("tiltCompensatedHeading — manyetometre #7–#9", () => {
   it("düz cihazda kuzey/doğu/güney/batı başını verir", () => {
-    const north = tiltCompensatedHeading([0, 0, 1050], [250, 0, 0]);
-    const east = tiltCompensatedHeading([0, 0, 1050], [0, -250, 0]);
-    const south = tiltCompensatedHeading([0, 0, 1050], [-250, 0, 0]);
-    const west = tiltCompensatedHeading([0, 0, 1050], [0, 250, 0]);
+    // 0.4.803 fiziği: kuzey gövde +y'deyken CİHAZ +y kuzeye bakar → ekran 0°;
+    // kuzey gövde +x'teyken cihazın baktığı +y ekseni DOĞUya bakar → 90°.
+    const east = tiltCompensatedHeading([0, 0, 1050], [250, 0, 0]);
+    const north = tiltCompensatedHeading([0, 0, 1050], [0, 250, 0]);
+    const west = tiltCompensatedHeading([0, 0, 1050], [-250, 0, 0]);
+    const south = tiltCompensatedHeading([0, 0, 1050], [0, -250, 0]);
     expect(north.ok).toBe(true);
     expect(north.headingDeg).toBeCloseTo(0, 6);
     expect(east.headingDeg).toBeCloseTo(90, 6);
@@ -45,10 +56,11 @@ describe("tiltCompensatedHeading — manyetometre #7–#9", () => {
   });
 
   it("cihaz yatıkken de baş aynı kalır (yerçekimiyle eğim telafisi)", () => {
-    // 30° yatış: ivme #2/#3'e yerçekimi bileşeni biner; kuzey hâlâ gövde +X'te.
+    // 30° yatış: ivme #2/#3'e yerçekimi bileşeni biner; baş değişmez.
+    const flat = tiltCompensatedHeading([0, 0, 1050], [250, 0, 0]);
     const tilted = tiltCompensatedHeading([0, 525, 909], [250, 0, 0]);
     expect(tilted.ok).toBe(true);
-    expect(tilted.headingDeg).toBeCloseTo(0, 4);
+    expect(tilted.headingDeg).toBeCloseTo(flat.headingDeg, 4);
   });
 
   it("anomali #4–#6 başı bozmaz (pusula #7–#9'dan okunur)", () => {
@@ -63,7 +75,8 @@ describe("tiltCompensatedHeading — manyetometre #7–#9", () => {
     const result = tiltCompensatedHeading([0, 0, 1050], [0, 0, 250]);
     expect(result.ok).toBe(false);
     expect(result.headingDeg).toBeNull();
-    expect(result.reason).toContain("düşey");
+    // Sebep TEK kaynaktan (`ui/live/heading`): yatay bileşen yok = yerçekimine paralel.
+    expect(result.reason).toContain("paralel");
   });
 
   it("eksik/bozuk üçlüde baş yok", () => {
@@ -73,10 +86,11 @@ describe("tiltCompensatedHeading — manyetometre #7–#9", () => {
   });
 
   it("headingSign yönü çevirir (montaj işareti)", () => {
-    const plus = tiltCompensatedHeading([0, 0, 1050], [0, -250, 0], { headingSign: 1 });
-    const minus = tiltCompensatedHeading([0, 0, 1050], [0, -250, 0], { headingSign: -1 });
-    expect(plus.headingDeg).toBeCloseTo(90, 6);
-    expect(minus.headingDeg).toBeCloseTo(270, 6);
+    // İşaret HAM açıya uygulanır, +90° sabiti en sonda eklenir (ψ = 270 → 0/180).
+    const plus = tiltCompensatedHeading([0, 0, 1050], [0, 250, 0], { headingSign: 1 });
+    const minus = tiltCompensatedHeading([0, 0, 1050], [0, 250, 0], { headingSign: -1 });
+    expect(plus.headingDeg).toBeCloseTo(0, 6);
+    expect(minus.headingDeg).toBeCloseTo(180, 6);
   });
 });
 

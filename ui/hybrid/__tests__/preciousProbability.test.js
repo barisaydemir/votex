@@ -93,8 +93,8 @@ describe("preciousObjectText — hangi obje + hangi oran", () => {
       { type: "tunnel" },
       metal({ metalSpread: 0.3 }),
     ]);
-    expect(preciousObjectText(out, { rows })).toBe("#2 metal · yayılım %30");
-    expect(preciousObjectText(out, { rows: [{ index: 1, number: "7" }] })).toBe("#7 metal · yayılım %30");
+    expect(preciousObjectText(out, { rows })).toBe("#2 metal · hale/çekirdek %30");
+    expect(preciousObjectText(out, { rows: [{ index: 1, number: "7" }] })).toBe("#7 metal · hale/çekirdek %30");
   });
 
   it("satır verilmezse tespit indeksinin bir fazlası yazılır", () => {
@@ -102,7 +102,7 @@ describe("preciousObjectText — hangi obje + hangi oran", () => {
       { type: "tunnel" },
       metal({ metalSpread: 0.3 }),
     ]);
-    expect(preciousObjectText(out)).toBe("#2 metal · yayılım %30");
+    expect(preciousObjectText(out)).toBe("#2 metal · hale/çekirdek %30");
   });
 
   it("yayılım ölçülmediyse ORAN YAZILMAZ (motor kanıtı yolu)", () => {

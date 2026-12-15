@@ -1,0 +1,374 @@
+{
+  "at": "2026-12-13T11:48:33.165Z",
+  "version": "0.4.885",
+  "recordDir": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "roles": "ble:PROTON",
+  "tickMs": 250,
+  "seconds": 60,
+  "intervals": [
+    1000,
+    2500,
+    5000
+  ],
+  "pooled": [
+    {
+      "intervalMs": 1000,
+      "summary": {
+        "comparisons": 148,
+        "analyses": 151,
+        "measuredSeconds": 150.3,
+        "added": 205,
+        "dropped": 1,
+        "churn": 206,
+        "listChanged": 84,
+        "churnPerMinute": 82.2,
+        "churnPerComparison": 1.39,
+        "staleMax": 122,
+        "detectionsRange": [
+          0,
+          159
+        ],
+        "moves": {
+          "count": 4765,
+          "median": 0,
+          "p90": 2.459780044101903,
+          "max": 30.76654040788287
+        },
+        "overCell": 704,
+        "movementTotal": 4765
+      }
+    },
+    {
+      "intervalMs": 2500,
+      "summary": {
+        "comparisons": 58,
+        "analyses": 61,
+        "measuredSeconds": 150.3,
+        "added": 159,
+        "dropped": 0,
+        "churn": 159,
+        "listChanged": 46,
+        "churnPerMinute": 63.5,
+        "churnPerComparison": 2.74,
+        "staleMax": 82,
+        "detectionsRange": [
+          0,
+          121
+        ],
+        "moves": {
+          "count": 1390,
+          "median": 0,
+          "p90": 5.928267346658665,
+          "max": 29.880832742623813
+        },
+        "overCell": 402,
+        "movementTotal": 1390
+      }
+    },
+    {
+      "intervalMs": 5000,
+      "summary": {
+        "comparisons": 28,
+        "analyses": 31,
+        "measuredSeconds": 150.3,
+        "added": 118,
+        "dropped": 0,
+        "churn": 118,
+        "listChanged": 25,
+        "churnPerMinute": 47.1,
+        "churnPerComparison": 4.21,
+        "staleMax": 50,
+        "detectionsRange": [
+          2,
+          89
+        ],
+        "moves": {
+          "count": 493,
+          "median": 0,
+          "p90": 9.390230638955808,
+          "max": 22.77066398292198
+        },
+        "overCell": 188,
+        "movementTotal": 493
+      }
+    }
+  ],
+  "records": [
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "runs": [
+        {
+          "name": "cihaz-ble-20261213-113347-960.bin",
+          "intervalMs": 1000,
+          "error": null,
+          "summary": {
+            "comparisons": 48,
+            "analyses": 49,
+            "measuredSeconds": 49,
+            "added": 27,
+            "dropped": 0,
+            "churn": 27,
+            "listChanged": 19,
+            "churnPerMinute": 33.1,
+            "churnPerComparison": 0.56,
+            "staleMax": 15,
+            "detectionsRange": [
+              0,
+              27
+            ],
+            "moves": {
+              "count": 493,
+              "median": 0,
+              "p90": 0.8166666666666687,
+              "max": 16.183989381093113
+            },
+            "overCell": 47,
+            "movementTotal": 493
+          }
+        },
+        {
+          "name": "cihaz-ble-20261213-113347-960.bin",
+          "intervalMs": 2500,
+          "error": null,
+          "summary": {
+            "comparisons": 19,
+            "analyses": 20,
+            "measuredSeconds": 49,
+            "added": 23,
+            "dropped": 0,
+            "churn": 23,
+            "listChanged": 15,
+            "churnPerMinute": 28.2,
+            "churnPerComparison": 1.21,
+            "staleMax": 15,
+            "detectionsRange": [
+              0,
+              23
+            ],
+            "moves": {
+              "count": 188,
+              "median": 0,
+              "p90": 3.3296761476966834,
+              "max": 8.666602225362201
+            },
+            "overCell": 31,
+            "movementTotal": 188
+          }
+        },
+        {
+          "name": "cihaz-ble-20261213-113347-960.bin",
+          "intervalMs": 5000,
+          "error": null,
+          "summary": {
+            "comparisons": 9,
+            "analyses": 10,
+            "measuredSeconds": 49,
+            "added": 17,
+            "dropped": 0,
+            "churn": 17,
+            "listChanged": 8,
+            "churnPerMinute": 20.8,
+            "churnPerComparison": 1.89,
+            "staleMax": 10,
+            "detectionsRange": [
+              2,
+              17
+            ],
+            "moves": {
+              "count": 63,
+              "median": 0,
+              "p90": 4.197471773594608,
+              "max": 11.613088690440447
+            },
+            "overCell": 18,
+            "movementTotal": 63
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "runs": [
+        {
+          "name": "cihaz-ble-20261213-113046-968.bin",
+          "intervalMs": 1000,
+          "error": null,
+          "summary": {
+            "comparisons": 56,
+            "analyses": 57,
+            "measuredSeconds": 56.3,
+            "added": 159,
+            "dropped": 0,
+            "churn": 159,
+            "listChanged": 49,
+            "churnPerMinute": 169.6,
+            "churnPerComparison": 2.84,
+            "staleMax": 122,
+            "detectionsRange": [
+              1,
+              159
+            ],
+            "moves": {
+              "count": 3863,
+              "median": 0,
+              "p90": 2.890940904215446,
+              "max": 30.76654040788287
+            },
+            "overCell": 619,
+            "movementTotal": 3863
+          }
+        },
+        {
+          "name": "cihaz-ble-20261213-113046-968.bin",
+          "intervalMs": 2500,
+          "error": null,
+          "summary": {
+            "comparisons": 22,
+            "analyses": 23,
+            "measuredSeconds": 56.3,
+            "added": 121,
+            "dropped": 0,
+            "churn": 121,
+            "listChanged": 22,
+            "churnPerMinute": 129.1,
+            "churnPerComparison": 5.5,
+            "staleMax": 82,
+            "detectionsRange": [
+              3,
+              121
+            ],
+            "moves": {
+              "count": 1083,
+              "median": 0,
+              "p90": 6.654333381259644,
+              "max": 29.880832742623813
+            },
+            "overCell": 339,
+            "movementTotal": 1083
+          }
+        },
+        {
+          "name": "cihaz-ble-20261213-113046-968.bin",
+          "intervalMs": 5000,
+          "error": null,
+          "summary": {
+            "comparisons": 11,
+            "analyses": 12,
+            "measuredSeconds": 56.3,
+            "added": 89,
+            "dropped": 0,
+            "churn": 89,
+            "listChanged": 11,
+            "churnPerMinute": 94.9,
+            "churnPerComparison": 8.09,
+            "staleMax": 50,
+            "detectionsRange": [
+              4,
+              89
+            ],
+            "moves": {
+              "count": 389,
+              "median": 0,
+              "p90": 10.38006098477301,
+              "max": 22.77066398292198
+            },
+            "overCell": 154,
+            "movementTotal": 389
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "runs": [
+        {
+          "name": "cihaz-ble-20261213-113017-489.bin",
+          "intervalMs": 1000,
+          "error": null,
+          "summary": {
+            "comparisons": 44,
+            "analyses": 45,
+            "measuredSeconds": 45,
+            "added": 19,
+            "dropped": 1,
+            "churn": 20,
+            "listChanged": 16,
+            "churnPerMinute": 26.7,
+            "churnPerComparison": 0.45,
+            "staleMax": 15,
+            "detectionsRange": [
+              0,
+              18
+            ],
+            "moves": {
+              "count": 409,
+              "median": 0,
+              "p90": 0.8304347826086951,
+              "max": 10.903980205811536
+            },
+            "overCell": 38,
+            "movementTotal": 409
+          }
+        },
+        {
+          "name": "cihaz-ble-20261213-113017-489.bin",
+          "intervalMs": 2500,
+          "error": null,
+          "summary": {
+            "comparisons": 17,
+            "analyses": 18,
+            "measuredSeconds": 45,
+            "added": 15,
+            "dropped": 0,
+            "churn": 15,
+            "listChanged": 9,
+            "churnPerMinute": 20,
+            "churnPerComparison": 0.88,
+            "staleMax": 11,
+            "detectionsRange": [
+              0,
+              15
+            ],
+            "moves": {
+              "count": 119,
+              "median": 0,
+              "p90": 3.906650229496493,
+              "max": 10.518830544556076
+            },
+            "overCell": 32,
+            "movementTotal": 119
+          }
+        },
+        {
+          "name": "cihaz-ble-20261213-113017-489.bin",
+          "intervalMs": 5000,
+          "error": null,
+          "summary": {
+            "comparisons": 8,
+            "analyses": 9,
+            "measuredSeconds": 45,
+            "added": 12,
+            "dropped": 0,
+            "churn": 12,
+            "listChanged": 6,
+            "churnPerMinute": 16,
+            "churnPerComparison": 1.5,
+            "staleMax": 7,
+            "detectionsRange": [
+              2,
+              12
+            ],
+            "moves": {
+              "count": 41,
+              "median": 0,
+              "p90": 3.6794931807740703,
+              "max": 8.141430808369112
+            },
+            "overCell": 16,
+            "movementTotal": 41
+          }
+        }
+      ]
+    }
+  ]
+}

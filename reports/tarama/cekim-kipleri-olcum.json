@@ -1,0 +1,702 @@
+{
+  "at": "2026-12-13T15:27:17.687Z",
+  "version": "0.4.888",
+  "source": {
+    "gitSha": "e6cf5b8b62f8deb50dea125e0372aa2760d39a70",
+    "branch": "cursor/legacy-dik-viewer-fixes",
+    "dirty": true,
+    "dirtyCount": 767,
+    "dirtyFiles": [
+      "M AGENTS.md",
+      "M CHANGELOG.md",
+      "M Cargo.lock",
+      "M Derin_Tarama_Asistan/actions/votex_live_state.py",
+      "M Derin_Tarama_Asistan/main.py",
+      "M Derin_Tarama_Asistan/tests/test_votex_live_state.py",
+      "M index.html",
+      "M manifest.json",
+      "M modules/dft_packager/DFT_Suite.iss",
+      "M modules/dft_packager/build_single_setup.py",
+      "M package-lock.json",
+      "M package.json",
+      "M reports/birlesik-bosluk/esikler-latest.md",
+      "M reports/canli-bina/bina-dogrulama.md",
+      "M reports/canli-bina/derinlik-kararliligi.md",
+      "M reports/canli-bina/latest.md",
+      "M reports/canli-bina/tohum-esigi-parca.md",
+      "M reports/canli-bina/tunel-kapisi-olcumu.md",
+      "M reports/canli-insa/golge-matris.md",
+      "M reports/canli-sinyal/adim-izgara-sinyali.md"
+    ]
+  },
+  "sampling": {
+    "intervalMs": 6,
+    "maxSamples": 800,
+    "maxMs": 3000
+  },
+  "walk": {
+    "rows": 220,
+    "steps": 16,
+    "headingDeg": 66
+  },
+  "moving": {
+    "note": "Hareketli çekim · alan ulaşılan en uzak noktaya kadar 9,6 × 4,3 m (cihaz izi)",
+    "frameNote": "manyetik konum (2B): son adım 16 · merkezden (9,50, 4,23) m · 10,4 m · baş 66° · belirsizlik ±2,8 m (%26,5 yol) (adım varsayımı ±%20 → ±2,1 m · baş drifti ±10° → ±1,8 m) · kalibrasyonsuz · göreli · adım 0,65 m varsayım",
+    "frame": {
+      "widthM": 30,
+      "lengthM": 30,
+      "square": true
+    },
+    "source": "operator",
+    "shot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hareketli-iz.png",
+    "noteShot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hareketli-iz-not.png"
+  },
+  "fixed": {
+    "note": "Sabit çekim · tarama alanı 12 × 8 m (girilen alan) — analiz bu alanda",
+    "frameNote": "manyetik konum (2B): son adım 16 · merkezden (9,50, 4,23) m · 10,4 m · baş 66° · belirsizlik ±2,8 m (%26,5 yol) (adım varsayımı ±%20 → ±2,1 m · baş drifti ±10° → ±1,8 m) · kalibrasyonsuz · göreli · adım 0,65 m varsayım",
+    "frame": {
+      "widthM": 12,
+      "lengthM": 8,
+      "square": false
+    },
+    "source": "declared",
+    "shot": "D:\\votex_Artemis\\reports\\tarama\\cekim-sabit-alan.png",
+    "noteShot": "D:\\votex_Artemis\\reports\\tarama\\cekim-sabit-alan-not.png"
+  },
+  "fixedAfterMoreWalk": {
+    "note": "Sabit çekim · tarama alanı 12 × 8 m (girilen alan) — analiz bu alanda",
+    "frameNote": "manyetik konum (2B): son adım 24 · merkezden (14,25, 6,35) m · 15,6 m · baş 66° · belirsizlik ±4,1 m (%26,5 yol) (adım varsayımı ±%20 → ±3,1 m · baş drifti ±10° → ±2,7 m) · kalibrasyonsuz · göreli · adım 0,65 m varsayım",
+    "frame": {
+      "widthM": 12,
+      "lengthM": 8,
+      "square": false
+    }
+  },
+  "targetUnlocked": {
+    "note": "Hedef çekimi · hedef kilidi yok — alan hareketli gibi 14,4 × 6,5 m (cihaz izi)",
+    "frame": {
+      "widthM": 14.35,
+      "lengthM": 6.45,
+      "square": false
+    },
+    "scenePoints": 72,
+    "sceneSlice": {
+      "count": 72,
+      "first": {
+        "x": 0.502,
+        "y": 0.224
+      },
+      "last": {
+        "x": 12.159,
+        "y": 5.369
+      }
+    },
+    "shot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilit-yok.png",
+    "noteShot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilit-yok-not.png"
+  },
+  "targetLocked": {
+    "note": "Hedef çekimi · alan kilitli hedefe kadar 20,1 × 10,1 m (cihaz izi + hedef)",
+    "frame": {
+      "widthM": 20.1,
+      "lengthM": 10.1,
+      "square": false
+    },
+    "source": "measured",
+    "transition": {
+      "samples": 279,
+      "before": 279,
+      "after": 0,
+      "mixed": 0,
+      "other": 0,
+      "radii": {
+        "A": 3.225,
+        "B": 5.05,
+        "same": false
+      },
+      "frames": {
+        "A": "14.35×6.45",
+        "B": "20.1×10.1"
+      },
+      "examples": [],
+      "otherExamples": []
+    },
+    "selected": [
+      0
+    ],
+    "ms": 115,
+    "sameSample": true,
+    "scenePoints": 72,
+    "sceneSlice": {
+      "count": 72,
+      "first": {
+        "x": 0.502,
+        "y": 0.224
+      },
+      "last": {
+        "x": 12.159,
+        "y": 5.369
+      }
+    },
+    "sliceBefore": {
+      "count": 72,
+      "first": {
+        "x": 0.502,
+        "y": 0.224
+      },
+      "last": {
+        "x": 12.159,
+        "y": 5.369
+      }
+    },
+    "planFrame": {
+      "widthM": 20.1,
+      "lengthM": 10.1
+    },
+    "planKey": "33|68|20.1|10.1|0|0|25|24.30130913922458|-1.2950916319824826|24|66|mb|manyetik konum (2B): son adım 24 · merkezden (14,25, 6,35) m · 15,6 m · baş 66° · belirsizlik ±4,1 m (%26,5 yol) (adım varsayımı ±%20 → ±3,1 m · baş drifti ±10° → ±2,7 m) · kalibrasyonsuz · göreli · adım 0,65 m varsayım|0||||yok|1|||0||duz|0|0||||33:7814.00",
+    "radarDiskRadiusM": 5.05,
+    "liveCount": 72,
+    "shot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilitli.png",
+    "noteShot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilitli-not.png",
+    "planShot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilitli-2b.png",
+    "radarShot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilitli-radar.png"
+  },
+  "targetReleased": {
+    "note": "Hedef çekimi · hedef kilidi yok — alan hareketli gibi 14,4 × 6,5 m (cihaz izi)",
+    "frame": {
+      "widthM": 14.35,
+      "lengthM": 6.45,
+      "square": false
+    },
+    "source": "measured",
+    "transition": {
+      "samples": 102,
+      "before": 37,
+      "after": 65,
+      "mixed": 0,
+      "other": 0,
+      "radii": {
+        "A": 5.05,
+        "B": 3.225,
+        "same": false
+      },
+      "frames": {
+        "A": "20.1×10.1",
+        "B": "14.35×6.45"
+      },
+      "examples": [],
+      "otherExamples": []
+    },
+    "ms": 237,
+    "sameSample": true,
+    "scenePoints": 60,
+    "sceneSlice": {
+      "count": 60,
+      "first": {
+        "x": 0.548,
+        "y": 0.244
+      },
+      "last": {
+        "x": 11.063,
+        "y": 4.881
+      }
+    },
+    "sliceBefore": {
+      "count": 60,
+      "first": {
+        "x": 0.548,
+        "y": 0.244
+      },
+      "last": {
+        "x": 11.063,
+        "y": 4.881
+      }
+    },
+    "planFrame": {
+      "widthM": 14.35,
+      "lengthM": 6.45
+    },
+    "planKey": "35|96|14.35|6.45|0|0|25|21.42630913922458|-3.1200916319824823|24|66|mb|manyetik konum (2B): son adım 24 · merkezden (14,25, 6,35) m · 15,6 m · baş 66° · belirsizlik ±4,1 m (%26,5 yol) (adım varsayımı ±%20 → ±3,1 m · baş drifti ±10° → ±2,7 m) · kalibrasyonsuz · göreli · adım 0,65 m varsayım|0||||yok|0|||0||duz|0|0||||35:8290.00",
+    "radarDiskRadiusM": 3.225,
+    "liveCount": 60,
+    "shot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilit-birakildi.png",
+    "noteShot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilit-birakildi-not.png",
+    "planShot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilit-birakildi-2b.png",
+    "radarShot": "D:\\votex_Artemis\\reports\\tarama\\cekim-hedef-kilit-birakildi-radar.png"
+  },
+  "cellValues": {
+    "otherFieldsSame": true,
+    "fed": 81,
+    "scenePoints": 81,
+    "frameBefore": {
+      "widthM": 14.35,
+      "lengthM": 6.45,
+      "square": false
+    },
+    "frameAfter": {
+      "widthM": 14.35,
+      "lengthM": 6.45,
+      "square": false
+    },
+    "cellsBefore": 81,
+    "cellsAfter": 81,
+    "planKeyBefore": "81|96|14.35|6.45|0|0|25|21.42630913922458|-3.1200916319824823|24|66|mb|manyetik konum (2B): son adım 24 · merkezden (14,25, 6,35) m · 15,6 m · baş 66° · belirsizlik ±4,1 m (%26,5 yol) (adım varsayımı ±%20 → ±3,1 m · baş drifti ±10° → ±2,7 m) · kalibrasyonsuz · göreli · adım 0,65 m varsayım|0||||yok|0|||0||duz|0|0||||81:32400.00",
+    "planKeyAfter": "81|96|14.35|6.45|0|0|25|21.42630913922458|-3.1200916319824823|24|66|mb|manyetik konum (2B): son adım 24 · merkezden (14,25, 6,35) m · 15,6 m · baş 66° · belirsizlik ±4,1 m (%26,5 yol) (adım varsayımı ±%20 → ±3,1 m · baş drifti ±10° → ±2,7 m) · kalibrasyonsuz · göreli · adım 0,65 m varsayım|0||||yok|0|||0||duz|0|0||||81:89100.00",
+    "canvasBefore": {
+      "width": 376,
+      "height": 400,
+      "bytes": 21966,
+      "hash": -2088899991
+    },
+    "canvasAfter": {
+      "width": 376,
+      "height": 400,
+      "bytes": 21902,
+      "hash": 394670432
+    }
+  },
+  "checks": [
+    {
+      "name": "canlı ekran açıldı ve kip şeridi var",
+      "ok": true,
+      "detail": [
+        {
+          "id": "btn-live-shot-fixed",
+          "pressed": "false"
+        },
+        {
+          "id": "btn-live-shot-moving",
+          "pressed": "true"
+        },
+        {
+          "id": "btn-live-shot-target",
+          "pressed": "false"
+        }
+      ]
+    },
+    {
+      "name": "panelin satır musluğu bağlandı (son satır ayrıştırıldı)",
+      "ok": true,
+      "detail": true
+    },
+    {
+      "name": "hareketli: alan ≥ 9 × 4 m (iz (9,5; 4,2))",
+      "ok": true,
+      "detail": {
+        "widthM": 30,
+        "lengthM": 30,
+        "square": true
+      }
+    },
+    {
+      "name": "hareketli: kip notu izi kaynak gösteriyor",
+      "ok": true,
+      "detail": "Hareketli çekim · alan ulaşılan en uzak noktaya kadar 9,6 × 4,3 m (cihaz izi)"
+    },
+    {
+      "name": "sabit: alan girilen 12 × 8 m",
+      "ok": true,
+      "detail": {
+        "widthM": 12,
+        "lengthM": 8,
+        "square": false
+      }
+    },
+    {
+      "name": "sabit: kip notu 'girilen alan' diyor",
+      "ok": true,
+      "detail": "Sabit çekim · tarama alanı 12 × 8 m (girilen alan) — analiz bu alanda"
+    },
+    {
+      "name": "sabit: iz büyüse de alan 12 × 8 m'de sabit",
+      "ok": true,
+      "detail": {
+        "widthM": 12,
+        "lengthM": 8,
+        "square": false
+      }
+    },
+    {
+      "name": "hedef: kilitsiz satır 'hedef kilidi yok' diyor",
+      "ok": true,
+      "detail": "Hedef çekimi · hedef kilidi yok — alan hareketli gibi 14,4 × 6,5 m (cihaz izi)"
+    },
+    {
+      "name": "hedef: kilitsizken hedef kapsama iddiası yok",
+      "ok": true,
+      "detail": "Hedef çekimi · hedef kilidi yok — alan hareketli gibi 14,4 × 6,5 m (cihaz izi)"
+    },
+    {
+      "name": "hedef: kilitlemeden önce çizilen dilim DOLU (nokta sayısı + temsilî içerik)",
+      "ok": true,
+      "detail": {
+        "fed": 72,
+        "scenePoints": 72,
+        "slice": {
+          "count": 72,
+          "first": {
+            "x": 0.502,
+            "y": 0.224
+          },
+          "last": {
+            "x": 12.159,
+            "y": 5.369
+          }
+        },
+        "source": "measured"
+      }
+    },
+    {
+      "name": "hedef: kilit kurulunca not ve çizim AYNI örnekte (yeni satır beslenmedi)",
+      "ok": true,
+      "detail": {
+        "ms": 115,
+        "frame": {
+          "widthM": 20.1,
+          "lengthM": 10.1,
+          "square": false
+        },
+        "source": "measured",
+        "not": "Hedef çekimi · alan kilitli hedefe kadar 20,1 × 10,1 m (cihaz izi + hedef)",
+        "scenePoints": 72,
+        "livePoints": 72
+      }
+    },
+    {
+      "name": "hedef: kilit kurulunca çizilen dilim BOŞ DEĞİL ve aynı kaldı (yeni okuma yok)",
+      "ok": true,
+      "detail": {
+        "before": {
+          "count": 72,
+          "first": {
+            "x": 0.502,
+            "y": 0.224
+          },
+          "last": {
+            "x": 12.159,
+            "y": 5.369
+          }
+        },
+        "after": {
+          "count": 72,
+          "first": {
+            "x": 0.502,
+            "y": 0.224
+          },
+          "last": {
+            "x": 12.159,
+            "y": 5.369
+          }
+        },
+        "frame": {
+          "widthM": 20.1,
+          "lengthM": 10.1,
+          "square": false
+        },
+        "source": "measured"
+      }
+    },
+    {
+      "name": "hedef: 2B harita AYNI örnekte yeni alana geçti",
+      "ok": true,
+      "detail": {
+        "planFrame": {
+          "widthM": 20.1,
+          "lengthM": 10.1
+        },
+        "frame": {
+          "widthM": 20.1,
+          "lengthM": 10.1,
+          "square": false
+        },
+        "planKey": "33|68|20.1|10.1|0|0|25|24.30130913922458|-1.2950916319824826|24|66|mb|manyetik konum (2B): son adım 24 · merkezden (14,25, 6,35) m · 15,6 m · baş 66° · belirsizlik ±4,1 m (%26,5 yol) (adım varsayımı ±%20 → ±3,1 m · baş drifti ±10° → ±2,7 m) · kalibrasyonsuz · göreli · adım 0,65 m varsayım|0||||yok|1|||0||duz|0|0||||33:7814.00"
+      }
+    },
+    {
+      "name": "hedef: radar diski AYNI örnekte yeni alana geçti",
+      "ok": true,
+      "detail": {
+        "radiusM": 5.05,
+        "expectedM": 5.05,
+        "frame": {
+          "widthM": 20.1,
+          "lengthM": 10.1,
+          "square": false
+        }
+      }
+    },
+    {
+      "name": "hedef: kilit geçişinde KARIŞIK kare yok (üç yüzey her karede aynı alanda)",
+      "ok": true,
+      "detail": {
+        "samples": 279,
+        "before": 279,
+        "after": 0,
+        "mixed": 0,
+        "other": 0,
+        "radii": {
+          "A": 3.225,
+          "B": 5.05,
+          "same": false
+        },
+        "frames": {
+          "A": "14.35×6.45",
+          "B": "20.1×10.1"
+        },
+        "examples": [],
+        "otherExamples": []
+      }
+    },
+    {
+      "name": "hedef: kilit kuruldu (seçim 1, not 'kilitli hedefe kadar')",
+      "ok": true,
+      "detail": "Hedef çekimi · alan kilitli hedefe kadar 20,1 × 10,1 m (cihaz izi + hedef)"
+    },
+    {
+      "name": "hedef: alan cihaz izini + hedefi (20; 10) kapsıyor",
+      "ok": true,
+      "detail": {
+        "widthM": 20.1,
+        "lengthM": 10.1,
+        "square": false
+      }
+    },
+    {
+      "name": "hedef: kilidi bırakmadan önce çizilen dilim DOLU",
+      "ok": true,
+      "detail": {
+        "fed": 60,
+        "scenePoints": 60,
+        "slice": {
+          "count": 60,
+          "first": {
+            "x": 0.548,
+            "y": 0.244
+          },
+          "last": {
+            "x": 11.063,
+            "y": 4.881
+          }
+        }
+      }
+    },
+    {
+      "name": "hedef: kilit bırakılınca not ve çizim AYNI örnekte (yeni satır beslenmedi)",
+      "ok": true,
+      "detail": {
+        "ms": 237,
+        "frame": {
+          "widthM": 14.35,
+          "lengthM": 6.45,
+          "square": false
+        },
+        "source": "measured",
+        "not": "Hedef çekimi · hedef kilidi yok — alan hareketli gibi 14,4 × 6,5 m (cihaz izi)",
+        "scenePoints": 60
+      }
+    },
+    {
+      "name": "hedef: kilit bırakılınca çizilen dilim BOŞ DEĞİL ve aynı kaldı (yeni okuma yok)",
+      "ok": true,
+      "detail": {
+        "before": {
+          "count": 60,
+          "first": {
+            "x": 0.548,
+            "y": 0.244
+          },
+          "last": {
+            "x": 11.063,
+            "y": 4.881
+          }
+        },
+        "after": {
+          "count": 60,
+          "first": {
+            "x": 0.548,
+            "y": 0.244
+          },
+          "last": {
+            "x": 11.063,
+            "y": 4.881
+          }
+        },
+        "frame": {
+          "widthM": 14.35,
+          "lengthM": 6.45,
+          "square": false
+        },
+        "source": "measured"
+      }
+    },
+    {
+      "name": "hedef: kilit bırakılınca 2B harita AYNI örnekte iz alanına döndü",
+      "ok": true,
+      "detail": {
+        "planFrame": {
+          "widthM": 14.35,
+          "lengthM": 6.45
+        },
+        "frame": {
+          "widthM": 14.35,
+          "lengthM": 6.45,
+          "square": false
+        },
+        "planKey": "35|96|14.35|6.45|0|0|25|21.42630913922458|-3.1200916319824823|24|66|mb|manyetik konum (2B): son adım 24 · merkezden (14,25, 6,35) m · 15,6 m · baş 66° · belirsizlik ±4,1 m (%26,5 yol) (adım varsayımı ±%20 → ±3,1 m · baş drifti ±10° → ±2,7 m) · kalibrasyonsuz · göreli · adım 0,65 m varsayım|0||||yok|0|||0||duz|0|0||||35:8290.00"
+      }
+    },
+    {
+      "name": "hedef: kilit bırakılınca radar diski AYNI örnekte iz alanına döndü",
+      "ok": true,
+      "detail": {
+        "radiusM": 3.225,
+        "expectedM": 3.225,
+        "frame": {
+          "widthM": 14.35,
+          "lengthM": 6.45,
+          "square": false
+        }
+      }
+    },
+    {
+      "name": "hedef: kilit bırakma geçişinde KARIŞIK kare yok (üç yüzey her karede aynı alanda)",
+      "ok": true,
+      "detail": {
+        "samples": 102,
+        "before": 37,
+        "after": 65,
+        "mixed": 0,
+        "other": 0,
+        "radii": {
+          "A": 5.05,
+          "B": 3.225,
+          "same": false
+        },
+        "frames": {
+          "A": "20.1×10.1",
+          "B": "14.35×6.45"
+        },
+        "examples": [],
+        "otherExamples": []
+      }
+    },
+    {
+      "name": "2B harita: kare AYNI kaldı (yalnız değerler değişti)",
+      "ok": true,
+      "detail": {
+        "widthM": 14.35,
+        "lengthM": 6.45,
+        "square": false
+      }
+    },
+    {
+      "name": "2B harita: hücre SAYISI AYNI kaldı",
+      "ok": true,
+      "detail": {
+        "before": 81,
+        "after": 81
+      }
+    },
+    {
+      "name": "2B harita: hücre DEĞERLERİ değişince çizim anahtarı değişti (yeniden çizildi)",
+      "ok": true,
+      "detail": {
+        "before": "81:32400.00",
+        "after": "81:89100.00"
+      }
+    },
+    {
+      "name": "2B harita: değişen TEK anahtar alanı hücre imzası (diğer alanlar aynı)",
+      "ok": true,
+      "detail": {
+        "otherFieldsSame": true,
+        "parts": 30
+      }
+    },
+    {
+      "name": "2B harita: tuval PİKSELLERİ de değişti (harita gerçekten yeniden çizildi)",
+      "ok": true,
+      "detail": {
+        "before": {
+          "width": 376,
+          "height": 400,
+          "bytes": 21966,
+          "hash": -2088899991
+        },
+        "after": {
+          "width": 376,
+          "height": 400,
+          "bytes": 21902,
+          "hash": 394670432
+        }
+      }
+    },
+    {
+      "name": "ölçüm sırasında ağaç değişmedi (parmak izi önce = sonra)",
+      "ok": true,
+      "detail": {
+        "before": {
+          "gitSha": "e6cf5b8b62f8deb50dea125e0372aa2760d39a70",
+          "branch": "cursor/legacy-dik-viewer-fixes",
+          "dirty": true,
+          "dirtyCount": 767,
+          "dirtyFiles": [
+            "M AGENTS.md",
+            "M CHANGELOG.md",
+            "M Cargo.lock",
+            "M Derin_Tarama_Asistan/actions/votex_live_state.py",
+            "M Derin_Tarama_Asistan/main.py",
+            "M Derin_Tarama_Asistan/tests/test_votex_live_state.py",
+            "M index.html",
+            "M manifest.json",
+            "M modules/dft_packager/DFT_Suite.iss",
+            "M modules/dft_packager/build_single_setup.py",
+            "M package-lock.json",
+            "M package.json",
+            "M reports/birlesik-bosluk/esikler-latest.md",
+            "M reports/canli-bina/bina-dogrulama.md",
+            "M reports/canli-bina/derinlik-kararliligi.md",
+            "M reports/canli-bina/latest.md",
+            "M reports/canli-bina/tohum-esigi-parca.md",
+            "M reports/canli-bina/tunel-kapisi-olcumu.md",
+            "M reports/canli-insa/golge-matris.md",
+            "M reports/canli-sinyal/adim-izgara-sinyali.md"
+          ]
+        },
+        "after": {
+          "gitSha": "e6cf5b8b62f8deb50dea125e0372aa2760d39a70",
+          "branch": "cursor/legacy-dik-viewer-fixes",
+          "dirty": true,
+          "dirtyCount": 767,
+          "dirtyFiles": [
+            "M AGENTS.md",
+            "M CHANGELOG.md",
+            "M Cargo.lock",
+            "M Derin_Tarama_Asistan/actions/votex_live_state.py",
+            "M Derin_Tarama_Asistan/main.py",
+            "M Derin_Tarama_Asistan/tests/test_votex_live_state.py",
+            "M index.html",
+            "M manifest.json",
+            "M modules/dft_packager/DFT_Suite.iss",
+            "M modules/dft_packager/build_single_setup.py",
+            "M package-lock.json",
+            "M package.json",
+            "M reports/birlesik-bosluk/esikler-latest.md",
+            "M reports/canli-bina/bina-dogrulama.md",
+            "M reports/canli-bina/derinlik-kararliligi.md",
+            "M reports/canli-bina/latest.md",
+            "M reports/canli-bina/tohum-esigi-parca.md",
+            "M reports/canli-bina/tunel-kapisi-olcumu.md",
+            "M reports/canli-insa/golge-matris.md",
+            "M reports/canli-sinyal/adim-izgara-sinyali.md"
+          ]
+        }
+      }
+    },
+    {
+      "name": "hedef: kilit bırakılınca satır yine 'hedef kilidi yok' diyor",
+      "ok": true,
+      "detail": "Hedef çekimi · hedef kilidi yok — alan hareketli gibi 14,4 × 6,5 m (cihaz izi)"
+    }
+  ],
+  "errors": []
+}

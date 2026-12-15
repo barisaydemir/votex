@@ -1,0 +1,29 @@
+reports/birlesik-bosluk/esik-olcumu.md	GERİ ALINDI: reports/birlesik-bosluk/esik-olcumu.md — koşum kırmızı: exit 0
+reports/canli-bina/dikey-govde-ekran.md	GERİ ALINDI: reports/canli-bina/dikey-govde-ekran.md — koşum kırmızı: exit 0
+reports/canli-insa/kadans-replay.md	GERİ ALINDI: reports/canli-insa/kadans-replay.md — koşum kırmızı: exit null
+reports/canli-insa/kapi-politikalari.md	GERİ ALINDI: reports/canli-insa/kapi-politikalari.md — test koşmadı (kapı VOTEX_BUILD_UP_POLICY_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-insa/latest.md	GERİ ALINDI: reports/canli-insa/latest.md — test koşmadı (kapı VOTEX_BUILD_UP_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-insa/saha-replay.md	GERİ ALINDI: reports/canli-insa/saha-replay.md — test koşmadı (kapı VOTEX_BUILD_UP_REPLAY_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-sinyal/bellek-maliyeti.md	GERİ ALINDI: reports/canli-sinyal/bellek-maliyeti.md — test koşmadı (kapı VOTEX_GROWTH_COST_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-sinyal/birlestirme-dugmeleri-tiklama.md	GERİ ALINDI: reports/canli-sinyal/birlestirme-dugmeleri-tiklama.md — test koşmadı (kapı bulunamadı): Tests [22m [2mno tests[22m
+reports/canli-sinyal/dta-sayisal-okuma.md	GERİ ALINDI: reports/canli-sinyal/dta-sayisal-okuma.md — tek md yazma satırı yok
+reports/canli-sinyal/iz-capasi.md	GERİ ALINDI: reports/canli-sinyal/iz-capasi.md — test koşmadı (kapı bulunamadı): Tests [22m [2mno tests[22m
+reports/canli-sinyal/kafes-sifirlama.md	GERİ ALINDI: reports/canli-sinyal/kafes-sifirlama.md — test koşmadı (kapı bulunamadı): Tests [22m [2mno tests[22m
+reports/canli-sinyal/kilit-kayma-telafisi-gecmis.md	GERİ ALINDI: reports/canli-sinyal/kilit-kayma-telafisi-gecmis.md — test koşmadı (kapı VOTEX_LOCK_DRIFT_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-sinyal/kilit-kayma-telafisi.md	GERİ ALINDI: reports/canli-sinyal/kilit-kayma-telafisi.md — test koşmadı (kapı VOTEX_LOCK_DRIFT_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-sinyal/metal-bosluk-etiket-kaniti.md	GERİ ALINDI: reports/canli-sinyal/metal-bosluk-etiket-kaniti.md — test koşmadı (kapı VOTEX_METALS_VOID_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-sinyal/metal-bosluk-tarama.md	GERİ ALINDI: reports/canli-sinyal/metal-bosluk-tarama.md — test koşmadı (kapı VOTEX_METALS_VOID_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-sinyal/metal-bosluk.md	GERİ ALINDI: reports/canli-sinyal/metal-bosluk.md — test koşmadı (kapı VOTEX_METALS_VOID_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-sinyal/poz-eksen.md	GERİ ALINDI: reports/canli-sinyal/poz-eksen.md — test koşmadı (kapı VOTEX_POSE_AXIS_AUDIT): Tests [22m [2mno tests[22m
+reports/canli-sinyal/yon-tersligi.md	GERİ ALINDI: reports/canli-sinyal/yon-tersligi.md — test koşmadı (kapı VOTEX_SENSOR_DIRECTION_AUDIT): Tests [22m [2mno tests[22m
+reports/cihaz-alanlari/latest.md	GERİ ALINDI: reports/cihaz-alanlari/latest.md — test koşmadı (kapı bulunamadı): Tests [22m [2mno tests[22m
+reports/degerli-metal/yayilim-olcumu.md	GERİ ALINDI: reports/degerli-metal/yayilim-olcumu.md — test koşmadı (kapı VOTEX_PRECIOUS_SPREAD_AUDIT): Tests [22m [2mno tests[22m
+reports/kayit-analizi/alim-boslugu.md	GERİ ALINDI: reports/kayit-analizi/alim-boslugu.md — test koşmadı (kapı VOTEX_ARRIVAL_GAP_AUDIT): Tests [22m [2mno tests[22m
+reports/kayit-analizi/metal-tekrar-ziyaret.md	GERİ ALINDI: reports/kayit-analizi/metal-tekrar-ziyaret.md — koşum kırmızı: TypeError [ERR_IMPORT_ATTRIBUTE_MISSING]: Module "file:///D:/votex_Artemis/shared/sensitivity.json" needs an import attribute of "type: json"
+reports/kayit-analizi/metal-tekrar.md	GERİ ALINDI: reports/kayit-analizi/metal-tekrar.md — koşum kırmızı: TypeError [ERR_IMPORT_ATTRIBUTE_MISSING]: Module "file:///D:/votex_Artemis/shared/sensitivity.json" needs an import attribute of "type: json"
+reports/kayit-analizi/puanlama.md	GERİ ALINDI: reports/kayit-analizi/puanlama.md — tek md yazma satırı yok
+reports/konum-kaynagi-ag/canli-cift-sinamasi.md	GERİ ALINDI: reports/konum-kaynagi-ag/canli-cift-sinamasi.md — test koşmadı (kapı bulunamadı): Tests [22m [2mno tests[22m
+reports/konum-kaynagi-ag/measured-cift-sinamasi.md	GERİ ALINDI: reports/konum-kaynagi-ag/measured-cift-sinamasi.md — test koşmadı (kapı bulunamadı): Tests [22m [2mno tests[22m
+reports/label-identity/latest.md	GERİ ALINDI: reports/label-identity/latest.md — test koşmadı (kapı bulunamadı): Tests [22m [2mno tests[22m
+reports/metal-calibration/latest.md	GERİ ALINDI: reports/metal-calibration/latest.md — test koşmadı (kapı bulunamadı): Tests [22m [2mno tests[22m
+reports/tarama/odak-penceresi-supurme.md	GERİ ALINDI: reports/tarama/odak-penceresi-supurme.md — koşum kırmızı: TypeError [ERR_IMPORT_ATTRIBUTE_MISSING]: Module "file:///D:/votex_Artemis/shared/sensitivity.json" needs an import attribute of "type: json"

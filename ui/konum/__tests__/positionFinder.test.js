@@ -22,7 +22,10 @@ function row({ ax = 0, ay = 0, az = 1050, mx = 250, my = 0, mz = 0 } = {}) {
 /** Düz cihaz: baş 90° → gövde +X doğuya bakar. */
 function magneticForHeading(deg) {
   const r = (deg * Math.PI) / 180;
-  return row({ mx: 250 * Math.cos(r), my: -250 * Math.sin(r) });
+  // İşaret kuralı TEK kaynaktan (`ui/live/heading.js`, 0.4.803): cihaz +x'in
+  // azimutu ψ = deg − 90° (gösterim ekseni +y), kuzey bileşeni (cosψ, −sinψ).
+  const psi = r - Math.PI / 2;
+  return row({ mx: 250 * Math.cos(psi), my: -250 * Math.sin(psi) });
 }
 
 function walkingRows({ steps = 4, headingDeg = 90 } = {}) {

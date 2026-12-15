@@ -40,6 +40,7 @@ import { planLiveGrid } from "../ui/live/liveGridPlan.js";
 import { followPatternConsistency } from "../ui/live/patternFollow.js";
 import { findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -238,7 +239,7 @@ export function runPatternRepeatProbe({ limit: limitArg = null, dir: dirArg = nu
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "oruntu-tekrar.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath: reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines: lines });
   console.log(`rapor: ${reportPath}`);
   return { files: files.length, turns: span, records, summary, verdict, reportPath };
 }
@@ -247,3 +248,12 @@ if (process.argv[1] && process.argv[1].endsWith("patternRepeatProbe.mjs")) {
   console.error("Bu sonda Vite gerektirir: VOTEX_PATTERN_REPEAT_AUDIT=1 npx vitest run scripts/patternRepeatProbe.test.js");
   process.exitCode = 2;
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/tarama/oruntu-tekrar.md",
+];

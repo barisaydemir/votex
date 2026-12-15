@@ -19,7 +19,7 @@ import {
   rangeTrend,
   refinePlan,
 } from "../autoSurveyPlan.js";
-import { GUIDANCE_BANDS } from "../targetGuidance.js";
+import { GUIDANCE_BANDS, GUIDANCE_MANUAL_HEADING } from "../targetGuidance.js";
 
 const frame = { widthM: 10, lengthM: 10 };
 const detection = {
@@ -196,6 +196,19 @@ describe("navigasyon", () => {
     expect(nav.state).toBe("no-heading");
     expect(nav.text).toContain("cihaz yönü ölçülmedi");
     expect(nav.text).not.toMatch(/(sağa|sola) dön/);
+  });
+
+  it("elle girilen yönle dönüş TAMAMLANIR, sözcük 'elle yön (doğrulanmadı)' olur", () => {
+    const nav = navigationStep({
+      target,
+      probe: { x: 0, y: 0 },
+      facing: { ok: true, deg: 0, direction: [1, 0, 0], manual: true },
+      unit: "m",
+    });
+    expect(nav.state).toBe("navigate");
+    expect(nav.text).toContain(GUIDANCE_MANUAL_HEADING);
+    expect(nav.text).not.toContain("cihaz yönüne göre");
+    expect(nav.text).toContain("ilerle");
   });
 
   it("hedef yoksa açık cümle", () => {

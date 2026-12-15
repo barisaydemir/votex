@@ -33,6 +33,10 @@ export const DETECTION_CLASS_WORDS = Object.freeze({
   tunnel: "TÜNEL",
   metal: "METAL",
   void: "BOŞLUK",
+  // DİKEY YAPI (kuyu): kanıtı ağız halkası + derinlik (`shaftGate`).
+  shaft: "KUYU (DİKEY)",
+  // YAPI DEĞİL: doğrulanmamış düşük alan ayak izi (0.4.862).
+  trace: "MANYETİK İZ",
   water: "SU",
   unknown: "OBJE",
 });
@@ -43,6 +47,8 @@ const CLASS_COUNT_WORDS = Object.freeze({
   tunnel: "tünel",
   metal: "metal",
   void: "boşluk",
+  shaft: "kuyu",
+  trace: "manyetik iz",
 });
 
 const r2 = (value) => Math.round(value * 100) / 100;
@@ -148,6 +154,27 @@ export function detectionClaim(det = {}) {
   if (classKey === "metal") {
     return { ...base, state: "metal", word: "METAL", reason: symmetry.why };
   }
+  // MANYETİK İZ: düşük alanın KENDİ bir alan değil, ayak izi olduğu söylenir.
+  // "Yapı" iddiası kurulmaz — bağımsız (duvar/oda) kanıt yoktur.
+  if (classKey === "trace") {
+    return {
+      ...base,
+      state: "trace",
+      word: "MANYETİK İZ — yapı doğrulanmadı",
+      reason: "düşük alan ayak izi · bağımsız duvar/oda kanıtı yok",
+    };
+  }
+  // DİKEY YAPI: sınıf iddiası ölçülen ağız halkası + derinliğe bağlanır;
+  // simetri bu sınıfta karar vermez (kanıt biçim değil, çevre + derinlik).
+  if (classKey === "shaft") {
+    return {
+      ...base,
+      state: "shaft",
+      word: "KUYU — dikey yapı",
+      isStructure: true,
+      reason: "dar ağız + dört yanı kapalı halka + derinlik",
+    };
+  }
   if (!symmetry.measured || !symmetry.reliable) {
     // Sınıf adı BİLE yazılmaz: ölçülemeyen simetri "oda/boşluk" demeye yetmez.
     // Başlık SABİTTİR; sütun sayısı yalnız AYRINTI alanına yazılır.
@@ -198,7 +225,8 @@ function confidenceWord(value) {
 export function detectionConfidence(det = {}) {
   const claim = detectionClaim(det);
   const signal = num(det?.confidence);
-  const signalPct = claim.classKey === "void" || claim.classKey === "unknown"
+  const signalPct = claim.classKey === "void" || claim.classKey === "shaft"
+    || claim.classKey === "trace" || claim.classKey === "unknown"
     ? null
     : (signal === null ? null : Math.round(Math.max(0, Math.min(1, signal)) * 100));
   const shapePct = claim.symmetryPct;
@@ -232,6 +260,10 @@ export function detectionClassLine(det = {}) {
       return `METAL · simetri ölçülmez (sınıf yayılımdan) · sinyal güveni ${signalPct === null ? "—" : `%${signalPct}`}`;
     case "void":
       return `BOŞLUK · oda kanıtı yok (simetri %${claim.symmetryPct}) · güven üretilmez`;
+    case "trace":
+      return `MANYETİK İZ · yapı doğrulanmadı · ${claim.reason} · güven üretilmez`;
+    case "shaft":
+      return `KUYU (DİKEY) · ${claim.reason} · güven üretilmez`;
     case "unknown":
       return `${claim.word}${claim.detail ? ` · ${claim.detail}` : ""} · sınıf güveni —`;
     case "structure":
@@ -263,16 +295,18 @@ export function detectionCardModel(det = {}) {
   const lengthM = fmt1(det.lengthM);
   const depth = num(det.depthKnown === false ? null : det.depth);
   const unknown = claim.state === "unknown";
+  // İZ yapı sınıfı taşımaz: "Sınıf" satırı "—" der (boşluk/oda yazmak iddia olurdu).
+  const notStructure = unknown || claim.state === "trace";
   const fields = [
     // Başlık SABİT; ayrıntı ayrı alanda durur, başlığı değiştirmez.
     { label: "Tür", value: claim.word },
     // Ölçülemeyen simetride sınıf adı YAZILMAZ: "BOŞLUK/ODA" demek iddia olurdu.
-    { label: "Sınıf", value: unknown ? "—" : claim.classWord },
+    { label: "Sınıf", value: notStructure ? "—" : claim.classWord },
     {
       label: "Simetri",
       value: claim.classKey === "metal"
         ? "ölçülmez (sınıf yayılımdan)"
-        : (unknown || sym.pct === null ? "ölçülemedi" : `%${sym.pct}${axes}`),
+        : (notStructure || sym.pct === null ? "ölçülemedi" : `%${sym.pct}${axes}`),
     },
     {
       label: "Güvenilirlik",
@@ -296,7 +330,7 @@ export function detectionCardModel(det = {}) {
     { label: "Derinlik", value: depth === null ? "derinlik belirsiz" : `${fmt1(depth)} m` },
   ];
   return {
-    title: unknown ? claim.word : claim.classWord,
+    title: notStructure ? claim.word : claim.classWord,
     state: claim.state,
     classKey: claim.classKey,
     line: detectionClassLine(det),
@@ -311,7 +345,8 @@ export function detectionCardModel(det = {}) {
  * tanınmayan tür varsa "N diğer" eklenir. Oda/tünel metal sayılmaz.
  */
 export function formatDetectionClassCounts(detections = []) {
-  const counts = { chamber: 0, tunnel: 0, metal: 0, void: 0, unknown: 0 };
+  // İZ ayrı kovadır ve YALNIZ varsa yazılır: dört yapı sınıfı her zaman yazılır.
+  const counts = { chamber: 0, tunnel: 0, metal: 0, void: 0, shaft: 0, trace: 0, unknown: 0 };
   let total = 0;
   for (const det of Array.isArray(detections) ? detections : []) {
     if (!det) continue;
@@ -320,6 +355,8 @@ export function formatDetectionClassCounts(detections = []) {
   }
   if (total === 0) return "";
   const parts = DETECTION_CLASS_KEYS.map((key) => `${counts[key]} ${CLASS_COUNT_WORDS[key]}`);
+  if (counts.shaft > 0) parts.push(`${counts.shaft} kuyu`);
+  if (counts.trace > 0) parts.push(`${counts.trace} manyetik iz`);
   if (counts.unknown > 0) parts.push(`${counts.unknown} diğer`);
   return parts.join(" · ");
 }

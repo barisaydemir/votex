@@ -1,3 +1,181 @@
+## 0.4.895 — 14 Aralık 2026
+
+### Güncelleme zinciri uçtan uca sınandı — arayüz paketi kapısı
+
+- Postflight artık kanal indirmesini ayrı klasöre kopyalıyor ve gerçek updater kopyalama yolunu o kopyadan koşuyor; indirilen ikili bu turun derlemesiyle hash üzerinden karşılaştırılıyor.
+- Yeni kapı: dist içinde yeni plan kodunu taşıyan arayüz dosyasının adı hedef ikilide VAR, eski ikilde YOK olmalı — sürüm numarası yeni, çalışan kod eski olamaz.
+- Ölçüm: 0.4.822 kurulumundan 0.4.894 izole yükseltmesi GEÇTİ; hedef hash 12f66722…, dosya sürümü 0.4.894, liveScene-Bn4ut-Ot.js hedef ikilide var, eski ikilde yok. Rapor reports/guncelleme/0.4.894-postflight.md.
+
+## 0.4.894 — 14 Aralık 2026
+
+### Güncelleme ikilisi eskiydi — iki plan yeniden derlendi
+
+- Sebep ölçüldü: 0.4.893 kanalı yeni sürümü ve notları taşıyordu ama kanaldaki Votex.exe 12:56 dist derlemesinden ÖNCE (07:42) üretilmişti; --publish-only var olan eski ikiliyi yayınladı, uygulama 0.4.893 yazıp iki planı çizmedi.
+- Bu sürümde ikili yeniden derlendi (tauri build --no-bundle, ön adım npm run build) ve kanal iki planı da taşıyan yeni ikiliyle tazelendi.
+- Rapor düzeltmesi: plan-iki-yol.md SECTION_REPORTS listesine eklendi (reportCheck kapsam testi kırmızıydı) ve blok kapanış işareti düzeltildi; rapor betikten yeniden üretildi.
+
+## 0.4.893 — 14 Aralık 2026
+
+### İki plan 3B'de: konum yolu + adım ızgarası
+
+- CANLI 3D aynı sahnede iki planı çizer: konum yolu planı camgöbeği kalır, adım ızgarası yolu turuncu ve 'adım ızgarası yolu' künyesiyle eklenir (ui/live/liveStepGridPlan.js → liveScene.showStepGridOutline; grup adı liveStepGridOutline, temizlikte konum planına dokunmaz). Kayıt yüklenince ikinci plan üretim zincirinden bir kez kurulur (satırlar → stepGridPoints |B| → buildDataGrid → analyzeLiveCells → planOutlineOf); plan bileşimi tek yerde (ui/live/livePlanOutline.js, üretim çizimi de onu okur). Ölçüm: aynı kayıtta uygulama yolu 38 iz noktası · 20x10 m · 40 ızgara · 2 tespit · 1,5x0,8 m; adım ızgarası yolu 4834 nokta · 30x30 m · 30 ızgara · 6 tespit · 5,0x18,0 m. Sebep tek: nokta kümesi (kayıtta konum kanalı reddediliyor, uygulama iz ızgarasını kullanıyor; adım yolu tüm taramayı 30x30 kafese yayıyor). Rapor: reports/canli-bina/plan-iki-yol.md (betik yazar) + kose-cizimi.md §9, ekran görüntüsü plan-iki-yol-ekran.png. Testler: ui/live 1766 geçti; yeni liveStepGridPlan 7, probe 4.
+
+## 0.4.892 — 14 Aralık 2026
+
+### 3B bina planı: geometri montajdan, duvarlar kalın
+
+- Plan artık ölçülen montaj/gövde ayak izinden çizilir (3x30 iz şeridi yerine 5x18 koridor); 3B duvarlar kalın şerit, ölçüler duvar dışında; render karesi kanıt olarak eklendi.
+
+## 0.4.891 — 14 Aralık 2026
+
+### 3B ekranda bina ayak izi planı
+
+- Ölçülen ayak izlerinden duvar/köşe/kılavuz CAD katmanı artık 3B sahnede de çizilir; 2B haritayla aynı geometri, saha metre → sahne metre çevrimi tek yerde.
+
+## 0.4.890 — 14 Aralık 2026
+
+### Bina köşe çizimi (CAD plan)
+
+- Ölçülen ayak izinden dikdörtgen plan: yatay/dikey duvarlar, 90° köşeler, kapalı halka, köşe kılavuzları ve kenar ölçüleri canlı 2B haritada çizilir. Yeni saf modül ui/live/buildingCorners.js; plan katmanı livePlanMap/livePlanView; 23 yeni test, odaklı paket 78 geçti. Sınır: eksen-hizalı çizim, tek kayıt ölçüldü.
+
+## 0.4.889 — 13 Aralık 2026
+
+### Rapor tazelik damgası
+
+- Ölçüm JSON'una kaynak veri damgası eklendi (kökler, dosya sayısı, bayt, en yeni mtime). reports:check artık veri ölçümden yeniyse BAYAT VERİ satırı basıyor; metin ölçümle aynıysa çıkış kodu 0 kalıyor.
+
+## 0.4.888 — 13 Aralık 2026
+
+### Rapor motoru: tespit sayısı ve gecikme bütçesi raporları da JSON'dan üretiliyor
+
+- İki canlı-sinyal raporu daha ortak AUTO blok motoruna geçti (şablon + JSON + refreshReport). Borç kaydı artık her satırda durum ve gerekçe taşıyor; koruma testi gerekçesiz satırı ve kayıtsız yeni raporu yakalıyor.
+
+## 0.4.887 — 13 Aralık 2026
+
+### Rapor kaydı ve koruma testi: yeni rapor elle sayı yazamaz
+
+- Sonda raporları tek kayıt altında: MANAGED liste (6 rapor, sayı yalnız AUTO bloğundan) ve borç listesi; koruma testi kayıtsız yeni raporu ve MANAGED raporlarda blok dışı ölçüm sayısını yakalıyor. Adım ızgarası sinyali ve canlı tur kayması raporları JSON + blok düzenine geçti.
+
+## 0.4.886 — 13 Aralık 2026
+
+### Rapor sayısı tek yerde: ortak AUTO blok motoru
+
+- Sonda raporlarının sayıları artık ölçüm JSON'undan üretiliyor: ortak reportBlocks motoru çekim kipleri raporuna ek olarak analiz ritmi, analiz churn'ü ve sıra ızgarası raporlarını da sonda koşumunda kendiliğinden tazeliyor.
+
+## 0.4.885 — 13 Aralık 2026
+
+### Çekim kipleri raporu JSON ile birebir
+
+- Rapor sayıları ölçüm JSON'undan üretilmeye devam ediyor; yuvarlama kaybı kaldırıldı (üç ondalık), iddialar ölçüme bağlandı ve rapor-JSON eşitliği testle kilitlendi. Uçtan uca mutasyon denemesi: JSON değişince markdown elle düzenlenmeden tazelendi, gerçek ölçüm geri yüklenince dosya bayt bayt aynı kaldı.
+
+## 0.4.884 — 13 Aralık 2026
+
+### Çekim kipleri raporu ölçümden üretilir
+
+- Rapordaki tablo ve sayılar artık sonda çıktısından (cekim-kipleri-olcum.json) üretiliyor; elle yazılan markdown, sonda koşumunda kendiliğinden tazeleniyor ve sayı tek yerde duruyor.
+
+## 0.4.883 — 13 Aralık 2026
+
+### Geçiş kareleri ve hücre imzası
+
+- Kilit/bırakma geçişi her karede ölçüldü: 45 ve 104 örnekte karışık kare yok; 2B harita anahtarına hücre imzası eklendi (kare ve sayı aynıyken değer değişince yeniden çizilir).
+
+## 0.4.882 — 13 Aralık 2026
+
+### Hedef kilidinde 2B harita ve radar aynı alana geçer
+
+- Radar diski çerçeve değişince yeniden kurulur; sonda 2B harita ve radar çerçevesini aynı örnekte ölçer (22/22).
+
+## 0.4.881 — 13 Aralık 2026
+
+### Kilit → kare sonda kanıtı: dolu nokta dilimi
+
+- Sonda artık kendi ürettiği konum noktalarını panelin nokta musluğundan geçiriyor: kilit ve bırakma örneklerinde çizilen dilim dolu (72/60 nokta) ve frame + source + dilim aynı örnekte raporlanıyor. Üretim çizim/kilit mantığı değişmedi; yalnız sınama kapısına dilim teşhisi eklendi.
+
+## 0.4.880 — 13 Aralık 2026
+
+### Hedef kilidi → kare tazelemede sadeleştirme
+
+- Davranış aynı: kilit kurulunca/bırakılınca kare yeni satır beklemeden çizilir. Kullanılmayan dönüş değerleri, tüketicisiz shotFrameKey tanı alanı ve yanlış yere düşen kamera açısı yorumu temizlendi.
+
+## 0.4.879 — 13 Aralık 2026
+
+### Hedef kilidi alanı hemen çizilir
+
+- Hedef kilidi kurulunca/bırakılınca 3B sahne çerçevesi yeni satır beklemez: çekim alanı anahtarı değişince kare çizilmiş nokta dilimiyle aynı turda yeniden kurulur ve kip notu aynı anda yazılır (CANLI 3D). Çalışan arayüzde ölçüldü: kilit 138 ms, bırakma 110 ms, nokta listesi değişmedi (sonda 15/15).
+
+## 0.4.878 — 13 Aralık 2026
+
+### Çekim kipleri uçtan uca doğrulandı
+
+- Sabit, hareketli ve hedef çekim kipleri çalışan arayüzde simüle konum iziyle ve kilitli hedefle ölçüldü: hareketli alan izi (9,50; 4,23) m'de 9,6 × 4,3 m, sabit alan 12 × 8 m'de sabit, hedef alanı kilitli hedefle 20,1 × 10,1 m; rapor reports/tarama/cekim-kipleri.md sayı ve ekran görüntüleriyle güncellendi.
+
+## 0.4.877 — 13 Aralık 2026
+
+### Hareket öngörülü eşleme üretimde açık: 665 replay'inde yeni kimlik 172 -> 77
+
+- liveDetectionLedger'da hareket öngörülü bire-bir atama üretimde AÇIK (motionMatch=true). Kapı ölçeği replay süpürmesiyle 4 seçildi (kapı = 4 x kutunun büyük kenarı; maliyet = öngörü uzaklığı + boyut farkı + hız tutarsızlığı; temas reddi ve %10 belirsizlik kuralı korunuyor). Sabit yarıçap yolu motionMatch:false + matchRadiusCells ile yalnız A/B. Ölçüm (kayıt 665, metraj, 20 tur, 1600 satır): yeni kimlik 172 -> 77 (-%55), kaybolan satır 0, yeniden doğan kutu 0, taze tespit dizisi iki modda birebir aynı (son tur 20) yani cisim kaybı yok. 'Satir 173 kalsin' hedefi ile 'yeni kimlik 86 alti' uzlasmiyor: 173 satirin 153'u bayat kopya; kanit rapor tablosunda. Ayrica liveAnalysis'te null -> 0 donusen sayisal kapi hatasi duzeltildi (ledgerMotionGate null iken varsayilan artik dogru uygulaniyor). Komşu-ayrıştırma ve kenar teması testleri bu modda yeşil; tam paket 572 dosya, build ve diff temiz.
+
+## 0.4.876 — 13 Aralık 2026
+
+### Replay kimlik ölçüsü ledger.id'ye çevrildi: kayıp 0, koordinat churn'ü yanlış ölçüymüş
+
+- liveBuildingReplayProbe artık kimliği ledger.id ile ölçüyor (önceden yuvarlanmış koordinat anahtarıydı; ızgara çözünürlüğü değişince aynı cisim başka anahtar üretiyordu ve 80 kayıp / 252 yeni kimlik sayıları yanlış churn'dü). Ayrıca kalan kayıplar sınıflandırılıyor (yeniden bağlanamama / kapsama dışı) ve aynı yerde yeniden doğan kutu sayılıyor. Ölçüm (kayıt 665, 20 tur, 1600 satır): kaybolan satır id ile 0-0, yeni kimlik 172-135, yeniden doğan kutu 0-0, kalan kayıp sınıfı 0/0/0. Hareket sürekliliği komşu cisimleri birleştirdiği için (liste 173 -> 136) üretimde kapalı. Komşu ayrı cisim ve kenar teması testleri süreklilik açıkken de geçiyor. Tam paket 572 dosya, build ve diff temiz.
+
+## 0.4.875 — 13 Aralık 2026
+
+### Hareket öngörülü eşleme eklendi (A/B): 665 replay'inde kaybı artırdı, üretimde kapalı
+
+- liveDetectionLedger'a hareket sürekliliği eklendi: satır son iki ölçümden tur başına hız (entry.velM) taşır, sonraki turun kutusu öngörülür, kapı öngörülen merkez çevresinde kutu boyuyla ölçeklenir; maliyet = öngörü uzaklığı + boyut farkı + hız tutarsızlığı; bire-bir atama (untouched) ve %10 çakışma kuralı. A/B ölçümü (kayıt 665, metraj, 20 tur, 1600 satır): hareket kapalı 80 kayıp / 252 yeni kimlik / 0,179 oran; hareket açık 114 kayıp / 252 / 0,210 ve liste 173 -> 139 (komşular birleşti). Hedef tutmadı ve durum kötüleşti; bu yüzden motionMatch üretimde KAPALI, yol yalnız A/B. Sabit yarıçap yolu da bayrakla korunuyor. Bina gövdesi, prob/radar ayrımı, gerçek derinlik bozulmadı. Tam paket 572 dosya geçti; build ve diff temiz. Rapor: reports/canli-bina/yapi-gorunumu.md.
+
+## 0.4.874 — 13 Aralık 2026
+
+### Kimlik süreklilik kapısı eklendi; 665 replay'inde kimlik değişimi düşmedi
+
+- liveDetectionLedger'a kimlik sürekliliği eklendi: örtüşme yoksa, arada boşluk varken ve boşluk <= 2 hücre ise aynı kutup + aynı boyut bandındaki eski satıra bağlanır (LEDGER_MATCH_RADIUS_CELLS=2, relinked sayacı, matchRadiusCells=0 ile A/B). Ölçüm (kayıt 665, metraj yolu, 20 tur, 1600 satır): kaybolan satır 80 -> 80, yeni kimlik 252 -> 252, kimlik değişimi 0,179 -> 0,179 — HEDEF TUTMADI: kutu kayması 2 hücreden büyük olduğu için kapı devreye girmiyor, sınırı büyütmek komşu cisimleri birleştirir. Bina gövdesi, prob/radar ayrımı ve gerçek derinlik davranışı bozulmadı. Tam paket 572 dosya geçti; build ve diff temiz. Rapor: reports/canli-bina/yapi-gorunumu.md.
+
+## 0.4.873 — 13 Aralık 2026
+
+### Canlı yapı görünümü: kalıcı satır, bina gövdesi, gerçek derinlik
+
+- Üç şikâyet koddan düzeltildi. (1) Kalıcılık: defter geri çekme penceresi 10 -> 40 tur (LEDGER_RETRACT_PASSES); metraj yolu replay'inde (kayıt 665, 20 tur, 1600 satır) turdan tura kaybolan satır 104 -> 80 (-%23), liste 149 -> 173 ve hiç kısalmıyor. (2) Biçim: büyük metal ayak izi artık 'building' — simetrik iki kademeli kütle + dam (buildBuilding, building-base/-top/-roof), ayrı renk STRUCTURE_COLORS.building; 40 sabit kayıtta bina 0 -> 4, anomali alanı 25 -> 21; simetri ölçülemezse biçim 'çizim kararı' olarak işaretlenir (shapeEvidence). Prob/radar artık role=probe/radar ve 'PROB · RADAR' etiketi taşır; silindir tespit sanılmaz. (3) Derinlik: gövde kotası merkez yerine ÜST = ölçülen derinlik (-derinlik - boy/2); bina -derinlik; hiçbir gövde yüzeyin üstüne çıkmaz. Testler: buildingBody 7, liveScene +3, structureTiers/liveDepthCue beklentileri yeni kurala çekildi; tam paket 6886 test geçti. Rapor reports/canli-bina/yapi-gorunumu.md.
+
+## 0.4.872 — 12 Aralık 2026
+
+### Yapı görünümü ölçüldü: tünel gövdesi 0, yüzey yerleşimi 0, tespitlerin yarısı iz
+
+- Operatör bildirimi (bina taraması: yapılar hemen siliniyor, tünel gibi ve yüzeye yakın çiziliyor) 40 sabit kayıtta ölçüldü. 144 tespit: metal 77, trace 67; biçim metal 57, belirsiz 46, anomali alanı 25, dikey metal 16; tünel gövdesi 0. Sahnede görülen silindir/koni sanal prob + radar diski, tespit değil. Yanlış yüzey yerleşimi 0/144 (dikey olmayan gövde |kota|<2 iken derinlik>3: yok); yüzeyden başlayan 16 gövde tasarım gereği dikey metal. Medyan derinlik 8,6 m. Defter satırı ancak 10 tur bulunamazsa geri çekiyor; görünen kaybolma iz sınıfından ve taze/bayat ayrımından. Operatörün kaydı (3055 satır) 40 turluk replay'de 0 tespit veriyor, kaydın kendi analysis.json'u da 0 — ekrandaki 111 satır bu dosyadan üretilemiyor (kayıt canlı yazılırken alınmış). Üretim/çizim değişmedi. Yeni sonda + 5 kural testi; tam paket 6777 geçti, build ve diff temiz.
+
+## 0.4.871 — 12 Aralık 2026
+
+### Yerel derinlik tutarlılığı ölçüldü: dikey gövdeyi ayırt etmiyor
+
+- Derinlik ızgarası canlı yolun dönen analiz nesnesinde hiç yoktu (depthGrid yalnız assembleStructures seçeneği, liveAnalysis.js:739); 'boş döndü' notu buydu. Aynı üretim fonksiyonu (analyzeDepth, aynı ntRange/cellSizeM) ile 40 kayıtta yeniden ölçüldü. Yerel derinlik boşluğu (aday derinliği - 1-2 hücre halkası medyanı): gerçek medyan 0,83 m (49 aday), blok 2x2 0,97, 3x3 1,17, 4x4 1,00, 5x5 1,08, tam karıştırma 1,77. <=0,5 m eşiğinde gerçek 11/49, kontrol 14-19 -> ayrışmıyor; dikey gövdelerde kontrol daha tutarlı (0,53 m). Kapıya derinlik koşulu eklenmedi, çizim değişmedi. Ayrıca kayıt kümesi sabitlendi (reports/canli-bina/dikey-govde-olcum-kayitlari.json) çünkü uygulama kayıt yazarken 'en yeni 40' kayıyordu (aynı sonda 64 <-> 49 aday). Tam paket 6771 geçti, build ve diff temiz.
+
+## 0.4.870 — 12 Aralık 2026
+
+### Dikey metal kapısı blok kontrolüyle yeniden ölçüldü: ayrıştırmıyor
+
+- Blok içi (2×2–5×5) karıştırma kontrolü aynı 40 gerçek kayıtta koştu: dikey gövde gerçek 20 (10/40 kayıt), blok 3×3 32 (11/40), 4×4 27, 5×5 24, 2×2 15, tam karıştırma 0. Komşuluk korununca kontrol gerçeğe eşit/üstün; kapı ayrıştırmıyor. Alternatif kapılar (benzer ayak izi/güç/ızgara hizası, ≥2 komşu) da ayırmıyor. Üretim davranışı değişmedi; 'ayrıştırıcı sınıf' iddiası geri çekildi, sınıf metal tespitinin dikey çizim biçimi olarak kalıyor. Yeni blok kontrol sondası + 2 test, tam paket 6766 geçti. Rapor: reports/canli-bina/dikey-govde-blok-kontrol.md.
+
+## 0.4.869 — 12 Aralık 2026
+
+### Dikey metal sınıfı ayrıştırıcı oldu: aynı derinlikte komşu
+
+- Dikey metal artık aynı derinlikte (±0,5 m) 5 m içinde ikinci kompakt metal komşu ister; komşusuz aday metal olarak kalır ve dikey gövde çizilmez (tespit silinmez). Ölçüm (40 gerçek kayıt): dikey gövde 20 (10/40 kayıt), karıştırılmış kontrol 0 (0/40); aday kabulü 20/64 gerçek, 0/48 kontrol. Tek başına z-skor/genlik/derinlik/katılık ayrımı yok (AUC 0,41–0,54), komşuluk AUC 0,65. Gerçek kayıtta sahne 1 dikey gövde + '1 dikey metal' sayacı; yeni 9 test, tam paket 6764 geçti. Rapor: reports/canli-bina/dikey-govde-rapor.md.
+
+## 0.4.868 — 12 Aralık 2026
+
+### Dikey metal gövdesi: gerçek kayıtta dikey çizim
+
+- Metal tespiti kompakt ayak izi + ölçülen derinlik taşıyorsa dikey metal (kolon/donatı) sayılır ve yüzeyden derinliğe inen çubuk olarak çizilir; sahne ve liste dikey sınıfını sayar. Ölçüm: 40 gerçek kayıtta 64 dikey gövde (kontrol 48), gerçek uygulama ekranında 2 dikey gövde + '1 dikey metal' sayacı; yeni 11 test, tam paket 6755 geçti. Rapor: reports/canli-bina/dikey-govde-rapor.md.
+
+## 0.4.866 — 12 Aralık 2026
+
+### Dikey yapı (kuyu) sınıfı eklendi
+
+- HİBRİT sınıflarına KUYU (DİKEY) eklendi: dar ağız ölçü bandı + dört yanı kapalı ağız halkası kapısı; kanıtı geçen aday komşuluk kapısına takılmaz (kuyu ağzının çevresi zorunlu yüksektir). 3B gövde yüzeyden iner, boy ölçülen model derinliğidir; kuyu metal yuvası sayılır. Ölçüm: 586 kayıtta gerçek kuyu 0, karıştırılmış kontrol 0, yapay kuyu 40/40. Yeni sonda scripts/shaftTypeProbe.mjs, rapor reports/canli-bina/dikey-yapi.md.
+
 ## 0.4.865 — 12 Aralık 2026
 
 ### İz iç derinliği: objenin kendi hücrelerinden bant

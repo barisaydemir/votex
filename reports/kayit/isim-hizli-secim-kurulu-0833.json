@@ -1,0 +1,341 @@
+{
+  "at": "2026-12-09T09:30:39.825Z",
+  "version": "0.4.833",
+  "sha256": "17e51ffcd4c042f2734c0d501251e08b62ca30dc829a669e162f97df3d17c0be",
+  "channelSha256": "17e51ffcd4c042f2734c0d501251e08b62ca30dc829a669e162f97df3d17c0be",
+  "exe": {
+    "path": "D:\\votex_Artemis\\target\\release\\votex.exe",
+    "bytes": 12135936,
+    "installedCopy": false
+  },
+  "appdata": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-kurulu-ad-r7nP9R\\appdata",
+  "fold": {
+    "open": true,
+    "method": "fare"
+  },
+  "libraryLine": "Kayıt klasörü: C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-kurulu-ad-r7nP9R\\appdata\\Votex\\recordings · 404 kayıt · son kayıt: cihaz-ble-20261209-084513-011.bin · 6.5 KB · 09.12.2026 11:45 · ⚠ yarım (kayıt kapanmadı)",
+  "recordFolder": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-kurulu-ad-r7nP9R\\appdata\\Votex\\recordings",
+  "newRecording": {
+    "before": 404,
+    "after": 405,
+    "file": "cihaz-ble-20261209-093010-601.bin"
+  },
+  "hide": {
+    "name": "deneme 4",
+    "aria": "\"deneme 4\" adını listeden gizle",
+    "hitInside": true,
+    "afterHide": {
+      "hidden": false,
+      "open": "1",
+      "title": "Kayda isim ver",
+      "message": "Kayıt başladı: cihaz-ble-20261209-093010-601.bin. Bu kayda ad vermek ister misiniz? Hayır derseniz tarih ve saatle kaydedilir (09.12.2026 12:30).",
+      "input": "deneme 3",
+      "panel": {
+        "width": 440,
+        "height": 277
+      },
+      "boxHidden": false,
+      "labels": [
+        "deneme 3",
+        "deneme 2",
+        "deneme",
+        "kaya2",
+        "kaya",
+        "tunel",
+        "ev",
+        "dükkan 1"
+      ],
+      "count": 8,
+      "visible": 8
+    },
+    "hiddenStore": [
+      "deneme 4"
+    ]
+  },
+  "secondTurn": {
+    "hidden": false,
+    "open": "1",
+    "title": "Kayda isim ver",
+    "message": "Kayıt başladı: cihaz-ble-20261209-093037-701.bin. Bu kayda ad vermek ister misiniz? Hayır derseniz tarih ve saatle kaydedilir (09.12.2026 12:30).",
+    "input": "",
+    "panel": {
+      "width": 440,
+      "height": 277
+    },
+    "boxHidden": false,
+    "labels": [
+      "deneme 3",
+      "deneme 2",
+      "deneme",
+      "kaya2",
+      "kaya",
+      "tunel",
+      "ev",
+      "dükkan 1"
+    ],
+    "count": 8,
+    "visible": 8
+  },
+  "seed": {
+    "linked": 1043,
+    "copied": 0
+  },
+  "pageUrl": "http://tauri.localhost/",
+  "native": true,
+  "expected": [
+    "deneme 4",
+    "deneme 3",
+    "deneme 2",
+    "deneme",
+    "kaya2",
+    "kaya",
+    "tunel",
+    "ev"
+  ],
+  "modal": {
+    "hidden": false,
+    "open": "1",
+    "title": "Kayda isim ver",
+    "message": "Kayıt başladı: cihaz-ble-20261209-093010-601.bin. Bu kayda ad vermek ister misiniz? Hayır derseniz tarih ve saatle kaydedilir (09.12.2026 12:30).",
+    "input": "",
+    "panel": {
+      "width": 440,
+      "height": 277
+    },
+    "boxHidden": false,
+    "labels": [
+      "deneme 4",
+      "deneme 3",
+      "deneme 2",
+      "deneme",
+      "kaya2",
+      "kaya",
+      "tunel",
+      "ev"
+    ],
+    "count": 8,
+    "visible": 8
+  },
+  "top": {
+    "inside": true,
+    "tag": "DIV",
+    "id": "record-name-choices"
+  },
+  "startClick": "fare",
+  "startAim": {
+    "first": {
+      "x": 89,
+      "y": 380,
+      "scrollY": 47,
+      "behavior": "auto"
+    },
+    "settled": {
+      "x": 89.29999923706055,
+      "y": 379.8000183105469,
+      "width": 105,
+      "height": 32,
+      "scrollY": 47,
+      "disabled": false,
+      "button": {
+        "tag": "BUTTON",
+        "id": "btn-live-record-start",
+        "cls": "mil accent",
+        "x": 37,
+        "y": 364,
+        "w": 105,
+        "h": 32,
+        "pos": "static",
+        "z": "auto",
+        "pe": "auto",
+        "disp": "block"
+      },
+      "hit": {
+        "tag": "BUTTON",
+        "id": "btn-live-record-start",
+        "cls": "mil accent"
+      },
+      "hitInside": true,
+      "stack": [
+        {
+          "tag": "BUTTON",
+          "id": "btn-live-record-start",
+          "cls": "mil accent",
+          "x": 37,
+          "y": 364,
+          "w": 105,
+          "h": 32,
+          "pos": "static",
+          "z": "auto",
+          "pe": "auto",
+          "disp": "block"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "cls": "",
+          "x": 37,
+          "y": 364,
+          "w": 1007,
+          "h": 32,
+          "pos": "static",
+          "z": "auto",
+          "pe": "auto",
+          "disp": "flex"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "cls": "dta-settings",
+          "x": 27,
+          "y": 350,
+          "w": 1026,
+          "h": 256,
+          "pos": "static",
+          "z": "auto",
+          "pe": "auto",
+          "disp": "flex"
+        },
+        {
+          "tag": "DETAILS",
+          "id": "live-record-fold",
+          "cls": "dta-settings-fold",
+          "x": 26,
+          "y": 313,
+          "w": 1028,
+          "h": 294,
+          "pos": "static",
+          "z": "auto",
+          "pe": "auto",
+          "disp": "block"
+        },
+        {
+          "tag": "DIV",
+          "id": "screen-record-group",
+          "cls": "",
+          "x": 26,
+          "y": 162,
+          "w": 1028,
+          "h": 567,
+          "pos": "static",
+          "z": "auto",
+          "pe": "auto",
+          "disp": "block"
+        },
+        {
+          "tag": "DIV",
+          "id": "panel-fold-zone",
+          "cls": "fold-zone",
+          "x": 26,
+          "y": 157,
+          "w": 1028,
+          "h": 2270,
+          "pos": "static",
+          "z": "auto",
+          "pe": "auto",
+          "disp": "block"
+        }
+      ]
+    }
+  },
+  "startAimRetry": null,
+  "click": {
+    "target": "deneme 3",
+    "method": "fare",
+    "hitInside": true,
+    "hit": "BUTTON"
+  },
+  "after": {
+    "hidden": false,
+    "open": "1",
+    "title": "Kayda isim ver",
+    "message": "Kayıt başladı: cihaz-ble-20261209-093010-601.bin. Bu kayda ad vermek ister misiniz? Hayır derseniz tarih ve saatle kaydedilir (09.12.2026 12:30).",
+    "input": "deneme 3",
+    "panel": {
+      "width": 440,
+      "height": 277
+    },
+    "boxHidden": false,
+    "labels": [
+      "deneme 4",
+      "deneme 3",
+      "deneme 2",
+      "deneme",
+      "kaya2",
+      "kaya",
+      "tunel",
+      "ev"
+    ],
+    "count": 8,
+    "visible": 8
+  },
+  "outsideDiff": [],
+  "screenshot": "reports/kayit/kurulu-isim-hizli-ad.png",
+  "checks": [
+    {
+      "name": "paketlenmiş uygulama kanal sürümünde (kurulu kopya kanalla aynı bayt)",
+      "ok": true,
+      "detail": "kanal sürümü 0.4.833 · sha256 17e51ffcd4c0… (D:\\votex_Artemis\\target\\release\\votex.exe)"
+    },
+    {
+      "name": "sayfa paketlenmiş masaüstü kabuğu (Vite değil)",
+      "ok": true,
+      "detail": "http://tauri.localhost/ · native true"
+    },
+    {
+      "name": "izole %APPDATA% yürürlükte (operatörün klasörü değil)",
+      "ok": true,
+      "detail": "klasör: C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-kurulu-ad-r7nP9R\\appdata\\Votex\\recordings"
+    },
+    {
+      "name": "OTURUM KAYDI katlaması GERÇEK fareyle açıldı",
+      "ok": true,
+      "detail": "açık true · yol fare"
+    },
+    {
+      "name": "kayıt başlat düğmesine GERÇEK fare vurdu (vuruş alanı düğümede)",
+      "ok": true,
+      "detail": "yol fare · nişan (89.29999923706055, 379.8000183105469) · üstteki öğe düğme"
+    },
+    {
+      "name": "kayıt başlayınca yeni dosya İZOLE klasöre yazıldı",
+      "ok": true,
+      "detail": ".bin sayısı 404 → 405 · yeni: cihaz-ble-20261209-093010-601.bin"
+    },
+    {
+      "name": "kayıt başlatınca isim penceresi EKRANDA ve EN ÜSTTE",
+      "ok": true,
+      "detail": "440×277 px · başlık \"Kayda isim ver\" · işaret noktası DIV#record-name-choices"
+    },
+    {
+      "name": "son adlar DÜĞME olarak görünüyor (en çok 8)",
+      "ok": true,
+      "detail": "8 düğme (görünen 8) · deneme 4 · deneme 3 · deneme 2 · deneme · kaya2 · kaya · tunel · ev"
+    },
+    {
+      "name": "tarih-saat biçimli ad düğmesi YOK",
+      "ok": true,
+      "detail": "0 eşleşme"
+    },
+    {
+      "name": "en son kullanılan ad EN BAŞTA (sıra beklenenle birebir)",
+      "ok": true,
+      "detail": "ilk \"deneme 4\" · beklenen deneme 4 · deneme 3 · deneme 2 · deneme · kaya2 · kaya · tunel · ev"
+    },
+    {
+      "name": "GERÇEK tıklama YALNIZ isim girdisini doldurdu",
+      "ok": true,
+      "detail": "düğme \"deneme 3\" · vuruş düğmede true · girdi \"deneme 3\" · pencere açık true · dış fark 0"
+    },
+    {
+      "name": "× ile ad listeden gizlendi (tercih depoya yazıldı)",
+      "ok": true,
+      "detail": "gizlenen \"deneme 4\" · kalan 8 düğme · depo deneme 4"
+    },
+    {
+      "name": "gizlenen ad YENİDEN AÇILAN pencerede çıkmadı",
+      "ok": true,
+      "detail": "ikinci açılış: deneme 3 · deneme 2 · deneme · kaya2 · kaya · tunel · ev · dükkan 1"
+    }
+  ],
+  "ok": true
+}

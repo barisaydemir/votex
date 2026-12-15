@@ -49,6 +49,7 @@ import { createDetectionLedger } from "../ui/live/liveDetectionLedger.js";
 import { planLiveGrid } from "../ui/live/liveGridPlan.js";
 import { findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { DEVICE_TICK_MS, cadenceTicks } from "./liveAutoAnalyzeCadenceProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
@@ -515,7 +516,21 @@ export function runSaturationProbe({
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "doygunluk.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
-  console.log(`\nrapor: ${reportPath}`);
+  // Bölüm blokları: sayılar JSON'dan, markdown ondan üretilir.
+  const report = writeSectionsReport({
+    reportPath,
+    jsonPath: path.join(OUT_DIR, "doygunluk.json"),
+    lines,
+  });
+  console.log(`\nrapor: ${reportPath} (${report.changed ? "tazelendi" : "değişmedi"})`);
   return { files: files.length, seconds: span, window, records, measured, triggered, regimes, grid, reportPath };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/doygunluk.md",
+];

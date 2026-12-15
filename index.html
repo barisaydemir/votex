@@ -159,6 +159,26 @@
       </div>
     </div>
 
+    <!-- KAYDA İSİM VER: canlı bağlantı başlayınca (kayıt otomatik açılır) operatöre
+         ad sorulur; "Hayır" derse tarih ve saatle kaydedilir
+         (`ui/device/recordNamePrompt.js` · `ui/ui/deviceLink.js`). -->
+    <div id="record-name-modal" class="record-name-modal" hidden role="dialog" aria-modal="true" aria-labelledby="record-name-title">
+      <div class="record-name-panel">
+        <h2 id="record-name-title">Kayda isim ver</h2>
+        <div id="record-name-msg" class="record-name-msg"></div>
+        <!-- HIZLI AD: son kullanılan adlar (analiz notlarından) — düğme yalnız
+             girdiyi doldurur; adı kaydetmek operatörün kararıdır. -->
+        <div id="record-name-choices" class="record-name-choices" hidden></div>
+        <div id="record-name-hint" class="record-name-hint" hidden>Bir adı listeden gizlemek için yanındaki ×'e bas.</div>
+        <input id="record-name-input" class="record-name-input" type="text" maxlength="80" autocomplete="off" placeholder="kayıt adı" />
+        <div class="btn-row record-name-actions">
+          <button type="button" id="btn-record-name-save" class="mil accent">Kaydet</button>
+          <button type="button" id="btn-record-name-skip" class="mil" title="Ad vermeden devam et — kayıt tarih ve saatle adlandırılır">Hayır</button>
+        </div>
+        <div class="record-name-hint">Enter kaydeder · Escape/hayır: tarih ve saatle kaydedilir</div>
+      </div>
+    </div>
+
     <div id="license-gate" class="license-gate" hidden aria-modal="true" role="dialog" aria-labelledby="license-gate-title">
       <div class="license-gate-panel">
         <img class="license-gate-logo" src="/votex-logo.webp" alt="VOTEX" width="96" height="96" />
@@ -527,6 +547,237 @@
             </div>
         </div><!-- /ops-core-a -->
         <div id="panel-fold-zone" class="fold-zone">
+              <!-- TEK KAYIT PANELİ: aynı kayıt/oynatma kartları CANLI 3D, RADAR
+                   ve KAYIT ANALİZİ sekmelerinde birlikte görünür
+                   (`data-mod-show`). İkinci bir kopya/ID yok; radarın ayrı
+                   yükleyicisi kaldırıldı. Kayıt listesi de bu karttadır:
+                   "kayıtlar her yerde" = aynı liste, üç sekmede. -->
+              <div id="screen-record-group" data-mod-show="live,radar,recording">
+
+              <!-- ÇEKİM KİPİ (CANLI 3D, üstte): sabit · hareketli · hedef.
+                   Alan kuralı TEK yerde (`ui/live/captureMode.js`): sabit → operatörün
+                   girdiği tarama alanı; hareketli → ulaşılan en uzak nokta; hedef →
+                   kilitli hedefe kadar. Panel ikinci bir alan kuralı yazmaz. -->
+              <div id="live-shot-bar" class="live-shot-bar" data-mod-show="live" role="group" aria-label="Çekim kipi">
+                <button type="button" id="btn-live-shot-fixed" class="mil compact" aria-pressed="false"
+                        title="Cihaz sabit: analiz yalnız girdiğiniz tarama alanında koşar">📌 Sabit çekim</button>
+                <button type="button" id="btn-live-shot-moving" class="mil compact" aria-pressed="true"
+                        title="Cihaz hareketli: alan ulaşılan en uzak noktaya kadar büyür">🚶 Hareketli çekim</button>
+                <button type="button" id="btn-live-shot-target" class="mil compact" aria-pressed="false"
+                        title="Hedef kilidi açıkken: alan kilitli hedefe kadar büyür">🎯 Hedef çekimi</button>
+              </div>
+              <div id="live-shot-area" class="live-shot-area" data-mod-show="live" hidden>
+                <label>en (m) <input id="live-shot-width" type="number" min="0.5" max="1000" step="0.1"
+                                    inputmode="decimal" placeholder="en" style="width:4.6rem;font-size:0.62rem;" /></label>
+                <label>boy (m) <input id="live-shot-length" type="number" min="0.5" max="1000" step="0.1"
+                                     inputmode="decimal" placeholder="boy" style="width:4.6rem;font-size:0.62rem;" /></label>
+              </div>
+              <div id="live-shot-mode-note" data-mod-show="live" class="hint compact"
+                   style="font-size:0.62rem;color:var(--muted);margin-bottom:0.25rem;"></div>
+
+              <!-- DESTE BAŞLIĞI — ÜÇ EKRANIN TEK STANDARDI: kaydet · ad ver · seç · oynat · kare.
+                   Ad alanı ve kare düğmesi buradadır; KAYIT ANALİZİ'nin eski kopyası
+                   kaldırıldı (tek recording-name kimliği). Yazma yolu
+                   ui/recording/recordingDeck.js — panel kendi ad/kare kuralını yazmaz. -->
+              <div class="screen-deck-head">
+                <div class="screen-deck-title">
+                  <span class="panel-tag">⏺</span>
+                  <span>KAYIT DESTESİ</span>
+                  <span class="screen-deck-sub">kaydet · ad ver · seç · oynat · kare</span>
+                </div>
+                <div class="screen-deck-name">
+                  <label for="recording-name">kayıt adı</label>
+                  <input type="text" id="recording-name" maxlength="80" list="recording-name-options"
+                         placeholder="önce kayıt seç" autocomplete="off" disabled />
+                  <datalist id="recording-name-options"></datalist>
+                  <button type="button" id="btn-recording-name-save" class="mil compact"
+                          title="Adı kaydın yanındaki analiz notuna yaz (ölçüm değişmez)">💾 ad</button>
+                  <button type="button" id="btn-screen-frame-save" class="mil compact"
+                          title="3B görünümü PNG kare olarak kaydet — dosya adı kaydın adından gelir">🖼 kare</button>
+                </div>
+                <div id="recording-name-note" class="screen-deck-note" aria-live="polite"></div>
+                <div id="screen-frame-note" class="screen-deck-note" aria-live="polite"></div>
+              </div>
+              <!-- ORTAK EYLEM ÇUBUĞU — ÜÇ ÖLÇÜM EKRANI AYNI DÖRT EYLEMİ, AYNI YERDE görür
+                   (deste başlığının hemen altı): Sığdır · Temizle · Analiz et · CSV.
+                   Metin/ipucu TEK kaynaktan (ui/app/screenActions.js) gelir; burada düğme
+                   metni YOK. İşlevi panelin kendi kanonik yolu bağlar. Kare eylemi deste
+                   başlığındaki 🖼 düğmesidir — burada TEKRAR EDİLMEZ. -->
+              <div class="screen-actions" id="live-actions" data-screen-actions="live" data-mod-show="live" aria-label="Ortak ekran eylemleri: sığdır, temizle, analiz, CSV">
+                <button type="button" id="btn-live-refit" class="mil compact" data-action="fit"></button>
+                <button type="button" id="btn-live-clear" class="mil compact" data-action="clear"></button>
+                <button type="button" id="btn-live-analyze" class="mil compact" data-action="analyze" disabled></button>
+                <button type="button" id="btn-live-capture-csv" class="mil compact" data-action="csv"></button>
+              </div>
+              <div class="screen-actions" id="radar-actions" data-screen-actions="radar" data-mod-show="radar" aria-label="Ortak ekran eylemleri: sığdır, temizle, analiz, CSV">
+                <button type="button" id="radar-fit" class="mil compact" data-action="fit"></button>
+                <button type="button" id="radar-action-clear" class="mil compact" data-action="clear"></button>
+                <button type="button" id="radar-action-analyze" class="mil compact" data-action="analyze" disabled></button>
+                <button type="button" id="radar-action-csv" class="mil compact" data-action="csv"></button>
+              </div>
+              <div class="screen-actions" id="recording-actions" data-screen-actions="recording" data-mod-show="recording" aria-label="Ortak ekran eylemleri: sığdır, temizle, analiz, CSV">
+                <button type="button" id="recording-fit-view" class="mil compact" data-action="fit" disabled></button>
+                <button type="button" id="recording-action-clear" class="mil compact" data-action="clear" disabled></button>
+                <button type="button" id="recording-action-analyze" class="mil compact" data-action="analyze" disabled></button>
+                <button type="button" id="recording-export-csv" class="mil compact" data-action="csv" disabled></button>
+              </div>
+              <!-- Kayıt: ham baytlar Rust tarafında (session_record) diske yazılır;
+                   durum metni tek kaynaktan (sessionRecord.recordStatusText).
+                   BAŞLAT/DURDUR KATLAMANIN DIŞINDA, her zaman görünür (ölçülen
+                   kusur 0.4.833: düğme kapalı katlamanın içindeydi, boyanmıyordu
+                   ve gerçek tıklama alttaki tarama kartına gidiyordu → kayıt
+                   başlatılamıyordu). Katlama yalnız uzun notları/ayarları saklar
+                   (operatör: "gereksiz kalabalık kalksın"); hiçbir işlev
+                   kaldırılmadı, durum ÖZETTE tek satır kalır. -->
+              <div id="live-record-controls" style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.45rem;">
+                <button type="button" id="btn-live-record-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ham baytları eksiksiz .bin dosyasına yaz">▶ Kaydı başlat</button>
+                <button type="button" id="btn-live-record-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kaydı kapat (.meta.json künyesi yazılır)">⏹ Durdur</button>
+              </div>
+              <details class="dta-settings-fold" id="live-record-fold" style="margin-top:0.3rem;">
+                <summary>
+                  <span class="panel-tag">⏺</span>
+                  <span>Oturum kaydı</span>
+                  <span id="live-record-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.62rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">kayıt yok</span>
+                </summary>
+                <div class="dta-settings">
+                <div id="live-record-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kayıt yok</div>
+                <!-- BİLİNEN YÖN: kayıtta bağımsız yön kanalı yok (jiroskop taşınmıyor).
+                     Operatör cihazı yerdeki işaretli yöne tutup damgalar; analiz
+                     ekranda çizilen açıyı GERÇEK yönle karşılaştırır (cues.headings). -->
+                <div style="display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;margin-top:0.3rem;">
+                  <select id="live-ref-dir" aria-label="Ana yön seçimi" title="Ana yönü seç: derece kutusunu doldurur" style="font-size:0.62rem;padding:0.2rem 0.3rem;">
+                    <option value="">yön seç</option>
+                    <option value="kuzey">Kuzey</option>
+                    <option value="dogu">Doğu</option>
+                    <option value="guney">Güney</option>
+                    <option value="bati">Batı</option>
+                  </select>
+                  <input id="live-ref-heading" type="number" min="0" max="360" step="0.1" inputmode="decimal" placeholder="bilinen yön°" title="Cihazın baktığı GERÇEK yön (0 = kuzey, saat yönü)" style="width:6.4rem;font-size:0.62rem;padding:0.2rem 0.3rem;" />
+                  <button type="button" id="btn-live-ref-mark" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Cihazı bilinen yöne tutup bas: o an künyeye damgalanır" disabled>⚑ Yönü damgala</button>
+                  <button type="button" id="btn-live-ref-manual" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Girilen yönü canlı oka uygula — operatör girdisi, DOĞRULANMADI (kayıt gerekmez)">🧭 Elle yön</button>
+                  <button type="button" id="btn-live-ref-clear" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Elle yönü bırak: canlı ok ölçülen yöne döner" disabled>↺ Ölçüme dön</button>
+                </div>
+                <div id="live-ref-note" class="hint compact" style="font-size:0.62rem;color:var(--muted);">bilinen yön işareti yok — cihazı işaretli yöne tutup ⚑ ile damgala</div>
+                <div id="live-ref-manual-note" class="hint compact" style="font-size:0.62rem;color:var(--muted);"></div>
+                <!-- Kanal #10 mıknatıs testi: yalnızca #10'un ham değişimi; birim yok. -->
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-ch10-start" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kanal #10 için baz çizgisi + mıknatıs adımlarını başlat">🧲 Kanal 10 mıknatıs testi</button>
+                  <button type="button" id="btn-live-ch10-cancel" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Testi iptal et">✕ İptal</button>
+                </div>
+                <div id="live-ch10-test-text" style="font-size:0.62rem;color:var(--text);margin-top:0.2rem;white-space:pre-wrap;" hidden></div>
+                <!-- Klasör satırı + açma düğmesi: yol Rust'tan gelir; klasör henüz
+                     yoksa/tarayıcı derlemesindeyse düğme pasif (boş klasör açılmaz). -->
+                <div style="display:flex;gap:0.35rem;align-items:flex-start;margin-top:0.2rem;">
+                  <div id="live-record-library" style="flex:1;min-width:0;font-size:0.62rem;color:var(--muted);overflow-wrap:anywhere;" title="">kayıt klasörü okunuyor…</div>
+                  <button type="button" id="btn-live-record-folder" class="mil" style="flex:none;font-size:0.62rem;padding:0.2rem 0.4rem;" title="" disabled>📂 Klasörü aç</button>
+                </div>
+                <div id="live-record-folder-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-record-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- SAHA ETİKETİ: kayıt DURUNCA açılır. Dosya adını/JSON'u panel
+                     kurmaz — Rust aynı kök adla `.json` yazar (tek yol). -->
+                <div id="live-record-label" style="margin-top:0.35rem;padding-top:0.3rem;border-top:1px solid rgba(255,255,255,0.12);font-size:0.62rem;color:var(--text);" hidden>
+                  <div style="font-weight:600;margin-bottom:0.2rem;">🏷️ Saha etiketi · kaydın yanına .json</div>
+                  <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+                    <label>Δh (m) <input id="live-label-drop" type="number" step="0.01" min="0" inputmode="decimal" style="width:5rem;font-size:0.62rem;"></label>
+                    <label>Şerit metre (m) <input id="live-label-tape" type="number" step="0.01" min="0" inputmode="decimal" style="width:5rem;font-size:0.62rem;"></label>
+                    <label style="white-space:nowrap;"><input id="live-label-aimed" type="checkbox"> nişan doğrulandı</label>
+                  </div>
+                  <div style="display:flex;gap:0.3rem;margin-top:0.2rem;">
+                    <input id="live-label-note" type="text" maxlength="200" placeholder="not (isteğe bağlı)" style="flex:1;min-width:0;font-size:0.62rem;">
+                    <button type="button" id="btn-live-label-save" class="mil" style="flex:none;font-size:0.62rem;padding:0.2rem 0.45rem;" title="Etiketi kaydın yanına aynı kök adla .json olarak yaz">💾 Etiketi kaydet</button>
+                  </div>
+                  <div id="live-label-note-msg" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
+                </div>
+                </div>
+              </details>
+              <!-- Tarama köşeleri (DTA'dan bağımsız, saf mantık: ui/live/surveyScan.js).
+                   Köşe 1-2-3 sırayla işaretlenir; köşe 4 hesaplanır. -->
+              <div id="live-scan-card" style="margin-top:0.4rem;font-size:0.62rem;color:var(--text);">
+                <div id="live-scan-status">0/3 köşe işaretlendi</div>
+                <div id="live-scan-next" style="color:var(--muted);margin-top:0.15rem;">Konum okunamıyor; köşe işaretlenemez.</div>
+                <div id="live-scan-fourth" style="margin-top:0.15rem;"></div>
+                <button type="button" id="btn-live-scan-mark" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;margin-top:0.25rem;" title="Bulunduğunuz konumu sıradaki köşe olarak kaydet">📍 Köşe işaretle</button>
+                <button type="button" id="btn-live-scan-reset" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;margin-top:0.25rem;" title="Tarama köşelerini sıfırla">↺ Sıfırla</button>
+              </div>
+              <!-- Oynatma: kaydın ham baytları aynı çözümleyiciye yeniden verilir
+                   (ikinci bir okuma yolu yok); noktalar kare kare sahneye akar. -->
+              <details class="dta-settings-fold" id="live-replay-fold" style="margin-top:0.4rem;">
+                <summary>
+                  <span class="panel-tag">▶</span>
+                  <span>Oynatma</span>
+                  <span id="live-replay-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.62rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">oynatılacak kayıt yok</span>
+                </summary>
+                <div class="dta-settings">
+                <!-- Kayıt listesi: Rust taramasından gelir (yeniden eskiye, TÜM
+                     kayıtlar); seçip yükle dosya seçiciyi açmaz. Sıra/limit JS'te
+                     YAZILMAZ. -->
+                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
+                  <select id="live-record-recent" class="legacy-select" style="flex:1;min-width:0;font-size:0.62rem;" title="Tüm kayıtlar (yeniden eskiye)" disabled>
+                    <option value="">kayıtlar okunuyor…</option>
+                  </select>
+                  <button type="button" id="btn-live-replay-recent" class="mil" style="flex:none;font-size:0.62rem;padding:0.25rem 0.5rem;" title="" disabled>↧ Bu kaydı yükle</button>
+                </div>
+                <div id="live-record-recent-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-replay-last" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bu oturumda yazılan kaydı yükle">↺ Son kaydı yükle</button>
+                  <button type="button" id="btn-live-replay-pick" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Diskten bir .bin kaydı seç">📂 Kayıt dosyası seç</button>
+                  <button type="button" id="btn-live-replay-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Noktaları sahneye kare kare akıt">▶ Oynat</button>
+                  <button type="button" id="btn-live-replay-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Oynatmayı durdur">⏸ Dur</button>
+                </div>
+                <!-- HİBRİT KÖPRÜSÜ: çizilmiş ölçüm `.dat` (x,y,değer) + 2B harita PNG
+                     olarak yazılır; HİBRİT sekmesinde "veri" ve "görüntü" yuvalarına
+                     yüklenip aynı çerçevede analiz edilir (dönüşüm:
+                     `live/acquisitionExport`). -->
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+                  <button type="button" id="btn-live-export-hybrid" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ölçümü HİBRİT için .dat (x,y,değer) ve 2B harita PNG olarak yaz">💾 .dat + 2B görüntü</button>
+                </div>
+                <div id="live-export-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- YAKALANAN OBJELER: zaman + obje konumu + cihaz konumu (yakalama
+                     etiketi). Aynı liste kayıt SÜRERKEN künyeye de yazılır
+                     (`cues.captures`) — dosya ve kayıt aynı sözü taşır. -->
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
+
+                  <button type="button" id="btn-live-capture-json" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Yakalanan objeleri JSON olarak yaz (zaman · obje konumu · cihaz konumu)">🧾 yakalananlar JSON</button>
+                </div>
+                <div id="live-capture-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <!-- Hız ÇUBUĞU: 0,1× (yavaş çekim) … 4×. Kare aralığı = 120 ms ÷ hız
+                     (`liveStream.playbackIntervalMs`); hız yüklü kaydın
+                     `playback.speed`inde taşınır. Uçlar ve adım JS sabitleriyle
+                     aynıdır (`PLAYBACK_SPEED_MIN/MAX/STEP` — test kilitler). -->
+                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
+                  <label for="live-replay-speed" style="font-size:0.62rem;color:var(--muted);">Hız</label>
+                  <input type="range" id="live-replay-speed" min="0.1" max="4" step="0.1" value="1"
+                         style="flex:1;min-width:0;"
+                         title="Oynatma hızı — kare aralığı = 120 ms ÷ hız (0,1× yavaş çekim)" />
+                  <span id="live-replay-speed-value" style="font-size:0.62rem;color:var(--text);min-width:2.2rem;text-align:right;">1×</span>
+                </div>
+                <!-- OYNATMA KÜNYESİ (tek modül `recording/sessionPlayback`):
+                     kayıt adı · kayıt FPS'i (ölçülen, künye yoksa —) · oynatma
+                     FPS'i (gösterim) · kare i/N · ölçülen hücre boyu + nokta. -->
+                <div id="live-replay-info" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;"></div>
+                <!-- ŞERİT ÖLÇÜSÜ: düz hattın şeritle ölçülen boyu (m). Girilirse
+                     iz ızgarası başlangıç→bitiş bu boya ölçeklenir
+                     (`trackGrid.lineScaleFor`); boşsa adım boyu varsayımı. -->
+                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
+                  <label for="live-replay-line-length" style="font-size:0.62rem;color:var(--muted);">Hat (m)</label>
+                  <input type="number" id="live-replay-line-length" min="0" step="0.1" placeholder="şerit ölçüsü"
+                         style="flex:1;min-width:0;font-size:0.62rem;"
+                         title="Yürünen düz hattın şeritle ölçülen boyu (m) — iz bu boya ölçeklenir; boş = adım boyu varsayımı" />
+                </div>
+                <!-- Kare kare ilerleme: süren oynatmayı durdurur, planın bir
+                     karesini ileri/geri alır (`livePanel.stepReplay`). -->
+                <div style="display:flex;gap:0.3rem;margin-top:0.25rem;">
+                  <button type="button" id="btn-live-replay-prev" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare geri (oynatmayı durdurur)" disabled>◀ Kare</button>
+                  <button type="button" id="btn-live-replay-next" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare ileri (oynatmayı durdurur)" disabled>Kare ▶</button>
+                </div>
+                <div id="live-replay-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">oynatılacak kayıt yüklü değil</div>
+                <div id="live-replay-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
+                </div>
+              </details>
+
+              </div>
+
+
 
           <details class="dta-settings-fold" id="dta-settings-fold" data-fold="sys">
             <summary>
@@ -670,6 +921,109 @@
                 <div id="tablet-pairing-devices" class="tablet-pairing-devices" aria-live="polite">Eşleşmiş tablet listesi yükleniyor…</div>
                 <pre class="hint compact mono" id="tablet-pairing-note" aria-live="polite"></pre>
               </div>
+            </div>
+          </details>
+
+          <!-- 🌐 KONUM (İNTERNET): bilgisayarda GPS/pusula yok — konum IP ya da
+               tarayıcı/OS servisinden, yön hedefe/harekete göre. Metin ve eşikler
+               `ui/konum/internetLocation.js`ten; panel cümle kurmaz. Seçenek
+               listeleri modül sabitleriyle birebir (test kilitler). -->
+          <details class="dta-settings-fold" id="netkonum-fold" data-fold="sys">
+            <summary>
+              <span class="panel-tag">NET</span>
+              <span>Konum (internet)</span>
+            </summary>
+            <div class="dta-settings" id="netkonum-panel">
+              <p class="hint compact">
+                Bilgisayarda GPS ve pusula yok: konum internetten alınır (ağ/IP ya da tarayıcı/OS),
+                yön hedefe ya da harekete göre hesaplanır.
+              </p>
+              <div style="display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap;">
+                <svg id="netkonum-dial" viewBox="0 0 100 100" width="92" height="92" role="img" aria-label="yön gülü — yön ölçülmedi">
+                  <circle cx="50" cy="50" r="44" fill="none" stroke="var(--line)" stroke-width="1" />
+                  <line x1="50" y1="8" x2="50" y2="92" stroke="var(--line)" stroke-width="0.6" />
+                  <line x1="8" y1="50" x2="92" y2="50" stroke="var(--line)" stroke-width="0.6" />
+                  <!-- Bölge dairesi: ÖLÇEKLİ DEĞİL — yalnız belirsizlik göstergesi. -->
+                  <circle id="netkonum-area" cx="50" cy="50" r="0" fill="none" stroke="#7fd4ff" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="3 3" style="display:none;" />
+                  <line id="netkonum-needle" x1="50" y1="50" x2="50" y2="14" stroke="#7fd4ff" stroke-width="3" stroke-linecap="round" style="transform-origin:50px 50px;transition:transform 0.25s ease;" />
+                  <circle cx="50" cy="50" r="3" fill="#7fd4ff" />
+                  <text x="50" y="22" text-anchor="middle" font-size="11" fill="var(--muted)">K</text>
+                  <text x="50" y="89" text-anchor="middle" font-size="11" fill="var(--muted)">G</text>
+                  <text x="87" y="54" text-anchor="middle" font-size="11" fill="var(--muted)">D</text>
+                  <text x="13" y="54" text-anchor="middle" font-size="11" fill="var(--muted)">B</text>
+                </svg>
+                <div style="flex:1 1 12rem;min-width:10rem;">
+                  <div id="netkonum-coords" style="font-size:0.72rem;color:var(--text);">—</div>
+                  <div id="netkonum-place" class="hint compact">konum alınmadı</div>
+                  <div id="netkonum-uncertainty" class="hint compact" aria-live="polite">belirsizlik: —</div>
+                  <div id="netkonum-heading" class="hint compact" aria-live="polite">yön: ölçülmedi — hedef girin ya da konumu yenileyin</div>
+                  <div id="netkonum-target-line" class="hint compact">hedef yok — yön için hedef girin</div>
+                  <div id="netkonum-gap" class="hint compact"></div>
+                  <div id="netkonum-gps-status" class="hint compact">GPS referansı: ayarlanmadı</div>
+                </div>
+              </div>
+              <div class="btn-row" style="margin-top:0.35rem;">
+                <button type="button" id="btn-netkonum-fetch" class="mil accent" disabled title="Panel bağlanana kadar hazırlanıyor — bağlanınca 'Konumu bul' açılır">📍 Konumu bul</button>
+                <button type="button" id="btn-netkonum-gpsref" class="mil compact" disabled title="Bulunan koordinatı CSV/KML hattının GPS referansı yapar (yerel 0,0)">📍 GPS referansına aktar</button>
+                <button type="button" id="btn-netkonum-gpsref-clear" class="mil compact" title="GPS referansını kaldır — yanlış referans sessizce takılı kalmasın">🧹 Referansı kaldır</button>
+              </div>
+              <div class="btn-row" style="margin-top:0.35rem;">
+                <button type="button" id="btn-netkonum-osm" class="mil compact" disabled title="Bulunan konumu OpenStreetMap'te açar (gözle doğrulama)">🗺 OSM'de aç</button>
+                <button type="button" id="btn-netkonum-osm-target" class="mil compact" disabled title="Hedef kerterizini OpenStreetMap'te açar">🎯 OSM'de hedef</button>
+                <button type="button" id="btn-netkonum-copy" class="mil compact" disabled title="Koordinatı, kaynağı ve yaşı panoya kopyalar">📋 Kopyala</button>
+              </div>
+              <div style="display:flex;gap:0.3rem;align-items:flex-end;margin-top:0.35rem;">
+                <label style="flex:1;">
+                  <span style="font-size:0.62rem;color:var(--muted);">Elle enlem</span>
+                  <input type="number" id="netkonum-manual-lat" step="any" placeholder="41.0082" style="width:100%;" />
+                </label>
+                <label style="flex:1;">
+                  <span style="font-size:0.62rem;color:var(--muted);">Elle boylam</span>
+                  <input type="number" id="netkonum-manual-lon" step="any" placeholder="28.9784" style="width:100%;" />
+                </label>
+                <button type="button" id="btn-netkonum-manual" class="mil compact" title="Elle girilen koordinatı kaydeder — operatör girdisi, DOĞRULANMADI">📌 Elle kaydet</button>
+              </div>
+              <p class="hint compact" id="netkonum-status" role="status" aria-live="polite">hazırlanıyor… — panel bağlanınca 'Konumu bul' açılır</p>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.3rem;margin-top:0.35rem;">
+                <label style="display:block;">
+                  <span style="font-size:0.62rem;color:var(--muted);">Kaynak</span>
+                  <select id="netkonum-source" style="width:100%;">
+                    <option value="ip">Ağ (IP)</option>
+                    <option value="device">Tarayıcı/OS konumu</option>
+                    <option value="manual">Elle girdi</option>
+                    <option value="auto">Otomatik (önce tarayıcı, sonra IP)</option>
+                  </select>
+                </label>
+                <label style="display:block;">
+                  <span style="font-size:0.62rem;color:var(--muted);">Otomatik yenile</span>
+                  <select id="netkonum-interval" style="width:100%;">
+                    <option value="0">Kapalı</option>
+                    <option value="60">1 dk</option>
+                    <option value="300">5 dk</option>
+                    <option value="900">15 dk</option>
+                  </select>
+                </label>
+                <label style="display:block;">
+                  <span style="font-size:0.62rem;color:var(--muted);">Biçim</span>
+                  <select id="netkonum-format" style="width:100%;">
+                    <option value="decimal">Ondalık</option>
+                    <option value="dms">DMS</option>
+                  </select>
+                </label>
+              </div>
+              <div style="display:flex;gap:0.3rem;align-items:flex-end;margin-top:0.35rem;">
+                <label style="flex:1;">
+                  <span style="font-size:0.62rem;color:var(--muted);">Hedef enlem</span>
+                  <input type="number" id="netkonum-target-lat" step="any" placeholder="41.0082" style="width:100%;" />
+                </label>
+                <label style="flex:1;">
+                  <span style="font-size:0.62rem;color:var(--muted);">Hedef boylam</span>
+                  <input type="number" id="netkonum-target-lon" step="any" placeholder="28.9784" style="width:100%;" />
+                </label>
+                <button type="button" id="btn-netkonum-target-set" class="mil compact" title="Hedefi kaydet — yön bu noktaya kerteriz olur">🎯 Hedef</button>
+                <button type="button" id="btn-netkonum-target-clear" class="mil compact" title="Hedefi sil — yön hareket/sensörden okunur">✕</button>
+              </div>
+              <p class="hint compact" id="netkonum-note"></p>
             </div>
           </details>
 
@@ -901,6 +1255,24 @@
                   <div id="bt-link-status" class="hint compact" style="margin:0 0 0.3rem;">Bağlı değil</div>
                   <div id="bt-link-health" class="hint compact mono" style="margin:0 0 0.3rem;" hidden></div>
                   <div id="bt-link-trace" class="bt-link-trace mono" hidden></div>
+                  <details id="bt-pair-fold" class="bt-pair" hidden>
+                    <summary id="bt-pair-summary" class="bt-link-services-summary">PIN'li eşleştirme (ELIC V2)</summary>
+                    <div class="btn-row">
+                      <button id="btn-bt-pair-list" class="mil" title="WinRT AEP listesi — eşleşmemiş Classic/SPP cihazları da görünür (BLE taraması onları görmez)">📋 Cihazları Listele</button>
+                    </div>
+                    <select id="bt-pair-device-list" class="legacy-select" style="width:100%;margin:0.25rem 0;" disabled>
+                      <option value="">— önce cihazları listeleyin —</option>
+                    </select>
+                    <label class="legacy-input-row">
+                      <span class="legacy-input-label">PIN</span>
+                      <input type="text" id="bt-pair-pin" inputmode="numeric" maxlength="16" value="1234" />
+                      <span class="legacy-input-help">cihazın PIN'i · varsayılan 1234</span>
+                    </label>
+                    <div class="btn-row">
+                      <button id="btn-bt-pair" class="mil accent" disabled>🔗 Eşleştir</button>
+                    </div>
+                    <div id="bt-pair-status" class="hint compact mono" style="margin:0.25rem 0 0;"></div>
+                  </details>
                   <details id="bt-link-services-fold" class="bt-link-services" hidden>
                     <summary id="bt-link-services-summary" class="bt-link-services-summary">Cihaz servisleri</summary>
                     <div id="bt-link-services" class="bt-link-services-list mono"></div>
@@ -1137,7 +1509,7 @@
                     <span class="legacy-object-swatch is-mismatch"></span><span>Reddedildi</span>
                     <span class="legacy-object-swatch is-reviewed"></span><span>İncelendi</span>
                   </div>
-                  <div class="legacy-object-legend-note">Manyetik ayak izi · gerçek duvar/obje çizimi değil · renk: obje türü veya operatör doğrulama durumu</div>
+                  <div class="legacy-object-legend-note">Manyetik ayak izi · gerçek duvar/obje çizimi değil · renk: obje türü veya operatör doğrulama durumu · <b>gri = manyetik iz (yapı doğrulanmadı)</b></div>
                   <div id="legacy-object-legend-scale" class="legacy-object-legend-scale"></div>
                 </div>
                 <div id="legacy-geo-ai-controls" class="legacy-geo-ai-controls" style="display:none;" aria-live="polite">
@@ -1219,13 +1591,13 @@
               <div id="multi-csv-list" style="display:none;margin-top:0.4rem;padding:0.3rem;background:rgba(255,255,255,0.02);border:1px solid var(--line);border-radius:var(--r-sharp);max-height:140px;overflow-y:auto;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.3rem;">
                   <span style="font-size:0.62rem;color:var(--muted);font-weight:600;">YÜKLÜ DOSYALAR</span>
-                  <span id="multi-csv-count" style="font-size:0.58rem;color:var(--accent);">0 dosya</span>
+                  <span id="multi-csv-count" style="font-size:0.62rem;color:var(--accent);">0 dosya</span>
                 </div>
                 <div id="multi-csv-items"></div>
                 <div style="display:flex;gap:0.3rem;margin-top:0.3rem;">
-                  <button type="button" id="btn-csv-merge-overlay" class="mil" style="font-size:0.58rem;padding:0.15rem 0.4rem;" title="Tüm dosyaları birleştir">🔗 Birleştir</button>
-                  <button type="button" id="btn-csv-merge-separate" class="mil" style="font-size:0.58rem;padding:0.15rem 0.4rem;" title="Dosyaları ayrı tut">📋 Ayrı</button>
-                  <button type="button" id="btn-csv-clear-all" class="mil" style="font-size:0.58rem;padding:0.15rem 0.4rem;color:#e85858;" title="Tüm dosyaları temizle">✕ Temizle</button>
+                  <button type="button" id="btn-csv-merge-overlay" class="mil" style="font-size:0.62rem;padding:0.15rem 0.4rem;" title="Tüm dosyaları birleştir">🔗 Birleştir</button>
+                  <button type="button" id="btn-csv-merge-separate" class="mil" style="font-size:0.62rem;padding:0.15rem 0.4rem;" title="Dosyaları ayrı tut">📋 Ayrı</button>
+                  <button type="button" id="btn-csv-clear-all" class="mil" style="font-size:0.62rem;padding:0.15rem 0.4rem;color:#e85858;" title="Tüm dosyaları temizle">✕ Temizle</button>
                 </div>
               </div>
               <div id="mag-ground-controls" style="display:none;margin-top:0.4rem;padding:0.4rem 0.6rem;background:rgba(14,20,28,0.85);border:1px solid var(--line);border-radius:var(--r-sharp);">
@@ -1234,33 +1606,33 @@
                   <span style="color:#e85858;font-weight:600;">🗺 Manyetik Zemin Haritası</span>
                 </label>
                 <div id="mag-ground-options" style="display:none;margin-top:0.3rem;flex-direction:column;gap:0.35rem;">
-                  <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.6rem;color:var(--muted);">
+                  <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.62rem;color:var(--muted);">
                     <span style="min-width:40px;">Görünüm</span>
                     <select id="mag-ground-mode" style="flex:1;font-size:0.62rem;background:#101820;color:var(--text);border:1px solid var(--line);">
                       <option value="magnetic">Manyetik alan (B)</option>
                       <option value="gradient">Gradyan büyüklüğü (|∇B|)</option>
                     </select>
                   </label>
-                  <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.6rem;color:var(--muted);cursor:pointer;">
+                  <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.62rem;color:var(--muted);cursor:pointer;">
                     <input type="checkbox" id="mag-ground-arrows" checked style="accent-color:#e85858;" />
                     <span>Gradyan yön oklarını göster</span>
                   </label>
-                  <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.6rem;color:var(--muted);cursor:pointer;">
+                  <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.62rem;color:var(--muted);cursor:pointer;">
                     <input type="checkbox" id="mag-ground-contours" checked style="accent-color:#e85858;" />
                     <span>Iso kontur çizgilerini göster (birim)</span>
                   </label>
-                  <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.6rem;color:var(--muted);cursor:pointer;">
+                  <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.62rem;color:var(--muted);cursor:pointer;">
                     <input type="checkbox" id="mag-ground-auto-scale" checked style="accent-color:#e85858;" />
                     <span>Otomatik renk ölçeği</span>
                   </label>
                   <div style="display:flex;gap:0.35rem;align-items:center;">
-                    <input type="number" id="mag-ground-scale-low" placeholder="Min birim" step="any" style="width:78px;font-size:0.6rem;" disabled />
-                    <input type="number" id="mag-ground-scale-high" placeholder="Max birim" step="any" style="width:78px;font-size:0.6rem;" disabled />
+                    <input type="number" id="mag-ground-scale-low" placeholder="Min birim" step="any" style="width:78px;font-size:0.62rem;" disabled />
+                    <input type="number" id="mag-ground-scale-high" placeholder="Max birim" step="any" style="width:78px;font-size:0.62rem;" disabled />
                   </div>
                   <div id="mag-ground-opacity-row" style="display:flex;align-items:center;gap:0.4rem;">
-                    <span style="font-size:0.6rem;color:var(--muted);min-width:40px;">Opaklık</span>
+                    <span style="font-size:0.62rem;color:var(--muted);min-width:40px;">Opaklık</span>
                     <input type="range" id="mag-ground-opacity" min="0" max="100" value="45" step="5" style="flex:1;accent-color:#e85858;" />
-                    <span id="mag-ground-opacity-val" style="font-size:0.6rem;color:#e85858;min-width:28px;text-align:right;">45%</span>
+                    <span id="mag-ground-opacity-val" style="font-size:0.62rem;color:#e85858;min-width:28px;text-align:right;">45%</span>
                   </div>
                 </div>
               </div>
@@ -1334,14 +1706,14 @@
                     <button type="button" id="align-auto-fit" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;">📐 Otomatik Sığdır</button>
                     <button type="button" id="align-reset" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;">↩ Sıfırla</button>
                   </div>
-                  <div style="margin-top:0.3rem;font-size:0.6rem;color:var(--muted);">Durum: <span id="align-status">normal</span></div>
+                  <div style="margin-top:0.3rem;font-size:0.62rem;color:var(--muted);">Durum: <span id="align-status">normal</span></div>
                   <div style="margin-top:0.4rem;padding-top:0.3rem;border-top:1px solid var(--line);">
                     <div style="font-size:0.62rem;color:var(--muted);margin-bottom:0.3rem;">Karsilastirma</div>
                     <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
-                      <button type="button" id="compare-split" class="mil compact" style="font-size:0.6rem;padding:0.2rem 0.45rem;">Split</button>
-                      <button type="button" id="compare-blend" class="mil compact" style="font-size:0.6rem;padding:0.2rem 0.45rem;">Bindirme</button>
-                      <button type="button" id="compare-grid" class="mil compact" style="font-size:0.6rem;padding:0.2rem 0.45rem;">Izgara</button>
-                      <button type="button" id="compare-off" class="mil compact" style="font-size:0.6rem;padding:0.2rem 0.45rem;">Kapat</button>
+                      <button type="button" id="compare-split" class="mil compact" style="font-size:0.62rem;padding:0.2rem 0.45rem;">Split</button>
+                      <button type="button" id="compare-blend" class="mil compact" style="font-size:0.62rem;padding:0.2rem 0.45rem;">Bindirme</button>
+                      <button type="button" id="compare-grid" class="mil compact" style="font-size:0.62rem;padding:0.2rem 0.45rem;">Izgara</button>
+                      <button type="button" id="compare-off" class="mil compact" style="font-size:0.62rem;padding:0.2rem 0.45rem;">Kapat</button>
                     </div>
                     <label style="display:block;margin-top:0.3rem;">
                       <span style="font-size:0.62rem;color:var(--muted);">Bindirme Opakligi: <span id="compare-opacity-label">50%</span></span>
@@ -1351,7 +1723,7 @@
                       <span style="font-size:0.62rem;color:var(--muted);">Split Cizgisi: <span id="compare-split-label">50%</span></span>
                       <input type="range" id="compare-split-slider" min="0" max="100" step="1" value="50" style="width:100%;" />
                     </label>
-                    <div style="margin-top:0.3rem;font-size:0.58rem;color:var(--muted);" id="compare-status"></div>
+                    <div style="margin-top:0.3rem;font-size:0.62rem;color:var(--muted);" id="compare-status"></div>
                   </div>
                 </div>
               </details>
@@ -1362,7 +1734,7 @@
                   <span id="csv-zoom-label" style="min-width:2.6rem;text-align:center;color:#8ab8e8;">1×</span>
                   <button type="button" id="csv-zoom-in" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.5rem;" title="Yakınlaştır — görünen alanı daraltır">+</button>
                   <button type="button" id="csv-zoom-reset" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.45rem;" title="Yakınlaştırmayı sıfırla (tüm veri)">⟲</button>
-                  <span style="font-size:0.58rem;color:var(--muted);">tekerlek: imlece doğru yakınlaş</span>
+                  <span style="font-size:0.62rem;color:var(--muted);">tekerlek: imlece doğru yakınlaş</span>
                 </div>
                 <div id="csv-heatmap-units" style="display:flex;align-items:center;gap:0.5rem;padding:3px 8px;margin-bottom:4px;background:rgba(14,20,28,0.85);border:1px solid var(--line);border-radius:var(--r-sharp);font-family:var(--font-mono);font-size:0.62rem;color:var(--muted);letter-spacing:0.04em;">
                   <span style="color:#5888e8;">Piksel</span>
@@ -1557,8 +1929,8 @@
                   <button type="button" id="btn-unified-device-points" class="mil" style="font-size:0.62rem;padding:2px 7px;">📡 Cihaz akışından al</button>
                   <button type="button" id="btn-unified-csv-points" class="mil" style="font-size:0.62rem;padding:2px 7px;">📊 Veri sekmesinden al</button>
                 </div>
-                <div id="unified-data-status" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;">Veri seçilmedi — cihaz akışı ya da Veri sekmesinden alın</div>
-                <div id="unified-source-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;">Görüntü birincil kaynaktır; veri varsa doğrulama olarak kullanılır.</div>
+                <div id="unified-data-status" style="font-size:0.62rem;color:var(--muted);margin-top:0.25rem;">Veri seçilmedi — cihaz akışı ya da Veri sekmesinden alın</div>
+                <div id="unified-source-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;">Görüntü birincil kaynaktır; veri varsa doğrulama olarak kullanılır.</div>
               </div>
 
               <!-- Metraj çerçevesi (en × boy, metre) — yapı ölçüsü bundan hesaplanır -->
@@ -1573,10 +1945,10 @@
                     Boy
                     <input type="number" id="unified-frame-length" min="1" max="500" step="0.5" placeholder="30" style="width:4.2rem;background:#0c1116;border:1px solid var(--line);border-radius:3px;color:var(--text);font-size:0.68rem;padding:2px 4px;" /> m
                   </label>
-                  <button type="button" id="btn-unified-frame-from-data" class="mil" style="font-size:0.6rem;padding:2px 7px;">⇢ Veriden</button>
-                  <button type="button" id="btn-unified-frame-reset" class="mil" style="font-size:0.6rem;padding:2px 7px;">↺ Havuz</button>
+                  <button type="button" id="btn-unified-frame-from-data" class="mil" style="font-size:0.62rem;padding:2px 7px;">⇢ Veriden</button>
+                  <button type="button" id="btn-unified-frame-reset" class="mil" style="font-size:0.62rem;padding:2px 7px;">↺ Havuz</button>
                 </div>
-                <div id="unified-frame-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;">Yapı ölçüsü bu çerçeveden hesaplanır · boş bırakılırsa havuz boyutu (kare) kullanılır.</div>
+                <div id="unified-frame-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.25rem;">Yapı ölçüsü bu çerçeveden hesaplanır · boş bırakılırsa havuz boyutu (kare) kullanılır.</div>
               </div>
 
               <!-- 3B harita görünümü — sahne TEK ÖLÇEKLİDİR: ELIC görüntü dünyası,
@@ -1585,7 +1957,7 @@
               <div style="margin-top:0.45rem;padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
                 <div style="font-size:0.68rem;font-weight:600;color:var(--text);">🗺️ 3B harita görünümü</div>
                 <div class="btn-row" id="unified-world-buttons" style="margin-top:0.3rem;display:flex;gap:0.25rem;flex-wrap:wrap;"></div>
-                <div id="unified-world-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;"></div>
+                <div id="unified-world-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.25rem;"></div>
               </div>
 
               <!-- Sahne katmanları (ipucu listesi + katman düğmeleri) SAĞ paneldir:
@@ -1593,7 +1965,7 @@
                    ipucunu kaldırır — düğmeler listenin AYNI yerinde kalır (INTEL →
                    HİBRİT · Sahne katmanları). Tercih TEK kaynaktır (araç
                    çubuğundaki İPUÇLARI kutusu ile aynı), burada kopyası yoktur. -->
-              <div style="margin-top:0.3rem;font-size:0.6rem;color:var(--muted);">🎯 Sahne katmanları (ipuçları + derinlik düzlemleri) sağ panelde.</div>
+              <div style="margin-top:0.3rem;font-size:0.62rem;color:var(--muted);">🎯 Sahne katmanları (ipuçları + derinlik düzlemleri) sağ panelde.</div>
 
               <!-- Önizleme -->
               <div id="unified-preview" style="display:none;margin-top:0.4rem;">
@@ -1604,8 +1976,8 @@
                        alttaki tuvale işler. -->
                   <canvas id="unified-mask-canvas" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;border-radius:var(--r-sharp);image-rendering:pixelated;"></canvas>
                 </div>
-                <div style="font-size:0.6rem;color:var(--muted);margin-top:0.15rem;">Tıkla → referans noktası (image + CSV metre) · en az 4 noktada hizalama uygulanır · sağ tık: nokta sil</div>
-                <div id="unified-mask-note" style="display:none;font-size:0.6rem;color:var(--muted);margin-top:0.15rem;white-space:pre-line;"></div>
+                <div style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;">Tıkla → referans noktası (image + CSV metre) · en az 4 noktada hizalama uygulanır · sağ tık: nokta sil</div>
+                <div id="unified-mask-note" style="display:none;font-size:0.62rem;color:var(--muted);margin-top:0.15rem;white-space:pre-line;"></div>
               </div>
 
               <!-- Manuel Hizalama -->
@@ -1651,7 +2023,7 @@
                     <input type="range" id="cv-magnetic-diff" min="50" max="500" step="25" value="150" style="flex:1;" />
                     <span id="cv-magnetic-diff-label" style="font-size:0.68rem;color:#f97316;min-width:40px;text-align:right;">150 birim</span>
                   </label>
-                  <div style="font-size:0.6rem;color:var(--muted);padding-top:0.2rem;border-top:1px solid var(--line);">
+                  <div style="font-size:0.62rem;color:var(--muted);padding-top:0.2rem;border-top:1px solid var(--line);">
                     <span id="cv-threshold-info" style="color:#8ea8b8;">——</span>
                   </div>
                 </div>
@@ -1663,20 +2035,20 @@
                   <span style="font-size:0.68rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:0.3rem;">
                     🎯 Yapı Tespit Hassasiyeti
                   </span>
-                  <span id="unified-sensitivity-badge" style="font-size:0.6rem;font-weight:600;padding:2px 6px;border-radius:3px;background:rgba(234,179,8,0.15);color:#eab308;border:1px solid rgba(234,179,8,0.3);">
+                  <span id="unified-sensitivity-badge" style="font-size:0.62rem;font-weight:600;padding:2px 6px;border-radius:3px;background:rgba(234,179,8,0.15);color:#eab308;border:1px solid rgba(234,179,8,0.3);">
                     %50 (Dengeli)
                   </span>
                 </div>
                 <input type="range" id="unified-sensitivity-slider" min="0" max="100" step="5" value="50" style="width:100%;accent-color:#eab308;cursor:pointer;" />
-                <div id="unified-sensitivity-count" style="font-size:0.6rem;font-weight:600;color:var(--text);margin-top:0.25rem;" title="Analiz henüz yapılmadı">
+                <div id="unified-sensitivity-count" style="font-size:0.62rem;font-weight:600;color:var(--text);margin-top:0.25rem;" title="Analiz henüz yapılmadı">
                   🎯 Tespit: —
                 </div>
-                <div style="display:flex;justify-content:space-between;font-size:0.56rem;color:var(--muted);margin-top:0.15rem;">
+                <div style="display:flex;justify-content:space-between;font-size:0.62rem;color:var(--muted);margin-top:0.15rem;">
                   <span>🔴 Katı</span>
                   <span>🟡 Dengeli</span>
                   <span>🔵 Maksimum</span>
                 </div>
-                <div id="unified-sensitivity-desc" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;">
+                <div id="unified-sensitivity-desc" style="font-size:0.62rem;color:var(--muted);margin-top:0.25rem;">
                   Yüksek oranlı yapı/anomaliler ONAYLI olarak her koşulda görünür; çubuk aday eşiğini ve keşfi yönetir
                 </div>
               </div>
@@ -1696,7 +2068,7 @@
                 <div style="height:6px;margin-top:0.2rem;background:#0c1116;border:1px solid var(--line);border-radius:3px;overflow:hidden;">
                   <div id="unified-progress-bar" style="height:100%;width:0%;background:#3edc8c;transition:width 80ms linear;"></div>
                 </div>
-                <div id="unified-progress-note" style="font-size:0.56rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="unified-progress-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
               </div>
 
               <!-- Sonuçlar -->
@@ -1706,7 +2078,7 @@
                 <!-- OBJELER (#unified-objects) ve ÖZET (#unified-stats) SAĞ paneldedir
                      (INTEL → HİBRİT YAPILAR): aynı liste iki yerde yaşamasın diye
                      burada TEKRAR çizilmez, tek host sağ paneldedir. -->
-                <div style="margin-top:0.3rem;font-size:0.6rem;color:var(--muted);">🧱 Objeler ve özet sağ panelde (HİBRİT YAPILAR).</div>
+                <div style="margin-top:0.3rem;font-size:0.62rem;color:var(--muted);">🧱 Objeler ve özet sağ panelde (HİBRİT YAPILAR).</div>
                 <div id="unified-edge-stats" style="margin-top:0.3rem;font-size:0.62rem;color:#f5c542;"></div>
                 <!-- Çapraz Doğrulama Raporu -->
                 <div id="unified-cv-report" style="display:none;margin-top:0.5rem;padding:0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.02);"></div>
@@ -1726,6 +2098,9 @@
               <span>Canlı 3D · akış / kayıt / oynatma</span>
             </summary>
             <div class="dta-settings" id="live-panel">
+              <!-- STANDART GÖSTERGE ŞERİDİ (üç ekran aynı beş yuva): KAYNAK · KAYIT · OYNATMA · ANALİZ · BULGU.
+                   Değerleri panel üretir (ui/app/screenIndicators.js); burada ikinci bir sıra/etiket yok. -->
+              <div class="screen-indicators" id="live-indicators" data-indicators="live" aria-label="Ekran göstergeleri: kaynak, kayıt, oynatma, analiz, bulgu"></div>
               <div id="live-link-status" style="font-size:0.62rem;color:var(--muted);">Bağlı değil — CİHAZ BAĞLANTISI (ARAÇLAR) sekmesinden bağlanın</div>
               <div id="live-stream-status" style="font-size:0.66rem;color:var(--text);margin-top:0.2rem;font-weight:600;">canlı nokta yok</div>
               <!-- TEŞHİS (VARSAYILAN KAPALI): sinyal · mod · ham bayt satırları
@@ -1734,16 +2109,21 @@
                    yazılır (`magSignalText` · `replayModeNoteText` · `rawFrameLine`),
                    panel yalnız yazar. Kimlikler korunur (testler ve `resetRawFrame`). -->
               <details id="live-diagnostic-fold" style="margin-top:0.2rem;">
-                <summary style="font-size:0.6rem;color:var(--muted);cursor:pointer;">
+                <summary style="font-size:0.62rem;color:var(--muted);cursor:pointer;">
                   <span class="panel-tag" style="background:#64748b;">TEŞHİS</span>
-                  <span>sinyal · mod · ham bayt</span>
+                  <span>sinyal · mod · ham bayt · kafes</span>
                 </summary>
-                <div id="live-mag-signal" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <div id="live-mode-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;">mod: canlı — cihaz akışı sahneye yazılır; analiz aynı HİBRİT motorunu çağırır</div>
+                <div id="live-mag-signal" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-mode-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;">mod: canlı — cihaz akışı sahneye yazılır; analiz aynı HİBRİT motorunu çağırır</div>
                 <!-- HAM BAYT TEŞHİSİ: gelen bildirimin KENDİ metni (virgülleriyle) ve
                      ayrıştırıcının çıkardığı alan sayısı yan yana. Karar `device/rawFrame.js`te:
                      uyuşmazsa "DÜŞÜREN BİZİZ", uyuşursa "çerçeve CİHAZDAN" yazar. -->
-                <div id="live-frame-raw" style="font-size:0.56rem;color:var(--muted);margin-top:0.15rem;white-space:pre-wrap;word-break:break-all;"></div>
+                <div id="live-frame-raw" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;white-space:pre-wrap;word-break:break-all;"></div>
+                <!-- KAFES SIFIRLAMA SAYACI: koordinat uzayı değişip kafes sıfırdan
+                     çözüldüğü anlar (`plan.spaceReset`). Birim → metre geçişinin
+                     sahada tetiklendiği bu sayıdan okunur; cümle TEK kaynaktan
+                     (`liveGridPlan.gridResetText`), panel yalnız yazar. -->
+                <div id="live-grid-resets" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
               </details>
 
               <!-- KANAL SEÇİMİ: 14 baytlık ikili çerçeve fiziksel büyüklük ADI
@@ -1780,9 +2160,9 @@
                 <div class="dta-settings">
               <div style="padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
                 <div id="live-identity-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kimlik testi hazır — başlatın</div>
-                <div id="live-identity-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-identity-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <div id="live-identity-steps" style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;" role="group" aria-label="Koşulacak adımlar"></div>
-                <div style="font-size:0.56rem;color:var(--muted);margin-top:0.2rem;">Duruş her koşuda vardır (gürültü tabanı); eksen kararı en az 2 mıknatıs ekseni ister — tek Z koşusu eksen yazmaz.</div>
+                <div style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;">Duruş her koşuda vardır (gürültü tabanı); eksen kararı en az 2 mıknatıs ekseni ister — tek Z koşusu eksen yazmaz.</div>
                 <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
                   <button type="button" id="btn-live-identity-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Beş adımı sırayla koşar; her adımın penceresi AYRI tutulur">▶ Testi başlat</button>
                   <button type="button" id="btn-live-identity-skip" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bu adımı bitir ve sıradakine geç" disabled>⏭ Adımı bitir</button>
@@ -1790,16 +2170,16 @@
                   <button type="button" id="btn-live-identity-cancel" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Testi iptal et (pencereler atılır)" disabled>✕ İptal</button>
                   <button type="button" id="btn-live-identity-export" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Adım pencerelerini sabit klasöre JSON yazar (diyalog yok) — eksen konum eşlemesi bu dosyadan kalibre edilir (scripts/axisCalibration.mjs · scripts/positionCalibration.mjs)" disabled>💾 Adım kayıtları</button>
                 </div>
-                <div id="live-identity-export-path" style="font-size:0.56rem;color:#9fd3e8;margin-top:0.25rem;white-space:pre-wrap;word-break:break-all;user-select:all;" hidden></div>
+                <div id="live-identity-export-path" style="font-size:0.62rem;color:#9fd3e8;margin-top:0.25rem;white-space:pre-wrap;word-break:break-all;user-select:all;" hidden></div>
                 <div id="live-identity-summary" style="font-size:0.62rem;color:#7ec8e8;margin-top:0.25rem;"></div>
-                <div id="live-identity-result" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;white-space:pre-line;" hidden></div>
-                <div id="live-identity-limit" style="font-size:0.56rem;color:var(--muted);margin-top:0.2rem;"></div>
+                <div id="live-identity-result" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;white-space:pre-line;" hidden></div>
+                <div id="live-identity-limit" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;"></div>
               </div>
                 </div>
               </details>
               <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.4rem;">
-                <button type="button" id="btn-live-clear" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Canlı ölçüm yüzeyini sahneden kaldır">🧹 Sahneyi temizle</button>
-                <button type="button" id="btn-live-refit" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kamerayı çizilen içeriğe göre yeniden kur (anında)">🎯 Kadrajı kur</button>
+
+
                 <!-- TABLET: 3B sahneyi tam ekran. Yalnız saha kipinde görünür
                      (`live/stageFullscreen`); masaüstünde hidden kalır. -->
                 <button type="button" id="btn-live-stage-fullscreen" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="3B sahneyi tam ekran göster (tablet)" hidden>⛶ Tam ekran</button>
@@ -1811,21 +2191,21 @@
               <!-- OTOMATİK KADRAJ SATIRI: tetiklendiğinde "🎯 otomatik kadraj · kamera durdu
                    · dikey %N" yazar (operatör "kendiliğinden kuruldu mu?" sorusunu
                    panelden okur). Metin `live/autoRefit`ten; panel cümle kurmaz. -->
-              <div id="live-refit-note" hidden style="font-size:0.56rem;color:#9fd3e8;margin-top:0.2rem;"></div>
+              <div id="live-refit-note" hidden style="font-size:0.62rem;color:#9fd3e8;margin-top:0.2rem;"></div>
               <!-- GÖRÜNÜM MODU: 3B Sanal Prob & Zemin Radar Diski (kavisli şerit yerine)
                    ↔ Klasik şerit/ızgara görünümü. Karar `probeRadarView.js`. -->
               <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.35rem;" role="group" aria-label="Görünüm modu">
-                <button type="button" id="btn-live-mode-radar" class="mil accent" style="font-size:0.58rem;padding:0.2rem 0.45rem;" aria-pressed="true" title="Merkezde elinizdeki açıyla dönen 3B Prob + zeminde düz açılan Radar Diski (kavisli yay yerine)">📡 3B Prob & Radar</button>
-                <button type="button" id="btn-live-mode-grid" class="mil" style="font-size:0.58rem;padding:0.2rem 0.45rem;" aria-pressed="false" title="Klasik kavisli şerit/ızgara görünümü">🗺️ Klasik Şerit</button>
+                <button type="button" id="btn-live-mode-radar" class="mil accent" style="font-size:0.62rem;padding:0.2rem 0.45rem;" aria-pressed="true" title="Merkezde elinizdeki açıyla dönen 3D Prob + zeminde düz açılan Radar Diski (kavisli yay yerine)">📡 3D Prob & Radar</button>
+                <button type="button" id="btn-live-mode-grid" class="mil" style="font-size:0.62rem;padding:0.2rem 0.45rem;" aria-pressed="false" title="Klasik kavisli şerit/ızgara görünümü">🗺️ Klasik Şerit</button>
               </div>
 
               <!-- Kamera açısı: yükseliş ön ayardan gelir, AZİMUT kameranın kendi
                    yatay yönünden (`liveViewAngle`) — harita kendiliğinden dönmez.
                    Açı bir bayrakta tutulmaz: kamera durumun kendisidir. -->
               <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;" role="group" aria-label="Kamera açısı">
-                <button type="button" id="btn-live-angle-top" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Tam üstten bakış — harita düzlemi">Üstten</button>
-                <button type="button" id="btn-live-angle-oblique" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Eğik 45° — kabartı okunur, harita ekrana oturur">Eğik 45°</button>
-                <button type="button" id="btn-live-angle-side" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Yana yakın bakış — kesit görünümü">Yan</button>
+                <button type="button" id="btn-live-angle-top" class="mil" style="font-size:0.62rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Tam üstten bakış — harita düzlemi">Üstten</button>
+                <button type="button" id="btn-live-angle-oblique" class="mil" style="font-size:0.62rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Eğik 45° — kabartı okunur, harita ekrana oturur">Eğik 45°</button>
+                <button type="button" id="btn-live-angle-side" class="mil" style="font-size:0.62rem;padding:0.2rem 0.4rem;" aria-pressed="false" title="Yana yakın bakış — kesit görünümü">Yan</button>
               </div>
 
               <!-- 📊 12 KANAL CANLI TEŞHİS MONİTÖRÜ: gelen 12 alanın anlık değerleri,
@@ -1835,12 +2215,12 @@
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.35rem;">
                   <div style="font-size:0.68rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:0.3rem;">
                     <span>📊 12 Kanal Monitör</span>
-                    <span id="live-channel-monitor-count" style="font-size:0.56rem;color:var(--muted);font-weight:normal;">0 paket</span>
+                    <span id="live-channel-monitor-count" style="font-size:0.62rem;color:var(--muted);font-weight:normal;">0 paket</span>
                   </div>
                   <div style="display:flex;gap:0.25rem;">
-                    <button type="button" id="btn-channel-tare" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Mevcut değerleri sıfır kabul et — değişimleri Δ farkı olarak göster">⟲ Sıfırla (Tare)</button>
-                    <button type="button" id="btn-channel-pause" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Ekranı dondur / devam et">⏸ Dondur</button>
-                    <button type="button" id="btn-channel-reset" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Min / Max kayıtlarını sıfırla">⌫ Min/Max</button>
+                    <button type="button" id="btn-channel-tare" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Mevcut değerleri sıfır kabul et — değişimleri Δ farkı olarak göster">⟲ Sıfırla (Tare)</button>
+                    <button type="button" id="btn-channel-pause" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Ekranı dondur / devam et">⏸ Dondur</button>
+                    <button type="button" id="btn-channel-reset" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Min / Max kayıtlarını sıfırla">⌫ Min/Max</button>
                   </div>
                 </div>
                 <!-- Vektör Bileşkeleri (Türetilen Normlar) -->
@@ -1870,9 +2250,9 @@
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.35rem;">
                   <div style="font-size:0.68rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:0.3rem;">
                     <span>🧭 Konum Modülü</span>
-                    <span id="device-position-state" style="font-size:0.56rem;color:var(--muted);font-weight:normal;">bekliyor</span>
+                    <span id="device-position-state" style="font-size:0.62rem;color:var(--muted);font-weight:normal;">bekliyor</span>
                   </div>
-                  <button type="button" id="btn-device-position-reset" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Konum izini sıfırla — yeni başlangıç (0,0)">⌫ İzi sıfırla</button>
+                  <button type="button" id="btn-device-position-reset" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Konum izini sıfırla — yeni başlangıç (0,0)">⌫ İzi sıfırla</button>
                 </div>
                 <div id="device-position-note" style="font-size:0.62rem;color:var(--text);">konum hesaplanamıyor — kanal eşlemesi bekleniyor</div>
                 <div id="device-position-coords" style="font-size:0.7rem;color:var(--accent,#7fd4ff);margin-top:0.15rem;">—</div>
@@ -1887,9 +2267,9 @@
                    ve varsayılan AÇIKtır; operatör anahtarla kapatır (tercih
                    `uiMemory.livePlacementNote`; yalnız gerçek `false` kapatır). -->
               <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:0.4rem;margin-top:0.25rem;">
-                <div id="live-frame-note" style="flex:1 1 12rem;font-size:0.58rem;color:var(--muted);"></div>
-                <span id="live-placement-note" style="font-size:0.56rem;color:var(--muted);white-space:nowrap;" title="harita merkezinin saha koordinatı (x/y) — gövde konumunu değiştirmez"></span>
-                <label style="display:flex;align-items:center;gap:0.2rem;font-size:0.55rem;color:var(--muted);white-space:nowrap;" title="Yerleşim teşhisi (harita merkezi) — varsayılan açık">
+                <div id="live-frame-note" style="flex:1 1 12rem;font-size:0.62rem;color:var(--muted);"></div>
+                <span id="live-placement-note" style="font-size:0.62rem;color:var(--muted);white-space:nowrap;" title="harita merkezinin saha koordinatı (x/y) — gövde konumunu değiştirmez"></span>
+                <label style="display:flex;align-items:center;gap:0.2rem;font-size:0.62rem;color:var(--muted);white-space:nowrap;" title="Yerleşim teşhisi (harita merkezi) — varsayılan açık">
                   <input type="checkbox" id="live-placement-note-toggle" checked /> merkez
                 </label>
               </div>
@@ -1898,7 +2278,7 @@
               <div style="margin-top:0.4rem;padding:0.4rem 0.5rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
                 <div style="font-size:0.68rem;font-weight:600;color:var(--text);">🔎 Analiz</div>
                 <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;align-items:center;">
-                  <button type="button" id="btn-live-analyze" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ekrandaki hücreleri HİBRİT motoruna ver" disabled>▶ Analiz et</button>
+
                   <!-- 🧠 DTA'YA ÖZET: cihazdan gelen CANLI 3D verisi yapılandırılmış
                        bağlam olarak DTA'ya gider (şema `live/liveDtaBrief`). -->
                   <button type="button" id="btn-live-dta" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="CANLI 3D özetini DTA'ya gönder — çerçeve, hücreler, tespitler ve ölçüm sınırları yapılandırılmış bağlam olarak">🧠 DTA'ya özet</button>
@@ -1909,7 +2289,7 @@
                   <!-- EŞ ZAMANLI TAZELEME ARALIĞI: seçenekler JS sabitiyle birebir
                        (`AUTO_ANALYZE_INTERVAL_CHOICES` — test kilitler); seçim
                        oturumlar arası hatırlanır. Elle analiz sınırlanmaz. -->
-                  <label for="live-auto-interval" style="font-size:0.58rem;color:var(--muted);">aralık</label>
+                  <label for="live-auto-interval" style="font-size:0.62rem;color:var(--muted);">aralık</label>
                   <select id="live-auto-interval" title="Eş zamanlı tazeleme aralığı (elle analiz sınırlanmaz)"
                           style="font-size:0.62rem;padding:0.15rem 0.25rem;">
                     <option value="1000">1 s</option>
@@ -1917,38 +2297,49 @@
                     <option value="5000">5 s</option>
                   </select>
                 </div>
-                <div id="live-analysis-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;"></div>
+                <!-- BİRLEŞTİRME SINIFLARI: beş düğme hangi yapı sınıfının
+                     birleştirileceğini açar/kapatır (tercih oturumlar arası).
+                     Sınıf kuralı TEK yerde (`live/metalInVoid` →
+                     `bodyClassOf`); düğme yalnız bayrağı çevirir. -->
+                <div id="live-merge-classes" style="display:flex;gap:0.25rem;flex-wrap:wrap;margin-top:0.3rem;" role="group" aria-label="Birleştirme sınıfları">
+                  <button type="button" id="live-merge-void" class="mil live-merge-toggle" aria-pressed="true" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Tünel/oda dışındaki boşlukları tek gövdede birleştir (mezar · sandık · küp · belirsiz ölçü)">🧩 Boşluk</button>
+                  <button type="button" id="live-merge-tunnel" class="mil live-merge-toggle" aria-pressed="true" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Tünel ölçüsündeki boşlukları birleştir (oran ≥ 2,5 · boy ≥ 4 m)">↔ Tünel</button>
+                  <button type="button" id="live-merge-room" class="mil live-merge-toggle" aria-pressed="true" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Oda-mezar ölçüsündeki boşlukları birleştir (iki kenar ≥ 2,5 m)">▭ Oda</button>
+                  <button type="button" id="live-merge-building" class="mil live-merge-toggle is-off" aria-pressed="false" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Bina ayak izi modu (varsayılan kapalı): ayak izi içindeki TÜM düşük yapılar tek BİNA gövdesi olur, iç duvarlar üye olarak listelenir">🏠 Bina</button>
+                  <button type="button" id="live-merge-metal" class="mil live-merge-toggle" aria-pressed="true" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Komşu metalleri tek öbekte birleştir (varsayılan açık; eşik 3 hücre, donatı ağıyla kalibre). Boşluk içi metal etiketi bu anahtardan bağımsız yazılır">🧲 Metal</button>
+                </div>
+                <div id="live-analysis-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.25rem;"></div>
                 <!-- KONUM TAHMİNİ: iz kimliği/yaşı + analiz çerçevesindeki x/z
                      geçmişinden çerçeveye göreli konum + belirsizlik. Cümle
                      `live/livePositionEstimate.livePositionSummaryText`ten; panel
                      kendi koordinat/belirsizlik hesabını yazmaz. -->
-                <div id="live-position-note" style="font-size:0.58rem;color:#8fd8c8;margin-top:0.15rem;"></div>
+                <div id="live-position-note" style="font-size:0.62rem;color:#8fd8c8;margin-top:0.15rem;"></div>
                 <!-- TESPİT BAŞINA KONUM: özetin altında her izin x/y · z · belirsizlik
                      · güven satırı. Biçim `livePositionEstimate.livePositionRowText`ten. -->
                 <div id="live-position-list" hidden style="margin-top:0.15rem;max-height:7.5rem;overflow:auto;border-left:1px solid rgba(143,216,200,0.35);padding-left:0.35rem;"></div>
                 <!-- "ÜZERİNE İNŞA": üç köşeden dördüncü köşe YALNIZ hayalet öneri.
                      Tespit değildir; listeye/sayaca/rapora girmez. -->
-                <div id="live-build-up-note" hidden style="font-size:0.58rem;color:#7fe7ff;margin-top:0.15rem;" title="Üç köşesi ölçülmüş boşluğun dördüncü köşesi dikdörtgen varsayımıyla hayalet çizildi; ölçüm değildir"></div>
-                <div id="live-dta-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;" hidden></div>
+                <div id="live-build-up-note" hidden style="font-size:0.62rem;color:#7fe7ff;margin-top:0.15rem;" title="Üç köşesi ölçülmüş boşluğun dördüncü köşesi dikdörtgen varsayımıyla hayalet çizildi; ölçüm değildir"></div>
+                <div id="live-dta-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;" hidden></div>
                 <!-- HEDEF MENZİLİ sağ panele taşındı (tespit listesinin altına):
                      cümle yine `liveAnalysis.liveRangeNoteText`ten gelir — ikinci
                      bir menzil metni yazılmaz. -->
-                <div id="live-leveling-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-leveling-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <!-- DURGUNLUK TESTİ: cihaz aynı noktada beklerken okumaların
                      yayılımı. Cümle `noiseFloor.noiseFloorText`ten gelir; burada
                      sayı YOK — ölçüm yoksa sebebi yazılır ("0 nT" iddiası yok). -->
-                <div id="live-noise-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-noise-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <!-- 🧭 TARAMA GEÇİŞİ (P1/P3): yön ve seviye OPERATÖR BEYANIDIR
                      (cihaz yön/derinlik ölçmez); kapanışta ÖLÇÜLEN nokta sayısı
                      yazılır. Metin `live/scanPlan`ten — panel cümle kurmaz. -->
                 <div id="live-scan-pass" style="margin-top:0.35rem;padding-top:0.3rem;border-top:1px dashed var(--line);">
                   <div style="display:flex;align-items:center;justify-content:space-between;">
                     <span style="font-size:0.62rem;font-weight:600;color:var(--text);">🧭 Tarama geçişi</span>
-                    <span id="live-pass-count" style="font-size:0.56rem;color:var(--muted);">0 geçiş</span>
+                    <span id="live-pass-count" style="font-size:0.62rem;color:var(--muted);">0 geçiş</span>
                   </div>
                   <div style="display:flex;gap:0.25rem;flex-wrap:wrap;margin-top:0.25rem;align-items:center;">
                     <select id="live-pass-direction" title="Geçiş yönü — OPERATÖR BEYANI (cihaz yön ölçmez)"
-                            style="font-size:0.6rem;padding:0.1rem 0.2rem;">
+                            style="font-size:0.62rem;padding:0.1rem 0.2rem;">
                       <option value="">yön: beyan yok</option>
                       <option value="+x">+X</option>
                       <option value="-x">−X</option>
@@ -1956,7 +2347,7 @@
                       <option value="-y">−Y</option>
                     </select>
                     <select id="live-pass-depth" title="Operatör derinlik seviyesi (beyan; ölçülmüş tespit derinliği ayrı yazılır)"
-                            style="font-size:0.6rem;padding:0.1rem 0.2rem;">
+                            style="font-size:0.62rem;padding:0.1rem 0.2rem;">
                       <option value="">seviye yok</option>
                       <option value="1">seviye 1</option>
                       <option value="2">seviye 2</option>
@@ -1964,15 +2355,15 @@
                       <option value="4">seviye 4</option>
                       <option value="5">seviye 5</option>
                     </select>
-                    <button type="button" id="btn-live-pass-next" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" title="Bu geçişi kapat — aralık ÖLÇÜLEN nokta sayısından yazılır">Geçiş bitti</button>
-                    <button type="button" id="btn-live-pass-reset" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Geçiş beyanını sıfırla">Sıfırla</button>
+                    <button type="button" id="btn-live-pass-next" class="mil" style="font-size:0.62rem;padding:0.2rem 0.4rem;" title="Bu geçişi kapat — aralık ÖLÇÜLEN nokta sayısından yazılır">Geçiş bitti</button>
+                    <button type="button" id="btn-live-pass-reset" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Geçiş beyanını sıfırla">Sıfırla</button>
                   </div>
-                  <div id="live-pass-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;"></div>
+                  <div id="live-pass-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;"></div>
                   <!-- 🎯 ODAK (P2): kutu yalnız listeyi süzer (analiz tüm sahnede). -->
                   <label class="live-auto-check" title="Listeyi ölçülen hedefin penceresine süz — analiz tüm sahnede koşar" style="margin-top:0.2rem;"><input type="checkbox" id="live-focus-analyze" /> 🎯 hedef odağı</label>
-                  <div id="live-focus-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                  <div id="live-focus-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
                 </div>
-                <div style="font-size:0.58rem;color:var(--muted);margin-top:0.25rem;">🎯 Tespit listesi sağ panelde — <strong>Tespitler</strong> kartı en üstte.</div>
+                <div style="font-size:0.62rem;color:var(--muted);margin-top:0.25rem;">🎯 Tespit listesi sağ panelde — <strong>Tespitler</strong> kartı en üstte.</div>
                 <!-- BOŞLUK ÇİZME (CANLI 3D): operatörün ELİYLE işaretlediği boşluk
                      cep(ler)i. Tespit DEĞİLDİR — analiz listesine ve sayaçlara
                      girmez; derinlik operatör girdisidir (cihaz derinlik ölçmez). -->
@@ -2012,144 +2403,15 @@
                 <div style="margin-top:0.35rem;padding:0.35rem 0.45rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.015);">
                   <div style="font-size:0.62rem;font-weight:600;color:var(--text);">📍 Saha doğrulaması</div>
                   <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.25rem;">
-                    <button type="button" id="btn-live-verdict-confirmed" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" disabled title="Seçili boşluğu sahada doğrulandı olarak kaydet (konumuyla birlikte field_labels.json)">✓ Doğrulandı</button>
-                    <button type="button" id="btn-live-verdict-rejected" class="mil" style="font-size:0.58rem;padding:0.2rem 0.4rem;" aria-pressed="false" disabled title="Seçili boşluğu sahada reddedildi olarak kaydet">✗ Reddedildi</button>
+                    <button type="button" id="btn-live-verdict-confirmed" class="mil" style="font-size:0.62rem;padding:0.2rem 0.4rem;" aria-pressed="false" disabled title="Seçili boşluğu sahada doğrulandı olarak kaydet (konumuyla birlikte field_labels.json)">✓ Doğrulandı</button>
+                    <button type="button" id="btn-live-verdict-rejected" class="mil" style="font-size:0.62rem;padding:0.2rem 0.4rem;" aria-pressed="false" disabled title="Seçili boşluğu sahada reddedildi olarak kaydet">✗ Reddedildi</button>
                   </div>
-                  <div id="live-void-verdict-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;"></div>
-                  <div id="live-label-summary" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                  <div id="live-void-verdict-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;"></div>
+                  <div id="live-label-summary" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
                 </div>
               </div>
             </div>
           </details>
-              <!-- TEK KAYIT PANELİ: aynı kayıt/oynatma kartları CANLI 3D, RADAR
-                   ve KAYIT ANALİZİ sekmelerinde birlikte görünür
-                   (`data-mod-show`). İkinci bir kopya/ID yok; radarın ayrı
-                   yükleyicisi kaldırıldı. Kayıt listesi de bu karttadır:
-                   "kayıtlar her yerde" = aynı liste, üç sekmede. -->
-              <div id="screen-record-group" data-mod-show="live,radar,recording">
-              <!-- Kayıt: ham baytlar Rust tarafında (session_record) diske yazılır;
-                   durum metni tek kaynaktan (sessionRecord.recordStatusText).
-                   KATLANIR (operatör: "gereksiz kalabalık kalksın"): durum ÖZETTE
-                   tek satır kalır, düğmeler/uzun notlar açınca görünür — hiçbir
-                   işlev kaldırılmadı. -->
-              <details class="dta-settings-fold" id="live-record-fold" style="margin-top:0.45rem;">
-                <summary>
-                  <span class="panel-tag">⏺</span>
-                  <span>Oturum kaydı</span>
-                  <span id="live-record-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">kayıt yok</span>
-                </summary>
-                <div class="dta-settings">
-                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
-                  <button type="button" id="btn-live-record-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ham baytları eksiksiz .bin dosyasına yaz">▶ Kaydı başlat</button>
-                  <button type="button" id="btn-live-record-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kaydı kapat (.meta.json künyesi yazılır)">⏹ Durdur</button>
-                </div>
-                <div id="live-record-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">kayıt yok</div>
-                <!-- Kanal #10 mıknatıs testi: yalnızca #10'un ham değişimi; birim yok. -->
-                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
-                  <button type="button" id="btn-live-ch10-start" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Kanal #10 için baz çizgisi + mıknatıs adımlarını başlat">🧲 Kanal 10 mıknatıs testi</button>
-                  <button type="button" id="btn-live-ch10-cancel" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Testi iptal et">✕ İptal</button>
-                </div>
-                <div id="live-ch10-test-text" style="font-size:0.6rem;color:var(--text);margin-top:0.2rem;white-space:pre-wrap;" hidden></div>
-                <!-- Klasör satırı + açma düğmesi: yol Rust'tan gelir; klasör henüz
-                     yoksa/tarayıcı derlemesindeyse düğme pasif (boş klasör açılmaz). -->
-                <div style="display:flex;gap:0.35rem;align-items:flex-start;margin-top:0.2rem;">
-                  <div id="live-record-library" style="flex:1;min-width:0;font-size:0.58rem;color:var(--muted);overflow-wrap:anywhere;" title="">kayıt klasörü okunuyor…</div>
-                  <button type="button" id="btn-live-record-folder" class="mil" style="flex:none;font-size:0.58rem;padding:0.2rem 0.4rem;" title="" disabled>📂 Klasörü aç</button>
-                </div>
-                <div id="live-record-folder-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <div id="live-record-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <!-- SAHA ETİKETİ: kayıt DURUNCA açılır. Dosya adını/JSON'u panel
-                     kurmaz — Rust aynı kök adla `.json` yazar (tek yol). -->
-                <div id="live-record-label" style="margin-top:0.35rem;padding-top:0.3rem;border-top:1px solid rgba(255,255,255,0.12);font-size:0.6rem;color:var(--text);" hidden>
-                  <div style="font-weight:600;margin-bottom:0.2rem;">🏷️ Saha etiketi · kaydın yanına .json</div>
-                  <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
-                    <label>Δh (m) <input id="live-label-drop" type="number" step="0.01" min="0" inputmode="decimal" style="width:5rem;font-size:0.6rem;"></label>
-                    <label>Şerit metre (m) <input id="live-label-tape" type="number" step="0.01" min="0" inputmode="decimal" style="width:5rem;font-size:0.6rem;"></label>
-                    <label style="white-space:nowrap;"><input id="live-label-aimed" type="checkbox"> nişan doğrulandı</label>
-                  </div>
-                  <div style="display:flex;gap:0.3rem;margin-top:0.2rem;">
-                    <input id="live-label-note" type="text" maxlength="200" placeholder="not (isteğe bağlı)" style="flex:1;min-width:0;font-size:0.6rem;">
-                    <button type="button" id="btn-live-label-save" class="mil" style="flex:none;font-size:0.58rem;padding:0.2rem 0.45rem;" title="Etiketi kaydın yanına aynı kök adla .json olarak yaz">💾 Etiketi kaydet</button>
-                  </div>
-                  <div id="live-label-note-msg" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                </div>
-                </div>
-              </details>
-              <!-- Tarama köşeleri (DTA'dan bağımsız, saf mantık: ui/live/surveyScan.js).
-                   Köşe 1-2-3 sırayla işaretlenir; köşe 4 hesaplanır. -->
-              <div id="live-scan-card" style="margin-top:0.4rem;font-size:0.6rem;color:var(--text);">
-                <div id="live-scan-status">0/3 köşe işaretlendi</div>
-                <div id="live-scan-next" style="color:var(--muted);margin-top:0.15rem;">Konum okunamıyor; köşe işaretlenemez.</div>
-                <div id="live-scan-fourth" style="margin-top:0.15rem;"></div>
-                <button type="button" id="btn-live-scan-mark" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;margin-top:0.25rem;" title="Bulunduğunuz konumu sıradaki köşe olarak kaydet">📍 Köşe işaretle</button>
-                <button type="button" id="btn-live-scan-reset" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;margin-top:0.25rem;" title="Tarama köşelerini sıfırla">↺ Sıfırla</button>
-              </div>
-              <!-- Oynatma: kaydın ham baytları aynı çözümleyiciye yeniden verilir
-                   (ikinci bir okuma yolu yok); noktalar kare kare sahneye akar. -->
-              <details class="dta-settings-fold" id="live-replay-fold" style="margin-top:0.4rem;">
-                <summary>
-                  <span class="panel-tag">▶</span>
-                  <span>Oynatma</span>
-                  <span id="live-replay-fold-state" style="margin-left:auto;min-width:0;max-width:62%;font-size:0.58rem;color:var(--muted);font-weight:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">oynatılacak kayıt yok</span>
-                </summary>
-                <div class="dta-settings">
-                <!-- Kayıt listesi: Rust taramasından gelir (yeniden eskiye, TÜM
-                     kayıtlar); seçip yükle dosya seçiciyi açmaz. Sıra/limit JS'te
-                     YAZILMAZ. -->
-                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
-                  <select id="live-record-recent" class="legacy-select" style="flex:1;min-width:0;font-size:0.58rem;" title="Tüm kayıtlar (yeniden eskiye)" disabled>
-                    <option value="">kayıtlar okunuyor…</option>
-                  </select>
-                  <button type="button" id="btn-live-replay-recent" class="mil" style="flex:none;font-size:0.62rem;padding:0.25rem 0.5rem;" title="" disabled>↧ Bu kaydı yükle</button>
-                </div>
-                <div id="live-record-recent-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
-                  <button type="button" id="btn-live-replay-last" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bu oturumda yazılan kaydı yükle">↺ Son kaydı yükle</button>
-                  <button type="button" id="btn-live-replay-pick" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Diskten bir .bin kaydı seç">📂 Kayıt dosyası seç</button>
-                  <button type="button" id="btn-live-replay-start" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Noktaları sahneye kare kare akıt">▶ Oynat</button>
-                  <button type="button" id="btn-live-replay-stop" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Oynatmayı durdur">⏸ Dur</button>
-                </div>
-                <!-- HİBRİT KÖPRÜSÜ: çizilmiş ölçüm `.dat` (x,y,değer) + 2B harita PNG
-                     olarak yazılır; HİBRİT sekmesinde "veri" ve "görüntü" yuvalarına
-                     yüklenip aynı çerçevede analiz edilir (dönüşüm:
-                     `live/acquisitionExport`). -->
-                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;margin-top:0.3rem;">
-                  <button type="button" id="btn-live-export-hybrid" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;" title="Ölçümü HİBRİT için .dat (x,y,değer) ve 2B harita PNG olarak yaz">💾 .dat + 2B görüntü</button>
-                </div>
-                <div id="live-export-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                <!-- Hız ÇUBUĞU: 0,1× (yavaş çekim) … 4×. Kare aralığı = 120 ms ÷ hız
-                     (`liveStream.playbackIntervalMs`); hız yüklü kaydın
-                     `playback.speed`inde taşınır. Uçlar ve adım JS sabitleriyle
-                     aynıdır (`PLAYBACK_SPEED_MIN/MAX/STEP` — test kilitler). -->
-                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
-                  <label for="live-replay-speed" style="font-size:0.58rem;color:var(--muted);">Hız</label>
-                  <input type="range" id="live-replay-speed" min="0.1" max="4" step="0.1" value="1"
-                         style="flex:1;min-width:0;"
-                         title="Oynatma hızı — kare aralığı = 120 ms ÷ hız (0,1× yavaş çekim)" />
-                  <span id="live-replay-speed-value" style="font-size:0.58rem;color:var(--text);min-width:2.2rem;text-align:right;">1×</span>
-                </div>
-                <!-- ŞERİT ÖLÇÜSÜ: düz hattın şeritle ölçülen boyu (m). Girilirse
-                     iz ızgarası başlangıç→bitiş bu boya ölçeklenir
-                     (`trackGrid.lineScaleFor`); boşsa adım boyu varsayımı. -->
-                <div style="display:flex;gap:0.35rem;align-items:center;margin-top:0.3rem;">
-                  <label for="live-replay-line-length" style="font-size:0.58rem;color:var(--muted);">Hat (m)</label>
-                  <input type="number" id="live-replay-line-length" min="0" step="0.1" placeholder="şerit ölçüsü"
-                         style="flex:1;min-width:0;font-size:0.58rem;"
-                         title="Yürünen düz hattın şeritle ölçülen boyu (m) — iz bu boya ölçeklenir; boş = adım boyu varsayımı" />
-                </div>
-                <!-- Kare kare ilerleme: süren oynatmayı durdurur, planın bir
-                     karesini ileri/geri alır (`livePanel.stepReplay`). -->
-                <div style="display:flex;gap:0.3rem;margin-top:0.25rem;">
-                  <button type="button" id="btn-live-replay-prev" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare geri (oynatmayı durdurur)" disabled>◀ Kare</button>
-                  <button type="button" id="btn-live-replay-next" class="mil" style="flex:1;font-size:0.62rem;padding:0.25rem 0.5rem;" title="Bir kare ileri (oynatmayı durdurur)" disabled>Kare ▶</button>
-                </div>
-                <div id="live-replay-status" style="font-size:0.62rem;color:var(--text);margin-top:0.25rem;">oynatılacak kayıt yüklü değil</div>
-                <div id="live-replay-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
-                </div>
-              </details>
-
-              </div>
-
           <!-- KAYIT ANALİZİ · AYRI SEKME: tek çekim, tek analiz. Kayıt seçilir,
                üretim zinciri BİR kez koşar (`recordingAnalysis` → aynı çözücü/
                ızgara/tespit yolu) ve tespitler `recordingVerdict` hükümlerine
@@ -2161,6 +2423,9 @@
               <span>Kayıt analizi · tek çekim / tek analiz</span>
             </summary>
             <div class="dta-settings" id="recording-panel">
+              <!-- STANDART GÖSTERGE ŞERİDİ (üç ekran aynı beş yuva): KAYNAK · KAYIT · OYNATMA · ANALİZ · BULGU.
+                   Değerleri panel üretir (ui/app/screenIndicators.js); burada ikinci bir sıra/etiket yok. -->
+              <div class="screen-indicators" id="recording-indicators" data-indicators="recording" aria-label="Ekran göstergeleri: kaynak, kayıt, oynatma, analiz, bulgu"></div>
               <div id="recording-status" style="font-size:0.62rem;color:var(--muted);">Kayıt seçilmedi — kayıt dosyası seçin (.bin)</div>
               <div class="btn-row" style="margin-top:0.3rem;">
                 <button type="button" id="recording-pick" class="mil compact">Kayıt seç</button>
@@ -2180,26 +2445,19 @@
                 <div id="recording-recent-rows" class="rec-recent-rows"></div>
                 <div id="recording-recent-note" class="rec-recent-note"></div>
               </div>
-              <!-- KAYIT ADI: operatörün kaydı tanıtan adı (ÖLÇÜM DEĞİL). Dosya
-                   adı cihaz damgasıdır; aynı sahada birden çok çekim ayırt
-                   edilsin. Ad kaydın yanındaki analiz notunda durur. -->
-              <div class="btn-row" style="margin-top:0.3rem;align-items:center;gap:0.5rem;">
-                <label for="recording-name" style="font-size:0.6rem;color:var(--muted);">kayıt adı</label>
-                <input type="text" id="recording-name" maxlength="80" placeholder="ör. kuzey tünel" autocomplete="off" style="flex:1;min-width:6rem;font-size:0.62rem;" />
-              </div>
               <!-- OPERATÖR METRAJI: boş bırakılırsa çerçeve kayıttan kurulur ve
                    uzaklıklar "birim" yazılır; ikisi de doluysa metre. -->
               <div class="btn-row" style="margin-top:0.3rem;align-items:center;gap:0.5rem;">
-                <label for="recording-frame-width" style="font-size:0.6rem;color:var(--muted);">metraj en (m)</label>
+                <label for="recording-frame-width" style="font-size:0.62rem;color:var(--muted);">metraj en (m)</label>
                 <input type="number" id="recording-frame-width" min="0" step="0.1" placeholder="—" style="width:4.2rem;font-size:0.62rem;" />
-                <label for="recording-frame-length" style="font-size:0.6rem;color:var(--muted);">boy (m)</label>
+                <label for="recording-frame-length" style="font-size:0.62rem;color:var(--muted);">boy (m)</label>
                 <input type="number" id="recording-frame-length" min="0" step="0.1" placeholder="—" style="width:4.2rem;font-size:0.62rem;" />
               </div>
               <!-- REFERANS NOKTASI: varsayılan kaydın İLK ölçümü; operatör 2B
                    plandan ya da tablo satırından seçer. Uzaklıklar bu noktaya
                    göredir — seçim yoksa davranış değişmez. -->
               <div class="btn-row" style="margin-top:0.3rem;align-items:center;gap:0.5rem;">
-                <span id="recording-reference" style="font-size:0.6rem;color:var(--muted);">referans: ilk ölçüm</span>
+                <span id="recording-reference" style="font-size:0.62rem;color:var(--muted);">referans: ilk ölçüm</span>
                 <button type="button" id="recording-reference-reset" class="mil compact">İlk ölçüm</button>
               </div>
               <!-- KADRAJ: yeni analizde kamera çizilen yapılara otomatik oturur
@@ -2208,24 +2466,11 @@
                    görünüm korunur; tek seferlik kadraj ⛶ düğmesindedir. Karar
                    `recordingScene.recordingFramePlan`te; panel kural yazmaz. -->
               <div class="btn-row" style="margin-top:0.3rem;align-items:center;gap:0.5rem;">
-                <button type="button" id="recording-fit-view" class="mil compact" title="Kamerayı çizilen tüm yapılara sığdır (tek seferlik)" disabled>⛶ Tümünü sığdır</button>
+
                 <label class="live-auto-check" title="Yeni analizde kadrajı kendiliğinden kurar — kapatınca elle döndürdüğünüz kamera korunur"><input type="checkbox" id="recording-auto-frame" checked /> ⛶ otomatik</label>
                 <!-- YÜZEY ANAHTARI: yüzey gizlenince yalnız yapılar kalır. -->
                 <label class="live-auto-check" title="Ölçülen manyetik yüzeyi göster/gizle — kapatınca yalnız yapılar kalır"><input type="checkbox" id="recording-surface-toggle" checked /> yüzey</label>
               </div>
-              <div id="recording-summary" style="font-size:0.62rem;color:var(--text);margin-top:0.3rem;font-weight:600;"></div>
-              <!-- HÜKÜM SÜZGECİ: tablo + gerekçe listesini süzer; 3B çizim ve
-                   cihaz animasyonu değişmez (süzgeç görünüm, ölçüm değil). -->
-              <div id="recording-verdict-filters" class="recording-filters" hidden></div>
-              <div id="recording-rows" style="margin-top:0.3rem;"></div>
-              <!-- NESNE OLUŞUM NEDENLERİ: hüküm iki şarttan doğar (tekrar bandı +
-                   kademe); liste kapalı başlar, tablo 8 sütunda kalır. -->
-              <div class="btn-row" style="margin-top:0.3rem;">
-                <button type="button" id="recording-reasons-toggle" class="mil compact" aria-expanded="false" aria-controls="recording-reasons" disabled>Nedenler</button>
-                <button type="button" id="recording-export-csv" class="mil compact" title="Görünen tabloyu CSV olarak indir" disabled>CSV</button>
-                <button type="button" id="recording-save-frame" class="mil compact" title="3B görünümü PNG olarak kaydet — vaka klasörüne konabilir" disabled>3B kare</button>
-              </div>
-              <div id="recording-reasons" class="recording-reasons" hidden></div>
               <canvas id="recording-plan" width="360" height="240" aria-label="Kayıt analizi 2B planı" style="width:100%;max-width:420px;height:auto;margin-top:0.4rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(255,255,255,0.02);"></canvas>
               <!-- CİHAZ TAŞIMA: oynat/duraklat · durdur · geri/ileri sar · zaman
                    akışı. Süre GÖSTERİMDİR: kayıt zaman damgası taşımaz, süre iz
@@ -2236,6 +2481,12 @@
                   <button type="button" id="recording-transport-play" class="mil compact" aria-pressed="false" title="Cihaz izini oynat / duraklat" disabled>▶ Oynat</button>
                   <button type="button" id="recording-transport-stop" class="mil compact" title="Durdur ve izin başına dön" disabled>■ Durdur</button>
                   <button type="button" id="recording-transport-forward" class="mil compact" title="1 gösterim saniyesi ileri sar" disabled>İleri ▶</button>
+                </div>
+                <!-- KARE KARE İLERİ/GERİ: adım süresi kayıt FPS'inden (tek modül
+                     `sessionPlayback.recordingFrameStepS`); künye yoksa kapalı. -->
+                <div class="recording-transport-buttons" style="margin-top:0.2rem;">
+                  <button type="button" id="recording-transport-prev-frame" class="mil compact" title="Kare adımı yok — kayıt künyesi yazılmamış" disabled>◀ Kare</button>
+                  <button type="button" id="recording-transport-next-frame" class="mil compact" title="Kare adımı yok — kayıt künyesi yazılmamış" disabled>Kare ▶</button>
                 </div>
                 <div class="recording-transport-speed">
                   <label for="recording-transport-speed">hız</label>
@@ -2250,6 +2501,9 @@
                      işarete basmak zaman akışını o ana sarar (ikinci saat yok). -->
                 <div id="recording-transport-marks" style="position:relative;height:0.85rem;margin-top:-0.15rem;"></div>
                 <div id="recording-transport-clock" class="recording-transport-clock">gösterim 0:00,0 / 0:00,0</div>
+                <!-- OYNATMA KÜNYESİ: ad · kayıt FPS (ölçülen) · oynatma FPS
+                     (gösterim) · kare · hücre boyu + nokta. Tek modül yazar. -->
+                <div id="recording-transport-info" class="recording-transport-clock"></div>
                 <div id="recording-reveal" class="recording-transport-clock">geçilen —</div>
               </div>
               <div id="recording-note" class="recording-note"></div>
@@ -2265,6 +2519,9 @@
               <span>3D Radar · ölçülen derinlik haritası</span>
             </summary>
             <div class="dta-settings" id="radar-panel">
+              <!-- STANDART GÖSTERGE ŞERİDİ (üç ekran aynı beş yuva): KAYNAK · KAYIT · OYNATMA · ANALİZ · BULGU.
+                   Değerleri panel üretir (ui/app/screenIndicators.js); burada ikinci bir sıra/etiket yok. -->
+              <div class="screen-indicators" id="radar-indicators" data-indicators="radar" aria-label="Ekran göstergeleri: kaynak, kayıt, oynatma, analiz, bulgu"></div>
               <div id="radar-status" style="font-size:0.62rem;color:var(--muted);">Ölçüm bekleniyor…</div>
               <!-- SAHA: büyük derinlik skalası + tek dokunuş dilim + odak modu.
                    Masaüstünde gizli; bantlar ÖLÇÜLEN derinlik hücrelerinden
@@ -2284,11 +2541,11 @@
                   <button type="button" id="radar-depth-all" class="radar-depth-all" aria-pressed="true" title="Dilim filtresini kaldır, tüm ölçülen derinlikleri göster">Tüm derinlik</button>
                 </div>
               </div>
-              <div style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;">⏺ Kayıt / ▶ oynatma tek panelde: CANLI 3D kayıt-oynatma kartları bu sekmede de görünür; oynatma kaydın tamamını analiz edip bütün bulunan yapıları çizer.</div>
+              <div style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;">⏺ Kayıt / ▶ oynatma tek panelde: CANLI 3D kayıt-oynatma kartları bu sekmede de görünür; oynatma kaydın tamamını analiz edip bütün bulunan yapıları çizer.</div>
               <!-- RENK AÇIKLAMASI: haritanın okunuşu. Sınıf renkleri TEK paletten
                    (`hybrid/structureMeshes.STRUCTURE_COLORS`) gelir ve `radar-legend-*
                    yuvalarına controller tarafından yazılır; burada ikinci renk yok. -->
-              <div id="radar-legend" title="Sınıf rengi türü kodlar; güven durumu biçimle ayrışır: dolu kutu = sınıf güveni ölçüldü, kesikli/soluk = aday (güven düşük), ? = simetri ölçülemedi" style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;font-size:0.56rem;color:var(--muted);margin-top:0.3rem;">
+              <div id="radar-legend" title="Sınıf rengi türü kodlar; güven durumu biçimle ayrışır: dolu kutu = sınıf güveni ölçüldü, kesikli/soluk = aday (güven düşük), ? = simetri ölçülemedi" style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;font-size:0.62rem;color:var(--muted);margin-top:0.3rem;">
                 <span style="display:inline-flex;align-items:center;gap:0.25rem;">
                   <span style="width:42px;height:8px;border-radius:2px;background:linear-gradient(90deg,#ffb82e,#66d947,#40bfa1,#2672e0);"></span>
                   Derinlik: <span id="radar-legend-depth-bands"></span>
@@ -2313,12 +2570,14 @@
                 <span title="Ölçüm güveni düşükse nokta nötre doğru soluklaşır">soluk nokta = düşük ölçüm güveni</span>
                 <span title="Zemin ızgarası 1 m aralıklıdır; ölçülen metraj durum satırında yazar">ızgara 1 m</span>
               </div>
+              <!-- BİRLEŞİK OBJE AĞACI: varsayılan kapalı; gövdeye tıklayınca üyeler açılır. -->
+              <div id="radar-object-tree" class="radar-object-tree" hidden aria-label="Birleşik objeler (ağaç)"></div>
               <!-- SEÇİLEN TESPİT: sınıf + simetri + güven + gerekçe. İçerik
                    `hybrid/detectionClass.detectionCardModel`ten basılır. -->
-              <div id="radar-selection-card" hidden style="margin-top:0.4rem;padding:0.35rem 0.45rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(8,12,16,0.55);font-size:0.6rem;"></div>
+              <div id="radar-selection-card" hidden style="margin-top:0.4rem;padding:0.35rem 0.45rem;border:1px solid var(--line);border-radius:var(--r-sharp);background:rgba(8,12,16,0.55);font-size:0.62rem;"></div>
               <div class="btn-row" style="margin-top:0.45rem;">
                 <button type="button" id="radar-layer-toggle" class="mil compact">Katmanı kapat</button>
-                <button type="button" id="radar-fit" class="mil compact" title="Kamerayı ÖLÇÜLEN yayılıma sığdır (tek seferlik; otomatik kadraj değil)">⛶ Veriye sığdır</button>
+
               </div>
               <!-- 📊 12 KANAL CANLI TEŞHİS MONİTÖRÜ (RADAR sekmesinde): gelen 12
                    alanın anlık değerleri, min/max aralığı, sıfırlama (tare) delta
@@ -2328,12 +2587,12 @@
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.35rem;">
                   <div style="font-size:0.68rem;font-weight:600;color:var(--text);display:flex;align-items:center;gap:0.3rem;">
                     <span>📊 12 Kanal Monitör</span>
-                    <span id="radar-channel-monitor-count" style="font-size:0.56rem;color:var(--muted);font-weight:normal;">0 paket</span>
+                    <span id="radar-channel-monitor-count" style="font-size:0.62rem;color:var(--muted);font-weight:normal;">0 paket</span>
                   </div>
                   <div style="display:flex;gap:0.25rem;">
-                    <button type="button" id="radar-btn-channel-tare" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Mevcut değerleri sıfır kabul et — değişimleri Δ farkı olarak göster">⟲ Sıfırla (Tare)</button>
-                    <button type="button" id="radar-btn-channel-pause" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Ekranı dondur / devam et">⏸ Dondur</button>
-                    <button type="button" id="radar-btn-channel-reset" class="mil compact" style="font-size:0.56rem;padding:0.15rem 0.35rem;" title="Min / Max kayıtlarını sıfırla">⌫ Min/Max</button>
+                    <button type="button" id="radar-btn-channel-tare" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Mevcut değerleri sıfır kabul et — değişimleri Δ farkı olarak göster">⟲ Sıfırla (Tare)</button>
+                    <button type="button" id="radar-btn-channel-pause" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Ekranı dondur / devam et">⏸ Dondur</button>
+                    <button type="button" id="radar-btn-channel-reset" class="mil compact" style="font-size:0.62rem;padding:0.15rem 0.35rem;" title="Min / Max kayıtlarını sıfırla">⌫ Min/Max</button>
                   </div>
                 </div>
                 <!-- Vektör Bileşkeleri (Türetilen Normlar) -->
@@ -2476,11 +2735,11 @@
                 </div>
               </div>
             </div>
-              <p style="font-size:0.6rem;color:var(--muted);margin:0.45rem 0 0;">
+              <p style="font-size:0.62rem;color:var(--muted);margin:0.45rem 0 0;">
                 Her nokta bir ÖLÇÜM hücresidir: X/Z tarama konumu, Y derinlik.
                 Ara değer uydurulmaz; hücre yoksa sahne boş kalır.
               </p>
-              <p style="font-size:0.6rem;color:var(--muted);margin:0.35rem 0 0;">
+              <p style="font-size:0.62rem;color:var(--muted);margin:0.35rem 0 0;">
                 “Tur 83 Simülasyonu (eğitim)” yalnız eğitim/asimilasyon içindir —
                 işaretlenmedikçe çizilmez. Katman bu sekme açılınca kurulur,
                 sekmeden çıkınca kaldırılır; CANLI 3D akışı etkilenmez.
@@ -2578,7 +2837,7 @@
               <span class="tree-label">OTURUMLAR</span>
             </summary>
             <div class="tree-body">
-              <p class="hint compact" style="font-size:0.6rem;">
+              <p class="hint compact" style="font-size:0.62rem;">
                 Analiz durumunu kaydedin ve geri yükleyin. Otomatik kayıt aktif.
               </p>
               <div class="btn-row" style="margin-bottom:0.3rem;">
@@ -2598,15 +2857,15 @@
               <span class="tree-label">3D ÖLÇÜM</span>
             </summary>
             <div class="tree-body">
-              <p class="hint compact" style="font-size:0.6rem;">
+              <p class="hint compact" style="font-size:0.62rem;">
                 3D sahne üzerinde tıklayarak noktalar arası mesafe ölçün.
               </p>
               <div class="btn-row" style="margin-bottom:0.3rem;">
                 <button type="button" id="btn-measure-start" class="mil" style="font-size:0.62rem;">📏 Ölçmeye Başla</button>
                 <button type="button" id="btn-measure-stop" style="font-size:0.62rem;display:none;">⏹ Durdur</button>
               </div>
-              <div id="measure-result" style="font-size:0.6rem;color:var(--accent,#00ff88);margin-top:0.3rem;"></div>
-              <p class="hint compact" style="font-size:0.55rem;color:var(--muted,#666);margin-top:0.2rem;">
+              <div id="measure-result" style="font-size:0.62rem;color:var(--accent,#00ff88);margin-top:0.3rem;"></div>
+              <p class="hint compact" style="font-size:0.62rem;color:var(--muted,#666);margin-top:0.2rem;">
                 Kısayol: Ctrl+M • İlk tık: başlangıç • İkinci tık: bitiş
               </p>
             </div>
@@ -2626,7 +2885,7 @@
                 <button type="button" id="btn-depth-profile-h" class="mil active" style="font-size:0.62rem;">Yatay (X)</button>
                 <button type="button" id="btn-depth-profile-v" class="mil" style="font-size:0.62rem;">Dikey (Z)</button>
               </div>
-              <div id="depth-profile-info" style="font-size:0.6rem;color:var(--muted);margin-bottom:0.3rem;">3D sahne üzerinde tıklayın</div>
+              <div id="depth-profile-info" style="font-size:0.62rem;color:var(--muted);margin-bottom:0.3rem;">3D sahne üzerinde tıklayın</div>
               <canvas id="depth-profile-canvas" style="width:100%;height:140px;border:1px solid var(--line);border-radius:var(--r-sharp);background:#080c10;display:block;"></canvas>
             </div>
           </details>
@@ -2953,7 +3212,7 @@
               </div>
               <canvas id="split-heatmap-legend" style="border:1px solid var(--line);border-radius:var(--r-sharp);"></canvas>
               <!-- Tespit numaraları listesi: harita üstünde üst üste binen etiketler burada tek tek okunur -->
-              <div id="split-heatmap-list" style="display:none;flex:0 0 auto;width:152px;max-height:clamp(170px,30vh,360px);overflow-y:auto;font-family:var(--font-mono);font-size:0.6rem;line-height:1.35;letter-spacing:0.02em;"></div>
+              <div id="split-heatmap-list" style="display:none;flex:0 0 auto;width:152px;max-height:clamp(170px,30vh,360px);overflow-y:auto;font-family:var(--font-mono);font-size:0.62rem;line-height:1.35;letter-spacing:0.02em;"></div>
             </div>
             <div id="split-heatmap-stats" style="font-family:var(--font-mono);font-size:0.65rem;color:var(--muted);margin-top:3px;letter-spacing:0.04em;"></div>
           </div>
@@ -3114,13 +3373,13 @@
               <div style="display:flex;gap:0.3rem;margin-bottom:0.4rem;">
                 <button type="button" id="ts-save" class="mil accent" style="font-size:0.62rem;padding:0.25rem 0.5rem;flex:1;">💾 Bu Oturumu Kaydet</button>
               </div>
-              <div id="ts-session-list" style="font-size:0.6rem;color:var(--muted);margin-bottom:0.4rem;"></div>
+              <div id="ts-session-list" style="font-size:0.62rem;color:var(--muted);margin-bottom:0.4rem;"></div>
               <div style="display:flex;gap:0.3rem;margin-bottom:0.4rem;">
-                <select id="ts-select-a" style="flex:1;font-size:0.6rem;padding:0.2rem;">
+                <select id="ts-select-a" style="flex:1;font-size:0.62rem;padding:0.2rem;">
                   <option value="">— İlk Oturum —</option>
                 </select>
-                <span style="color:var(--muted);font-size:0.6rem;line-height:1.8;">vs</span>
-                <select id="ts-select-b" style="flex:1;font-size:0.6rem;padding:0.2rem;">
+                <span style="color:var(--muted);font-size:0.62rem;line-height:1.8;">vs</span>
+                <select id="ts-select-b" style="flex:1;font-size:0.62rem;padding:0.2rem;">
                   <option value="">— İkinci Oturum —</option>
                 </select>
               </div>
@@ -3167,21 +3426,21 @@
               <label style="font-size:0.62rem;color:var(--text);display:flex;align-items:center;gap:4px;margin-bottom:0.3rem;">
                 <input type="checkbox" id="alarm-sound" checked /> 🔊 Ses Açık
               </label>
-              <div style="font-size:0.58rem;color:var(--muted);margin-bottom:0.2rem;">Ses Stili</div>
-              <select id="alarm-sound-style" style="width:100%;font-size:0.6rem;padding:0.2rem;margin-bottom:0.3rem;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:3px;">
+              <div style="font-size:0.62rem;color:var(--muted);margin-bottom:0.2rem;">Ses Stili</div>
+              <select id="alarm-sound-style" style="width:100%;font-size:0.62rem;padding:0.2rem;margin-bottom:0.3rem;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:3px;">
                 <option value="melody">🎵 Melodi (Ascending)</option>
                 <option value="siren">🚨 Siren (Alçalan)</option>
                 <option value="classic" selected>🔔 Klasik Beep</option>
                 <option value="vibrato">〰️ Vibrato</option>
               </select>
-              <div style="font-size:0.58rem;color:var(--muted);margin-bottom:0.2rem;">Ses Seviyesi</div>
+              <div style="font-size:0.62rem;color:var(--muted);margin-bottom:0.2rem;">Ses Seviyesi</div>
               <input type="range" id="alarm-volume" min="0" max="100" value="60" style="width:100%;margin-bottom:0.3rem;" />
-              <div style="font-size:0.58rem;color:var(--muted);margin-bottom:0.2rem;">Beep Hızı (ms)</div>
+              <div style="font-size:0.62rem;color:var(--muted);margin-bottom:0.2rem;">Beep Hızı (ms)</div>
               <input type="range" id="alarm-interval" min="500" max="5000" step="100" value="2000" style="width:100%;margin-bottom:0.3rem;" />
-              <div style="font-size:0.58rem;color:var(--muted);margin-bottom:0.2rem;">Işık Hızı</div>
+              <div style="font-size:0.62rem;color:var(--muted);margin-bottom:0.2rem;">Işık Hızı</div>
               <input type="range" id="alarm-speed" min="5" max="50" value="20" style="width:100%;margin-bottom:0.3rem;" />
               <button type="button" id="alarm-test" class="mil" style="font-size:0.62rem;padding:0.25rem 0.5rem;width:100%;margin-bottom:0.3rem;">🔔 Test Ses</button>
-              <div id="alarm-status" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;">Durum: Aktif — 0 metal algılandı</div>
+              <div id="alarm-status" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;">Durum: Aktif — 0 metal algılandı</div>
             </div>
           </details>
 
@@ -3278,7 +3537,7 @@
                 <div style="font-size:0.68rem;font-weight:600;color:var(--text);">🎚️ Kademe süzgeci</div>
                 <div id="unified-tier-filter" style="display:flex;gap:0.25rem;flex-wrap:wrap;"></div>
               </div>
-              <div id="unified-tier-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;">Güçlü · orta · zayıf kademelerini listeyi ve 3B sahneyi birlikte süzer — hiçbir tespit silinmez. Analiz sonrası sayılır.</div>
+              <div id="unified-tier-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;">Güçlü · orta · zayıf kademelerini listeyi ve 3B sahneyi birlikte süzer — hiçbir tespit silinmez. Analiz sonrası sayılır.</div>
             </div>
 
             <!-- Sahne katmanları — sarı/mor çapraz doğrulama ipucu topları
@@ -3291,26 +3550,26 @@
               <div style="display:flex;align-items:center;justify-content:space-between;gap:0.3rem;flex-wrap:wrap;">
                 <div style="font-size:0.68rem;font-weight:600;color:var(--text);">🎯 Sahne katmanları</div>
                 <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
-                  <button type="button" id="unified-hints-toggle" class="mil" aria-pressed="true" style="font-size:0.6rem;padding:2px 7px;" title="Sarı/mor ipucu toplarını 3B sahneden kaldır">🟡 İpuçları açık</button>
+                  <button type="button" id="unified-hints-toggle" class="mil" aria-pressed="true" style="font-size:0.62rem;padding:2px 7px;" title="Sarı/mor ipucu toplarını 3B sahneden kaldır">🟡 İpuçları açık</button>
                   <!-- Derinlik katmanları (her 5 m): düzlem görünürlüğü TEK
                        kaynaktan gelir (ui/hybrid/targetMarks.js). -->
-                  <button type="button" id="unified-depth-layers-toggle" class="mil accent" aria-pressed="true" style="font-size:0.6rem;padding:2px 7px;" title="Her 5 m'deki yatay derinlik düzlemlerini kaldır">🗂 Katmanlar açık</button>
+                  <button type="button" id="unified-depth-layers-toggle" class="mil accent" aria-pressed="true" style="font-size:0.62rem;padding:2px 7px;" title="Her 5 m'deki yatay derinlik düzlemlerini kaldır">🗂 Katmanlar açık</button>
                   <!-- Isı görünümü (manyetik ↔ ÖLÇÜLEN destek): tercih ve renk
                        kararı TEK kaynaktan (ui/hybrid/gridRender.js). -->
-                  <button type="button" id="unified-support-heat-toggle" class="mil" aria-pressed="false" style="font-size:0.6rem;padding:2px 7px;" title="Hücre rengini ÖLÇÜLEN desteğe çevir (2D harita + 3B yüzey)">🔆 Isı: manyetik</button>
+                  <button type="button" id="unified-support-heat-toggle" class="mil" aria-pressed="false" style="font-size:0.62rem;padding:2px 7px;" title="Hücre rengini ÖLÇÜLEN desteğe çevir (2D harita + 3B yüzey)">🔆 Isı: manyetik</button>
                 </div>
                 <!-- Isı KATMANININ saydamlığı: katman taban yüzeyin kopyası
                      olduğu için tam opakken manyetik kabartmayı örter. Değer ve
                      uygulama TEK kaynaktan (ui/hybrid/gridRender.js). -->
                 <div style="display:flex;align-items:center;gap:0.35rem;margin-top:0.25rem;">
-                  <span style="font-size:0.6rem;color:var(--muted);white-space:nowrap;">3B ısı saydamlığı</span>
+                  <span style="font-size:0.62rem;color:var(--muted);white-space:nowrap;">3B ısı saydamlığı</span>
                   <input type="range" id="unified-heat-opacity" aria-label="3B ısı katmanı saydamlığı" min="10" max="100" step="5" value="60" disabled style="flex:1;min-width:50px;max-width:120px;height:14px;accent-color:var(--accent,#38bdf8);" title="Isı görünümü kapalı — saydamlık açınca uygulanır" />
-                  <span id="unified-heat-opacity-value" style="font-size:0.6rem;color:var(--text);min-width:30px;">%60</span>
+                  <span id="unified-heat-opacity-value" style="font-size:0.62rem;color:var(--text);min-width:30px;">%60</span>
                 </div>
               </div>
-              <div id="unified-hints-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;"></div>
-              <div id="unified-depth-layers-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;">🗂 Derinlik katmanları: yüzeyin altında her 5 m'de bir yatay düzlem — obje derinliğini sahnede okutur.</div>
-              <div id="unified-support-heat-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;">🔆 Isı görünümü kapalı — hücre rengi manyetik değeri gösterir (2D harita + 3B yüzey).</div>
+              <div id="unified-hints-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;"></div>
+              <div id="unified-depth-layers-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;">🗂 Derinlik katmanları: yüzeyin altında her 5 m'de bir yatay düzlem — obje derinliğini sahnede okutur.</div>
+              <div id="unified-support-heat-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;">🔆 Isı görünümü kapalı — hücre rengi manyetik değeri gösterir (2D harita + 3B yüzey).</div>
               <div id="unified-hints-list" style="margin-top:0.25rem;"></div>
             </div>
           </div><!-- /#intel-hybrid -->
@@ -3353,7 +3612,7 @@
                      ölçü değişmez. Kapalı seçenek eski güç kademesi sırasıdır.
                      Seçim `uiMemory.liveSizeOrder`ta oturumlar arası taşınır. -->
                 <div role="radiogroup" aria-label="Obje çizim sırası"
-                     style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;font-size:0.6rem;color:var(--muted);margin-bottom:0.25rem;"
+                     style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;font-size:0.62rem;color:var(--muted);margin-bottom:0.25rem;"
                      title="Büyükten küçüğe sıra ölçülen ayak izi alanından okunur; ölçü değişmez.">
                   <span style="color:var(--text);font-weight:600;">Sıra</span>
                   <label style="display:flex;align-items:center;gap:0.2rem;cursor:pointer;">
@@ -3366,36 +3625,62 @@
                   </label>
                 </div>
                 <ol id="live-structure-list" role="listbox" aria-multiselectable="true" aria-label="Analiz edilen objeler (ok tuşları gezinir, Enter seçer, Shift aralık, Ctrl ekler/çıkarır)"></ol>
+                <!-- GÖRÜNÜR SATIR SINIRI: liste 40 satırla kırpılır; gizlenenler
+                     sessiz kalmaz. Düğme tümünü gösterir / sınırlı listeye döner
+                     (metin `liveAnalysis.liveRowLimitToggleText`ten). -->
+                <div id="live-row-limit-bar" hidden style="display:flex;align-items:center;gap:0.4rem;margin-top:0.2rem;">
+                  <button type="button" id="btn-live-show-all" style="font-size:0.62rem;padding:0.12rem 0.4rem;">Tümünü göster</button>
+                </div>
                 <!-- HEDEF MENZİLİ: "bana 12,4 m · 37°" — referans probun SON ölçüm
                      noktasıdır; cümle `liveAnalysis.liveRangeNoteText`ten gelir. -->
-                <div id="live-range-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-range-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <!-- HEDEF YÖNLENDİRMESİ: "12:34:05'te bulundu · bana 4,2 m · 53° · cihaz
                      yönüne göre 35° sağda — hafif sağa dön". Cümle `live/targetGuidance.
                      guidanceModel`ten gelir; panel kendi açısını/mesafesini yazmaz. -->
-                <div id="live-target-guidance" style="font-size:0.6rem;color:var(--text);margin-top:0.2rem;font-weight:600;" hidden></div>
+                <div id="live-target-guidance" style="font-size:0.62rem;color:var(--text);margin-top:0.2rem;font-weight:600;" hidden></div>
+                <!-- KİLİT GÜNLÜĞÜ: kilit yalnız DEĞİŞTİĞİNDE tek satır "ne oldu?"
+                     (kimlik kaybı hücre/metre, yeni tespit, eşik kaynakları).
+                     Metin `live/lockLog`ten; panel yazmaz. -->
+                <div id="live-lock-log" style="font-size:0.62rem;color:var(--muted);margin-top:0.1rem;font-family:ui-monospace,Consolas,monospace;white-space:pre-line;line-height:1.35;"></div>
+                <!-- YAKLAŞMA SESİ: kilitli obje varken cihaz yaklaştıkça bip
+                     sıklaşır/tizleşir; üzerine gelince "obje üzerindesin" denir.
+                     Karar `live/targetProximity`, çıkış `live/proximityAudio`. -->
+                <label style="display:flex;align-items:center;gap:0.25rem;font-size:0.62rem;margin-top:0.2rem;cursor:pointer;">
+                  <input type="checkbox" id="live-proximity-sound" />
+                  yaklaşma sesi (bip · "obje üzerindesin")
+                </label>
+                <div id="live-proximity-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.1rem;">yaklaşma sesi kapalı</div>
+                <!-- SAHA AYARI (0.4.806): eşikleri denemek için CANLI mesafe,
+                     bip aralığı/frekansı ve oturumun en yakın/en uzak değeri
+                     sayıyla. Metin `live/targetProximity`ten; panel yazmaz. -->
+                <div id="live-proximity-measure" style="font-size:0.62rem;color:var(--text);margin-top:0.1rem;font-family:ui-monospace,Consolas,monospace;"></div>
+                <div style="display:flex;align-items:center;gap:0.3rem;margin-top:0.1rem;">
+                  <div id="live-proximity-session" style="font-size:0.62rem;color:var(--muted);flex:1;"></div>
+                  <button type="button" id="btn-live-proximity-reset" style="font-size:0.62rem;padding:0.1rem 0.35rem;" title="Oturumun en yakın/en uzak ölçümünü sıfırla">ölçümü sıfırla</button>
+                </div>
                 <!-- DTA KILAVUZU: "sırada ne var" — cümle `live/dtaGuide.dtaGuideText`ten
                      gelir (ölçülen panel durumu), panel kendi metnini yazmaz. -->
-                <div id="live-dta-guide" style="font-size:0.6rem;color:var(--accent,#7fd6ff);margin-top:0.2rem;" hidden></div>
+                <div id="live-dta-guide" style="font-size:0.62rem;color:var(--accent,#7fd6ff);margin-top:0.2rem;" hidden></div>
                 <!-- BANT AYARI: dönüş bantlarının sınırları (derece). Sınırlar TEK
                      kaynaktan doğrulanır (`live/targetGuidance.normaliseGuidanceBands`)
                      ve `uiMemory.guidanceBands`te saklanır; alttaki satır ÖLÇÜMDÜR
                      (bu oturumda hangi bant kaç kez çalıştı) — kalibrasyon değil. -->
-                  <div id="live-guidance-tune-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.2rem;"></div>
+                  <div id="live-guidance-tune-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;"></div>
                 <!-- ÖLÇÜM: kaç örnek birikti, |açı| yüzdelikleri ve bant payları.
                      Cümle `live/targetGuidance.distributionText`ten; katlanırın
                      DIŞINDA çünkü kart açıkken hep görünmeli. -->
-                <div id="live-guidance-measure-note" style="font-size:0.58rem;color:var(--muted);margin-top:0.15rem;"></div>
+                <div id="live-guidance-measure-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
                 <!-- Ölçüm satırı katlanırın DIŞINDA: kart açıkken hep görünür. -->
                 <details id="live-guidance-tune" style="margin-top:0.3rem;">
-                  <summary style="font-size:0.58rem;color:var(--muted);cursor:pointer;">BANT AYARI · düz / hafif / dön / yan sınırı</summary>
-                  <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;margin-top:0.25rem;font-size:0.58rem;color:var(--muted);">
+                  <summary style="font-size:0.62rem;color:var(--muted);cursor:pointer;">BANT AYARI · düz / hafif / dön / yan sınırı</summary>
+                  <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;margin-top:0.25rem;font-size:0.62rem;color:var(--muted);">
                     <label>düz <input id="live-guid-duz" type="number" min="1" max="179" step="1" style="width:3.4rem;"></label>
                     <label>hafif <input id="live-guid-hafif" type="number" min="1" max="179" step="1" style="width:3.4rem;"></label>
                     <label>dön <input id="live-guid-don" type="number" min="1" max="179" step="1" style="width:3.4rem;"></label>
                     <label>yan <input id="live-guid-yan" type="number" min="1" max="179" step="1" style="width:3.4rem;"></label>
-                    <button id="btn-live-guidance-reset" type="button" style="font-size:0.58rem;">Sıfırla</button>
-                    <button id="btn-live-guidance-suggest" type="button" style="font-size:0.58rem;">Öneriyi uygula</button>
-                    <button id="btn-live-guidance-clear" type="button" style="font-size:0.58rem;">Ölçümü sıfırla</button>
+                    <button id="btn-live-guidance-reset" type="button" style="font-size:0.62rem;">Sıfırla</button>
+                    <button id="btn-live-guidance-suggest" type="button" style="font-size:0.62rem;">Öneriyi uygula</button>
+                    <button id="btn-live-guidance-clear" type="button" style="font-size:0.62rem;">Ölçümü sıfırla</button>
                   </div>
                 </details>
                 <!-- DESEN ROZETİ KARTI: rozete basınca aynı satırın İKİ turdaki
@@ -3492,11 +3777,45 @@
               </label>
               <div id="live-mini-restore" class="live-mini-restore" hidden>
                 <span>3B görünüm kartı gizli — tek 3B ekran açık.</span>
-                <button type="button" id="btn-live-mini-restore" class="mil" style="font-size:0.58rem;padding:0.2rem 0.45rem;" title="Sağdaki 3B kartını yeniden göster (ana 3B sahne etkilenmez)">🧊 Kartı geri getir</button>
+                <button type="button" id="btn-live-mini-restore" class="mil" style="font-size:0.62rem;padding:0.2rem 0.45rem;" title="Sağdaki 3B kartını yeniden göster (ana 3B sahne etkilenmez)">🧊 Kartı geri getir</button>
               </div>
             </div>
             </div>
+
           </div><!-- /#intel-live -->
+
+          <!-- KAYIT ANALİZİ SONUCU — SAĞ PANEL: sol = dosya/ad/metraj/oynatma,
+               sağ = özet, hüküm süzgeci, tablo ve gerekçeler. Tablo kimlikleri
+               DEĞİŞMEDİ (panel aynı yuvalara yazar); yalnız yeri mantıklı sıraya
+               taşındı. Hüküm/ölçüm kuralı aynı. -->
+          <div id="intel-recording" data-intel-mod="recording">
+            <div class="panel-head" style="margin-top:0.1rem;">
+              <span class="panel-tag" style="background:#a78bfa;">KAYIT</span>
+              <h2>Analiz sonucu</h2>
+            </div>
+            <p class="hint compact">
+              Dosya, ad, metraj ve cihaz oynatması solda; hüküm tablosu ve gerekçeler burada.
+              Analiz tek kez koşar — tablo yalnız hangi tespitin çizileceğini gösterir.
+            </p>
+              <div id="recording-summary" style="font-size:0.62rem;color:var(--text);margin-top:0.3rem;font-weight:600;"></div>
+              <!-- KAYIT KANITI: bilinen yön damgası ↔ o andaki ekran açısı ve
+                   künyeden doğrulanan bütünlük. Metin `recordingEvidence`ten. -->
+              <div id="recording-heading-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.2rem;"></div>
+              <div id="recording-integrity-note" style="font-size:0.62rem;color:var(--muted);margin-top:0.15rem;"></div>
+              <!-- HÜKÜM SÜZGECİ: tablo + gerekçe listesini süzer; 3B çizim ve
+                   cihaz animasyonu değişmez (süzgeç görünüm, ölçüm değil). -->
+              <div id="recording-verdict-filters" class="recording-filters" hidden></div>
+              <div id="recording-rows" style="margin-top:0.3rem;"></div>
+              <!-- NESNE OLUŞUM NEDENLERİ: hüküm iki şarttan doğar (tekrar bandı +
+                   kademe); liste kapalı başlar, tablo 8 sütunda kalır. -->
+              <div class="btn-row" style="margin-top:0.3rem;">
+                <button type="button" id="recording-reasons-toggle" class="mil compact" aria-expanded="false" aria-controls="recording-reasons" disabled>Nedenler</button>
+
+                <button type="button" id="recording-save-frame" class="mil compact" title="3B görünümü PNG olarak kaydet — vaka klasörüne konabilir" disabled>3B kare</button>
+              </div>
+              <div id="recording-reasons" class="recording-reasons" hidden></div>
+          </div>
+
         </section>
       </main>
       <!-- SAHA EYLEM ÇUBUĞU: kayıt başlat/durdur düğmeleri sahada buraya taşınır

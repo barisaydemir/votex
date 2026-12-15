@@ -211,6 +211,7 @@ export function measureDwell(file, roles, {
 // `updateDetectionLedger` ismi doğrudan içe aktarılır; sarmalayıcı, üretim
 // fonksiyonunun imzasını tek yerde tutar (sondada ikinci kural yok).
 import { updateDetectionLedger as updateLedger } from "../ui/live/liveDetectionLedger.js";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 /** Konsol satırı (saf; test aynı biçimi okur). */
 export function dwellRowText(run) {
@@ -336,7 +337,16 @@ export function runDwellProbe({
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "tespit-kalicilik.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath: reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines: lines });
   console.log(`\nrapor: ${reportPath}`);
   return { files: files.length, seconds: span, windows, records, pooled, reportPath };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/tespit-kalicilik.md",
+];

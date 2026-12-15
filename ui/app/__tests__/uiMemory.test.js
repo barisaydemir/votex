@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { moduleFoldGroups } from "../appMode.js";
+import { applyRightPanelFoldMemory, initTreeAnimations } from "../../ui/treeAnimate.js";
 import {
   bindUiMemoryDiagnostics,
   bindUiMemoryReset,
@@ -17,7 +18,6 @@ import {
   uiMemoryResetNote,
 } from "../../ui/uiMemoryControl.js";
 import {
-  applyRightPanelFoldMemory,
   INTEL_FOLD_ATTR,
   normaliseHybridFrame,
   normaliseHybridHeatOpacity,
@@ -34,6 +34,10 @@ import {
   rememberRecordingFrame,
   normaliseRecordingAutoFrame,
   normaliseRecordingSurface,
+  HIDDEN_RECORD_NAME_LIMIT,
+  hiddenRecordNames,
+  normaliseHiddenRecordNames,
+  rememberHiddenRecordName,
   RECORDING_APPROVAL_MAX_RECORDINGS,
   rememberRecordingApprovals,
   rememberRecordingAutoFrame,
@@ -63,6 +67,7 @@ import {
   rememberLiveCard,
   rememberLivePlacementNote,
   rememberLiveFold,
+  rememberLiveMergeClasses,
 } from "../uiMemory.js";
 
 /** Geçerli (boş) bellek — HİBRİT görünüm alanlarıyla birlikte. */
@@ -80,6 +85,8 @@ const EMPTY_MEMORY = Object.freeze({
   hybridHeatOpacity: null,
   livePlanAzimuth: null,
   liveScanUp: false,
+  liveShotArea: null,
+  liveShotMode: "moving",
   liveMiniTurnSeconds: null,
   // CANLI 3D 3B önizleme kipi (`side` · `orbit` · `target`); kayıt yoksa `null`.
   liveMiniMode: null,
@@ -87,6 +94,8 @@ const EMPTY_MEMORY = Object.freeze({
   liveMiniMerged: true,
   // CANLI 3D eş zamanlı analiz aralığı tercihi (ms); kayıt yoksa `null`.
   liveAutoInterval: null,
+  // CANLI 3D birleştirme sınıfları: boşluk sınıfları ve metal AÇIK, bina modu KAPALI.
+  liveMergeClasses: { void: true, tunnel: true, room: true, building: false, metal: true },
   // Dönüş bant sınırları (dönüş cümlesi bandı) — `live/targetGuidance` doğrular.
   guidanceBands: [12, 35, 110, 140],
   // Sahada biriken ölçüm halkası (varsayılan: boş).
@@ -218,6 +227,31 @@ describe("uiMemory — kayıt normalizasyonu", () => {
   });
 });
 
+describe("uiMemory — isim penceresinden gizlenen adlar", () => {
+  it("kırpar, tekrari atar (tr küçük harf), bozuk girdiyi ve sınırı süzer", () => {
+    expect(normaliseHiddenRecordNames([" deneme 4 ", "DENEME 4", "", 42, "kaya"])).toEqual([
+      "deneme 4",
+      "kaya",
+    ]);
+    expect(normaliseHiddenRecordNames(null)).toEqual([]);
+    const many = Array.from({ length: HIDDEN_RECORD_NAME_LIMIT + 5 }, (_, i) => `ad ${i}`);
+    expect(normaliseHiddenRecordNames(many)).toHaveLength(HIDDEN_RECORD_NAME_LIMIT);
+  });
+
+  it("kayıt yoksa gizli ad YOKTUR (varsayılan boş, alan uydurulmaz)", () => {
+    expect(normalizeUiMemory({}).hiddenRecordNames).toBeUndefined();
+    expect(hiddenRecordNames(fakeStorage())).toEqual([]);
+  });
+
+  it("rememberHiddenRecordName adı kalıcı yazar; aynı adı iki kez yazmaz", () => {
+    const storage = fakeStorage();
+    rememberHiddenRecordName("deneme 4", storage);
+    rememberHiddenRecordName("DENEME 4", storage);
+    rememberHiddenRecordName("kaya", storage);
+    expect(hiddenRecordNames(storage)).toEqual(["deneme 4", "kaya"]);
+  });
+});
+
 describe("uiMemory — okuma/yazma", () => {
   it("yoksa/bozuksa varsayılana döner, patlamaz", () => {
     expect(readUiMemory(fakeStorage())).toEqual(EMPTY_MEMORY);
@@ -286,6 +320,23 @@ describe("uiMemory — okuma/yazma", () => {
     expect(readUiMemory(storage).liveAutoInterval).toBe(null);
     rememberLiveAutoInterval(0, storage);
     expect(readUiMemory(storage).liveAutoInterval).toBe(null);
+  });
+
+  it("birleştirme sınıfları gidiş-dönüş yapar (yalnız false kapatır)", () => {
+    const storage = fakeStorage();
+    // Kayıt yok: boşluk sınıfları ve metal açık, bina modu kapalı.
+    expect(readUiMemory(storage).liveMergeClasses).toEqual({
+      void: true, tunnel: true, room: true, building: false, metal: true,
+    });
+    rememberLiveMergeClasses({ tunnel: false, metal: false, building: true }, storage);
+    expect(readUiMemory(storage).liveMergeClasses.tunnel).toBe(false);
+    expect(readUiMemory(storage).liveMergeClasses.metal).toBe(false);
+    expect(readUiMemory(storage).liveMergeClasses.building).toBe(true);
+    // Bozuk/eksik değer sınıfı DEĞİŞTİRMEZ (varsayılan metal açık).
+    rememberLiveMergeClasses({ tunnel: "kapalı", metal: 0 }, storage);
+    expect(readUiMemory(storage).liveMergeClasses).toEqual({
+      void: true, tunnel: true, room: true, building: false, metal: true,
+    });
   });
 
   it("yerleşim teşhis satırı varsayılan AÇIK, yalnız gerçek false kapatır", () => {
@@ -1009,9 +1060,6 @@ describe("uiMemory — gerçek yol (initTreeAnimations)", () => {
       querySelectorAll: () => [],
     };
 
-    const { initTreeAnimations, applyRightPanelFoldMemory: applyFolds } = await import(
-      "../../ui/treeAnimate.js"
-    );
     initTreeAnimations();
 
     expect(sections[0].isOpen()).toBe(true); // kayıtlı: açık
@@ -1036,7 +1084,7 @@ describe("uiMemory — gerçek yol (initTreeAnimations)", () => {
 
     // Sıfırlama yolu: boş bellekle uygulanınca tüm bölümler KAPANIR
     // (varsayılan durum; ikinci bir kural yok).
-    expect(applyFolds(EMPTY_MEMORY)).toBe(sections.length);
+    expect(applyRightPanelFoldMemory(EMPTY_MEMORY)).toBe(sections.length);
     expect(sections.every((s) => !s.isOpen())).toBe(true);
   });
 });

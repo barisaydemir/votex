@@ -24,11 +24,15 @@ import {
   AUTO_ANALYZE_INTERVAL_CHOICES,
   AUTO_ANALYZE_MIN_INTERVAL_MS,
   LIVE_ANALYSIS_SENSITIVITY,
+  LIVE_VISIBLE_ROW_LIMIT,
   analyzeLiveCells,
   autoAnalyzeIntervalText,
   normaliseAutoAnalyzeInterval,
   liveAnalysisNoteText,
   liveAnalysisText,
+  liveRowLimitFor,
+  liveRowLimitText,
+  liveRowLimitToggleText,
   shouldAutoAnalyze,
   withScanPosition,
 } from "../liveAnalysis.js";
@@ -70,7 +74,7 @@ function gridOf(options) {
 }
 
 describe("analyzeLiveCells", () => {
-  it("ağır kuyruklu taramada düşük bölge BOŞLUK olarak doğar (mavi) ve ölçüsü 0,5 m üstü", () => {
+  it("ağır kuyruklu taramada düşük bölge MANYETİK İZ olarak doğar (yapı değil), ölçüsü 0,5 m üstü", () => {
     // Gerçek kayıtların dağılımı: güçlü metal tepesi + düzensiz (çentikli) düşük
     // bölge. Metal tepesi ortalamayı/σ'yı şişirdiği için eskiden düşük bölge hiç
     // tohumlanmıyordu; sağlam ölçek + ayak izi kapısı bunu düzeltir.
@@ -82,13 +86,17 @@ describe("analyzeLiveCells", () => {
       ],
     });
     const result = analyzeLiveCells({ cells, frame: FRAME, gridRes });
-    const lows = result.detections.filter((d) => ["void", "chamber", "tunnel"].includes(d.type));
-    expect(lows.length).toBeGreaterThan(0);
-    const voidRow = lows.find((d) => d.type === "void");
-    expect(voidRow).toBeTruthy();
+    // Bağımsız duvar kanıtı yok → sınıf YAPISI iddia edilmez; düşük alan
+    // "manyetik iz" olarak görünür (biçim `candidateType`te, yapı değil).
+    const traces = result.detections.filter((d) => d.type === "trace");
+    expect(traces.length).toBeGreaterThan(0);
+    expect(result.detections.some((d) => ["void", "chamber", "tunnel"].includes(d.type))).toBe(false);
+    const spot = traces[0];
+    expect(spot.structureVerified).toBe(false);
+    expect(["void", "chamber", "tunnel"]).toContain(spot.candidateType);
     // Ölçülen ayak izi `VOID_MIN_SPAN_M` üstünde (tek hücrelik gürültü değil).
-    expect(Math.min(voidRow.widthM, voidRow.lengthM)).toBeGreaterThanOrEqual(0.5);
-    expect(result.text).toContain("boşluk");
+    expect(Math.min(spot.widthM, spot.lengthM)).toBeGreaterThanOrEqual(0.5);
+    expect(result.text).toContain("manyetik iz");
   });
 
   it("boş hücrede tespit uydurmaz, sebebi satıra yazar", () => {
@@ -150,7 +158,10 @@ describe("analyzeLiveCells", () => {
 
     // Tek fark birim alanı: `analyzeLiveCells` metreyi YALNIZ konum kanıtı
     // metreyse yazar; bu testte konum yok → "frame". Ölçü/derinlik aynı.
-    expect(result.detections).toEqual(expected.map((det) => ({ ...det, depthUnit: "frame" })));
+    // `visibility` (Fikir 2) tespitin ÜSTÜNE yazılan durum alanıdır — tespit
+    // alanlarının birebir eşitliği bu alan çıkarılarak korunur.
+    const measuredFields = ({ visibility, ...det }) => det;
+    expect(result.detections.map(measuredFields)).toEqual(expected.map((det) => ({ ...det, depthUnit: "frame" })));
     expect(result.parameters.seedZ).toBe(parameters.seedZ);
     expect(result.detections.length).toBeGreaterThan(0);
     // Güçlü pozitif tepe metal olarak okunur (tür kararı motorda).
@@ -168,7 +179,8 @@ describe("analyzeLiveCells", () => {
     // Konum ÖLÇÜLDÜ: aynı sayılar metre olarak yazılır.
     const measured = analyzeLiveCells({ cells, frame: FRAME, gridRes, positionUnit: "m" });
     expect(measured.depthUnit).toBe("m");
-    expect(measured.text).toContain(" m (kalibrasyonsuz görünür derinlik");
+    // Etiket "formül" der: derinlik sayısı ölçüm değil, `analyzeDepth` formülü.
+    expect(measured.text).toContain(" m (formül — kalibrasyonsuz görünür derinlik");
     expect(measured.text).not.toContain("çerçeve birimi");
     // Derinlik SAYISI değişmedi (ölçü uydurulmadı).
     expect(measured.detections.map((det) => det.depth)).toEqual(frame.detections.map((det) => det.depth));
@@ -235,6 +247,17 @@ describe("analyzeLiveCells", () => {
     expect(text).toContain("1.75σ");
     expect(text).toContain("eşiği geçen yapı yok");
     expect(text).not.toContain("derinlik");
+  });
+
+  it("künye birleşik olmayan notu da basar (dürüst 'yuva yok' satırı)", () => {
+    const text = liveAnalysisText({
+      cells: 400,
+      rows: [{ depthM: 2 }],
+      parameters: { seedZ: 1.75 },
+      sensitivity: 50,
+      mergeNote: "2 metal · boşluk ayak izi ölçülmedi — metal için yuva yok",
+    });
+    expect(text).toContain("boşluk ayak izi ölçülmedi — metal için yuva yok");
   });
 
   it("derinlik künyesi KALİBRASYON OLMADIĞINI açıkça yazar", () => {
@@ -384,6 +407,34 @@ describe("eş zamanlı analiz satırı", () => {
     expect(liveAnalysisNoteText({ analysis: null })).toContain("henüz koşmadı");
     expect(liveAnalysisNoteText({ analysis: null, auto: true })).toContain("eş zamanlı");
   });
+
+  it("link kopuk/sessizse tazelik BAYAT yazılır (taşıma-duyarlı)", () => {
+    const stale = liveAnalysisNoteText({ analysis, cellsNow: 100, link: { level: "offline" } });
+    expect(stale).toContain("bayat: bağlantı koptu");
+    const silent = liveAnalysisNoteText({
+      analysis,
+      cellsNow: 100,
+      link: { level: "silent", silentMs: 4000 },
+    });
+    expect(silent).toContain("bayat: cihaz sessiz");
+    // Taze link satırı DEĞİŞTİRMEZ: eski metin aynen kalır.
+    expect(liveAnalysisNoteText({ analysis, cellsNow: 100, link: { level: "ok", silentMs: 100 } }))
+      .toBe(analysis.text);
+    expect(liveAnalysisNoteText({ analysis, cellsNow: analysis.cells })).toBe(analysis.text);
+  });
+
+  it("link verilirse analiz sonucu tazelik damgası taşır (verilmezse null)", () => {
+    const { cells, gridRes } = gridOf({ hot: { x: 0, y: 0, peak: 900, sigma: 0.5 } });
+    const withLink = analyzeLiveCells({
+      cells,
+      frame: FRAME,
+      gridRes,
+      link: { level: "silent", silentMs: 3000 },
+    });
+    expect(withLink.linkFreshness.stale).toBe(true);
+    expect(withLink.linkFreshnessText).toContain("bayat");
+    expect(analyzeLiveCells({ cells, frame: FRAME, gridRes }).linkFreshness.stale).toBe(null);
+  });
 });
 
 describe("eş zamanlı analiz aralığı (operatör seçimi)", () => {
@@ -424,6 +475,90 @@ describe("eş zamanlı analiz aralığı (operatör seçimi)", () => {
     expect(
       shouldAutoAnalyze({ ...base, lastMs: 1000, nowMs: 6200, minIntervalMs: 5000 }).run
     ).toBe(true);
+  });
+
+  it("manyetik iz YUVA DEĞİLDİR: içindeki metal kapsayıcı etiketi almaz", () => {
+    // Güçlü metal tepesi GENİŞ düşük alanın merkezinde: motor burada bir tünel
+    // tespiti + metal tespiti üretir (ölçüldü). Etiket ÖLÇÜLEN ayak izinden gelir.
+    const { cells, gridRes } = gridOf({
+      hot: { x: -1.4, y: -1.1, peak: 1600, sigma: 0.35 },
+      hollow: { x: -1.4, y: -1.1, peak: -900, sigma: 1.2 },
+    });
+    const on = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+    const metalOn = on.rows.find((row) => row.type === "metal");
+    expect(metalOn).toBeTruthy();
+    // Metal iddiası KORUNUR; ama iz yuva sayılmaz → kapsayıcı etiketi yok.
+    expect(metalOn.containerLabel || "").not.toContain("İÇİ METAL");
+    expect(on.metalsInVoids).toBe(0);
+    expect(on.detections.some((det) => det.type === "trace")).toBe(true);
+
+    // Metal öbeği anahtarı metal İDDİASINI değiştirmez: kapsayıcı etiketi
+    // yine yok (etiket yuvadan gelir, iz yuva değildir).
+    const off = analyzeLiveCells({ cells, frame: FRAME, gridRes, mergeClasses: { metal: false } });
+    expect(off.rows.find((row) => row.type === "metal")?.containerLabel || "").not.toContain("İÇİ METAL");
+
+    // Boşluk/tünel/oda düğmeleri kapalı olsa da iz satırı yapı etiketi taşımaz.
+    const noShapes = analyzeLiveCells({
+      cells,
+      frame: FRAME,
+      gridRes,
+      mergeClasses: { void: false, tunnel: false, room: false },
+    });
+    expect(noShapes.rows.some((row) => row.containerLabel)).toBe(false);
+  });
+
+  it("bina ayak izi modu: doğrulanmamış izleri gövdede TOPLAMAZ", () => {
+    // İki uzak çukur + güçlü tepe (ölçek): varsayılan modda komşuluk yok →
+    // birleşme yok. Bina modu operatör beyanıdır: tek gövde, üyeler altında.
+    const { cells, gridRes } = gridOf({
+      hot: { x: 0, y: 0, peak: 1600, sigma: 0.35 },
+      hollow: [
+        { x: -2.2, y: -2.2, peak: -900, sigma: 0.9 },
+        { x: 2.2, y: 2.2, peak: -900, sigma: 0.9 },
+      ],
+    });
+    const plain = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+    const traces = plain.detections.filter((d) => d.type === "trace");
+    expect(traces.length).toBeGreaterThanOrEqual(2);
+    expect(plain.bodies).toEqual([]);
+
+    // Bina modu operatör beyanıdır ama YAPI olmayan izleri birleştirmez:
+    // gövde yalnız doğrulanmış üyelerden doğar (bu turda hiç yok).
+    const building = analyzeLiveCells({ cells, frame: FRAME, gridRes, mergeClasses: { building: true } });
+    expect(building.bodies).toEqual([]);
+    expect(building.rows.some((row) => row.parentBody)).toBe(false);
+
+    // Bina modu kapatılınca davranış aynı: gövde yok.
+    const off = analyzeLiveCells({ cells, frame: FRAME, gridRes, mergeClasses: { building: false } });
+    expect(off.bodies).toEqual([]);
+  });
+
+  it("görünür satır sınırı 40 ve gizlenen satır metni tek kaynaktan", () => {
+    expect(LIVE_VISIBLE_ROW_LIMIT).toBe(40);
+    // Gizlenen yoksa satıra "0 satır gizli" YAZILMAZ.
+    expect(liveRowLimitText({ hidden: 0, total: 12 })).toBe("");
+    expect(liveRowLimitText({})).toBe("");
+    // Sayı ve öncelik sırası aynı cümlede; toplam okunur.
+    const text = liveRowLimitText({ hidden: 5, total: 45 });
+    expect(text).toContain("5 satır gizli");
+    expect(text).toContain("onaylı → ayak izi → tazelik");
+    expect(text).toContain("45 satırın 5'i");
+    // Bozuk/negatif sayı gizli satır UYDURMAZ.
+    expect(liveRowLimitText({ hidden: -3, total: 10 })).toBe("");
+    expect(liveRowLimitText({ hidden: "x", total: 10 })).toBe("");
+  });
+
+  it("tümünü göster: sınır kalkar, düğme metni tek kaynaktan", () => {
+    // Sınırlı liste varsayılan; "tümünü göster" sınırı KALDIRIR (null).
+    expect(liveRowLimitFor(false)).toBe(40);
+    expect(liveRowLimitFor(true)).toBeNull();
+    // Gizlenen sayı düğmede yazılır; geri dönüş metni sınırı söyler.
+    expect(liveRowLimitToggleText({ hidden: 5 })).toBe("Tümünü göster (5 gizli)");
+    expect(liveRowLimitToggleText({ hidden: 1 })).toContain("1 gizli");
+    expect(liveRowLimitToggleText({ hidden: 0 })).toBe("Tümünü göster");
+    expect(liveRowLimitToggleText({ showAll: true, hidden: 0 })).toBe("İlk 40 satırı göster");
+    // Bozuk sayı düğmede sayı UYDURMAZ.
+    expect(liveRowLimitToggleText({ hidden: -2 })).toBe("Tümünü göster");
   });
 
   it("index.html seçenekleri sabit listeyle birebir (ikinci liste yok)", () => {

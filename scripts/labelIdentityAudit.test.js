@@ -24,6 +24,7 @@ import {
   detectionAnchors,
   missingLabelFields,
   reportMarkdown,
+  reportStamp,
 } from "./labelIdentityAudit.mjs";
 
 const temps = [];
@@ -240,6 +241,28 @@ describe("labelIdentityAudit — arşiv taraması ve hüküm", () => {
     const md = reportMarkdown({ verdict: auditVerdict({ cases: 1 }), roots: ["/arsiv"] });
     expect(md).toContain("Arşivde etiket yok");
     expect(md).not.toContain("| Vaka |");
+  });
+
+  it("rapor damgası VERİDEN gelir: iki koşum aynı damgayı üretir", () => {
+    const rows = [{ at: "2026-10-29T14:35:43" }, { at: "" }];
+    const first = reportStamp({ rows, newestCaseAt: null });
+    const second = reportStamp({ rows, newestCaseAt: null });
+    expect(second).toBe(first);
+    expect(first.startsWith("2026-10-2")).toBe(true);
+  });
+
+  it("etiket anı yoksa en yeni vaka dosyası damgayı verir, veri yoksa damga yok", () => {
+    const mtime = Date.parse("2026-11-01T10:00:00Z");
+    expect(reportStamp({ rows: [], newestCaseAt: mtime })).toBe(new Date(mtime).toISOString());
+    expect(reportStamp({ rows: [], newestCaseAt: null })).toBe(null);
+  });
+
+  it("arşiv taraması en yeni vaka yazma anını döndürür", () => {
+    const root = tempDir();
+    mkdirSync(join(root, "a"));
+    writeFileSync(join(root, "a", "surface.json"), JSON.stringify(surfaceWith()));
+    const { newestCaseAt } = auditArchive({ roots: [root] });
+    expect(Number.isFinite(newestCaseAt)).toBe(true);
   });
 
   it("varsayılan kökler APPDATA'dan gelir", () => {

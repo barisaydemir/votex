@@ -7,6 +7,8 @@ import {
   assertVersionsAligned,
   channelReadme,
   configuredChannelFromSettings,
+  engineVersionFromSchema,
+  vpePublishPlan,
 } from "./publish_update.mjs";
 
 const CHANGELOG = [
@@ -190,5 +192,44 @@ describe("publish_update.mjs — kanal readme + kayıtlı kanal", () => {
     );
     expect(configuredChannelFromSettings('{"other": 1}')).toBe("");
     expect(configuredChannelFromSettings("")).toBe("");
+  });
+});
+
+describe("publish_update.mjs — motor (VPE) kapısı", () => {
+  // 0.4.796 dersi: manifest `files.vpe` diyordu ama kanalda dosya yoktu ve yayın
+  // adımı `--vpe` almadığı için sahada sürümsüz `200 OK` yazan eski motor kaldı.
+  it("motor verilirse yeni kopya olarak yayınlanır", () => {
+    const plan = vpePublishPlan({ vpe: "target/release/VotexProb.exe" });
+    expect(plan.ok).toBe(true);
+    expect(plan.mode).toBe("new");
+    expect(plan.vpeFile).toBe("VotexProb.exe");
+  });
+
+  it("motor verilmez ama kanalda dosya varsa kopya korunur", () => {
+    const plan = vpePublishPlan({ channelHasFile: true });
+    expect(plan.ok).toBe(true);
+    expect(plan.mode).toBe("keep");
+  });
+
+  it("ne motor ne kanal dosyası: yayın DURUR (motor taşıdığını söyleyen boş kanal)", () => {
+    const plan = vpePublishPlan({});
+    expect(plan.ok).toBe(false);
+    expect(plan.message).toContain("--vpe");
+    expect(plan.vpeFile).toBe("");
+  });
+
+  it("--no-vpe bilinçli atlar; manifestte motor adı yazılmaz", () => {
+    const plan = vpePublishPlan({ skip: true, vpe: "x.exe" });
+    expect(plan.ok).toBe(true);
+    expect(plan.mode).toBe("skip");
+    const m = buildUpdateManifest({ version: "0.4.304", changelog: CHANGELOG, vpeFile: plan.vpeFile });
+    expect(m.files.vpe).toBe("");
+  });
+
+  it("motor sürümü schema.rs'ten okunur (ikinci sürüm kaynağı yok)", () => {
+    const src = 'pub const SCHEMA_VERSION: &str = "1";\npub const ENGINE_VERSION: &str = "0.1.1-D";\n';
+    expect(engineVersionFromSchema(src)).toBe("0.1.1-D");
+    expect(engineVersionFromSchema("pub const ENGINE_VERSION: &str = 'x';")).toBe("");
+    expect(engineVersionFromSchema("")).toBe("");
   });
 });

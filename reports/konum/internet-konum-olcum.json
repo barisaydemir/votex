@@ -1,0 +1,308 @@
+{
+  "at": "2026-12-02T12:57:28.215Z",
+  "url": "http://localhost:1420/",
+  "browser": "launched",
+  "mode": "pinned-ip",
+  "geolocation": {
+    "first": {
+      "lat": 41.0082,
+      "lon": 28.9784
+    },
+    "second": {
+      "lat": 41.0182,
+      "lon": 28.9784
+    }
+  },
+  "ipPreflight": null,
+  "ipPayloadsServed": 2,
+  "checks": [
+    {
+      "name": "ölçüm deposu eski düzeltmeden arınmış (koşum temiz başlar)",
+      "ok": true,
+      "detail": "temiz"
+    },
+    {
+      "name": "uygulama yüklendi (ray hazır)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ray'da SİSTEM düğmesi var",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "#netkonum-fold DOM'da",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Konum (internet) paneli görünür",
+      "ok": true,
+      "detail": "genişlik 119 px"
+    },
+    {
+      "name": "bağlanmadan önce düğme markup'ta KAPALI",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bağlanmadan önce durum satırı 'hazırlanıyor' der",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "panel bağlandı (data-net-konum-bound)",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "bağlanınca '📍 Konumu bul' açılır",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bağlanınca satır 'hazırlanıyor' demez",
+      "ok": true,
+      "detail": "konum yok — 'Konumu bul' ile sorgulayın"
+    },
+    {
+      "name": "gerçek getCurrentPosition ara katmanı kuruldu",
+      "ok": true,
+      "detail": "kayıt: maximumAge · timestamp · teslim anı (gecikme yok)"
+    },
+    {
+      "name": "kaynak tarayıcı/OS, otomatik yenileme kapalı",
+      "ok": true,
+      "detail": "device · 0"
+    },
+    {
+      "name": "kaynak seçimi panele işledi (depo: device)",
+      "ok": true,
+      "detail": "depo=device"
+    },
+    {
+      "name": "tarayıcı konumu izni verilmiş (granted)",
+      "ok": true,
+      "detail": "granted"
+    },
+    {
+      "name": "📍 Konumu bul düğmesi görünür ve açık",
+      "ok": true,
+      "detail": "disabled=false"
+    },
+    {
+      "name": "panel bağlı (düğme dinleyicisi var)",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "gerçek tarayıcı düzeltmesi alındı",
+      "ok": true,
+      "detail": "41.0082,28.9784"
+    },
+    {
+      "name": "elle aramada maximumAge 0 (önbellek yok)",
+      "ok": true,
+      "detail": "maximumAge=0"
+    },
+    {
+      "name": "yaş gerçek position.timestamp'ten (at = timestamp)",
+      "ok": true,
+      "detail": "at=1796216185342 · timestamp=1796216185342 · fark=0 ms"
+    },
+    {
+      "name": "teslim anı yaşa karışmaz (at, teslimden yeni değil)",
+      "ok": true,
+      "detail": "teslim−damga=1900 ms · at=damga"
+    },
+    {
+      "name": "kaynak tarayıcı/OS (device)",
+      "ok": true,
+      "detail": "device"
+    },
+    {
+      "name": "durum satırı kaynak etiketini BİR kez yazar",
+      "ok": true,
+      "detail": "tarayıcı/OS · az önce"
+    },
+    {
+      "name": "hedefsiz cihaz düzeltmesinde yön 'ölçülmedi'",
+      "ok": true,
+      "detail": "yön: ölçülmedi — hedef girin ya da konumu yenileyin"
+    },
+    {
+      "name": "önbellek tohumu alındı (elle, maximumAge 0)",
+      "ok": true,
+      "detail": "maximumAge=0"
+    },
+    {
+      "name": "otomatik tur tetiklendi",
+      "ok": true,
+      "detail": "bekleme 62.1 s"
+    },
+    {
+      "name": "otomatik turda maximumAge 60000",
+      "ok": true,
+      "detail": "maximumAge=60000"
+    },
+    {
+      "name": "önbellekten gelen düzeltmenin yaşı damgadan",
+      "ok": true,
+      "detail": "önbellek · 62 s eski"
+    },
+    {
+      "name": "önbellek düzeltmesi 'az önce' diye YAZILMAZ (yaş > 45 s ise 'dk önce')",
+      "ok": true,
+      "detail": "tarayıcı/OS · 1 dk önce"
+    },
+    {
+      "name": "ikinci elle aramada da maximumAge 0",
+      "ok": true,
+      "detail": "maximumAge=0"
+    },
+    {
+      "name": "elle arama önbelleği kullanmaz (yeni zaman damgası)",
+      "ok": true,
+      "detail": "1796216185342 → 1796216247523"
+    },
+    {
+      "name": "iki IP düzeltmesi alındı",
+      "ok": true,
+      "detail": "41.0082 → 41.0182"
+    },
+    {
+      "name": "iki düzeltme farklı konumda (~1,1 km)",
+      "ok": true,
+      "detail": "41.0082 → 41.0182"
+    },
+    {
+      "name": "IP düzeltmeleri ağ kaynağı",
+      "ok": true,
+      "detail": "ip · ip"
+    },
+    {
+      "name": "iki IP düzeltmesinden yön oku ÇİZİLMEZ",
+      "ok": true,
+      "detail": "yön: ölçülmedi — hareket yönü için iki ölçüm de cihaz kaynaklı (aynı sağlayıcı) olmalı"
+    },
+    {
+      "name": "karışık kaynak sebebi yazılır (iki ölçüm de cihaz kaynaklı olmalı)",
+      "ok": true,
+      "detail": "yön: ölçülmedi — hareket yönü için iki ölçüm de cihaz kaynaklı (aynı sağlayıcı) olmalı"
+    },
+    {
+      "name": "ibre gizli",
+      "ok": true,
+      "detail": "display=none"
+    },
+    {
+      "name": "durum satırında 'hareket yönü' yok",
+      "ok": true,
+      "detail": "ağ (IP) · ipwho.is · az önce"
+    }
+  ],
+  "info": {
+    "startedAt": 62334,
+    "staleStore": null,
+    "permission": "granted",
+    "manual": {
+      "maximumAge": 0,
+      "timestamp": 1796216185342,
+      "deliveredAt": 1796216187242,
+      "deliveredMs": 1900,
+      "storedAt": 1796216185342,
+      "lat": 41.0082,
+      "lon": 28.9784
+    },
+    "status": "tarayıcı/OS · az önce",
+    "heading": "yön: ölçülmedi — hedef girin ya da konumu yenileyin",
+    "permissionMs": 0,
+    "callsBeforeSeed": [
+      {
+        "index": 0,
+        "maximumAge": 0,
+        "requestedAt": 1796216187241,
+        "deliveredAt": 1796216187242,
+        "timestamp": 1796216185342
+      }
+    ],
+    "callsAfterSeed": [
+      {
+        "index": 0,
+        "maximumAge": 0,
+        "requestedAt": 1796216187241,
+        "deliveredAt": 1796216187242,
+        "timestamp": 1796216185342
+      },
+      {
+        "index": 1,
+        "maximumAge": 0,
+        "requestedAt": 1796216187397,
+        "deliveredAt": 1796216187398,
+        "timestamp": 1796216185342
+      }
+    ],
+    "callsAfterSettle": [
+      {
+        "index": 0,
+        "maximumAge": 0,
+        "requestedAt": 1796216187241,
+        "deliveredAt": 1796216187242,
+        "timestamp": 1796216185342
+      },
+      {
+        "index": 1,
+        "maximumAge": 0,
+        "requestedAt": 1796216187397,
+        "deliveredAt": 1796216187398,
+        "timestamp": 1796216185342
+      },
+      {
+        "index": 2,
+        "maximumAge": 60000,
+        "requestedAt": 1796216247397,
+        "deliveredAt": 1796216247398,
+        "timestamp": 1796216185342
+      }
+    ],
+    "settledIndex": 2,
+    "auto": {
+      "cached": true,
+      "waitedSec": 62.1,
+      "beforeAt": 1796216185342,
+      "timestamp": 1796216185342,
+      "ageMs": 62179,
+      "storedAt": 1796216185342,
+      "lat": 41.0082,
+      "lon": 28.9784,
+      "status": "tarayıcı/OS · 1 dk önce"
+    },
+    "manualFresh": {
+      "timestamp": 1796216247523,
+      "previousTimestamp": 1796216185342,
+      "storedAt": 1796216247523,
+      "lat": 41.0182,
+      "lon": 28.9784,
+      "source": "device"
+    },
+    "ip": {
+      "mode": "pinned",
+      "expected": null,
+      "first": {
+        "lat": 41.0082,
+        "lon": 28.9784,
+        "at": 1796216247892
+      },
+      "second": {
+        "lat": 41.0182,
+        "lon": 28.9784,
+        "at": 1796216248055
+      },
+      "heading": "yön: ölçülmedi — hareket yönü için iki ölçüm de cihaz kaynaklı (aynı sağlayıcı) olmalı",
+      "status": "ağ (IP) · ipwho.is · az önce",
+      "needleDisplay": "none"
+    }
+  },
+  "errors": []
+}

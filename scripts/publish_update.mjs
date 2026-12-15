@@ -19,7 +19,7 @@
  *   node scripts/publish_update.mjs --dry-run           # yalnız manifesti bas, yazma
  *   node scripts/publish_update.mjs --dir "D:\\USB\\UpdatePackage"
  *   node scripts/publish_update.mjs --exe target/release/votex-elic.exe
- *   node scripts/publish_update.mjs --vpe <binary> --vpe-version 0.1.0-D
+ *   node scripts/publish_update.mjs --vpe target/release/VotexProb.exe --vpe-version <motor sürümü>
  *
  * Sürüm notları TEK kaynaktan gelir: CHANGELOG.md ilgili sürüm bölümü
  * (alt başlık + maddeler). Bölüm yoksa ya da not boşsa YAYIN YAPILMAZ —
@@ -69,6 +69,46 @@ export function resolveChannelDir(dir = DEFAULT_CHANNEL_DIR, root = ROOT) {
 export const DEFAULT_EXE = "target/release/votex-elic.exe";
 export const VOTEX_FILE = "Votex.exe";
 export const VPE_FILE = "VotexProb.exe";
+
+/**
+ * Motorun sürümü TEK kaynaktan: `votex-prob/src/schema.rs` → `ENGINE_VERSION`.
+ * İkinci bir sürüm yazma — kanal manifesti (`vpeVersion`) ile motorun `/health`
+ * yanıtı aynı sabitten türemeli, yoksa "kanaldaki motor hangi sürüm?" sorusu
+ * iki ayrı cevap alır.
+ */
+export function engineVersionFromSchema(source) {
+  const m = /ENGINE_VERSION:\s*&str\s*=\s*"([^"]+)"/.exec(String(source ?? ""));
+  return m ? m[1] : "";
+}
+
+/**
+ * VPE yayın kararı (saf — birim testlenir): kanal motordan bahsediyorsa
+ * gerçekten taşımalı.
+ *
+ * Eski davranış sessiz bir yalan üretiyordu: `buildUpdateManifest` her zaman
+ * `files.vpe = "VotexProb.exe"` yazıyor, ama yayın adımı `--vpe` ALMADIĞI için
+ * kanalda motor dosyası hiç yoktu. Güncelleme motoru taşımıyor, kurulu eski
+ * motor (sürümsüz `200 OK` yazan) sahada kalıyor ve HUD çipi yalnız istemci
+ * toleransı sayesinde yeşil görünüyordu (0.4.796'da ölçüldü).
+ */
+export function vpePublishPlan({ vpe = null, channelHasFile = false, skip = false } = {}) {
+  if (skip) {
+    return { ok: true, mode: "skip", vpeFile: "", message: "--no-vpe: kanal motor taşımıyor (bilinçli)" };
+  }
+  if (vpe) return { ok: true, mode: "new", vpeFile: VPE_FILE, message: "yeni motor kopyalanıyor" };
+  if (channelHasFile) {
+    return { ok: true, mode: "keep", vpeFile: VPE_FILE, message: "kanaldaki kopya korunuyor" };
+  }
+  return {
+    ok: false,
+    mode: "missing",
+    vpeFile: "",
+    message:
+      "kanalda VotexProb.exe YOK ve --vpe verilmedi — manifest motoru taşıdığını "
+      + "söylerken dosya bulunmazdı, güncelleme eski motoru bırakırdı. "
+      + "--vpe <binary> verin ya da --no-vpe ile bilinçli atlayın.",
+  };
+}
 
 const TR_MONTHS = {
   ocak: 1,
@@ -226,7 +266,7 @@ function readPrevManifest(dir) {
 function printHelp() {
   console.log(
     "Kullanım: node scripts/publish_update.mjs [--dir <kanal klasörü>] [--exe <binary>] " +
-      "[--vpe <binary> --vpe-version <v>] [--no-dta] [--dry-run]"
+      "[--vpe <binary> --vpe-version <v> | --no-vpe] [--no-dta] [--dry-run]"
   );
 }
 
@@ -236,6 +276,7 @@ function main() {
   let exe = DEFAULT_EXE;
   let vpe = null;
   let vpeVersion = null;
+  let noVpe = false;
   let noDta = false;
   let dryRun = false;
 
@@ -245,6 +286,7 @@ function main() {
     else if (a === "--exe") exe = argv[++i];
     else if (a === "--vpe") vpe = argv[++i];
     else if (a === "--vpe-version") vpeVersion = argv[++i];
+    else if (a === "--no-vpe") noVpe = true;
     else if (a === "--no-dta") noDta = true;
     else if (a === "--dry-run") dryRun = true;
     else if (a === "-h" || a === "--help") return printHelp();
@@ -278,9 +320,17 @@ function main() {
   }
   // VPE verilmezse kanaldaki kopya korunur; sürümü de yalnız binary GERÇEKTEN
   // dururken önceki manifestten devralınır (olmayan binary için iddia yazmayız).
-  const prevVpe = existsSync(join(targetDir, VPE_FILE)) ? prev?.vpeVersion : null;
+  const vpePlan = vpePublishPlan({
+    vpe,
+    channelHasFile: existsSync(join(targetDir, VPE_FILE)),
+    skip: noVpe,
+  });
+  if (!vpePlan.ok) {
+    console.error(`❌ ${vpePlan.message}`);
+    process.exit(1);
+  }
+  const prevVpe = vpePlan.mode === "keep" ? prev?.vpeVersion : null;
   const carriedVpe = typeof prevVpe === "string" ? prevVpe : "";
-  const vpeKept = !vpe && existsSync(join(targetDir, VPE_FILE));
 
   const source = sourceFingerprint(ROOT);
   let manifest;
@@ -288,7 +338,8 @@ function main() {
     manifest = buildUpdateManifest({
       version,
       changelog: readFileSync(join(ROOT, "CHANGELOG.md"), "utf-8"),
-      vpeVersion: vpeVersion ?? carriedVpe,
+      vpeVersion: vpePlan.mode === "skip" ? "" : (vpeVersion ?? carriedVpe),
+      vpeFile: vpePlan.vpeFile,
       source,
     });
   } catch (e) {
@@ -324,7 +375,7 @@ function main() {
   console.log("╚══════════════════════════════════════════════════╝");
   console.log(`📂 kanal:     ${targetDir}`);
   console.log(`📦 binary:    ${exe} (${(statSync(exeSrc).size / 1024 / 1024).toFixed(1)} MB)`);
-  console.log(`🧩 VPE:       ${vpeKept ? "kanaldaki kopya korunuyor" : vpe ? "yenisi kopyalanıyor" : "yok"}`);
+  console.log(`🧩 VPE:       ${vpePlan.message}`);
   console.log(`🧿 ${dtaUiSummary(dtaPlan)}`);
   console.log(`🧾 ${fingerprintLine(source)}`);
   console.log(`📝 notlar (${manifest.notes.length}):`);
@@ -374,7 +425,7 @@ function main() {
     console.error("❌ Kopyalanan binary kaynakla aynı değil — yayın güvenilmez.");
     process.exit(1);
   }
-  for (const f of ["manifest.json", VOTEX_FILE, "OKU.txt", ...(vpe || vpeKept ? [VPE_FILE] : [])]) {
+  for (const f of ["manifest.json", VOTEX_FILE, "OKU.txt", ...(vpePlan.mode === "skip" ? [] : [VPE_FILE])]) {
     console.log(`  ✅ ${statSync(join(targetDir, f)).size.toString().padStart(9)} B  ${join(dir, f)}`);
   }
   console.log(`\n🔑 ${VOTEX_FILE} sha256: ${dstHash.slice(0, 16)}… (kaynakla birebir)`);

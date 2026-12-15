@@ -132,3 +132,29 @@ describe("calibratePosition — bilinen 1 m kaydırma", () => {
     expect(result.reason).toContain("mesafe verilmedi");
   });
 });
+describe("sıfır gürültülü sabit sütun (gerçek kayıt imzası)", () => {
+  it("duruşta jitter 0 olan sütun Δ 14 birimle 1250 birimlik gerçek kaydırmayı GEÇMEZ", () => {
+    // Gerçek dosyalarda `#7` tam olarak buydu: duruşta ardışık fark 0, kaydırmada
+    // Δ 14 birim (span 22). 0'a bölünen oran onu iki eksenin de kazananı yapıyordu.
+    const input = windowsFor({
+      stance: (c, i) => (c === 0 ? flat() : wobble(i)),
+      shiftX: (c, i) => (c === 0 ? slide(14)(i) : c === 4 ? slide(1250)(i) : wobble(i)),
+      shiftY: (c, i) => (c === 5 ? slide(1180)(i) : wobble(i)),
+    });
+    const result = calibratePosition(input, { distanceM: 1 });
+    expect(result.ok).toBe(true);
+    expect(result.x.column).toBe("#5");
+    expect(result.y.column).toBe("#6");
+  });
+
+  it("hiçbir sütun duruşta jitter göstermiyorsa oran ölçülemez — eşleme yazılmaz", () => {
+    const input = windowsFor({
+      stance: flat,
+      shiftX: (c, i) => (c === 4 ? slide(1250)(i) : flat()),
+      shiftY: (c, i) => (c === 5 ? slide(1180)(i) : flat()),
+    });
+    const result = calibratePosition(input, { distanceM: 1 });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain("gürültü tabanı sıfır");
+  });
+});

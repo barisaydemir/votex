@@ -1,0 +1,191 @@
+{
+  "at": "2026-12-08T19:41:46.185Z",
+  "exe": {
+    "path": "target\\release\\votex.exe",
+    "bytes": 12113408,
+    "mtime": "2026-12-08T19:36:24.599Z"
+  },
+  "runtime": {
+    "browser": "Edg/158.0.4370.61",
+    "pageUrl": "http://tauri.localhost/",
+    "native": true
+  },
+  "appdata": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-record-name-CrUArA\\appdata",
+  "recordFolder": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-record-name-CrUArA\\appdata\\Votex\\recordings",
+  "segments": 3,
+  "sessionId": "cihaz-ble-20261208-165518-638",
+  "copied": [
+    {
+      "file": "cihaz-ble-20261208-165518-638.bin",
+      "bytes": 7339
+    },
+    {
+      "file": "cihaz-ble-20261208-165518-638.meta.json",
+      "bytes": 3321
+    },
+    {
+      "file": "cihaz-ble-20261208-165528-397.bin",
+      "bytes": 16148
+    },
+    {
+      "file": "cihaz-ble-20261208-165528-397.meta.json",
+      "bytes": 7063
+    },
+    {
+      "file": "cihaz-ble-20261208-165549-640.bin",
+      "bytes": 45490
+    },
+    {
+      "file": "cihaz-ble-20261208-165549-640.meta.json",
+      "bytes": 5426
+    }
+  ],
+  "modalBefore": {
+    "hidden": true,
+    "width": 0,
+    "height": 0
+  },
+  "license": {
+    "opened": true,
+    "method": "fare",
+    "hiddenAfter": true
+  },
+  "modalTop": {
+    "inside": true,
+    "tag": "INPUT",
+    "id": "record-name-input"
+  },
+  "liveSwitch": "fare",
+  "recordingSwitch": "fare",
+  "connected": {
+    "connected": true,
+    "transport": "ble"
+  },
+  "startInfo": {
+    "disabled": false,
+    "text": "▶ Kaydı başlat"
+  },
+  "modal": {
+    "visible": true,
+    "hidden": false,
+    "width": 1085,
+    "height": 760,
+    "title": "Kayda isim ver",
+    "msg": "Kayıt başladı: cihaz-ble-20261208-194144-262.bin. Bu kayda ad vermek ister misiniz? Hayır derseniz tarih ve saatle kaydedilir (08.12.2026 22:41).",
+    "inputPlaceholder": "kayıt adı (boşsa 08.12.2026 22:41)",
+    "saveText": "Kaydet",
+    "skipText": "Hayır",
+    "inputVisible": true
+  },
+  "fallback": "08.12.2026 22:41",
+  "startClick": {
+    "method": "fare",
+    "info": {
+      "ok": true,
+      "x": 89.29999923706055,
+      "y": 379.8000183105469,
+      "width": 105,
+      "height": 32,
+      "disabled": false
+    }
+  },
+  "skipClick": {
+    "method": "fare",
+    "info": {
+      "ok": true,
+      "x": 714.5187759399414,
+      "y": 420.69999504089355,
+      "width": 65.36250305175781,
+      "height": 33.60000228881836,
+      "disabled": false
+    }
+  },
+  "note": "Kayıt açık: ham baytlar anında diske yazılıyor (halka tampon kırpmaz) · ad verilmedi — tarih ve saatle kaydedildi: 08.12.2026 22:41",
+  "liveNote": "Kayıt açık: ham baytlar anında diske yazılıyor (halka tampon kırpmaz)",
+  "diskName": "08.12.2026 22:41",
+  "diskFile": "cihaz-ble-20261208-194144-262.analysis.json",
+  "name": "08.12.2026 22:41",
+  "listBefore": [
+    "08.12.2026 19:56 · bölüt 3/3 · cihaz-ble-20261208-165549-640.bin · 44.4 KB · ⚠ yarım",
+    "08.12.2026 19:55 · bölüt 2/3 · cihaz-ble-20261208-165528-397.bin · 15.8 KB",
+    "08.12.2026 19:55 · bölüt 1/3 · cihaz-ble-20261208-165518-638.bin · 7.2 KB"
+  ],
+  "labels": [
+    {
+      "index": 3,
+      "total": 3,
+      "text": "cihaz-ble-20261208-165549-640.binbölüt 3/3 · 08.12.2026 19:56 · ⚠ yarım"
+    },
+    {
+      "index": 2,
+      "total": 3,
+      "text": "cihaz-ble-20261208-165528-397.binbölüt 2/3 · 08.12.2026 19:55"
+    },
+    {
+      "index": 1,
+      "total": 3,
+      "text": "cihaz-ble-20261208-165518-638.binbölüt 1/3 · 08.12.2026 19:55"
+    }
+  ],
+  "rowsAfter": [
+    "08.12.2026 22:41cihaz-ble-20261208-194144-262.bin · 08.12.2026 22:41 · boş · ⚠ yarım",
+    "cihaz-ble-20261208-165549-640.binbölüt 3/3 · 08.12.2026 19:56 · ⚠ yarım",
+    "cihaz-ble-20261208-165528-397.binbölüt 2/3 · 08.12.2026 19:55",
+    "cihaz-ble-20261208-165518-638.binbölüt 1/3 · 08.12.2026 19:55"
+  ],
+  "screenshots": [
+    "reports/kayit/pencere-1-liste-bolut.png",
+    "reports/kayit/pencere-2-isim.png",
+    "reports/kayit/pencere-3-ad-yazildi.png",
+    "reports/kayit/pencere-4-liste-ad-bolut.png"
+  ],
+  "errors": [],
+  "checks": [
+    {
+      "name": "sayfa PAKETLENMİŞ masaüstü kabuğu (Vite değil)",
+      "ok": true,
+      "detail": "http://tauri.localhost/ · native true"
+    },
+    {
+      "name": "izole %APPDATA% yürürlükte (operatörün klasörü değil)",
+      "ok": true,
+      "detail": "klasör: C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-record-name-CrUArA\\appdata\\Votex\\recordings"
+    },
+    {
+      "name": "gerçek bölütlü oturum listede (bölüt n/n)",
+      "ok": true,
+      "detail": "bölüt 3/3 · bölüt 2/3 · bölüt 1/3"
+    },
+    {
+      "name": "kayıt başlatınca isim penceresi EKRANDA",
+      "ok": true,
+      "detail": "görünür true · 1085×760 px · başlık \"Kayda isim ver\""
+    },
+    {
+      "name": "isim penceresi EN ÜST katmanda (görsel olarak önde)",
+      "ok": true,
+      "detail": "işaret noktası: INPUT#record-name-input"
+    },
+    {
+      "name": "pencere metni Hayır'ın sonucunu yazıyor",
+      "ok": true,
+      "detail": "beklenen ad \"08.12.2026 22:41\""
+    },
+    {
+      "name": "Hayır → tarih-saat adı DİSKE yazıldı",
+      "ok": true,
+      "detail": "diskteki ad \"08.12.2026 22:41\" · beklenen \"08.12.2026 22:41\""
+    },
+    {
+      "name": "ad satırı operatöre yazıldı",
+      "ok": true,
+      "detail": "Kayıt açık: ham baytlar anında diske yazılıyor (halka tampon kırpmaz) · ad verilmedi — tarih ve saatle kaydedildi: 08.12.2026 22:41"
+    },
+    {
+      "name": "KAYIT listesinde AD + bölüt etiketi",
+      "ok": true,
+      "detail": "ad satırı var"
+    }
+  ],
+  "ok": true
+}

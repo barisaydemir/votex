@@ -1,31 +1,41 @@
 # Örüntü tekrarı — P4 ölçümü
 
+<!-- AUTO:s0 -->
 - Kayıt klasörü: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
 - Alan eşlemesi: `ble:PROTON`
 - Zincir: `stepGridPoints` → `planLiveGrid` → `buildDataGrid` → `analyzeLiveCells` → `followPatternConsistency` (ÜRETİM izleyicisi)
 - Tur: 3 artımlı dilim (canlı akış gibi büyür) · hassasiyet %50
-- Ölçüm: 2026-11-10T13:37:10.918Z
+- Ölçüm: 2026-12-13T13:11:17.204Z
+<!-- /AUTO:s0 -->
 
 ## Kayıt başına
 
+<!-- AUTO:s1 -->
 | kayıt | satır | tur | tespit (toplam) | ölçülebilir desen çifti | tutarlılık metni |
 |---|---|---|---|---|---|
-| cihaz-ble-20261110-125559-269.bin | 7513 | 3 | 83 | 0 | 0 |
-| cihaz-ble-20261110-123849-305.bin | 4348 | 3 | 27 | 1 | 1 |
-| cihaz-ble-20261110-123700-736.bin | 1762 | 3 | 23 | 0 | 0 |
+| cihaz-ble-20261213-113347-960.bin | 586 | 3 | 18 | 1 | 1 |
+| cihaz-ble-20261213-113046-968.bin | 3372 | 3 | 96 | 17 | 17 |
+| cihaz-ble-20261213-113017-489.bin | 538 | 3 | 13 | 1 | 1 |
+<!-- /AUTO:s1 -->
 
 ## Havuz
 
-- Ölçülen kayıt: 3 · tespit: 133
-- Ölçülebilir desen çifti: 1 (pay %1)
-- Tutarlılık metni yazılan: 1
+<!-- AUTO:s2 -->
+- Ölçülen kayıt: 3 · tespit: 127
+- Ölçülebilir desen çifti: 19 (pay %15)
+- Tutarlılık metni yazılan: 19
+<!-- /AUTO:s2 -->
 
 ## Sonuç (ölçülen sayıdan türetildi)
 
-- ölçülebilir desen çifti 1/133 tespit (1 tutarlılık metni)
+<!-- AUTO:s3 -->
+- ölçülebilir desen çifti 19/127 tespit (19 tutarlılık metni)
+<!-- /AUTO:s3 -->
 
 ## Sınırlar (hüküm değil)
 
+<!-- AUTO:s4 -->
 - Desen `cellPattern` korelasyonunu kullanır (≥3 ortak kutu ister); altında gösterge yazılmaz.
 - Turlar artımlı dilimlerdir; gerçek BLE zamanlaması ve operatör etkileşimi yoktur.
 - "Aynı cisim" iddiası burada kurulmaz: defter kimliği korunuyorsa çift vardır.
+<!-- /AUTO:s4 -->

@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 
 import { pointsFromRecordingBase64 } from "../ui/live/liveStream.js";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -483,7 +484,7 @@ export function runClockArrivalProbe({ limit: limitArg = null, dir: dirArg = nul
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "saat-alim-sapmasi.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath: reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines: lines });
   console.log(`\nrapor: ${reportPath}`);
   return { files: files.length, summary, records, reportPath, dir };
 }
@@ -501,3 +502,12 @@ function readMeta(file) {
     return { startMs: null, stopMs: null };
   }
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/kayit-analizi/saat-alim-sapmasi.md",
+];

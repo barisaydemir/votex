@@ -65,7 +65,7 @@ mod tests {
         entries.sort();
 
         let morph = |m: &serde_json::Value| -> String {
-            (m.get("evidence")
+            m.get("evidence")
                 .and_then(|e| e.get("reasons"))
                 .and_then(|r| r.as_array())
                 .map(|a| {
@@ -76,7 +76,7 @@ mod tests {
                         .collect::<Vec<_>>()
                         .join("+")
                 })
-                .unwrap_or_default())
+                .unwrap_or_default()
         };
         let label = |m: &serde_json::Value| -> String {
             m.get("geometry")
@@ -400,7 +400,6 @@ mod tests {
                 wall_only_supports.push(wall_ring_support(&blob, &wall_cues_only));
                 measured += 1;
                 // Halka bileşimi: hangi cue'lar vuruyor?
-                let mut weight = 0.0f32;
                 for w in cues {
                     let dx = w.x - blob.cx;
                     let dy = w.y - blob.cy;
@@ -409,7 +408,6 @@ mod tests {
                     if (d - ring).abs() > (ring * 0.48).clamp(0.032, 0.11) {
                         continue;
                     }
-                    weight += w.strength;
                     ring_hits += 1;
                     if w.near_void {
                         ring_hits_near_void += 1;
@@ -1386,7 +1384,7 @@ mod tests {
                 Ok(v) => v,
                 Err(_) => continue,
             };
-            let meta: serde_json::Value = serde_json::from_str(&meta_raw).expect("meta bozuk");
+            serde_json::from_str::<serde_json::Value>(&meta_raw).expect("meta bozuk");
             let source = ["jpg", "jpeg", "png"]
                 .iter()
                 .map(|ext| case.join(format!("source.{ext}")))
@@ -3564,7 +3562,7 @@ mod tests {
                         best = Some((d, features));
                     }
                 };
-                let mut features = |node: &Value, extra: &[(&str, &[&str])]| -> BTreeMap<String, f32> {
+                let features = |node: &Value, extra: &[(&str, &[&str])]| -> BTreeMap<String, f32> {
                     let mut f = BTreeMap::new();
                     for (name, path) in [
                         ("wall_support", &["evidence", "wallSupport"][..]),

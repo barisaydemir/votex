@@ -81,7 +81,7 @@ pub fn probe_status() -> ProbEngineStatus {
             label: if h.ok {
                 format!("VPE bağlı · {}", h.phase)
             } else {
-                "VPE yanıt geçersiz".into()
+                "VPE yanıt geçersiz (health.ok=false)".into()
             },
             fallback: !h.ok,
         },
@@ -91,7 +91,7 @@ pub fn probe_status() -> ProbEngineStatus {
             policy_id: String::new(),
             phase: String::new(),
             addr: PROB_BRIDGE_ADDR.into(),
-            label: format!("Hesap motoru kapalı · yerel ({e})"),
+            label: format!("VPE kapalı · {e}"),
             fallback: true,
         },
     };
@@ -137,10 +137,89 @@ fn http_exchange(method: &str, path: &str, body: Option<&str>) -> Result<String,
         return Err("HTTP gövde yok".into());
     };
     let headers = &raw[..idx];
-    let status_ok = headers.starts_with("HTTP/1.1 200") || headers.starts_with("HTTP/1.0 200");
     let body = raw[idx + 4..].trim().to_string();
-    if !status_ok {
-        return Err(format!("HTTP hata: {}", headers.lines().next().unwrap_or("?")));
-    }
+    // Durum satırı TEK yerde ayrıştırılır: geçerli HTTP/1.x satırı da, eski
+    // VotexProb'un sürümsüz `200 OK` biçimi de kabul edilir. Eskiden yalnız
+    // `HTTP/1.1 200` öneki aranıyordu; motor `200 OK` yazdığı için SAĞLIKLI
+    // yanıt "HTTP hatası" sayılıyor, HUD motoru kapalı gösteriyor ve VPE
+    // kararları sessizce atılıyordu (0.4.796'da ölçüldü).
+    parse_status_line(headers.lines().next().unwrap_or(""))?;
     Ok(body)
+}
+
+/// HTTP durum satırından durum kodunu okur.
+///
+/// Kabul edilen biçimler: `HTTP/1.1 200 OK`, `HTTP/1.0 200`, `HTTP/2 200`,
+/// ve geriye dönük uyumluluk için sürümsüz `200 OK` / `200`. Yalnız 2xx
+/// başarı sayılır; diğer kodlar `HTTP hata …` olarak döner.
+pub(crate) fn parse_status_line(line: &str) -> Result<u16, String> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return Err("HTTP hata: boş durum satırı".into());
+    }
+    let mut parts = trimmed.split_whitespace();
+    let first = parts.next().unwrap_or("");
+    let code = if first.starts_with("HTTP/") {
+        parts.next().and_then(|token| token.parse::<u16>().ok())
+    } else {
+        // Sürümsüz eski biçim: ilk belirteç doğrudan koddur.
+        first.parse::<u16>().ok()
+    };
+    match code {
+        Some(code) if (200..300).contains(&code) => Ok(code),
+        Some(code) => Err(format!("HTTP hata {code}: {trimmed}")),
+        None => Err(format!("HTTP durum satırı okunamadı: {trimmed}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_status_line;
+
+    #[test]
+    fn accepts_http_1x_status_lines() {
+        assert_eq!(parse_status_line("HTTP/1.1 200 OK").unwrap(), 200);
+        assert_eq!(parse_status_line("HTTP/1.0 200 OK").unwrap(), 200);
+        assert_eq!(parse_status_line("HTTP/1.1 200").unwrap(), 200);
+        assert_eq!(parse_status_line("HTTP/1.1 204 No Content").unwrap(), 204);
+        assert_eq!(parse_status_line("HTTP/2 200").unwrap(), 200);
+    }
+
+    #[test]
+    fn tolerates_legacy_status_line_without_version() {
+        // 0.4.796'ya kadar VotexProb `200 OK` yazıyordu; geçerli HTTP/1.1
+        // olmasa da sağlıklı motoru "kapalı" saymamak için kabul edilir.
+        assert_eq!(parse_status_line("200 OK").unwrap(), 200);
+        assert_eq!(parse_status_line("200").unwrap(), 200);
+        assert_eq!(parse_status_line("  200 OK  ").unwrap(), 200);
+    }
+
+    #[test]
+    fn live_probe_reads_running_engine_when_requested() {
+        // Opt-in: gerçek motor 127.0.0.1:18766'da koşarken `VOTEX_PROB_LIVE=1`
+        // ile çalıştırılır. Motor kapalıyken testi kırmızıya çevirmemek için
+        // varsayılan koşumda sessizce döner (ölçüm komutu README/raporda).
+        if std::env::var("VOTEX_PROB_LIVE").as_deref() != Ok("1") {
+            return;
+        }
+        let status = super::probe_status();
+        println!("canlı probe: online={} label={} version={}", status.online, status.label, status.version);
+        assert!(status.online, "motor çevrimiçi okunmadı: {}", status.label);
+        assert!(
+            !status.label.contains("HTTP hata"),
+            "sağlıklı motor hata olarak okundu: {}",
+            status.label
+        );
+        assert!(status.label.starts_with("VPE bağlı"), "{}", status.label);
+    }
+
+    #[test]
+    fn rejects_error_and_garbage_status_lines() {
+        let err = parse_status_line("HTTP/1.1 500 Internal Server Error").unwrap_err();
+        assert!(err.contains("HTTP hata 500"), "{err}");
+        assert!(!err.contains("HTTP hata: 200 OK"), "{err}");
+        assert!(parse_status_line("HTTP/1.1 404 Not Found").is_err());
+        assert!(parse_status_line("").is_err());
+        assert!(parse_status_line("bozuk").is_err());
+    }
 }

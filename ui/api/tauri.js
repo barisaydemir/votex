@@ -407,6 +407,16 @@ export function btLinkStatus() {
   return invokeDesktop("bt_link_status");
 }
 
+/** Eşleşmiş/eşleşmemiş Bluetooth cihazlarını listeler (WinRT AEP yolu). */
+export function btPairList() {
+  return invokeDesktop("bt_pair_list");
+}
+
+/** Cihazı verilen PIN ile eşleştirir (boş PIN → 1234). */
+export function btPairDevice(deviceId, pin = null) {
+  return invokeDesktop("bt_pair_device", { deviceId, pin });
+}
+
 /** Sistemde görünen SERİ portlar (Bluetooth SPP portu dâhil). */
 export function linkPorts() {
   return invokeDesktop("link_ports");
@@ -486,9 +496,54 @@ export function linkRecordStart(transport, port, baud, meta = {}) {
   });
 }
 
+/**
+ * KAYIT SÜRERKEN bilinen yön işareti ekler (künye `cues.headings`).
+ *
+ * Kaydın kendi akışında bağımsız yön referansı YOK (jiroskop taşınmıyor —
+ * `scripts/headingReferenceProbe.mjs` ile ölçüldü). Operatör cihazı yerdeki
+ * işaretli bir yöne tutup bu komutu çağırır: o an damgalanır ve analiz
+ * ekranda çizilen açıyı GERÇEK bilinen yönle karşılaştırır.
+ */
+export function linkRecordHeadingRef(headingDeg, note = null, measuredDeg = null) {
+  // `measuredDeg`: o andaki ÖLÇÜLEN ekran açısı — damga kendi akış bağlamıyla
+  // yazılsın diye birlikte gönderilir (Rust bağlamı kendi sayaçlarıyla tamamlar).
+  return invokeDesktop("link_record_heading_ref", { headingDeg, note, measuredDeg });
+}
+
+/**
+ * KAYIT SÜRERKEN yakalanan objeyi künyeye ekler (`cues.captures`).
+ *
+ * Etiket panelde kurulur (`live/detectionCapture`): zaman + objenin ölçülmüş
+ * tarama konumu + o andaki ölçülmüş cihaz konumu. Eksik konum `null` gider —
+ * Rust 0 yazmaz, satırı reddeder. Böylece yakalanan objeler listesi `.bin`
+ * kaydıyla birlikte taşınır ve sonradan künyeden incelenir.
+ */
+export function linkRecordCapture(tag = {}) {
+  return invokeDesktop("link_record_capture", {
+    atMs: tag.atMs,
+    scanX: tag.scanX ?? null,
+    scanY: tag.scanY ?? null,
+    deviceX: tag.deviceX ?? null,
+    deviceY: tag.deviceY ?? null,
+    unit: tag.unit ?? null,
+    label: tag.label ?? null,
+  });
+}
+
 /** Açık oturum kaydını kapatır (meta `complete: true` yazılır). */
 export function linkRecordStop() {
   return invokeDesktop("link_record_stop");
+}
+
+/**
+ * BÖLÜT DÖNÜŞÜ: açık kaydı SATIR SINIRINDA kapatır, yenisini aynı oturumda açar.
+ *
+ * Karar panelde verilir (`live/segmentTrigger`), yürütme Rust'ta: ham bayt
+ * oraya akıyor. Panelin `stop` + `start` yapması satır/carry baytını bölerdi —
+ * bu yüzden tek komut. `reason` operatöre, `trigger` künyeye yazılır.
+ */
+export function linkRecordRotate(reason, trigger = null) {
+  return invokeDesktop("link_record_rotate", { reason, trigger });
 }
 
 /** Açık kaydın anlık durumu (kayıt yoksa `active: false`). */
@@ -557,6 +612,23 @@ export function pickSessionRecording() {
  */
 export function loadSessionRecording(path, maxBytes = null) {
   return invokeDesktop("load_session_recording", { path, maxBytes });
+}
+
+/**
+ * OTURUMUN BÜTÜN BÖLÜTLERİNİ tek akış olarak okur — 1. bölütten başlayıp.
+ *
+ * Bölüt dönüşü satır sonunda kesip kalan baytı yeni dosyanın başına taşır
+ * (`carryBytes`); Rust dosyaları sırayla ekler, yani oynatma OTURUMUN gerçek
+ * ham akışını görür. Verilen yol oturumun herhangi bir bölütü olabilir; sıra
+ * künyeden (`segmentIndex`) gelir. Dönen `segments` listesi zinciri söyler;
+ * künyesiz/tek dosyada liste BOŞTUR (tek dosya davranışı aynen kalır).
+ *
+ * @param {string} path kayıt dosyasının TAM yolu (oturumun herhangi bir bölütü)
+ * @param {number|null} [maxBytes] zincirin toplam bayt sınırı
+ * @returns {Promise<object>} `loadSessionRecording` ile aynı alanlar + `segments`
+ */
+export function loadSessionRecordingChain(path, maxBytes = null) {
+  return invokeDesktop("load_session_recording_chain", { path, maxBytes });
 }
 
 /**

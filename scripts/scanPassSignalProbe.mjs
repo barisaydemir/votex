@@ -43,6 +43,7 @@ import { cellNumber } from "../ui/device/deviceUnits.js";
 import { applyFieldRoles } from "../ui/device/fieldRoles.js";
 import { findStepColumn } from "../ui/live/stepGrid.js";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -599,7 +600,7 @@ export function runScanPassProbe({
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "p0-donus-olcumu.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath: reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines: lines });
   console.log(`\nsonuç: ${verdict}`);
   console.log(`rapor: ${reportPath}`);
   return {
@@ -619,3 +620,12 @@ if (process.argv[1] && process.argv[1].endsWith("scanPassSignalProbe.mjs")) {
   console.error("Bu sonda Vite gerektirir: VOTEX_SCAN_PASS_AUDIT=1 npx vitest run scripts/scanPassSignalProbe.test.js");
   process.exitCode = 2;
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/tarama/p0-donus-olcumu.md",
+];

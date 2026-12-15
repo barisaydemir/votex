@@ -16,6 +16,8 @@ import {
   recordRecentEntries,
   recordRecentLabel,
   recordRecentNote,
+  recordSegmentCounts,
+  recordSegmentLabel,
   recordReplayTarget,
   recordStatusText,
   recordingBadgeText,
@@ -468,5 +470,60 @@ describe('son kayıtlar listesi', () => {
     expect(recordRecentNote({ exists: false, recent: [] })).toContain('ilk kayıt');
     expect(recordRecentNote({ error: 'disk yok' })).toContain('okunamadı: disk yok');
     expect(recordRecentNote({ bridge: false })).toContain('masaüstü');
+  });
+});
+
+describe('bölütler listede AYRI görünür', () => {
+  const stampMs = new Date(2026, 11, 8, 9, 59).getTime();
+  const entry = (name, over = {}) => ({
+    path: `C:/r/${name}`,
+    fileName: name,
+    bytes: 1024,
+    modifiedMs: stampMs,
+    complete: true,
+    ...over,
+  });
+
+  it('aynı oturumun bölütleri sıra/toplam etiketi taşır', () => {
+    const rows = recordRecentEntries({
+      recent: [
+        entry('cihaz-ble-3.bin', { sessionId: 'oturum-1', segmentIndex: 3 }),
+        entry('cihaz-ble-2.bin', { sessionId: 'oturum-1', segmentIndex: 2 }),
+        entry('cihaz-ble-1.bin', { sessionId: 'oturum-1', segmentIndex: 1 }),
+      ],
+    });
+    expect(rows.map((r) => r.segmentLabel)).toEqual(['bölüt 3/3', 'bölüt 2/3', 'bölüt 1/3']);
+    expect(rows[1].label).toBe('08.12.2026 09:59 · bölüt 2/3 · cihaz-ble-2.bin · 1 KB');
+    // Sıra DEĞİŞMEZ: Rust'ın verdiği sıra korunur.
+    expect(rows.map((r) => r.fileName)).toEqual(['cihaz-ble-3.bin', 'cihaz-ble-2.bin', 'cihaz-ble-1.bin']);
+  });
+
+  it('tek bölütte ve künyesiz (eski) kayıtta etiket BASILMAZ', () => {
+    const single = recordRecentEntries({
+      recent: [entry('tek.bin', { sessionId: 'oturum-2', segmentIndex: 1 })],
+    });
+    expect(single[0].segmentLabel).toBe('');
+    expect(single[0].label).not.toContain('bölüt');
+    // Künyesiz kayıt: sıra uydurulmaz.
+    const bare = recordRecentEntries({ recent: [entry('eski.bin')] });
+    expect(bare[0].sessionId).toBe('');
+    expect(bare[0].segmentIndex).toBe(0);
+    expect(bare[0].segmentLabel).toBe('');
+  });
+
+  it('bölüt sayacı ve etiketi SAF: aynı kimlik sayılır, kimliksiz atlanır', () => {
+    const counts = recordSegmentCounts([
+      { sessionId: 'a' },
+      { sessionId: 'a' },
+      { sessionId: 'b' },
+      { sessionId: '' },
+      {},
+    ]);
+    expect(counts.get('a')).toBe(2);
+    expect(counts.get('b')).toBe(1);
+    expect(recordSegmentLabel({ sessionId: 'a', segmentIndex: 2 }, counts)).toBe('bölüt 2/2');
+    expect(recordSegmentLabel({ sessionId: 'b', segmentIndex: 1 }, counts)).toBe('');
+    expect(recordSegmentLabel({ sessionId: '', segmentIndex: 1 }, counts)).toBe('');
+    expect(recordSegmentLabel({ sessionId: 'a', segmentIndex: 0 }, counts)).toBe('');
   });
 });

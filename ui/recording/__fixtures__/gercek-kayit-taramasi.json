@@ -1,0 +1,3728 @@
+{
+ "capturedAt": "2026-12-09T02:10:33.854Z",
+ "dir": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+ "exists": true,
+ "count": 372,
+ "recent": [
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-000734-178.bin",
+   "fileName": "cihaz-ble-20261209-000734-178.bin",
+   "bytes": 0,
+   "modifiedMs": 1796774854178,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 10
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-000616-236.bin",
+   "fileName": "cihaz-ble-20261209-000616-236.bin",
+   "bytes": 52083,
+   "modifiedMs": 1796774845033,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 9
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-000541-736.bin",
+   "fileName": "cihaz-ble-20261209-000541-736.bin",
+   "bytes": 26042,
+   "modifiedMs": 1796774776211,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 8
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-000521-338.bin",
+   "fileName": "cihaz-ble-20261209-000521-338.bin",
+   "bytes": 15430,
+   "modifiedMs": 1796774741711,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 7
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-000448-572.bin",
+   "fileName": "cihaz-ble-20261209-000448-572.bin",
+   "bytes": 24912,
+   "modifiedMs": 1796774721310,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 6
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-000135-956.bin",
+   "fileName": "cihaz-ble-20261209-000135-956.bin",
+   "bytes": 146511,
+   "modifiedMs": 1796774688488,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 5
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-000106-975.bin",
+   "fileName": "cihaz-ble-20261209-000106-975.bin",
+   "bytes": 21874,
+   "modifiedMs": 1796774495943,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 4
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-000005-689.bin",
+   "fileName": "cihaz-ble-20261209-000005-689.bin",
+   "bytes": 46276,
+   "modifiedMs": 1796774466962,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 3
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-235944-985.bin",
+   "fileName": "cihaz-ble-20261208-235944-985.bin",
+   "bytes": 15249,
+   "modifiedMs": 1796774405642,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 2
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-235906-857.bin",
+   "fileName": "cihaz-ble-20261208-235906-857.bin",
+   "bytes": 26590,
+   "modifiedMs": 1796774384941,
+   "complete": true,
+   "name": "deneme",
+   "sessionId": "cihaz-ble-20261208-235906-857",
+   "segmentIndex": 1
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-170223-575.bin",
+   "fileName": "cihaz-ble-20261208-170223-575.bin",
+   "bytes": 8185,
+   "modifiedMs": 1796749354486,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-170122-921",
+   "segmentIndex": 4
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-170157-569.bin",
+   "fileName": "cihaz-ble-20261208-170157-569.bin",
+   "bytes": 18726,
+   "modifiedMs": 1796749343505,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-170122-921",
+   "segmentIndex": 3
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-170136-561.bin",
+   "fileName": "cihaz-ble-20261208-170136-561.bin",
+   "bytes": 15901,
+   "modifiedMs": 1796749317524,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-170122-921",
+   "segmentIndex": 2
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-170122-921.bin",
+   "fileName": "cihaz-ble-20261208-170122-921.bin",
+   "bytes": 10260,
+   "modifiedMs": 1796749296523,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-170122-921",
+   "segmentIndex": 1
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-170105-890.bin",
+   "fileName": "cihaz-ble-20261208-170105-890.bin",
+   "bytes": 7286,
+   "modifiedMs": 1796749274930,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165741-490",
+   "segmentIndex": 9
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-170044-885.bin",
+   "fileName": "cihaz-ble-20261208-170044-885.bin",
+   "bytes": 16863,
+   "modifiedMs": 1796749265868,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165741-490",
+   "segmentIndex": 8
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-170024-895.bin",
+   "fileName": "cihaz-ble-20261208-170024-895.bin",
+   "bytes": 15932,
+   "modifiedMs": 1796749244869,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165741-490",
+   "segmentIndex": 7
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-170004-396.bin",
+   "fileName": "cihaz-ble-20261208-170004-396.bin",
+   "bytes": 15992,
+   "modifiedMs": 1796749224828,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165741-490",
+   "segmentIndex": 6
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165943-103.bin",
+   "fileName": "cihaz-ble-20261208-165943-103.bin",
+   "bytes": 16385,
+   "modifiedMs": 1796749204367,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165741-490",
+   "segmentIndex": 5
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165922-350.bin",
+   "fileName": "cihaz-ble-20261208-165922-350.bin",
+   "bytes": 16413,
+   "modifiedMs": 1796749183067,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165741-490",
+   "segmentIndex": 4
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165838-313.bin",
+   "fileName": "cihaz-ble-20261208-165838-313.bin",
+   "bytes": 34904,
+   "modifiedMs": 1796749162306,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165741-490",
+   "segmentIndex": 3
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165817-561.bin",
+   "fileName": "cihaz-ble-20261208-165817-561.bin",
+   "bytes": 16359,
+   "modifiedMs": 1796749118265,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165741-490",
+   "segmentIndex": 2
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165741-490.bin",
+   "fileName": "cihaz-ble-20261208-165741-490.bin",
+   "bytes": 26033,
+   "modifiedMs": 1796749097504,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165741-490",
+   "segmentIndex": 1
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165549-640.bin",
+   "fileName": "cihaz-ble-20261208-165549-640.bin",
+   "bytes": 45490,
+   "modifiedMs": 1796749008825,
+   "complete": false,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165518-638",
+   "segmentIndex": 3
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165528-397.bin",
+   "fileName": "cihaz-ble-20261208-165528-397.bin",
+   "bytes": 16148,
+   "modifiedMs": 1796748949599,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165518-638",
+   "segmentIndex": 2
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165518-638.bin",
+   "fileName": "cihaz-ble-20261208-165518-638.bin",
+   "bytes": 7339,
+   "modifiedMs": 1796748928356,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165518-638",
+   "segmentIndex": 1
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165505-948.bin",
+   "fileName": "cihaz-ble-20261208-165505-948.bin",
+   "bytes": 3415,
+   "modifiedMs": 1796748910519,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165004-267",
+   "segmentIndex": 6
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165213-433.bin",
+   "fileName": "cihaz-ble-20261208-165213-433.bin",
+   "bytes": 127384,
+   "modifiedMs": 1796748905898,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165004-267",
+   "segmentIndex": 5
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165150-645.bin",
+   "fileName": "cihaz-ble-20261208-165150-645.bin",
+   "bytes": 17321,
+   "modifiedMs": 1796748733394,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165004-267",
+   "segmentIndex": 4
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165125-890.bin",
+   "fileName": "cihaz-ble-20261208-165125-890.bin",
+   "bytes": 18397,
+   "modifiedMs": 1796748710593,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165004-267",
+   "segmentIndex": 3
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165023-884.bin",
+   "fileName": "cihaz-ble-20261208-165023-884.bin",
+   "bytes": 46339,
+   "modifiedMs": 1796748685873,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165004-267",
+   "segmentIndex": 2
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-165004-267.bin",
+   "fileName": "cihaz-ble-20261208-165004-267.bin",
+   "bytes": 14021,
+   "modifiedMs": 1796748623831,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-165004-267",
+   "segmentIndex": 1
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-164838-937.bin",
+   "fileName": "cihaz-ble-20261208-164838-937.bin",
+   "bytes": 44237,
+   "modifiedMs": 1796748577775,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-164423-113",
+   "segmentIndex": 8
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-164759-223.bin",
+   "fileName": "cihaz-ble-20261208-164759-223.bin",
+   "bytes": 30089,
+   "modifiedMs": 1796748518794,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-164423-113",
+   "segmentIndex": 7
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-164739-176.bin",
+   "fileName": "cihaz-ble-20261208-164739-176.bin",
+   "bytes": 15641,
+   "modifiedMs": 1796748479071,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-164423-113",
+   "segmentIndex": 6
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-164713-910.bin",
+   "fileName": "cihaz-ble-20261208-164713-910.bin",
+   "bytes": 12900,
+   "modifiedMs": 1796748459152,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-164423-113",
+   "segmentIndex": 5
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-164653-153.bin",
+   "fileName": "cihaz-ble-20261208-164653-153.bin",
+   "bytes": 9813,
+   "modifiedMs": 1796748433772,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-164423-113",
+   "segmentIndex": 4
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-164514-653.bin",
+   "fileName": "cihaz-ble-20261208-164514-653.bin",
+   "bytes": 53819,
+   "modifiedMs": 1796748412950,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-164423-113",
+   "segmentIndex": 3
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-164425-229.bin",
+   "fileName": "cihaz-ble-20261208-164425-229.bin",
+   "bytes": 35981,
+   "modifiedMs": 1796748314608,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-164423-113",
+   "segmentIndex": 2
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-164423-113.bin",
+   "fileName": "cihaz-ble-20261208-164423-113.bin",
+   "bytes": 1529,
+   "modifiedMs": 1796748265166,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-164423-113",
+   "segmentIndex": 1
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162828-554.bin",
+   "fileName": "cihaz-ble-20261208-162828-554.bin",
+   "bytes": 6741,
+   "modifiedMs": 1796747317567,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 10
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162744-945.bin",
+   "fileName": "cihaz-ble-20261208-162744-945.bin",
+   "bytes": 32329,
+   "modifiedMs": 1796747308508,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 9
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162723-199.bin",
+   "fileName": "cihaz-ble-20261208-162723-199.bin",
+   "bytes": 16164,
+   "modifiedMs": 1796747264887,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 8
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162702-724.bin",
+   "fileName": "cihaz-ble-20261208-162702-724.bin",
+   "bytes": 15158,
+   "modifiedMs": 1796747243106,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 7
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162458-950.bin",
+   "fileName": "cihaz-ble-20261208-162458-950.bin",
+   "bytes": 91246,
+   "modifiedMs": 1796747222706,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 6
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162436-940.bin",
+   "fileName": "cihaz-ble-20261208-162436-940.bin",
+   "bytes": 15981,
+   "modifiedMs": 1796747098921,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 5
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162415-921.bin",
+   "fileName": "cihaz-ble-20261208-162415-921.bin",
+   "bytes": 15403,
+   "modifiedMs": 1796747076901,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 4
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162352-653.bin",
+   "fileName": "cihaz-ble-20261208-162352-653.bin",
+   "bytes": 17633,
+   "modifiedMs": 1796747055900,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 3
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162332-392.bin",
+   "fileName": "cihaz-ble-20261208-162332-392.bin",
+   "bytes": 14989,
+   "modifiedMs": 1796747032620,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 2
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-162308-397.bin",
+   "fileName": "cihaz-ble-20261208-162308-397.bin",
+   "bytes": 16482,
+   "modifiedMs": 1796747012341,
+   "complete": true,
+   "name": null,
+   "sessionId": "cihaz-ble-20261208-162308-397",
+   "segmentIndex": 1
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-095924-951.bin",
+   "fileName": "cihaz-ble-20261208-095924-951.bin",
+   "bytes": 1336527,
+   "modifiedMs": 1796725722105,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-095436-249.bin",
+   "fileName": "cihaz-ble-20261208-095436-249.bin",
+   "bytes": 215403,
+   "modifiedMs": 1796723956809,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-094929-950.bin",
+   "fileName": "cihaz-ble-20261208-094929-950.bin",
+   "bytes": 234359,
+   "modifiedMs": 1796723669291,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-093630-238.bin",
+   "fileName": "cihaz-ble-20261208-093630-238.bin",
+   "bytes": 573592,
+   "modifiedMs": 1796723335567,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-093354-471.bin",
+   "fileName": "cihaz-ble-20261208-093354-471.bin",
+   "bytes": 108961,
+   "modifiedMs": 1796722580164,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-092506-722.bin",
+   "fileName": "cihaz-ble-20261208-092506-722.bin",
+   "bytes": 358348,
+   "modifiedMs": 1796722370648,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261208-015928-438.bin",
+   "fileName": "cihaz-ble-20261208-015928-438.bin",
+   "bytes": 308358,
+   "modifiedMs": 1796695580296,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-133123-209.bin",
+   "fileName": "cihaz-ble-20261207-133123-209.bin",
+   "bytes": 263646,
+   "modifiedMs": 1796650651621,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-123923-902.bin",
+   "fileName": "cihaz-ble-20261207-123923-902.bin",
+   "bytes": 329735,
+   "modifiedMs": 1796647610395,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-113534-114.bin",
+   "fileName": "cihaz-ble-20261207-113534-114.bin",
+   "bytes": 649359,
+   "modifiedMs": 1796644203040,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-112814-490.bin",
+   "fileName": "cihaz-ble-20261207-112814-490.bin",
+   "bytes": 306464,
+   "modifiedMs": 1796643325739,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-112204-993.bin",
+   "fileName": "cihaz-ble-20261207-112204-993.bin",
+   "bytes": 251588,
+   "modifiedMs": 1796642886923,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-111627-771.bin",
+   "fileName": "cihaz-ble-20261207-111627-771.bin",
+   "bytes": 187479,
+   "modifiedMs": 1796642477262,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-111538-157.bin",
+   "fileName": "cihaz-ble-20261207-111538-157.bin",
+   "bytes": 33044,
+   "modifiedMs": 1796642180862,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-111425-591.bin",
+   "fileName": "cihaz-ble-20261207-111425-591.bin",
+   "bytes": 47204,
+   "modifiedMs": 1796642131014,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-110808-902.bin",
+   "fileName": "cihaz-ble-20261207-110808-902.bin",
+   "bytes": 274759,
+   "modifiedMs": 1796642055406,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-101704-739.bin",
+   "fileName": "cihaz-ble-20261207-101704-739.bin",
+   "bytes": 472043,
+   "modifiedMs": 1796639227611,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261207-101333-295.bin",
+   "fileName": "cihaz-ble-20261207-101333-295.bin",
+   "bytes": 153064,
+   "modifiedMs": 1796638616147,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-225520-299.bin",
+   "fileName": "cihaz-ble-20261206-225520-299.bin",
+   "bytes": 134351,
+   "modifiedMs": 1796597902083,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-224947-187.bin",
+   "fileName": "cihaz-ble-20261206-224947-187.bin",
+   "bytes": 239556,
+   "modifiedMs": 1796597713536,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-193329-839.bin",
+   "fileName": "cihaz-ble-20261206-193329-839.bin",
+   "bytes": 292427,
+   "modifiedMs": 1796586002112,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-193117-640.bin",
+   "fileName": "cihaz-ble-20261206-193117-640.bin",
+   "bytes": 90440,
+   "modifiedMs": 1796585601059,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-192958-371.bin",
+   "fileName": "cihaz-ble-20261206-192958-371.bin",
+   "bytes": 22560,
+   "modifiedMs": 1796585427903,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-192252-586.bin",
+   "fileName": "cihaz-ble-20261206-192252-586.bin",
+   "bytes": 289297,
+   "modifiedMs": 1796585378467,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-131454-963.bin",
+   "fileName": "cihaz-ble-20261206-131454-963.bin",
+   "bytes": 37565,
+   "modifiedMs": 1796562945726,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-105459-504.bin",
+   "fileName": "cihaz-ble-20261206-105459-504.bin",
+   "bytes": 766339,
+   "modifiedMs": 1796555507329,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-105017-273.bin",
+   "fileName": "cihaz-ble-20261206-105017-273.bin",
+   "bytes": 84946,
+   "modifiedMs": 1796554352777,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-014352-591.bin",
+   "fileName": "cihaz-ble-20261206-014352-591.bin",
+   "bytes": 102337,
+   "modifiedMs": 1796521567384,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-014259-588.bin",
+   "fileName": "cihaz-ble-20261206-014259-588.bin",
+   "bytes": 21127,
+   "modifiedMs": 1796521407774,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-013712-933.bin",
+   "fileName": "cihaz-ble-20261206-013712-933.bin",
+   "bytes": 93797,
+   "modifiedMs": 1796521157781,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261206-013157-643.bin",
+   "fileName": "cihaz-ble-20261206-013157-643.bin",
+   "bytes": 231894,
+   "modifiedMs": 1796521018790,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-193239-415.bin",
+   "fileName": "cihaz-ble-20261205-193239-415.bin",
+   "bytes": 698082,
+   "modifiedMs": 1796500075920,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-191917-771.bin",
+   "fileName": "cihaz-ble-20261205-191917-771.bin",
+   "bytes": 531798,
+   "modifiedMs": 1796499077343,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-180301-587.bin",
+   "fileName": "cihaz-ble-20261205-180301-587.bin",
+   "bytes": 157041,
+   "modifiedMs": 1796493987839,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-175902-529.bin",
+   "fileName": "cihaz-ble-20261205-175902-529.bin",
+   "bytes": 146411,
+   "modifiedMs": 1796493748708,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-175459-648.bin",
+   "fileName": "cihaz-ble-20261205-175459-648.bin",
+   "bytes": 145528,
+   "modifiedMs": 1796493494320,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-175312-506.bin",
+   "fileName": "cihaz-ble-20261205-175312-506.bin",
+   "bytes": 60261,
+   "modifiedMs": 1796493281724,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-174848-911.bin",
+   "fileName": "cihaz-ble-20261205-174848-911.bin",
+   "bytes": 195320,
+   "modifiedMs": 1796493185732,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-174129-322.bin",
+   "fileName": "cihaz-ble-20261205-174129-322.bin",
+   "bytes": 271348,
+   "modifiedMs": 1796492856952,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-173807-096.bin",
+   "fileName": "cihaz-ble-20261205-173807-096.bin",
+   "bytes": 78959,
+   "modifiedMs": 1796492396492,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-173611-980.bin",
+   "fileName": "cihaz-ble-20261205-173611-980.bin",
+   "bytes": 76332,
+   "modifiedMs": 1796492280383,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-172803-429.bin",
+   "fileName": "cihaz-ble-20261205-172803-429.bin",
+   "bytes": 208282,
+   "modifiedMs": 1796491958056,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-142903-212.bin",
+   "fileName": "cihaz-ble-20261205-142903-212.bin",
+   "bytes": 466627,
+   "modifiedMs": 1796481589863,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-142650-614.bin",
+   "fileName": "cihaz-ble-20261205-142650-614.bin",
+   "bytes": 62826,
+   "modifiedMs": 1796480897835,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-142239-736.bin",
+   "fileName": "cihaz-ble-20261205-142239-736.bin",
+   "bytes": 176829,
+   "modifiedMs": 1796480803162,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-122418-082.bin",
+   "fileName": "cihaz-ble-20261205-122418-082.bin",
+   "bytes": 1779035,
+   "modifiedMs": 1796475791377,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-122241-112.bin",
+   "fileName": "cihaz-ble-20261205-122241-112.bin",
+   "bytes": 35372,
+   "modifiedMs": 1796473408704,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-121759-070.bin",
+   "fileName": "cihaz-ble-20261205-121759-070.bin",
+   "bytes": 196774,
+   "modifiedMs": 1796473351162,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-115533-424.bin",
+   "fileName": "cihaz-ble-20261205-115533-424.bin",
+   "bytes": 966523,
+   "modifiedMs": 1796473007784,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-112622-735.bin",
+   "fileName": "cihaz-ble-20261205-112622-735.bin",
+   "bytes": 1356767,
+   "modifiedMs": 1796471715056,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-112312-600.bin",
+   "fileName": "cihaz-ble-20261205-112312-600.bin",
+   "bytes": 67633,
+   "modifiedMs": 1796469883681,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-110752-907.bin",
+   "fileName": "cihaz-ble-20261205-110752-907.bin",
+   "bytes": 684861,
+   "modifiedMs": 1796469784294,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-110752-878.bin",
+   "fileName": "cihaz-ble-20261205-110752-878.bin",
+   "bytes": 0,
+   "modifiedMs": 1796468872878,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-090815-593.bin",
+   "fileName": "cihaz-ble-20261205-090815-593.bin",
+   "bytes": 494996,
+   "modifiedMs": 1796462355292,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-090032-912.bin",
+   "fileName": "cihaz-ble-20261205-090032-912.bin",
+   "bytes": 333252,
+   "modifiedMs": 1796461682093,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-084015-712.bin",
+   "fileName": "cihaz-ble-20261205-084015-712.bin",
+   "bytes": 121313,
+   "modifiedMs": 1796460174546,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-081514-546.bin",
+   "fileName": "cihaz-ble-20261205-081514-546.bin",
+   "bytes": 469051,
+   "modifiedMs": 1796459115454,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-074608-450.bin",
+   "fileName": "cihaz-ble-20261205-074608-450.bin",
+   "bytes": 881231,
+   "modifiedMs": 1796457928942,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-074436-931.bin",
+   "fileName": "cihaz-ble-20261205-074436-931.bin",
+   "bytes": 7857,
+   "modifiedMs": 1796456687394,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-074338-556.bin",
+   "fileName": "cihaz-ble-20261205-074338-556.bin",
+   "bytes": 18149,
+   "modifiedMs": 1796456647332,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-012523-130.bin",
+   "fileName": "cihaz-ble-20261205-012523-130.bin",
+   "bytes": 370378,
+   "modifiedMs": 1796434404385,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-011249-363.bin",
+   "fileName": "cihaz-ble-20261205-011249-363.bin",
+   "bytes": 589916,
+   "modifiedMs": 1796433915691,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-010923-824.bin",
+   "fileName": "cihaz-ble-20261205-010923-824.bin",
+   "bytes": 148906,
+   "modifiedMs": 1796433160076,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261205-010759-052.bin",
+   "fileName": "cihaz-ble-20261205-010759-052.bin",
+   "bytes": 59936,
+   "modifiedMs": 1796432957070,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-233234-312.bin",
+   "fileName": "cihaz-ble-20261204-233234-312.bin",
+   "bytes": 213529,
+   "modifiedMs": 1796427431990,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-220240-347.bin",
+   "fileName": "cihaz-ble-20261204-220240-347.bin",
+   "bytes": 113966,
+   "modifiedMs": 1796421910443,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-215731-579.bin",
+   "fileName": "cihaz-ble-20261204-215731-579.bin",
+   "bytes": 232998,
+   "modifiedMs": 1796421752829,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-215158-697.bin",
+   "fileName": "cihaz-ble-20261204-215158-697.bin",
+   "bytes": 247513,
+   "modifiedMs": 1796421442164,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-214855-929.bin",
+   "fileName": "cihaz-ble-20261204-214855-929.bin",
+   "bytes": 135224,
+   "modifiedMs": 1796421109406,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-214343-237.bin",
+   "fileName": "cihaz-ble-20261204-214343-237.bin",
+   "bytes": 228427,
+   "modifiedMs": 1796420922097,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-214119-135.bin",
+   "fileName": "cihaz-ble-20261204-214119-135.bin",
+   "bytes": 82862,
+   "modifiedMs": 1796420589389,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-213622-445.bin",
+   "fileName": "cihaz-ble-20261204-213622-445.bin",
+   "bytes": 81433,
+   "modifiedMs": 1796420290879,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-213419-935.bin",
+   "fileName": "cihaz-ble-20261204-213419-935.bin",
+   "bytes": 86843,
+   "modifiedMs": 1796420175750,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-213010-763.bin",
+   "fileName": "cihaz-ble-20261204-213010-763.bin",
+   "bytes": 159897,
+   "modifiedMs": 1796420053318,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-144136-983.bin",
+   "fileName": "cihaz-ble-20261204-144136-983.bin",
+   "bytes": 113673,
+   "modifiedMs": 1796395453522,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-143849-812.bin",
+   "fileName": "cihaz-ble-20261204-143849-812.bin",
+   "bytes": 93706,
+   "modifiedMs": 1796395259853,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-143542-263.bin",
+   "fileName": "cihaz-ble-20261204-143542-263.bin",
+   "bytes": 138744,
+   "modifiedMs": 1796395122336,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-143049-322.bin",
+   "fileName": "cihaz-ble-20261204-143049-322.bin",
+   "bytes": 170449,
+   "modifiedMs": 1796394890607,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-142559-617.bin",
+   "fileName": "cihaz-ble-20261204-142559-617.bin",
+   "bytes": 199625,
+   "modifiedMs": 1796394635213,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-142515-023.bin",
+   "fileName": "cihaz-ble-20261204-142515-023.bin",
+   "bytes": 16914,
+   "modifiedMs": 1796394335887,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-142411-618.bin",
+   "fileName": "cihaz-ble-20261204-142411-618.bin",
+   "bytes": 41979,
+   "modifiedMs": 1796394308492,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-142200-936.bin",
+   "fileName": "cihaz-ble-20261204-142200-936.bin",
+   "bytes": 87536,
+   "modifiedMs": 1796394245258,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-142123-810.bin",
+   "fileName": "cihaz-ble-20261204-142123-810.bin",
+   "bytes": 7399,
+   "modifiedMs": 1796394093919,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261204-141048-845.bin",
+   "fileName": "cihaz-ble-20261204-141048-845.bin",
+   "bytes": 452039,
+   "modifiedMs": 1796394076207,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-160026-470.bin",
+   "fileName": "cihaz-serial-20261203-160026-470.bin",
+   "bytes": 387270,
+   "modifiedMs": 1796313966839,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-155943-769.bin",
+   "fileName": "cihaz-serial-20261203-155943-769.bin",
+   "bytes": 31145,
+   "modifiedMs": 1796313613720,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-155735-518.bin",
+   "fileName": "cihaz-serial-20261203-155735-518.bin",
+   "bytes": 126014,
+   "modifiedMs": 1796313563640,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-155621-602.bin",
+   "fileName": "cihaz-serial-20261203-155621-602.bin",
+   "bytes": 78437,
+   "modifiedMs": 1796313451557,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-155023-903.bin",
+   "fileName": "cihaz-serial-20261203-155023-903.bin",
+   "bytes": 396793,
+   "modifiedMs": 1796313361671,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-154317-576.bin",
+   "fileName": "cihaz-serial-20261203-154317-576.bin",
+   "bytes": 455870,
+   "modifiedMs": 1796313000812,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-154053-466.bin",
+   "fileName": "cihaz-serial-20261203-154053-466.bin",
+   "bytes": 156561,
+   "modifiedMs": 1796312593382,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-153913-573.bin",
+   "fileName": "cihaz-serial-20261203-153913-573.bin",
+   "bytes": 0,
+   "modifiedMs": 1796312353573,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-153034-389.bin",
+   "fileName": "cihaz-serial-20261203-153034-389.bin",
+   "bytes": 362199,
+   "modifiedMs": 1796312169746,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-152906-355.bin",
+   "fileName": "cihaz-serial-20261203-152906-355.bin",
+   "bytes": 77110,
+   "modifiedMs": 1796311818600,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-152754-913.bin",
+   "fileName": "cihaz-serial-20261203-152754-913.bin",
+   "bytes": 70208,
+   "modifiedMs": 1796311742967,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-152325-037.bin",
+   "fileName": "cihaz-serial-20261203-152325-037.bin",
+   "bytes": 264999,
+   "modifiedMs": 1796311663966,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-serial-20261203-152241-420.bin",
+   "fileName": "cihaz-serial-20261203-152241-420.bin",
+   "bytes": 0,
+   "modifiedMs": 1796311361421,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-145222-957.bin",
+   "fileName": "cihaz-ble-20261203-145222-957.bin",
+   "bytes": 55006,
+   "modifiedMs": 1796311314890,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-144755-190.bin",
+   "fileName": "cihaz-ble-20261203-144755-190.bin",
+   "bytes": 38264,
+   "modifiedMs": 1796309483111,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-143820-063.bin",
+   "fileName": "cihaz-ble-20261203-143820-063.bin",
+   "bytes": 1,
+   "modifiedMs": 1796308702087,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-142500-230.bin",
+   "fileName": "cihaz-ble-20261203-142500-230.bin",
+   "bytes": 150775,
+   "modifiedMs": 1796308100735,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-125701-549.bin",
+   "fileName": "cihaz-ble-20261203-125701-549.bin",
+   "bytes": 41383,
+   "modifiedMs": 1796302697917,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-122056-327.bin",
+   "fileName": "cihaz-ble-20261203-122056-327.bin",
+   "bytes": 536303,
+   "modifiedMs": 1796301180823,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-115149-365.bin",
+   "fileName": "cihaz-ble-20261203-115149-365.bin",
+   "bytes": 892411,
+   "modifiedMs": 1796299916455,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-110451-099.bin",
+   "fileName": "cihaz-ble-20261203-110451-099.bin",
+   "bytes": 358953,
+   "modifiedMs": 1796296390552,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-095734-215.bin",
+   "fileName": "cihaz-ble-20261203-095734-215.bin",
+   "bytes": 1115196,
+   "modifiedMs": 1796293341872,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-095516-412.bin",
+   "fileName": "cihaz-ble-20261203-095516-412.bin",
+   "bytes": 94206,
+   "modifiedMs": 1796291847427,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-095248-975.bin",
+   "fileName": "cihaz-ble-20261203-095248-975.bin",
+   "bytes": 98665,
+   "modifiedMs": 1796291708077,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-092952-379.bin",
+   "fileName": "cihaz-ble-20261203-092952-379.bin",
+   "bytes": 365159,
+   "modifiedMs": 1796290733044,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-091855-434.bin",
+   "fileName": "cihaz-ble-20261203-091855-434.bin",
+   "bytes": 920,
+   "modifiedMs": 1796289536814,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-091215-670.bin",
+   "fileName": "cihaz-ble-20261203-091215-670.bin",
+   "bytes": 197348,
+   "modifiedMs": 1796289419108,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-090925-808.bin",
+   "fileName": "cihaz-ble-20261203-090925-808.bin",
+   "bytes": 61763,
+   "modifiedMs": 1796289052943,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261203-084803-877.bin",
+   "fileName": "cihaz-ble-20261203-084803-877.bin",
+   "bytes": 943433,
+   "modifiedMs": 1796288930282,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-151134-377.bin",
+   "fileName": "cihaz-ble-20261202-151134-377.bin",
+   "bytes": 36243,
+   "modifiedMs": 1796224341099,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-150955-768.bin",
+   "fileName": "cihaz-ble-20261202-150955-768.bin",
+   "bytes": 47548,
+   "modifiedMs": 1796224259429,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-150501-765.bin",
+   "fileName": "cihaz-ble-20261202-150501-765.bin",
+   "bytes": 177301,
+   "modifiedMs": 1796224145734,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-150116-931.bin",
+   "fileName": "cihaz-ble-20261202-150116-931.bin",
+   "bytes": 67758,
+   "modifiedMs": 1796223765553,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-145859-809.bin",
+   "fileName": "cihaz-ble-20261202-145859-809.bin",
+   "bytes": 54896,
+   "modifiedMs": 1796223612318,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-145659-559.bin",
+   "fileName": "cihaz-ble-20261202-145659-559.bin",
+   "bytes": 78060,
+   "modifiedMs": 1796223530460,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-145525-002.bin",
+   "fileName": "cihaz-ble-20261202-145525-002.bin",
+   "bytes": 63023,
+   "modifiedMs": 1796223412544,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-145307-672.bin",
+   "fileName": "cihaz-ble-20261202-145307-672.bin",
+   "bytes": 74528,
+   "modifiedMs": 1796223317869,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-142355-792.bin",
+   "fileName": "cihaz-ble-20261202-142355-792.bin",
+   "bytes": 824256,
+   "modifiedMs": 1796222551082,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-142217-442.bin",
+   "fileName": "cihaz-ble-20261202-142217-442.bin",
+   "bytes": 48651,
+   "modifiedMs": 1796221424012,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-131432-845.bin",
+   "fileName": "cihaz-ble-20261202-131432-845.bin",
+   "bytes": 2436890,
+   "modifiedMs": 1796220591126,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-131235-989.bin",
+   "fileName": "cihaz-ble-20261202-131235-989.bin",
+   "bytes": 76726,
+   "modifiedMs": 1796217262397,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-130439-790.bin",
+   "fileName": "cihaz-ble-20261202-130439-790.bin",
+   "bytes": 281550,
+   "modifiedMs": 1796217095921,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-093432-027.bin",
+   "fileName": "cihaz-ble-20261202-093432-027.bin",
+   "bytes": 336202,
+   "modifiedMs": 1796204522526,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-092442-034.bin",
+   "fileName": "cihaz-ble-20261202-092442-034.bin",
+   "bytes": 375699,
+   "modifiedMs": 1796203974103,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-092054-994.bin",
+   "fileName": "cihaz-ble-20261202-092054-994.bin",
+   "bytes": 149009,
+   "modifiedMs": 1796203475050,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-090503-199.bin",
+   "fileName": "cihaz-ble-20261202-090503-199.bin",
+   "bytes": 416804,
+   "modifiedMs": 1796202862969,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-085608-672.bin",
+   "fileName": "cihaz-ble-20261202-085608-672.bin",
+   "bytes": 318753,
+   "modifiedMs": 1796202182189,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261202-085223-168.bin",
+   "fileName": "cihaz-ble-20261202-085223-168.bin",
+   "bytes": 136247,
+   "modifiedMs": 1796201735341,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261201-145637-999.bin",
+   "fileName": "cihaz-ble-20261201-145637-999.bin",
+   "bytes": 363531,
+   "modifiedMs": 1796137508265,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261201-142724-070.bin",
+   "fileName": "cihaz-ble-20261201-142724-070.bin",
+   "bytes": 458585,
+   "modifiedMs": 1796135869318,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261201-134112-160.bin",
+   "fileName": "cihaz-ble-20261201-134112-160.bin",
+   "bytes": 699056,
+   "modifiedMs": 1796133431726,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261201-134000-995.bin",
+   "fileName": "cihaz-ble-20261201-134000-995.bin",
+   "bytes": 26761,
+   "modifiedMs": 1796132438822,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261201-132624-124.bin",
+   "fileName": "cihaz-ble-20261201-132624-124.bin",
+   "bytes": 589400,
+   "modifiedMs": 1796132391673,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261201-130727-048.bin",
+   "fileName": "cihaz-ble-20261201-130727-048.bin",
+   "bytes": 396122,
+   "modifiedMs": 1796130974116,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261201-130218-429.bin",
+   "fileName": "cihaz-ble-20261201-130218-429.bin",
+   "bytes": 219418,
+   "modifiedMs": 1796130439638,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261201-124941-659.bin",
+   "fileName": "cihaz-ble-20261201-124941-659.bin",
+   "bytes": 204654,
+   "modifiedMs": 1796129661971,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261130-125602-454.bin",
+   "fileName": "cihaz-ble-20261130-125602-454.bin",
+   "bytes": 873162,
+   "modifiedMs": 1796044525428,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261130-124014-152.bin",
+   "fileName": "cihaz-ble-20261130-124014-152.bin",
+   "bytes": 448227,
+   "modifiedMs": 1796043029591,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261130-120326-231.bin",
+   "fileName": "cihaz-ble-20261130-120326-231.bin",
+   "bytes": 944577,
+   "modifiedMs": 1796041464124,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261130-115733-256.bin",
+   "fileName": "cihaz-ble-20261130-115733-256.bin",
+   "bytes": 246314,
+   "modifiedMs": 1796040197458,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-155134-197.bin",
+   "fileName": "cihaz-ble-20261128-155134-197.bin",
+   "bytes": 655741,
+   "modifiedMs": 1795881982826,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-154722-590.bin",
+   "fileName": "cihaz-ble-20261128-154722-590.bin",
+   "bytes": 174366,
+   "modifiedMs": 1795881087534,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-135453-039.bin",
+   "fileName": "cihaz-ble-20261128-135453-039.bin",
+   "bytes": 265052,
+   "modifiedMs": 1795874435885,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-122836-148.bin",
+   "fileName": "cihaz-ble-20261128-122836-148.bin",
+   "bytes": 148092,
+   "modifiedMs": 1795869117296,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-122343-611.bin",
+   "fileName": "cihaz-ble-20261128-122343-611.bin",
+   "bytes": 220528,
+   "modifiedMs": 1795868908690,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-121850-783.bin",
+   "fileName": "cihaz-ble-20261128-121850-783.bin",
+   "bytes": 199540,
+   "modifiedMs": 1795868590185,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-121610-926.bin",
+   "fileName": "cihaz-ble-20261128-121610-926.bin",
+   "bytes": 66784,
+   "modifiedMs": 1795868256277,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-121230-309.bin",
+   "fileName": "cihaz-ble-20261128-121230-309.bin",
+   "bytes": 161839,
+   "modifiedMs": 1795868163451,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-120658-717.bin",
+   "fileName": "cihaz-ble-20261128-120658-717.bin",
+   "bytes": 248084,
+   "modifiedMs": 1795867942108,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261128-120210-311.bin",
+   "fileName": "cihaz-ble-20261128-120210-311.bin",
+   "bytes": 190436,
+   "modifiedMs": 1795867582784,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-151525-354.bin",
+   "fileName": "cihaz-ble-20261127-151525-354.bin",
+   "bytes": 300012,
+   "modifiedMs": 1795792941039,
+   "complete": true,
+   "name": "kaya2",
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-151212-022.bin",
+   "fileName": "cihaz-ble-20261127-151212-022.bin",
+   "bytes": 136689,
+   "modifiedMs": 1795792517802,
+   "complete": true,
+   "name": "kaya",
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-150532-917.bin",
+   "fileName": "cihaz-ble-20261127-150532-917.bin",
+   "bytes": 223047,
+   "modifiedMs": 1795792218530,
+   "complete": true,
+   "name": "tunel",
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-150116-670.bin",
+   "fileName": "cihaz-ble-20261127-150116-670.bin",
+   "bytes": 162094,
+   "modifiedMs": 1795791908842,
+   "complete": true,
+   "name": "ev",
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-103759-626.bin",
+   "fileName": "cihaz-ble-20261127-103759-626.bin",
+   "bytes": 53527,
+   "modifiedMs": 1795775949482,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-103612-715.bin",
+   "fileName": "cihaz-ble-20261127-103612-715.bin",
+   "bytes": 76770,
+   "modifiedMs": 1795775872423,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-102625-056.bin",
+   "fileName": "cihaz-ble-20261127-102625-056.bin",
+   "bytes": 312406,
+   "modifiedMs": 1795775604848,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-091601-320.bin",
+   "fileName": "cihaz-ble-20261127-091601-320.bin",
+   "bytes": 51790,
+   "modifiedMs": 1795771032164,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-090522-464.bin",
+   "fileName": "cihaz-ble-20261127-090522-464.bin",
+   "bytes": 69993,
+   "modifiedMs": 1795770421286,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-090200-189.bin",
+   "fileName": "cihaz-ble-20261127-090200-189.bin",
+   "bytes": 67288,
+   "modifiedMs": 1795770215577,
+   "complete": true,
+   "name": "dükkan 1",
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-090033-771.bin",
+   "fileName": "cihaz-ble-20261127-090033-771.bin",
+   "bytes": 37236,
+   "modifiedMs": 1795770083737,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-085809-146.bin",
+   "fileName": "cihaz-ble-20261127-085809-146.bin",
+   "bytes": 98245,
+   "modifiedMs": 1795770027123,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-085426-260.bin",
+   "fileName": "cihaz-ble-20261127-085426-260.bin",
+   "bytes": 79728,
+   "modifiedMs": 1795769778178,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-085050-582.bin",
+   "fileName": "cihaz-ble-20261127-085050-582.bin",
+   "bytes": 49833,
+   "modifiedMs": 1795769520049,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-084725-873.bin",
+   "fileName": "cihaz-ble-20261127-084725-873.bin",
+   "bytes": 101079,
+   "modifiedMs": 1795769379964,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-084235-691.bin",
+   "fileName": "cihaz-ble-20261127-084235-691.bin",
+   "bytes": 59649,
+   "modifiedMs": 1795769037833,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-084006-937.bin",
+   "fileName": "cihaz-ble-20261127-084006-937.bin",
+   "bytes": 74911,
+   "modifiedMs": 1795768909465,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261127-083508-748.bin",
+   "fileName": "cihaz-ble-20261127-083508-748.bin",
+   "bytes": 204222,
+   "modifiedMs": 1795768799922,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261126-093456-917.bin",
+   "fileName": "cihaz-ble-20261126-093456-917.bin",
+   "bytes": 144178,
+   "modifiedMs": 1795685910653,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261126-091839-625.bin",
+   "fileName": "cihaz-ble-20261126-091839-625.bin",
+   "bytes": 134243,
+   "modifiedMs": 1795684898745,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261125-152348-536.bin",
+   "fileName": "cihaz-ble-20261125-152348-536.bin",
+   "bytes": 402880,
+   "modifiedMs": 1795620829111,
+   "complete": false,
+   "name": "su sarnıcı",
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261125-151629-457.bin",
+   "fileName": "cihaz-ble-20261125-151629-457.bin",
+   "bytes": 96396,
+   "modifiedMs": 1795619915131,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261125-151146-181.bin",
+   "fileName": "cihaz-ble-20261125-151146-181.bin",
+   "bytes": 100827,
+   "modifiedMs": 1795619640204,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261125-150645-338.bin",
+   "fileName": "cihaz-ble-20261125-150645-338.bin",
+   "bytes": 193818,
+   "modifiedMs": 1795619467717,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261124-134533-619.bin",
+   "fileName": "cihaz-ble-20261124-134533-619.bin",
+   "bytes": 130976,
+   "modifiedMs": 1795528116460,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261124-134339-165.bin",
+   "fileName": "cihaz-ble-20261124-134339-165.bin",
+   "bytes": 53412,
+   "modifiedMs": 1795527890702,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261124-133850-718.bin",
+   "fileName": "cihaz-ble-20261124-133850-718.bin",
+   "bytes": 147418,
+   "modifiedMs": 1795527725421,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261124-102005-012.bin",
+   "fileName": "cihaz-ble-20261124-102005-012.bin",
+   "bytes": 271003,
+   "modifiedMs": 1795516001519,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-115734-113.bin",
+   "fileName": "cihaz-ble-20261123-115734-113.bin",
+   "bytes": 112643,
+   "modifiedMs": 1795435222419,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-115035-318.bin",
+   "fileName": "cihaz-ble-20261123-115035-318.bin",
+   "bytes": 277492,
+   "modifiedMs": 1795435019093,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-115028-365.bin",
+   "fileName": "cihaz-ble-20261123-115028-365.bin",
+   "bytes": 0,
+   "modifiedMs": 1795434628366,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-114841-630.bin",
+   "fileName": "cihaz-ble-20261123-114841-630.bin",
+   "bytes": 72054,
+   "modifiedMs": 1795434620693,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-104605-737.bin",
+   "fileName": "cihaz-ble-20261123-104605-737.bin",
+   "bytes": 328443,
+   "modifiedMs": 1795431212062,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-093220-702.bin",
+   "fileName": "cihaz-ble-20261123-093220-702.bin",
+   "bytes": 128443,
+   "modifiedMs": 1795426513431,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-093013-868.bin",
+   "fileName": "cihaz-ble-20261123-093013-868.bin",
+   "bytes": 57315,
+   "modifiedMs": 1795426289831,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-092702-686.bin",
+   "fileName": "cihaz-ble-20261123-092702-686.bin",
+   "bytes": 124775,
+   "modifiedMs": 1795426197682,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-092027-539.bin",
+   "fileName": "cihaz-ble-20261123-092027-539.bin",
+   "bytes": 117344,
+   "modifiedMs": 1795425785972,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-090136-747.bin",
+   "fileName": "cihaz-ble-20261123-090136-747.bin",
+   "bytes": 27508,
+   "modifiedMs": 1795424533157,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-090021-248.bin",
+   "fileName": "cihaz-ble-20261123-090021-248.bin",
+   "bytes": 51305,
+   "modifiedMs": 1795424489054,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-085938-608.bin",
+   "fileName": "cihaz-ble-20261123-085938-608.bin",
+   "bytes": 20888,
+   "modifiedMs": 1795424405775,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-085851-605.bin",
+   "fileName": "cihaz-ble-20261123-085851-605.bin",
+   "bytes": 26112,
+   "modifiedMs": 1795424366208,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-085745-945.bin",
+   "fileName": "cihaz-ble-20261123-085745-945.bin",
+   "bytes": 43310,
+   "modifiedMs": 1795424322109,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261123-081253-475.bin",
+   "fileName": "cihaz-ble-20261123-081253-475.bin",
+   "bytes": 120050,
+   "modifiedMs": 1795421736950,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261122-174346-846.bin",
+   "fileName": "cihaz-ble-20261122-174346-846.bin",
+   "bytes": 157432,
+   "modifiedMs": 1795369641935,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261122-165700-467.bin",
+   "fileName": "cihaz-ble-20261122-165700-467.bin",
+   "bytes": 15108,
+   "modifiedMs": 1795366654574,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261122-150457-852.bin",
+   "fileName": "cihaz-ble-20261122-150457-852.bin",
+   "bytes": 272990,
+   "modifiedMs": 1795360276293,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261122-143606-715.bin",
+   "fileName": "cihaz-ble-20261122-143606-715.bin",
+   "bytes": 126608,
+   "modifiedMs": 1795358355488,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261122-132607-030.bin",
+   "fileName": "cihaz-ble-20261122-132607-030.bin",
+   "bytes": 71677,
+   "modifiedMs": 1795354086644,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261122-122522-837.bin",
+   "fileName": "cihaz-ble-20261122-122522-837.bin",
+   "bytes": 156921,
+   "modifiedMs": 1795350549025,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261121-140359-439.bin",
+   "fileName": "cihaz-ble-20261121-140359-439.bin",
+   "bytes": 352360,
+   "modifiedMs": 1795270301167,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261121-133655-811.bin",
+   "fileName": "cihaz-ble-20261121-133655-811.bin",
+   "bytes": 110341,
+   "modifiedMs": 1795268363395,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261121-113349-513.bin",
+   "fileName": "cihaz-ble-20261121-113349-513.bin",
+   "bytes": 55943,
+   "modifiedMs": 1795260889619,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261121-112129-788.bin",
+   "fileName": "cihaz-ble-20261121-112129-788.bin",
+   "bytes": 5039,
+   "modifiedMs": 1795260094081,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261121-111336-399.bin",
+   "fileName": "cihaz-ble-20261121-111336-399.bin",
+   "bytes": 605363,
+   "modifiedMs": 1795260070092,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261121-111047-969.bin",
+   "fileName": "cihaz-ble-20261121-111047-969.bin",
+   "bytes": 0,
+   "modifiedMs": 1795259447969,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261121-105517-254.bin",
+   "fileName": "cihaz-ble-20261121-105517-254.bin",
+   "bytes": 1090618,
+   "modifiedMs": 1795259384903,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261121-105051-136.bin",
+   "fileName": "cihaz-ble-20261121-105051-136.bin",
+   "bytes": 250793,
+   "modifiedMs": 1795258455609,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261120-142017-842.bin",
+   "fileName": "cihaz-ble-20261120-142017-842.bin",
+   "bytes": 393729,
+   "modifiedMs": 1795184980945,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261120-124721-158.bin",
+   "fileName": "cihaz-ble-20261120-124721-158.bin",
+   "bytes": 276758,
+   "modifiedMs": 1795179253888,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261120-110127-889.bin",
+   "fileName": "cihaz-ble-20261120-110127-889.bin",
+   "bytes": 8086,
+   "modifiedMs": 1795172498404,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261120-081206-237.bin",
+   "fileName": "cihaz-ble-20261120-081206-237.bin",
+   "bytes": 284407,
+   "modifiedMs": 1795162723382,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-164220-705.bin",
+   "fileName": "cihaz-ble-20261119-164220-705.bin",
+   "bytes": 1042773,
+   "modifiedMs": 1795107931698,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-161725-230.bin",
+   "fileName": "cihaz-ble-20261119-161725-230.bin",
+   "bytes": 350036,
+   "modifiedMs": 1795105495983,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-160517-752.bin",
+   "fileName": "cihaz-ble-20261119-160517-752.bin",
+   "bytes": 9640,
+   "modifiedMs": 1795104331021,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-155947-619.bin",
+   "fileName": "cihaz-ble-20261119-155947-619.bin",
+   "bytes": 182982,
+   "modifiedMs": 1795104245099,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-153149-126.bin",
+   "fileName": "cihaz-ble-20261119-153149-126.bin",
+   "bytes": 58244,
+   "modifiedMs": 1795102388769,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-152720-786.bin",
+   "fileName": "cihaz-ble-20261119-152720-786.bin",
+   "bytes": 68193,
+   "modifiedMs": 1795102141601,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-143332-727.bin",
+   "fileName": "cihaz-ble-20261119-143332-727.bin",
+   "bytes": 286214,
+   "modifiedMs": 1795099206470,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-125036-713.bin",
+   "fileName": "cihaz-ble-20261119-125036-713.bin",
+   "bytes": 89549,
+   "modifiedMs": 1795092763145,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-105741-986.bin",
+   "fileName": "cihaz-ble-20261119-105741-986.bin",
+   "bytes": 126448,
+   "modifiedMs": 1795086071000,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-085901-820.bin",
+   "fileName": "cihaz-ble-20261119-085901-820.bin",
+   "bytes": 196725,
+   "modifiedMs": 1795079006772,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261119-083445-120.bin",
+   "fileName": "cihaz-ble-20261119-083445-120.bin",
+   "bytes": 816194,
+   "modifiedMs": 1795078412703,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261118-162509-348.bin",
+   "fileName": "cihaz-ble-20261118-162509-348.bin",
+   "bytes": 9024,
+   "modifiedMs": 1795019125754,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261118-160525-171.bin",
+   "fileName": "cihaz-ble-20261118-160525-171.bin",
+   "bytes": 588437,
+   "modifiedMs": 1795018683053,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261117-144501-058.bin",
+   "fileName": "cihaz-ble-20261117-144501-058.bin",
+   "bytes": 1781739,
+   "modifiedMs": 1794929084339,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261117-135432-791.bin",
+   "fileName": "cihaz-ble-20261117-135432-791.bin",
+   "bytes": 671730,
+   "modifiedMs": 1794924617607,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261117-121801-511.bin",
+   "fileName": "cihaz-ble-20261117-121801-511.bin",
+   "bytes": 2282757,
+   "modifiedMs": 1794920933919,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261117-121503-946.bin",
+   "fileName": "cihaz-ble-20261117-121503-946.bin",
+   "bytes": 99687,
+   "modifiedMs": 1794917846836,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261117-115605-250.bin",
+   "fileName": "cihaz-ble-20261117-115605-250.bin",
+   "bytes": 9350,
+   "modifiedMs": 1794916580777,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261117-110904-910.bin",
+   "fileName": "cihaz-ble-20261117-110904-910.bin",
+   "bytes": 476995,
+   "modifiedMs": 1794914426556,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261117-104526-281.bin",
+   "fileName": "cihaz-ble-20261117-104526-281.bin",
+   "bytes": 11503,
+   "modifiedMs": 1794912346439,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261117-094054-402.bin",
+   "fileName": "cihaz-ble-20261117-094054-402.bin",
+   "bytes": 1483536,
+   "modifiedMs": 1794910456522,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-164723-670.bin",
+   "fileName": "cihaz-ble-20261116-164723-670.bin",
+   "bytes": 54562,
+   "modifiedMs": 1794847733592,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-160428-959.bin",
+   "fileName": "cihaz-ble-20261116-160428-959.bin",
+   "bytes": 1353118,
+   "modifiedMs": 1794846951166,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-160256-727.bin",
+   "fileName": "cihaz-ble-20261116-160256-727.bin",
+   "bytes": 10215,
+   "modifiedMs": 1794844991446,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-154107-007.bin",
+   "fileName": "cihaz-ble-20261116-154107-007.bin",
+   "bytes": 323185,
+   "modifiedMs": 1794844145194,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-141913-498.bin",
+   "fileName": "cihaz-ble-20261116-141913-498.bin",
+   "bytes": 51856,
+   "modifiedMs": 1794838850168,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-131058-331.bin",
+   "fileName": "cihaz-ble-20261116-131058-331.bin",
+   "bytes": 541750,
+   "modifiedMs": 1794835368603,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-124903-211.bin",
+   "fileName": "cihaz-ble-20261116-124903-211.bin",
+   "bytes": 251093,
+   "modifiedMs": 1794833688168,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-124116-034.bin",
+   "fileName": "cihaz-ble-20261116-124116-034.bin",
+   "bytes": 203489,
+   "modifiedMs": 1794833144258,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-123539-081.bin",
+   "fileName": "cihaz-ble-20261116-123539-081.bin",
+   "bytes": 155945,
+   "modifiedMs": 1794832763072,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-114655-179.bin",
+   "fileName": "cihaz-ble-20261116-114655-179.bin",
+   "bytes": 90734,
+   "modifiedMs": 1794829739753,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-113127-051.bin",
+   "fileName": "cihaz-ble-20261116-113127-051.bin",
+   "bytes": 392414,
+   "modifiedMs": 1794829202449,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-110704-298.bin",
+   "fileName": "cihaz-ble-20261116-110704-298.bin",
+   "bytes": 303645,
+   "modifiedMs": 1794827618000,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-103610-051.bin",
+   "fileName": "cihaz-ble-20261116-103610-051.bin",
+   "bytes": 974885,
+   "modifiedMs": 1794826706995,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-101108-466.bin",
+   "fileName": "cihaz-ble-20261116-101108-466.bin",
+   "bytes": 749066,
+   "modifiedMs": 1794824891623,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-092041-388.bin",
+   "fileName": "cihaz-ble-20261116-092041-388.bin",
+   "bytes": 2146087,
+   "modifiedMs": 1794823725918,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-091254-132.bin",
+   "fileName": "cihaz-ble-20261116-091254-132.bin",
+   "bytes": 242289,
+   "modifiedMs": 1794820691291,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-084559-778.bin",
+   "fileName": "cihaz-ble-20261116-084559-778.bin",
+   "bytes": 161435,
+   "modifiedMs": 1794818989128,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261116-082324-469.bin",
+   "fileName": "cihaz-ble-20261116-082324-469.bin",
+   "bytes": 208110,
+   "modifiedMs": 1794817684184,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261115-161539-102.bin",
+   "fileName": "cihaz-ble-20261115-161539-102.bin",
+   "bytes": 575042,
+   "modifiedMs": 1794760116080,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261115-153432-317.bin",
+   "fileName": "cihaz-ble-20261115-153432-317.bin",
+   "bytes": 221682,
+   "modifiedMs": 1794757174344,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261115-132143-859.bin",
+   "fileName": "cihaz-ble-20261115-132143-859.bin",
+   "bytes": 682970,
+   "modifiedMs": 1794749802482,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261115-120500-640.bin",
+   "fileName": "cihaz-ble-20261115-120500-640.bin",
+   "bytes": 1809791,
+   "modifiedMs": 1794746775292,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261115-111744-238.bin",
+   "fileName": "cihaz-ble-20261115-111744-238.bin",
+   "bytes": 346556,
+   "modifiedMs": 1794741920263,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261115-111415-921.bin",
+   "fileName": "cihaz-ble-20261115-111415-921.bin",
+   "bytes": 87059,
+   "modifiedMs": 1794741371836,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261114-180447-437.bin",
+   "fileName": "cihaz-ble-20261114-180447-437.bin",
+   "bytes": 315596,
+   "modifiedMs": 1794679905790,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261114-172744-210.bin",
+   "fileName": "cihaz-ble-20261114-172744-210.bin",
+   "bytes": 1523134,
+   "modifiedMs": 1794679243037,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261114-144658-577.bin",
+   "fileName": "cihaz-ble-20261114-144658-577.bin",
+   "bytes": 947104,
+   "modifiedMs": 1794668855261,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261114-135806-635.bin",
+   "fileName": "cihaz-ble-20261114-135806-635.bin",
+   "bytes": 57800,
+   "modifiedMs": 1794664761803,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261114-134838-469.bin",
+   "fileName": "cihaz-ble-20261114-134838-469.bin",
+   "bytes": 360678,
+   "modifiedMs": 1794664587437,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261114-131433-550.bin",
+   "fileName": "cihaz-ble-20261114-131433-550.bin",
+   "bytes": 1359642,
+   "modifiedMs": 1794663875425,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261114-115431-241.bin",
+   "fileName": "cihaz-ble-20261114-115431-241.bin",
+   "bytes": 61238,
+   "modifiedMs": 1794657355591,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261114-112651-450.bin",
+   "fileName": "cihaz-ble-20261114-112651-450.bin",
+   "bytes": 463780,
+   "modifiedMs": 1794656221458,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261114-084909-800.bin",
+   "fileName": "cihaz-ble-20261114-084909-800.bin",
+   "bytes": 361485,
+   "modifiedMs": 1794646646551,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261113-124815-447.bin",
+   "fileName": "cihaz-ble-20261113-124815-447.bin",
+   "bytes": 460203,
+   "modifiedMs": 1794574705086,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261111-105506-837.bin",
+   "fileName": "cihaz-ble-20261111-105506-837.bin",
+   "bytes": 274527,
+   "modifiedMs": 1794394883762,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261111-100850-279.bin",
+   "fileName": "cihaz-ble-20261111-100850-279.bin",
+   "bytes": 1246287,
+   "modifiedMs": 1794393413806,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261111-075657-809.bin",
+   "fileName": "cihaz-ble-20261111-075657-809.bin",
+   "bytes": 161365,
+   "modifiedMs": 1794384033043,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261110-142613-885.bin",
+   "fileName": "cihaz-ble-20261110-142613-885.bin",
+   "bytes": 704846,
+   "modifiedMs": 1794321702180,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261110-125559-269.bin",
+   "fileName": "cihaz-ble-20261110-125559-269.bin",
+   "bytes": 301522,
+   "modifiedMs": 1794315767885,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261110-123849-305.bin",
+   "fileName": "cihaz-ble-20261110-123849-305.bin",
+   "bytes": 182380,
+   "modifiedMs": 1794314583458,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261110-123700-736.bin",
+   "fileName": "cihaz-ble-20261110-123700-736.bin",
+   "bytes": 73367,
+   "modifiedMs": 1794314321849,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261110-110610-601.bin",
+   "fileName": "cihaz-ble-20261110-110610-601.bin",
+   "bytes": 360265,
+   "modifiedMs": 1794309258730,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261110-110600-137.bin",
+   "fileName": "cihaz-ble-20261110-110600-137.bin",
+   "bytes": 1547,
+   "modifiedMs": 1794308762159,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261110-110314-045.bin",
+   "fileName": "cihaz-ble-20261110-110314-045.bin",
+   "bytes": 53388,
+   "modifiedMs": 1794308665951,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261109-161614-336.bin",
+   "fileName": "cihaz-ble-20261109-161614-336.bin",
+   "bytes": 284311,
+   "modifiedMs": 1794241389309,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261109-160906-037.bin",
+   "fileName": "cihaz-ble-20261109-160906-037.bin",
+   "bytes": 175668,
+   "modifiedMs": 1794240776405,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261109-155225-404.bin",
+   "fileName": "cihaz-ble-20261109-155225-404.bin",
+   "bytes": 78242,
+   "modifiedMs": 1794239647723,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261106-142525-104.bin",
+   "fileName": "cihaz-ble-20261106-142525-104.bin",
+   "bytes": 184672,
+   "modifiedMs": 1793975369368,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261106-142521-441.bin",
+   "fileName": "cihaz-ble-20261106-142521-441.bin",
+   "bytes": 2806,
+   "modifiedMs": 1793975125034,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261106-142521-049.bin",
+   "fileName": "cihaz-ble-20261106-142521-049.bin",
+   "bytes": 245,
+   "modifiedMs": 1793975121376,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261106-142518-840.bin",
+   "fileName": "cihaz-ble-20261106-142518-840.bin",
+   "bytes": 1783,
+   "modifiedMs": 1793975121014,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261106-142516-568.bin",
+   "fileName": "cihaz-ble-20261106-142516-568.bin",
+   "bytes": 1614,
+   "modifiedMs": 1793975118795,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261106-101406-553.bin",
+   "fileName": "cihaz-ble-20261106-101406-553.bin",
+   "bytes": 135780,
+   "modifiedMs": 1793960178637,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261105-151510-481.bin",
+   "fileName": "cihaz-ble-20261105-151510-481.bin",
+   "bytes": 2297983,
+   "modifiedMs": 1793894639795,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261105-143212-892.bin",
+   "fileName": "cihaz-ble-20261105-143212-892.bin",
+   "bytes": 262546,
+   "modifiedMs": 1793889509673,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261105-101935-427.bin",
+   "fileName": "cihaz-ble-20261105-101935-427.bin",
+   "bytes": 0,
+   "modifiedMs": 1793873975427,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261105-093154-591.bin",
+   "fileName": "cihaz-ble-20261105-093154-591.bin",
+   "bytes": 1075568,
+   "modifiedMs": 1793872529027,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261104-161306-264.bin",
+   "fileName": "cihaz-ble-20261104-161306-264.bin",
+   "bytes": 229348,
+   "modifiedMs": 1793809027767,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261104-145710-720.bin",
+   "fileName": "cihaz-ble-20261104-145710-720.bin",
+   "bytes": 277646,
+   "modifiedMs": 1793804608910,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261104-145338-560.bin",
+   "fileName": "cihaz-ble-20261104-145338-560.bin",
+   "bytes": 10884,
+   "modifiedMs": 1793804032531,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261104-143206-999.bin",
+   "fileName": "cihaz-ble-20261104-143206-999.bin",
+   "bytes": 587925,
+   "modifiedMs": 1793803524392,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261104-132631-315.bin",
+   "fileName": "cihaz-ble-20261104-132631-315.bin",
+   "bytes": 224423,
+   "modifiedMs": 1793799122532,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261104-121454-428.bin",
+   "fileName": "cihaz-ble-20261104-121454-428.bin",
+   "bytes": 714978,
+   "modifiedMs": 1793795337637,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261102-142808-809.bin",
+   "fileName": "cihaz-ble-20261102-142808-809.bin",
+   "bytes": 2810,
+   "modifiedMs": 1793629699878,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261031-125042-285.bin",
+   "fileName": "cihaz-ble-20261031-125042-285.bin",
+   "bytes": 3131,
+   "modifiedMs": 1793451046424,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261030-082516-393.bin",
+   "fileName": "cihaz-ble-20261030-082516-393.bin",
+   "bytes": 407075,
+   "modifiedMs": 1793349271847,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261029-162111-136.bin",
+   "fileName": "cihaz-ble-20261029-162111-136.bin",
+   "bytes": 111485,
+   "modifiedMs": 1793291027579,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261029-110643-675.bin",
+   "fileName": "cihaz-ble-20261029-110643-675.bin",
+   "bytes": 0,
+   "modifiedMs": 1793272003672,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261029-110030-677.bin",
+   "fileName": "cihaz-ble-20261029-110030-677.bin",
+   "bytes": 17300,
+   "modifiedMs": 1793271653671,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261029-105553-541.bin",
+   "fileName": "cihaz-ble-20261029-105553-541.bin",
+   "bytes": 75101,
+   "modifiedMs": 1793271456522,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261029-104841-255.bin",
+   "fileName": "cihaz-ble-20261029-104841-255.bin",
+   "bytes": 263253,
+   "modifiedMs": 1793271298107,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261029-103915-256.bin",
+   "fileName": "cihaz-ble-20261029-103915-256.bin",
+   "bytes": 0,
+   "modifiedMs": 1793270355256,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261029-103318-171.bin",
+   "fileName": "cihaz-ble-20261029-103318-171.bin",
+   "bytes": 128269,
+   "modifiedMs": 1793270177449,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261029-082305-975.bin",
+   "fileName": "cihaz-ble-20261029-082305-975.bin",
+   "bytes": 104418,
+   "modifiedMs": 1793262326143,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261027-105444-442.bin",
+   "fileName": "cihaz-ble-20261027-105444-442.bin",
+   "bytes": 138359,
+   "modifiedMs": 1793098747238,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261027-103132-021.bin",
+   "fileName": "cihaz-ble-20261027-103132-021.bin",
+   "bytes": 82300,
+   "modifiedMs": 1793097207255,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261025-123347-990.bin",
+   "fileName": "cihaz-ble-20261025-123347-990.bin",
+   "bytes": 67441,
+   "modifiedMs": 1792931767424,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261025-113624-846.bin",
+   "fileName": "cihaz-ble-20261025-113624-846.bin",
+   "bytes": 255812,
+   "modifiedMs": 1792928573277,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261025-111538-986.bin",
+   "fileName": "cihaz-ble-20261025-111538-986.bin",
+   "bytes": 48519,
+   "modifiedMs": 1792927014335,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261025-111500-311.bin",
+   "fileName": "cihaz-ble-20261025-111500-311.bin",
+   "bytes": 0,
+   "modifiedMs": 1792926900307,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261025-102313-329.bin",
+   "fileName": "cihaz-ble-20261025-102313-329.bin",
+   "bytes": 0,
+   "modifiedMs": 1792923793329,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261024-152847-251.bin",
+   "fileName": "cihaz-ble-20261024-152847-251.bin",
+   "bytes": 98066,
+   "modifiedMs": 1792855870414,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261024-152740-682.bin",
+   "fileName": "cihaz-ble-20261024-152740-682.bin",
+   "bytes": 12817,
+   "modifiedMs": 1792855679755,
+   "complete": false,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261024-152710-967.bin",
+   "fileName": "cihaz-ble-20261024-152710-967.bin",
+   "bytes": 11210,
+   "modifiedMs": 1792855647714,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261021-150159-582.bin",
+   "fileName": "cihaz-ble-20261021-150159-582.bin",
+   "bytes": 48191,
+   "modifiedMs": 1792594982739,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  },
+  {
+   "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261021-145804-380.bin",
+   "fileName": "cihaz-ble-20261021-145804-380.bin",
+   "bytes": 155688,
+   "modifiedMs": 1792594910919,
+   "complete": true,
+   "name": null,
+   "sessionId": null,
+   "segmentIndex": 0
+  }
+ ]
+}

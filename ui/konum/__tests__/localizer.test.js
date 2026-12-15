@@ -22,7 +22,10 @@ function row({ az = 1050, mx = 0, my = 250 } = {}) {
 /** Düz cihaz, baş 90°: gövde +X doğuya bakar. */
 function headingRow(deg = 90, az = 1050) {
   const r = (deg * Math.PI) / 180;
-  return row({ az, mx: 250 * Math.cos(r), my: -250 * Math.sin(r) });
+  // İşaret kuralı TEK kaynaktan (`ui/live/heading.js`, 0.4.803): cihaz +x'in
+  // azimutu ψ = deg − 90° (gösterim ekseni +y), kuzey bileşeni (cosψ, −sinψ).
+  const psi = r - Math.PI / 2;
+  return row({ az, mx: 250 * Math.cos(psi), my: -250 * Math.sin(psi) });
 }
 
 function walkingRows({ steps = 12, headingDeg = 90 } = {}) {

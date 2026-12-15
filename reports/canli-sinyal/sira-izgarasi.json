@@ -1,0 +1,272 @@
+{
+  "at": "2026-12-13T11:48:28.930Z",
+  "version": "0.4.885",
+  "recordDir": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "roles": "ble:PROTON",
+  "mode": "karekok",
+  "turns": 30,
+  "sensitivity": 50,
+  "rows": [
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "source": "step-grid",
+      "candidate": "mevcut",
+      "freeze": null,
+      "error": null,
+      "turns": 30,
+      "shapeChanges": 28,
+      "relayouts": 28,
+      "resChanges": 13,
+      "frozenShape": {
+        "colCount": 4,
+        "rowCount": 5
+      },
+      "detectionsRange": [
+        0,
+        27
+      ],
+      "added": 27,
+      "dropped": 0,
+      "moves": {
+        "count": 324,
+        "median": 0,
+        "p90": 2.2440783379386633,
+        "max": 16.183989381093113
+      },
+      "overCell": 47,
+      "detectionTotal": 324
+    },
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "source": "step-grid",
+      "candidate": "sutun",
+      "freeze": "colCount",
+      "error": null,
+      "turns": 30,
+      "shapeChanges": 29,
+      "relayouts": 0,
+      "resChanges": 18,
+      "frozenShape": {
+        "colCount": 4,
+        "rowCount": 5
+      },
+      "detectionsRange": [
+        0,
+        37
+      ],
+      "added": 37,
+      "dropped": 0,
+      "moves": {
+        "count": 546,
+        "median": 0,
+        "p90": 3.066458469112688,
+        "max": 12.330232864047396
+      },
+      "overCell": 125,
+      "detectionTotal": 546
+    },
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "source": "step-grid",
+      "candidate": "gecis",
+      "freeze": "rowCount",
+      "error": null,
+      "turns": 30,
+      "shapeChanges": 29,
+      "relayouts": 0,
+      "resChanges": 21,
+      "frozenShape": {
+        "colCount": 4,
+        "rowCount": 5
+      },
+      "detectionsRange": [
+        0,
+        21
+      ],
+      "added": 21,
+      "dropped": 0,
+      "moves": {
+        "count": 232,
+        "median": 0.5748724318773487,
+        "p90": 2.096874999999997,
+        "max": 9.029630165191648
+      },
+      "overCell": 113,
+      "detectionTotal": 232
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "source": "step-grid",
+      "candidate": "mevcut",
+      "freeze": null,
+      "error": null,
+      "turns": 30,
+      "shapeChanges": 29,
+      "relayouts": 29,
+      "resChanges": 29,
+      "frozenShape": {
+        "colCount": 11,
+        "rowCount": 11
+      },
+      "detectionsRange": [
+        3,
+        137
+      ],
+      "added": 137,
+      "dropped": 0,
+      "moves": {
+        "count": 1590,
+        "median": 0,
+        "p90": 6.319251147409627,
+        "max": 38.763613160327125
+      },
+      "overCell": 467,
+      "detectionTotal": 1590
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "source": "step-grid",
+      "candidate": "sutun",
+      "freeze": "colCount",
+      "error": null,
+      "turns": 30,
+      "shapeChanges": 29,
+      "relayouts": 0,
+      "resChanges": 9,
+      "frozenShape": {
+        "colCount": 11,
+        "rowCount": 11
+      },
+      "detectionsRange": [
+        3,
+        110
+      ],
+      "added": 110,
+      "dropped": 0,
+      "moves": {
+        "count": 1749,
+        "median": 0,
+        "p90": 5.275943360387203,
+        "max": 41.3453125
+      },
+      "overCell": 291,
+      "detectionTotal": 1749
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "source": "step-grid",
+      "candidate": "gecis",
+      "freeze": "rowCount",
+      "error": null,
+      "turns": 30,
+      "shapeChanges": 29,
+      "relayouts": 0,
+      "resChanges": 9,
+      "frozenShape": {
+        "colCount": 11,
+        "rowCount": 11
+      },
+      "detectionsRange": [
+        3,
+        189
+      ],
+      "added": 189,
+      "dropped": 0,
+      "moves": {
+        "count": 2316,
+        "median": 0,
+        "p90": 0,
+        "max": 20.91519450849368
+      },
+      "overCell": 180,
+      "detectionTotal": 2316
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "source": "step-grid",
+      "candidate": "mevcut",
+      "freeze": null,
+      "error": null,
+      "turns": 30,
+      "shapeChanges": 28,
+      "relayouts": 28,
+      "resChanges": 12,
+      "frozenShape": {
+        "colCount": 4,
+        "rowCount": 5
+      },
+      "detectionsRange": [
+        0,
+        18
+      ],
+      "added": 18,
+      "dropped": 0,
+      "moves": {
+        "count": 272,
+        "median": 0,
+        "p90": 1.6021147093607595,
+        "max": 10.518830544556076
+      },
+      "overCell": 36,
+      "detectionTotal": 272
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "source": "step-grid",
+      "candidate": "sutun",
+      "freeze": "colCount",
+      "error": null,
+      "turns": 30,
+      "shapeChanges": 29,
+      "relayouts": 0,
+      "resChanges": 20,
+      "frozenShape": {
+        "colCount": 4,
+        "rowCount": 5
+      },
+      "detectionsRange": [
+        0,
+        28
+      ],
+      "added": 28,
+      "dropped": 0,
+      "moves": {
+        "count": 441,
+        "median": 0,
+        "p90": 2.8734374999999925,
+        "max": 13.366337741981383
+      },
+      "overCell": 136,
+      "detectionTotal": 441
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "source": "step-grid",
+      "candidate": "gecis",
+      "freeze": "rowCount",
+      "error": null,
+      "turns": 30,
+      "shapeChanges": 29,
+      "relayouts": 0,
+      "resChanges": 24,
+      "frozenShape": {
+        "colCount": 4,
+        "rowCount": 5
+      },
+      "detectionsRange": [
+        0,
+        27
+      ],
+      "added": 27,
+      "dropped": 0,
+      "moves": {
+        "count": 274,
+        "median": 0,
+        "p90": 1.9967438765315093,
+        "max": 9.35445003076538
+      },
+      "overCell": 127,
+      "detectionTotal": 274
+    }
+  ]
+}

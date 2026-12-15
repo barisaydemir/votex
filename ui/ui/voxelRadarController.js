@@ -13,6 +13,8 @@
 
 import * as THREE from "three";
 import { state } from "../app/state.js";
+// ÜÇ EKRANIN ORTAK GÖSTERGE ŞERİDİ: aynı beş yuva, aynı durum sözlüğü.
+import { indicatorStateFromText, paintIndicators } from "../app/screenIndicators.js";
 import { ensureViewer, invalidate } from "../viewer/scene.js";
 import { STRUCTURE_COLORS } from "../hybrid/structureMeshes.js";
 import {
@@ -42,11 +44,15 @@ import {
 } from "../viewer/voxelDepthCloud.js";
 import { buildVoxelPositionTrack } from "../viewer/voxelPositionTrack.js";
 // Derinlik birimi sözcüğü TEK kaynak ("m" yalnız metre kanıtı varsa).
-import { depthUnitWord, normaliseDepthUnit } from "../hybrid/objectSummary.js";
+import { depthUnitWord, formatObjectRow, normaliseDepthUnit, objectRows } from "../hybrid/objectSummary.js";
+import { objectTreeVisibleRows } from "../hybrid/objectTree.js";
+import { LIVE_VISIBLE_ROW_LIMIT } from "../live/liveAnalysis.js";
 // MODÜL STANDARDI: HUD + odak derinlik ölçeği CANLI 3B ile aynı kapıdan.
 import { showStageDepthFocus } from "./stageDepthFocus.js";
 import { createRadarDepthLedger, resetRadarDepthLedger, updateRadarDepthLedger } from "../live/radarDepthLedger.js";
 import { fieldModeOn } from "../app/fieldMode.js";
+// "Sığdır" onay/gerekçe cümlesi TEK kaynak (üç ekran aynı dili konuşur).
+import { fitStatusText } from "../app/screenActionText.js";
 import {
   radarFieldDepthBands,
   radarFieldFocusLabel,
@@ -60,6 +66,8 @@ let _lastFrame = 0;
 let _lastFpsTime = performance.now();
 let _fps = null;
 let _selectedAnomaly = null;
+/** AĞAÇ: açık gövde numaraları (varsayılan boş = kapalı). */
+let _radarExpandedBodies = new Set();
 let _selectionBound = false;
 /** Saha odak modu: ilk saha açılışında açık, düğmeyle kapanır. */
 let _fieldFocus = true;
@@ -219,6 +227,64 @@ export function updateVoxelRadarHudTelemetry(get = (id) => document.getElementBy
   }
 }
 
+/**
+ * BİRLEŞİK OBJE AĞACI: gövde satırı + üyeleri. Varsayılan KAPALI; düğme
+ * üyeleri açar. Sıra/numara `objectRows`tan gelir (ikinci kural yok).
+ */
+export function renderRadarObjectTree(get = (id) => document.getElementById(id)) {
+  const host = get("radar-object-tree");
+  if (!host) return;
+  // Test DOM'unda createElement olmayabilir; çizim sessizce atlanır.
+  if (typeof globalThis.document?.createElement !== "function") return;
+  const dets = Array.isArray(state.voxelRadarAnomalies) ? state.voxelRadarAnomalies : [];
+  const bodies = Array.isArray(state.voxelRadarBodies) ? state.voxelRadarBodies : [];
+  if (dets.length === 0) {
+    host.hidden = true;
+    host.innerHTML = "";
+    return;
+  }
+  host.hidden = false;
+  const { rows, hidden } = objectRows(dets, { bodies, limit: LIVE_VISIBLE_ROW_LIMIT });
+  const visible = objectTreeVisibleRows(rows, _radarExpandedBodies);
+  host.innerHTML = "";
+  // SIRA NUMARASI: gövdesiz düz listede `objectRows` numara yazmaz (yalnız
+  // ağaç kurulurken numaralar) → her satır "0" görünüyordu (0.4.851'de gerçek
+  // radar render'ında ölçüldü). Canlı liste gibi görünür sıra kullanılır.
+  visible.forEach((row, position) => {
+    const el = document.createElement("div");
+    el.className = "radar-object-row";
+    if (row.parentBody) el.classList.add("radar-object-member");
+    if (row.merged) el.classList.add("radar-object-merged");
+    el.textContent = formatObjectRow(row, row.number ?? position + 1);
+    if (row.merged) {
+      const open = _radarExpandedBodies.has(String(row.number ?? ""));
+      const btn = document.createElement("button");
+      btn.type = "button";
+      if (btn.classList?.add) btn.classList.add("obj-tree-toggle");
+      else btn.className = "obj-tree-toggle";
+      btn.textContent = open ? "▾" : "▸";
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.title = open ? "üyeleri kapat" : `üyeleri aç (${Math.max(0, Number(row.memberCount) || 0)} tespit)`;
+      btn.addEventListener("click", (event) => {
+        event?.stopPropagation?.();
+        const key = String(row.number ?? "");
+        if (_radarExpandedBodies.has(key)) _radarExpandedBodies.delete(key);
+        else _radarExpandedBodies.add(key);
+        renderRadarObjectTree(get);
+      });
+      if (typeof el.insertBefore === "function") el.insertBefore(btn, el.firstChild ?? null);
+      else el.appendChild(btn);
+    }
+    host.appendChild(el);
+  });
+  if (hidden > 0) {
+    const note = document.createElement("div");
+    note.className = "radar-object-note";
+    note.textContent = `${hidden} satır gizli`;
+    host.appendChild(note);
+  }
+}
+
 export function syncVoxelRadarUi(get = (id) => document.getElementById(id)) {
   const active = isVoxelRadarActive();
 
@@ -241,6 +307,50 @@ export function syncVoxelRadarUi(get = (id) => document.getElementById(id)) {
   // Radar panelinin durum satırı (ayrı sekme) — kaynak ve hücre sayısı.
   const statusEl = get("radar-status");
   if (statusEl) statusEl.textContent = voxelRadarSourceStatus();
+  // STANDART GÖSTERGE ŞERİDİ — CANLI 3D ile AYNI beş yuva. Metinler mevcut
+  // durum satırlarından okunur; radar kendi ikinci cümlesini kurmaz.
+  const indicators = get("radar-indicators");
+  if (indicators) {
+    const recordText = String(get("live-record-status")?.textContent || "kayıt yok");
+    const replayText = String(get("live-replay-status")?.textContent || "oynatma yok");
+    const analysisText = String(get("live-analysis-note")?.textContent || "");
+    // Katman KAPALIYKEN motor mesh'i kaldırır ve istatistik `null` döner
+    // (`closeVoxelRadarPanel` → `removeVoxelRadar` → buraya). Bu durumda
+    // şerit "yok" yazmalı; okuma patlaması kapanışı yarıda bırakıyordu.
+    const stats = getVoxelRadarStats();
+    const cells = Number(stats?.activeCount ?? 0);
+    paintIndicators(indicators, {
+      source: {
+        state: active ? "live" : "idle",
+        text: active
+          ? (state.voxelRadarSource === "sim"
+            ? "sim"
+            : (state.voxelRadarSource === "legacy" ? "eski" : "canlı"))
+          : "kapalı",
+        title: statusEl?.textContent || "radar kaynağı yok",
+      },
+      record: {
+        state: indicatorStateFromText(recordText),
+        text: indicatorStateFromText(recordText) === "live" ? "sürüyor" : (recordText.includes("yok") ? "yok" : "durdu"),
+        title: recordText,
+      },
+      replay: {
+        state: indicatorStateFromText(replayText),
+        text: indicatorStateFromText(replayText) === "live" ? "oynatılıyor" : (replayText.includes("yok") ? "yok" : "yüklü"),
+        title: replayText,
+      },
+      analysis: {
+        state: analysisText ? indicatorStateFromText(analysisText) : "idle",
+        text: analysisText ? "tamam" : "bekle",
+        title: analysisText || "analiz çalışmadı",
+      },
+      findings: {
+        state: cells > 0 ? "ok" : "idle",
+        text: cells > 0 ? `${cells.toLocaleString("tr-TR")} hücre` : "yok",
+        title: `Ölçülen derinlik hücresi: ${cells.toLocaleString("tr-TR")}`,
+      },
+    });
+  }
   // Legend derinlik bantları: metre sınırları TEK kaynaktan (`voxelDepthCloud`).
   const bandsEl = get("radar-legend-depth-bands");
   if (bandsEl) bandsEl.textContent = depthBandLegendText();
@@ -256,8 +366,21 @@ export function syncVoxelRadarUi(get = (id) => document.getElementById(id)) {
   const layerBtn = get("radar-layer-toggle");
   if (layerBtn) layerBtn.textContent = active ? "Katmanı kapat" : "Katmanı aç";
 
+  // ORTAK EYLEM ÇUBUĞU: radar aynı ölçüm hattını gösterir; analiz/CSV'nin
+  // açık-kapalı durumu CANLI 3D'nin kanonik düğmesinden okunur (ikinci kural yok).
+  for (const [id, sourceId] of [
+    ["radar-action-analyze", "btn-live-analyze"],
+    ["radar-action-csv", "btn-live-capture-csv"],
+  ]) {
+    const btn = get(id);
+    const src = get(sourceId);
+    if (btn && src) btn.disabled = !!src.disabled;
+  }
+
   // SAHA derinlik skalası + odak modu: masaüstünde gizli, karar tek yerde.
   syncRadarFieldControls(get);
+  // BİRLEŞİK OBJE AĞACI (varsayılan kapalı).
+  renderRadarObjectTree(get);
 }
 
 /**
@@ -615,7 +738,13 @@ function fitRadarToData(get = (id) => document.getElementById(id), { auto = fals
       aspect: state.camera?.aspect,
     },
   );
-  if (!fit || !state.camera) return false;
+  // ÖLÇÜM YOKSA KADRAJ KURULMAZ: yetkili çerçeve duruyor ama içine çizilecek
+  // içerik yoksa (hücre/tespit/iz) kutu UYDURULMAZ — çizilmiş içeriğin kutusu
+  // boşsa "kadraj kuruldu" demek ölçüsüz bir iddia olurdu.
+  if (!fit || !fit.boundaries) {
+    return { ok: false, reason: "ölçülen derinlik hücresi yok" };
+  }
+  if (!state.camera) return { ok: false, reason: "3B kamera hazır değil" };
   const { pose, extent, peakDepthM, range, unit } = fit;
   state.camera.position.set(...pose.position);
   state.controls?.target?.set?.(...pose.target);
@@ -628,7 +757,7 @@ function fitRadarToData(get = (id) => document.getElementById(id), { auto = fals
   invalidate();
   const note = `Kadraj: ölçülen ${extent.widthM.toFixed(1)}×${extent.lengthM.toFixed(1)} m · tepe derinlik ${peakDepthM.toFixed(1)} ${unit}${range ? ` · ${range.text}` : ""}`;
   get("radar-legend-depth-bands")?.setAttribute("title", note);
-  return true;
+  return { ok: true, extent, peakDepthM, unit, range };
 }
 
 /** Otomatik poz eşitlik payı: kamerayı biz kurduğumuz için yalnız kayan nokta gürültüsü. */
@@ -726,6 +855,8 @@ export function syncVoxelRadarDepth(analysis, { reset = false, smoothing = 0, re
   state.voxelRadarAnomalies = Array.isArray(analysis?.detections)
     ? analysis.detections.filter((det) => det && det.depthKnown !== false)
     : [];
+  // AĞAÇ: birleşik gövdeler de saklanır (liste `objectRows` ile kurulur).
+  state.voxelRadarBodies = Array.isArray(analysis?.bodies) ? analysis.bodies : [];
   // ÇERÇEVE DEĞİŞİRSE MERKEZ DE DEĞİŞİR: canlı tarama küçük bir izle başlar ve
   // çerçeve büyür (ör. 10,82 × 1,97 m). Merkez ilk küçük karede sabit kalırsa
   // yeni noktalar sahne merkezinden kayar, kadraj dışına düşer ve radar
@@ -806,7 +937,7 @@ export function openVoxelRadarPanel(get = (id) => document.getElementById(id)) {
   // açı sığ derinlikleri (ör. 0,7–1,5 m) düzleştirip "derinlik yok" gösteriyordu.
   // Veri yoksa canlı sekmeden kalan kadraj devralınmaz; kısa kilit sabit açıya
   // oturur. Sonrasında operatör kamerayı serbestçe döndürebilir.
-  if (!fitRadarToData(get, { auto: true })) lockRadarCamera();
+  if (!fitRadarToData(get, { auto: true }).ok) lockRadarCamera();
   // 12 KANAL MONİTÖRÜ (bu sekmede): satır kaynağı CANLI 3D'nin köprü okuyucusu;
   // canlı tur radar sekmesinde koşmadığı için satırlar burada tazelenir.
   // Çizim/kadraj YOK — yalnız satır (masaüstünde abonelik zaten besliyor).
@@ -937,6 +1068,17 @@ function bindRadarSelection(get = (id) => document.getElementById(id)) {
   host.addEventListener("click", (event) => pickRadarAnomaly(event, get));
 }
 
+/**
+ * Köprü hatasının TEK metni: hangi eylem + okunabilir sebep.
+ *
+ * `setStatus` çubuğun kendi durum satırıdır; hata oraya yazılır ki düğme
+ * "hiçbir şey yapmadı" gibi görünmesin (sessiz yutma yok).
+ */
+function bridgeErrorText(action, err) {
+  const reason = err instanceof Error ? err.message : String(err ?? "bilinmeyen hata");
+  return `${action} başarısız: ${reason}`;
+}
+
 export function bindVoxelRadarControls({ get = (id) => document.getElementById(id), setStatus = () => {} } = {}) {
   bindRadarSelection(get);
   // 1. Tek Aç/Kapa: sol menüdeki katman düğmesi (sahne üst düğmeler kaldırıldı).
@@ -951,8 +1093,41 @@ export function bindVoxelRadarControls({ get = (id) => document.getElementById(i
   // Veriye sığdır: tek seferlik kamera uyumu (radar otomatik kadraj yapmaz).
   get("radar-fit")?.addEventListener("click", () => {
     // Operatörün kendi isteği: bundan sonra otomatik tazeleme yok.
-    const ok = fitRadarToData(get, { auto: false });
-    setStatus(ok ? voxelRadarSourceStatus() : "Sığdırılacak ölçüm yok");
+    // GÖRÜNÜR ONAY tek kaynaktan: başarıda "kadraj kuruldu", yoksa SEBEP.
+    setStatus(fitStatusText(fitRadarToData(get, { auto: false })));
+  });
+
+  // ORTAK EYLEM ÇUBUĞU (radar): üç ekranda aynı dört eylem. Sığdır yukarıda;
+  // temizle/analiz/CSV kanonik yolu CANLI 3D'dedir — radar ikinci kopya yazmaz.
+  //
+  // KÖPRÜ HATASI SESSİZ KALMAZ: modül yüklenemezse ya da köprü içinde hata
+  // olursa düğme "hiçbir şey yapmamış" gibi görünmesin diye sebep çubuğun
+  // KENDİ durum satırına yazılır (başarı yolundaki metinler değişmez).
+  get("radar-action-clear")?.addEventListener("click", () => {
+    void import("../live/livePanel.js").then((live) => {
+      live.clearLiveScreenFromRadar();
+      syncVoxelRadarUi(get);
+      setStatus("Sahne temizlendi");
+    }).catch((err) => setStatus(bridgeErrorText("Temizle", err)));
+  });
+  get("radar-action-analyze")?.addEventListener("click", () => {
+    void import("../live/livePanel.js").then((live) => {
+      const result = live.analyzeLiveScreenFromRadar();
+      setStatus(result ? "Analiz koştu" : "Analiz için ölçüm yok");
+      syncVoxelRadarUi(get);
+    }).catch((err) => setStatus(bridgeErrorText("Analiz", err)));
+  });
+  get("radar-action-csv")?.addEventListener("click", () => {
+    // METİN TEK KAYNAKTAN: CANLI'nın dışa aktarma cümlesi (satır sayısı + dosya
+    // adı) DÖNER ve aynen Temizle/Analiz ile aynı durum çubuğuna yazılır — radar
+    // ikinci bir biçim icat etmez, gizli `live-capture-note` düğümüne bel bağlamaz.
+    // Metin boş dönse bile satır SESSİZ kalmaz (köprü hatası dili).
+    void import("../live/livePanel.js")
+      .then(async (live) => {
+        const result = await live.exportLiveCapturedCsv();
+        setStatus(String(result?.text || "").trim() || bridgeErrorText("CSV", "metin dönmedi"));
+      })
+      .catch((err) => setStatus(bridgeErrorText("CSV", err)));
   });
 
   // 2. Görselleştirme Mod Butonları

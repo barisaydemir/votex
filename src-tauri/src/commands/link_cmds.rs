@@ -337,6 +337,10 @@ pub fn link_record_start(
         // yazılabilir ve oynatma okur.
         anchors: None,
         measurements: None,
+        // Bilinen yön işaretleri kayıt SÜRERKEN eklenir (`link_record_heading_ref`).
+        headings: None,
+        // Yakalanan objeler de kayıt SÜRERKEN eklenir (`link_record_capture`).
+        captures: None,
     };
     let recorder = crate::session_record::SessionRecorder::start_with(&transport, &port, baud, cues)?;
     let status = recorder.snapshot();
@@ -354,6 +358,60 @@ pub fn link_record_start(
 #[tauri::command]
 pub fn link_record_stop(state: State<'_, AppState>) -> crate::session_record::RecordStatus {
     crate::session_record::stop(&state).unwrap_or_default()
+}
+
+/// BÖLÜT DÖNÜŞÜ: açık kaydı SATIR SINIRINDA kapatır, yenisini AYNI oturumda açar.
+///
+/// Karar UI'da verilir (tespit + onay), yürütme BURADA: ham bayt yazıcıya bu
+/// taraftan akıyor. UI `stop` + `start` yapsaydı satır/carry baytı bölünür ve
+/// iki komut arasındaki baytlar kaybolurdu — bu komut tek kilidin altında
+/// keser, kalan baytları yeni dosyanın başına taşır.
+#[tauri::command]
+pub fn link_record_rotate(
+    state: State<'_, AppState>,
+    reason: String,
+    trigger: Option<serde_json::Value>,
+) -> Result<crate::session_record::RecordStatus, String> {
+    crate::session_record::rotate(&state, &reason, trigger)
+}
+
+/// KAYIT SÜRERKEN bilinen yön işareti ekler (`cues.headings`).
+///
+/// Kaydın kendi akışında bağımsız yön referansı yok (jiroskop taşınmıyor);
+/// operatör cihazı bilinen bir yöne tuttuğunda bu düğme o anı damgalar ve
+/// analiz ekranda çizilen açıyı GERÇEK yönle karşılaştırır.
+/// Dönen sayı: kayıttaki toplam işaret sayısı.
+#[tauri::command]
+pub fn link_record_heading_ref(
+    state: State<'_, AppState>,
+    heading_deg: f64,
+    note: Option<String>,
+    // O ANDAKİ ÖLÇÜLEN AÇI (panel verir): damga kendi akış bağlamıyla yazılır,
+    // sonradan "o anda ekran ne gösteriyordu" tahmini yapılmaz.
+    measured_deg: Option<f64>,
+) -> Result<usize, String> {
+    crate::session_record::note_heading_reference(&state, heading_deg, note, measured_deg)
+}
+
+/// KAYIT SÜRERKEN yakalanan objeyi künyeye ekler (`cues.captures`).
+///
+/// Zaman + objenin ölçülmüş tarama konumu + o andaki ölçülmüş cihaz konumu
+/// panelden gelir (etiketin kendisi `live/detectionCapture`te kurulur); Rust
+/// yalnız doğrular ve yazar. Böylece obje listesi kayıtla birlikte taşınır ve
+/// kayıt sonradan incelendiğinde künyeden okunur.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn link_record_capture(
+    state: State<'_, AppState>,
+    at_ms: u64,
+    scan_x: Option<f64>,
+    scan_y: Option<f64>,
+    device_x: Option<f64>,
+    device_y: Option<f64>,
+    unit: Option<String>,
+    label: Option<String>,
+) -> Result<usize, String> {
+    crate::session_record::note_capture(&state, at_ms, scan_x, scan_y, device_x, device_y, unit, label)
 }
 
 /// Açık kaydın anlık durumu (kayıt yoksa `active: false`).
@@ -481,6 +539,16 @@ pub fn save_identity_windows(content: String) -> Result<String, String> {
 /// alanıyla söylenir — sessiz kırpma "kayıt bu kadarmış" yanılgısı üretirdi.
 pub const RECORDING_READ_MAX_BYTES: usize = 32 * 1024 * 1024;
 
+/// OTURUM ZİNCİRİNDEKİ tek bölüt dosyası (tek dosya okumasında BOŞ liste).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChainSegment {
+    pub path: String,
+    pub file_name: String,
+    pub bytes: u64,
+    pub segment_index: u32,
+}
+
 /// Okunan kaydın künyesi + ham baytları (base64).
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -520,24 +588,56 @@ pub struct RecordingBytes {
     pub anchors: Option<serde_json::Value>,
     /// Çıpa menzilleri (`distanceM` veya `rssiDbm`).
     pub measurements: Option<serde_json::Value>,
+    /// BİLİNEN YÖN İŞARETLERİ (`cues.headings`, 0.4.804+): oynatma açının
+    /// gerçek referansla karşılaştırmasını kayıttan okur. Eski kayıtta `None`.
+    pub headings: Option<serde_json::Value>,
+    /// YAKALANAN OBJELER (0.4.808+): `cues.captures` satırları oynatmaya
+    /// taşınır — panel "hangi obje, ne zaman, nerede, cihaz neredeydi"
+    /// listesini kayıttan okur. Eski kayıtta `None` (uydurulmaz).
+    pub captures: Option<serde_json::Value>,
+    /// BÜTÜNLÜK DOĞRULAMASI: dosyanın kendi SHA-256'sı künyedekiyle ve bayt/satır
+    /// sayıları künyedekiyle karşılaştırılır. Sessiz bozulma "eksik kayıt"
+    /// olarak görünsün diye okuma yolunda üretilir; eski künyede alan yoksa
+    /// `checked` yalnız baytı içerir ve hash/satır için hüküm verilmez.
+    pub integrity: serde_json::Value,
+    /// OTURUM ZİNCİRİ: okunan bölüt dosyaları sırayla. Zincir okumadıysa BOŞ
+    /// (tek dosya davranışı DEĞİŞMEZ) — arayüz "kaç bölüt" sorusunu buradan
+    /// yanıtlar, dosya adından sayı UYDURMAZ.
+    pub segments: Vec<ChainSegment>,
 }
 
-/// Yan künyedeki taşıma/port + çözüm izleri (okunamıyorsa `None`; uydurulmaz).
-fn meta_cues(
-    path: &std::path::Path,
-) -> (
-    Option<String>,
-    Option<String>,
-    crate::session_record::RecordCues,
-    Option<String>,
-    Option<String>,
-) {
-    let empty = crate::session_record::RecordCues::default();
+/// Yan künyenin okunmuş hâli (künye yok/bozuksa `None` alanlar; uydurulmaz).
+#[derive(Default)]
+struct MetaInfo {
+    transport: Option<String>,
+    port: Option<String>,
+    cues: crate::session_record::RecordCues,
+    started_at: Option<String>,
+    stopped_at: Option<String>,
+    /// Künyedeki içerik hash'i (yoksa `None` → eski kayıt, hüküm verilmez).
+    sha256: Option<String>,
+    /// Künyedeki yazılmış bayt sayısı (eski kayıtlarda da var).
+    bytes: Option<u64>,
+    /// Künyedeki veri satırı sayısı (yoksa `None`).
+    rows: Option<u64>,
+    /// Künye kaydı "tamamlandı" olarak mühürledi mi (`complete`).
+    complete: Option<bool>,
+}
+
+/// Yan künyedeki taşıma/port + çözüm izleri + bütünlük alanları.
+///
+/// EKLEMELİ OLay dosyası (`.cues.jsonl`) varsa künyeyle BİRLEŞTİRİLİR: künye
+/// debounce/çökme yüzünden geride kalmış olsa da damga ve yakalamalar okunur.
+fn meta_cues(path: &std::path::Path) -> MetaInfo {
+    let mut info = MetaInfo::default();
     let Ok(text) = std::fs::read_to_string(crate::session_record::meta_path_for(path)) else {
-        return (None, None, empty, None, None);
+        // Künye yoksa bile olay dosyası olabilir (çökme): yalnız onu okuruz.
+        crate::session_record::merge_cue_sidecar(path, &mut info.cues);
+        return info;
     };
     let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return (None, None, empty, None, None);
+        crate::session_record::merge_cue_sidecar(path, &mut info.cues);
+        return info;
     };
     let read = |key: &str| {
         value
@@ -547,18 +647,113 @@ fn meta_cues(
             .filter(|s| !s.is_empty())
     };
     // `cues` yoksa/bozuksa boş: eski künye "iz yok" demektir, uydurma yok.
-    let cues = value
+    info.cues = value
         .get("cues")
         .cloned()
         .and_then(|raw| serde_json::from_value::<crate::session_record::RecordCues>(raw).ok())
         .unwrap_or_default();
-    (
-        read("transport"),
-        read("port"),
-        cues,
-        read("startedAt"),
-        read("stoppedAt"),
-    )
+    crate::session_record::merge_cue_sidecar(path, &mut info.cues);
+    info.transport = read("transport");
+    info.port = read("port");
+    info.started_at = read("startedAt");
+    info.stopped_at = read("stoppedAt");
+    info.sha256 = read("sha256");
+    info.rows = value.get("rows").and_then(|v| v.as_u64());
+    info.bytes = value.get("bytes").and_then(|v| v.as_u64());
+    info.complete = value.get("complete").and_then(|v| v.as_bool());
+    info
+}
+
+/// Dosyanın TAMAMININ SHA-256'sı + veri satırı sayısı (tek akış geçişi).
+///
+/// Kayıt 32 MiB'e kadar okunabiliyor; hash için ikinci tam okuma yapmak
+/// yerine diskten akışla hesaplanır (bellek sabit).
+fn file_digest_and_rows(path: &std::path::Path) -> Result<(String, u64), String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+
+    let mut file = std::fs::File::open(path).map_err(|e| format!("Kayıt dosyası açılamadı: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    let mut rows = 0u64;
+    let mut line_has_data = false;
+    loop {
+        let read = file
+            .read(&mut buf)
+            .map_err(|e| format!("Kayıt okunamadı: {e}"))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+        for &byte in &buf[..read] {
+            if byte == b'\n' {
+                if line_has_data {
+                    rows += 1;
+                }
+                line_has_data = false;
+            } else if byte != b'\r' {
+                line_has_data = true;
+            }
+        }
+    }
+    // Son satır satır sonuyla bitmemişse de veridir.
+    if line_has_data {
+        rows += 1;
+    }
+    let digest: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok((digest, rows))
+}
+
+/// BÜTÜNLÜK HÜKMÜ: künye "tamamlandı" diyorsa dosya kendi hash'i, bayt ve
+/// satır sayısıyla karşılaştırılır. Eksik/bozuk alan hüküm VERMEZ (eski kayıt).
+fn integrity_report(info: &MetaInfo, path: &std::path::Path, total_bytes: u64) -> serde_json::Value {
+    if info.complete != Some(true) {
+        return serde_json::json!({
+            "ok": serde_json::Value::Null,
+            "reason": "kayıt tamamlanmadı — bütünlük hükmü verilmez",
+        });
+    }
+    let (digest, rows) = match file_digest_and_rows(path) {
+        Ok(value) => value,
+        Err(reason) => {
+            return serde_json::json!({ "ok": false, "problems": [reason] });
+        }
+    };
+    let mut problems: Vec<String> = Vec::new();
+    let mut checked: Vec<&str> = Vec::new();
+    if let Some(expected) = info.sha256.as_deref() {
+        checked.push("sha256");
+        if !expected.eq_ignore_ascii_case(&digest) {
+            problems.push("içerik hash'i künyeden farklı".to_string());
+        }
+    }
+    if let Some(expected) = info.bytes {
+        checked.push("bytes");
+        if expected != total_bytes {
+            problems.push(format!(
+                "boyut künyeden farklı: künye {expected} · dosya {total_bytes}"
+            ));
+        }
+    }
+    if let Some(expected) = info.rows {
+        checked.push("rows");
+        if expected != rows {
+            problems.push(format!(
+                "satır sayısı künyeden farklı: künye {expected} · dosya {rows}"
+            ));
+        }
+    }
+    serde_json::json!({
+        "ok": if checked.is_empty() { serde_json::Value::Null } else { serde_json::json!(problems.is_empty()) },
+        "problems": problems,
+        "checked": checked,
+        "sha256": digest,
+        "expectedSha256": info.sha256,
+        "rows": rows,
+        "expectedRows": info.rows,
+        "bytes": total_bytes,
+        "expectedBytes": info.bytes,
+    })
 }
 
 /// Kayıt dosyasının ilk `max_bytes` baytını okur (oynatma girdisi).
@@ -586,7 +781,16 @@ pub fn read_recording_capped(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let (transport, port, cues, started_at, stopped_at) = meta_cues(path);
+    let info = meta_cues(path);
+    let integrity = integrity_report(&info, path, meta.len());
+    let MetaInfo {
+        transport,
+        port,
+        cues,
+        started_at,
+        stopped_at,
+        ..
+    } = info;
     // BİTİŞ SIRASI ÖLÇÜMLE: son alım → künye → dosya mtime.
     //
     // Künye `stoppedAt` "durdur düğmesine basıldı" anıdır, verinin sonu değil:
@@ -624,6 +828,122 @@ pub fn read_recording_capped(
         mapping_key: cues.mapping_key,
         anchors: cues.anchors,
         measurements: cues.measurements,
+        headings: cues.headings,
+        captures: cues.captures,
+        integrity,
+        segments: Vec::new(),
+    })
+}
+
+/// OTURUMUN BÜTÜN BÖLÜTLERİNİ TEK AKIŞ olarak okur (1. bölütten başlayıp).
+///
+/// Bölüt dönüşü satır sonunda keser ve kalan baytı yeni dosyanın başına taşır
+/// (`carryBytes`), yani dosyalar sırayla eklenince OTURUMUN gerçek ham akışı
+/// geri gelir — oynatma tek akışla, tek seferde koşar. Sınır `load_session_recording`
+/// ile AYNI (`RECORDING_READ_MAX_BYTES`), kırpma `truncated` ile söylenir.
+///
+/// Başlangıç/taşıma/çözüm izleri 1. bölütün künyesinden, bitiş son bölütün
+/// künyesinden okunur (tek kaynak `meta_cues`). Bütünlük hükmü zincirde
+/// VERİLMEZ (dosya başına denetlenir; birleşik hash künyede yok).
+pub fn read_recording_chain(
+    path: &std::path::Path,
+    max_bytes: usize,
+) -> Result<RecordingBytes, String> {
+    use base64::{engine::general_purpose::STANDARD as B64, Engine};
+    use std::io::Read;
+
+    let chain = crate::session_record::segment_paths(path);
+    if chain.len() <= 1 {
+        return read_recording_capped(path, max_bytes);
+    }
+    let limit = max_bytes.clamp(1, RECORDING_READ_MAX_BYTES);
+    let mut data: Vec<u8> = Vec::new();
+    let mut segments: Vec<ChainSegment> = Vec::new();
+    let mut total_bytes = 0u64;
+    for segment in &chain {
+        let meta = std::fs::metadata(segment)
+            .map_err(|e| format!("Bölüt dosyası okunamadı: {e}"))?;
+        if !meta.is_file() {
+            return Err(format!("Bölüt yolu bir dosya değil: {}", segment.display()));
+        }
+        total_bytes += meta.len();
+        let (_, _, index) = crate::session_record::meta_summary(segment);
+        let file_name = segment
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        segments.push(ChainSegment {
+            path: segment.display().to_string(),
+            file_name,
+            bytes: meta.len(),
+            segment_index: index,
+        });
+        let remain = limit.saturating_sub(data.len());
+        if remain == 0 {
+            continue;
+        }
+        let file = std::fs::File::open(segment)
+            .map_err(|e| format!("Bölüt dosyası açılamadı: {e}"))?;
+        file.take(remain as u64)
+            .read_to_end(&mut data)
+            .map_err(|e| format!("Bölüt okunamadı: {e}"))?;
+    }
+    let first = &chain[0];
+    let last = chain.last().unwrap_or(first);
+    let info = meta_cues(first);
+    let last_info = meta_cues(last);
+    let stop_meta = last_info.stopped_at;
+    let (stopped_at, stop_source) = if let Some(ms) = crate::session_record::last_arrival_ms(last) {
+        (
+            Some(crate::session_record::iso_from_secs(ms / 1000)),
+            Some("arrivals".to_string()),
+        )
+    } else if stop_meta.is_some() {
+        (stop_meta, Some("meta".to_string()))
+    } else if let Some(ms) = crate::session_record::file_modified_ms(last) {
+        (
+            Some(crate::session_record::iso_from_secs(ms / 1000)),
+            Some("mtime".to_string()),
+        )
+    } else {
+        (None, None)
+    };
+    let MetaInfo {
+        transport,
+        port,
+        cues,
+        started_at,
+        ..
+    } = info;
+    let file_name = first
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(RecordingBytes {
+        path: first.display().to_string(),
+        file_name,
+        bytes: data.len() as u64,
+        total_bytes,
+        base64: B64.encode(&data),
+        truncated: (data.len() as u64) < total_bytes,
+        transport,
+        port,
+        started_at,
+        stopped_at,
+        stop_source,
+        field_roles: cues.field_roles,
+        unit: cues.unit,
+        frame: cues.frame,
+        mapping_key: cues.mapping_key,
+        anchors: cues.anchors,
+        measurements: cues.measurements,
+        headings: cues.headings,
+        captures: cues.captures,
+        integrity: serde_json::json!({
+            "ok": serde_json::Value::Null,
+            "reason": format!("oturum zinciri — bütünlük dosya başına denetlenir ({} bölüt)", segments.len()),
+        }),
+        segments,
     })
 }
 
@@ -654,6 +974,22 @@ pub fn load_session_recording(
         return Err("Kayıt yolu boş".to_string());
     }
     read_recording_capped(
+        std::path::Path::new(text),
+        max_bytes.unwrap_or(RECORDING_READ_MAX_BYTES),
+    )
+}
+
+/// OTURUMUN TÜM BÖLÜTLERİNİ tek akış olarak okur (1. bölütten başlayıp).
+#[tauri::command]
+pub fn load_session_recording_chain(
+    path: String,
+    max_bytes: Option<usize>,
+) -> Result<RecordingBytes, String> {
+    let text = path.trim();
+    if text.is_empty() {
+        return Err("Kayıt yolu boş".to_string());
+    }
+    read_recording_chain(
         std::path::Path::new(text),
         max_bytes.unwrap_or(RECORDING_READ_MAX_BYTES),
     )
@@ -890,6 +1226,94 @@ mod tests {
         assert!(!device_profile_is_empty(&profile(&[("bx", "#4")], "", None, None)));
     }
 
+    /// YAKALAMA LİSTESİ DİSKTE KALICI: gerçek yazma yolu (SessionRecorder →
+    /// `.meta.json`) → gerçek okuma yolu (`read_recording_capped` → `meta_cues`).
+    ///
+    /// Cihaz/BLE ve masaüstü diyalogu GEREKMEZ: geçici klasöre yazılır, kayıt
+    /// bitirilir, dosya diskten okunur ve `cues.captures` satırları eklenen
+    /// zaman/obje/cihaz/birim/etiketle BİREBİR geri gelir.
+    #[test]
+    fn yakalama_listesi_diskten_birebir_geri_okunur() {
+        let stamp = format!(
+            "{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
+        let dir = std::env::temp_dir().join(format!("votex-yakalama-disk-{stamp}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        // (1) ÜRETİM YAZMA YOLU: kaydı başlat, iki objeyi yakala, kaydı bitir.
+        let mut rec = crate::session_record::SessionRecorder::start_in(&dir, "ble", "", None)
+            .expect("kayıt başlamalı");
+        let status = rec.snapshot();
+        let data_path = std::path::PathBuf::from(status.path.clone().unwrap());
+        let meta_path = std::path::PathBuf::from(status.meta_path.clone().unwrap());
+        rec.note_capture(
+            1_700_000_000_000,
+            Some(12.444),
+            Some(3.11),
+            Some(11.0),
+            Some(2.8),
+            Some("m".into()),
+            Some("1 · DEMİR".into()),
+        )
+        .expect("ilk yakalama künyeye yazılmalı");
+        rec.note_capture(1_700_000_004_000, Some(-2.0), Some(1.5), None, None, None, None)
+            .expect("ikinci yakalama künyeye yazılmalı");
+        rec.stop();
+        // Künye GERÇEKTEN diskte: alan + bitiş damgası dosyada.
+        let meta_text = std::fs::read_to_string(&meta_path).expect("künye diskte olmalı");
+        assert!(meta_text.contains("\"captures\""), "captures alanı: {meta_text}");
+        assert!(meta_text.contains("\"complete\": true"), "bitiş: {meta_text}");
+        // (2) ÜRETİM OKUMA YOLU: dosya diskten okunur (oynatma da buradan geçer).
+        let read = read_recording_capped(&data_path, 4096).expect("kayıt okunmalı");
+        let captures = read.captures.expect("yakalama listesi okumaya taşınmalı");
+        let list = captures.as_array().expect("liste dizi olmalı");
+        assert_eq!(list.len(), 2, "iki yakalama geri gelmeli: {captures}");
+        assert_eq!(list[0]["atMs"], 1_700_000_000_000u64);
+        assert_eq!(list[0]["scanX"], 12.44);
+        assert_eq!(list[0]["scanY"], 3.11);
+        assert_eq!(list[0]["deviceX"], 11.0);
+        assert_eq!(list[0]["deviceY"], 2.8);
+        assert_eq!(list[0]["unit"], "m");
+        assert_eq!(list[0]["label"], "1 · DEMİR");
+        assert_eq!(list[1]["atMs"], 1_700_000_004_000u64);
+        assert_eq!(list[1]["scanX"], -2.0);
+        assert!(list[1]["deviceX"].is_null(), "olmayan cihaz konumu 0 yazılmaz");
+        assert_eq!(list[1]["unit"], "birim", "birim kanıtı yoksa 'birim'");
+        // (3) ESKİ KAYIT (0.4.808 ÖNCESİ): künyede `captures` YOK ama çıpa ve
+        // yön VAR. `serde(default)` olmadan okuma "missing field" verip TÜM
+        // künyeyi sessizce düşürüyordu (0.4.809'da düzeltildi).
+        let legacy_dir = std::env::temp_dir().join(format!("votex-yakalama-eski-{stamp}"));
+        std::fs::create_dir_all(&legacy_dir).unwrap();
+        let legacy_data = legacy_dir.join("cihaz-ble-eski.bin");
+        std::fs::write(&legacy_data, b"\x00\x01").unwrap();
+        let legacy_meta = crate::session_record::meta_path_for(&legacy_data);
+        std::fs::write(
+            &legacy_meta,
+            serde_json::json!({
+                "version": 1,
+                "complete": true,
+                "cues": {
+                    "anchors": [{"id": "A", "x": -2.0, "y": 0.0}],
+                    "measurements": [{"anchorId": "A", "distanceM": 3.5}],
+                    "headings": [{"atMs": 1_700_000_000_000u64, "headingDeg": 90.0, "note": "doğu"}]
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let legacy = read_recording_capped(&legacy_data, 64).expect("eski kayıt okunmalı");
+        let headings = legacy.headings.expect("eski yön satırı korunmalı");
+        assert_eq!(headings[0]["headingDeg"], 90.0, "{headings}");
+        assert!(legacy.anchors.is_some(), "eski çıpa satırı korunmalı");
+        assert!(legacy.captures.is_none(), "eski kayıtta yakalama yok — uydurulmaz");
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&legacy_dir).ok();
+    }
+
     #[test]
     fn kayit_kirpilmadan_okunur() {
         use base64::{engine::general_purpose::STANDARD as B64, Engine};
@@ -982,9 +1406,160 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// OTURUM ZİNCİRİ: bölütler 1→N sırayla eklenir; `carryBytes` taşıması
+    /// dosya başında durduğu için birleşik akış OTURUMUN gerçek ham akışıdır.
+    #[test]
+    fn oturum_zinciri_bolutleri_sirayla_birlesir() {
+        let stamp = std::process::id();
+        let dir = std::env::temp_dir().join(format!("votex-chain-{stamp}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let write_segment = |name: &str, id: &str, index: u32, body: &[u8], carry: u64| {
+            let path = dir.join(name);
+            std::fs::write(&path, body).unwrap();
+            let meta = serde_json::json!({
+                "sessionId": id,
+                "segmentIndex": index,
+                "carryBytes": carry,
+                "bytes": body.len(),
+                "complete": true,
+                "transport": "ble",
+            });
+            std::fs::write(
+                crate::session_record::meta_path_for(&path),
+                serde_json::to_string(&meta).unwrap(),
+            )
+            .unwrap();
+            path
+        };
+        // Bölüt 2 listede ÖNCE yazılır: sıra dosya adından DEĞİL künyeden.
+        write_segment("oturum-2.bin", "S1", 2, b"3,4\r\n", 4);
+        let first = write_segment("oturum-1.bin", "S1", 1, b"1,2\r\n", 0);
+        write_segment("oturum-3.bin", "S1", 3, b"5,6\r\n", 0);
+        // Başka oturum ve künyesiz dosya zincire GİRMEZ.
+        write_segment("baska.bin", "S2", 1, b"9,9\r\n", 0);
+        let legacy = dir.join("eski.bin");
+        std::fs::write(&legacy, b"7,7\r\n").unwrap();
+
+        let read = read_recording_chain(&dir.join("oturum-2.bin"), 4096).expect("zincir okunmalı");
+        use base64::{engine::general_purpose::STANDARD as B64, Engine};
+        let merged = B64.decode(&read.base64).unwrap();
+        assert_eq!(merged, b"1,2\r\n3,4\r\n5,6\r\n", "1→N sıra ve taşınan bayt");
+        assert_eq!(read.segments.len(), 3);
+        assert_eq!(
+            read.segments
+                .iter()
+                .map(|s| s.segment_index)
+                .collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
+        assert_eq!(read.path, first.display().to_string());
+        assert_eq!(read.file_name, "oturum-1.bin");
+        assert_eq!(read.total_bytes, 15);
+        assert!(!read.truncated);
+        assert!(read.integrity["ok"].is_null(), "zincirde birleşik hash yok");
+
+        // Zincir sınırı toplam bayta uygulanır (kırpma söylenir).
+        let capped = read_recording_chain(&dir.join("oturum-1.bin"), 7).expect("kırpık okunur");
+        assert_eq!(capped.bytes, 7);
+        assert_eq!(capped.total_bytes, 15);
+        assert!(capped.truncated);
+        assert_eq!(capped.segments.len(), 3, "okunmayan bölüt de künyede kalır");
+
+        // Künyesiz dosya zincir AÇMAZ: tek dosya davranışı değişmez.
+        let single = read_recording_chain(&legacy, 4096).expect("tek dosya okunur");
+        assert!(single.segments.is_empty());
+        assert_eq!(single.bytes, 5);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn olmayan_kayit_dosyasi_hata_doner() {
         let missing = std::env::temp_dir().join("votex-yok-bu-dosya.bin");
         assert!(read_recording_capped(&missing, 4096).is_err());
+    }
+
+    /// BÜTÜNLÜK: tamamlanmış kayıt doğrulanır, bozulmuş kopya "bozuk" der.
+    #[test]
+    fn butunluk_raporu_hash_ve_satiri_dogrular() {
+        let stamp = std::process::id();
+        let dir = std::env::temp_dir().join(format!("votex-integrity-{stamp}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut rec = crate::session_record::SessionRecorder::start_in(&dir, "ble", "", None)
+            .expect("kayıt başlamalı");
+        let data = std::path::PathBuf::from(rec.snapshot().path.clone().unwrap());
+        rec.append(b"1,2\r\n3,4\r\n").unwrap();
+        rec.stop();
+        let read = read_recording_capped(&data, 4096).expect("kayıt okunmalı");
+        assert_eq!(read.integrity["ok"], true, "tam kayıt doğrulanır: {}", read.integrity);
+        assert_eq!(read.integrity["rows"], 2);
+        assert_eq!(read.integrity["expectedRows"], 2);
+
+        // Sessiz bozulma: dosyaya sonradan satır eklenir (künye aynı kalır).
+        let mut bytes = std::fs::read(&data).unwrap();
+        bytes.extend_from_slice(b"9,9\r\n");
+        std::fs::write(&data, &bytes).unwrap();
+        let broken = read_recording_capped(&data, 4096).expect("kayıt okunmalı");
+        assert_eq!(broken.integrity["ok"], false);
+        let problems = broken.integrity["problems"].as_array().unwrap();
+        assert!(
+            problems.iter().any(|p| p.as_str().unwrap_or("").contains("hash")),
+            "hash uyuşmazlığı raporlanmalı: {}",
+            broken.integrity
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ESKİ KÜNYE: hash/satır alanı yoksa yalnız bayt doğrulanır, hüküm uydurulmaz.
+    #[test]
+    fn eski_kunye_hashsiz_de_okunur() {
+        let stamp = std::process::id();
+        let dir = std::env::temp_dir().join(format!("votex-legacy-meta-{stamp}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut rec = crate::session_record::SessionRecorder::start_in(&dir, "ble", "", None)
+            .expect("kayıt başlamalı");
+        let data = std::path::PathBuf::from(rec.snapshot().path.clone().unwrap());
+        rec.append(b"1,2\r\n").unwrap();
+        rec.stop();
+        let meta_path = crate::session_record::meta_path_for(&data);
+        let mut value: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&meta_path).unwrap()).unwrap();
+        value.as_object_mut().unwrap().remove("sha256");
+        value.as_object_mut().unwrap().remove("rows");
+        value.as_object_mut().unwrap().remove("continuity");
+        std::fs::write(&meta_path, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+        let read = read_recording_capped(&data, 4096).expect("eski künye okunmalı");
+        assert_eq!(read.integrity["ok"], true, "bayt sayısı tutuyor: {}", read.integrity);
+        assert_eq!(read.integrity["checked"], serde_json::json!(["bytes"]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// OKUMA YOLU OLAY DOSYASINI BİRLEŞTİRİR: künye geride kalsa da damga gelir.
+    #[test]
+    fn okuma_yolu_olay_dosyasindaki_damgayi_birlestirir() {
+        let stamp = std::process::id();
+        let dir = std::env::temp_dir().join(format!("votex-cues-merge-{stamp}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let rec = crate::session_record::SessionRecorder::start_in(&dir, "ble", "", None)
+            .expect("kayıt başlamalı");
+        let data = std::path::PathBuf::from(rec.snapshot().path.clone().unwrap());
+        rec.stop();
+        // Künye boş: olayı yalnız yan dosyaya yaz (debounce/çökme benzetimi).
+        let event = serde_json::json!({
+            "kind": "heading",
+            "item": {"atMs": 1_700_000_000_000u64, "headingDeg": 270.0, "note": "Batı",
+                     "byteOffset": 0, "rowIndex": 0, "dataAgeMs": 12, "stale": false,
+                     "measuredDeg": 263.5},
+        });
+        std::fs::write(
+            crate::session_record::cues_path_for(&data),
+            format!("{event}\n"),
+        )
+        .unwrap();
+        let read = read_recording_capped(&data, 4096).expect("kayıt okunmalı");
+        let list = read.headings.expect("damga okumaya taşınmalı").as_array().cloned().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0]["measuredDeg"], 263.5);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

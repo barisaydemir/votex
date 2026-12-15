@@ -36,7 +36,7 @@
  * Çıkış: 0 = rapor yazıldı · 2 = arşiv/vaka yok (rapor yazılmadı).
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -241,6 +241,8 @@ export function auditArchive({ roots = [], deps = {} } = {}) {
   const exists = deps.exists || existsSync;
   const read = deps.read || readFileSync;
   const list = deps.list || readdirSync;
+  const stat = deps.stat || statSync;
+  let newestCaseAt = null;
   const perRoot = [];
   const rows = [];
   const separation = [];
@@ -254,6 +256,8 @@ export function auditArchive({ roots = [], deps = {} } = {}) {
         if (!exists(path)) continue;
         rootCases += 1;
         try {
+          const mtime = stat(path)?.mtimeMs;
+          if (Number.isFinite(mtime) && (newestCaseAt === null || mtime > newestCaseAt)) newestCaseAt = mtime;
           const surface = JSON.parse(read(path, "utf-8"));
           const result = auditCase(surface, id);
           cases += 1;
@@ -266,7 +270,24 @@ export function auditArchive({ roots = [], deps = {} } = {}) {
     }
     perRoot.push({ root, cases: rootCases, broken: brokenCases });
   }
-  return { cases, perRoot, rows, separation };
+  return { cases, perRoot, rows, separation, newestCaseAt };
+}
+
+/**
+ * Raporun zaman damgası VERİDEN gelir (yeniden koşum aynı baytları yazsın):
+ * en yeni etiket anı, yoksa en yeni `surface.json` yazma anı. Duvar saati
+ * kullanılmaz — ikinci koşum metni değiştirmez.
+ *
+ * @param {{rows?:Array, newestCaseAt?:number|null}} input
+ * @returns {string|null} ISO damga ya da veri yoksa null
+ */
+export function reportStamp({ rows = [], newestCaseAt = null } = {}) {
+  let newest = Number.isFinite(newestCaseAt) ? newestCaseAt : null;
+  for (const row of rows) {
+    const at = Date.parse(String(row?.at ?? ""));
+    if (Number.isFinite(at) && (newest === null || at > newest)) newest = at;
+  }
+  return newest === null ? null : new Date(newest).toISOString();
 }
 
 /** Ölçümlerden hüküm — hiçbir sayı burada uydurulmaz. */
@@ -331,7 +352,7 @@ export function reportMarkdown({ verdict, perRoot = [], rows = [], roots = [], g
   const lines = [
     "# Etiket → tespit dönüşü denetimi",
     "",
-    generatedAt ? `Üretim: ${generatedAt}` : "",
+    generatedAt ? `Ölçüm: ${generatedAt}` : "",
     `Veri: ${(roots || []).join(" · ") || "(kök verilmedi)"}`,
     "",
     "## Hüküm",
@@ -415,7 +436,7 @@ function main() {
     }
   }
   const scanRoots = roots.filter(Boolean).length ? roots.filter(Boolean) : defaultRoots();
-  const { cases, perRoot, rows, separation } = auditArchive({ roots: scanRoots });
+  const { cases, perRoot, rows, separation, newestCaseAt } = auditArchive({ roots: scanRoots });
 
   if (!cases) {
     console.error("❌ Arşivde vaka bulunamadı — denetim yapılmadı.");
@@ -424,15 +445,19 @@ function main() {
   }
 
   const verdict = auditVerdict({ rows, separation, cases });
-  const generatedAt = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long", timeStyle: "short" }).format(new Date());
+  const at = reportStamp({ rows, newestCaseAt });
+  const generatedAt = at
+    ? new Intl.DateTimeFormat("tr-TR", { dateStyle: "long", timeStyle: "short" }).format(new Date(at))
+    : "";
   const dir = join(ROOT, REPORT_DIR);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "latest.md"), reportMarkdown({ verdict, perRoot, rows, roots: scanRoots, generatedAt }), "utf-8");
-  writeFileSync(
-    join(dir, "latest.json"),
-    `${JSON.stringify({ generatedAt, roots: scanRoots, perRoot, verdict, rows }, null, 2)}\n`,
-    "utf-8",
-  );
+  const measurement = { at: at ?? undefined, generatedAt, roots: scanRoots, perRoot, verdict, rows };
+  writeSectionsReport({
+    reportPath: join(dir, "latest.md"),
+    jsonPath: join(dir, "latest.json"),
+    measurement,
+    lines: reportMarkdown({ verdict, perRoot, rows, roots: scanRoots, generatedAt }).split("\n"),
+  });
 
   console.log("🏷️  Etiket → tespit dönüşü denetimi");
   console.log(`   vaka: ${cases} · etiket: ${verdict.labels}`);
@@ -446,3 +471,13 @@ function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main();
 }
+import { writeSectionsReport } from "./reportBlocks.mjs";
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/label-identity/latest.md",
+];

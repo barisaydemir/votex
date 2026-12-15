@@ -25,7 +25,9 @@
  * çıkarılır (`measuredTier`: sinyal gücü + güven ortalaması, ya da kendi
  * z-benzeri ölçümü) — ikinci bir eşik listesi yok.
  */
-import spec from "../../shared/sensitivity.json";
+// Import attribute ZORUNLU: Node 25 bu olmadan JSON modülünü reddeder
+// (`ERR_IMPORT_ATTRIBUTE_MISSING`) ve sonda başsız koşamaz (ölçüldü 2026-12-13).
+import spec from "../../shared/sensitivity.json" with { type: "json" };
 
 const MATCH_MIN = spec.match_threshold.min;
 const MATCH_RANGE = spec.match_threshold.range;

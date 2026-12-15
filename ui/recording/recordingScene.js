@@ -25,7 +25,7 @@ import {
   clampTransportM,
   normaliseTransportSpeed,
   transportDurationS,
-} from "./recordingTransport.js";
+} from "./sessionPlayback.js";
 
 /** Kayıt analizinin TEK sahne kökü (yüzey + gövdeler + cihaz izi). */
 export const RECORDING_ROOT_NAME = "recordingAnalysis";
@@ -838,6 +838,21 @@ function rowFractionsOf(points, count) {
  * ızgara yuvarlamasına bağlı kalıyordu; satır sırası zaman kadansına yakındır
  * (sondayla ölçüldü: `scripts/clockArrivalProbe.mjs`).
  */
+/**
+ * Kare indeksi — ÇİZİLEN iz noktası (0..n−1): geçilmiş son nokta.
+ *
+ * Kare adımı bu indeksten yürür: düzensiz aralıklı izde "eşit mesafe"
+ * varsayımı yok; her adım bir ÖLÇÜLEN konuma oturur.
+ */
+function frameIndexOf(stateOf, travelled = stateOf?.travelled) {
+  const distances = stateOf?.distances;
+  if (!Array.isArray(distances) || distances.length === 0) return 0;
+  const reached = Math.max(0, Number(travelled) || 0);
+  let index = 0;
+  while (index + 1 < distances.length && reached + 1e-9 >= distances[index + 1]) index += 1;
+  return index;
+}
+
 function progressAt(stateOf, travelled) {
   if (stateOf.progressMode !== "index") {
     return stateOf.total > 0 ? Math.max(0, Math.min(1, travelled / stateOf.total)) : 0;
@@ -1030,6 +1045,10 @@ export function recordingDeviceState() {
     playing: !!stateOf.playing,
     travelledM: stateOf.travelled,
     totalM: stateOf.total,
+    // KARE = çizilen iz noktası (kayıt satırı değil): adım görünür konumlar
+    // arasında atar, düzgün-aralık varsayımı yok.
+    frameIndex: frameIndexOf(stateOf, stateOf.travelled),
+    frameCount: stateOf.positions.length,
     durationS: stateOf.durationS,
     // Efektif hız = taban hız × çarpan (saat bu hızdan türetilir).
     speedMps: stateOf.speed * stateOf.speedScale,
@@ -1131,6 +1150,27 @@ export function seekRecordingDevice(distanceM) {
   invalidate();
   emitTransport(stateOf);
   return true;
+}
+
+/**
+ * Kare adımı: çizilen izde bir ÖNCEKİ/SONRAKİ noktaya otur.
+ *
+ * Kare = ölçülen konum; adım mesafesi noktalar arasındaki GERÇEK uzunluktur
+ * (düzensiz aralıkta düzgün varsayım yok). Oynatma sürüyorsa durdurulmaz —
+ * panel kare adımında duraklatır.
+ *
+ * @param {number} direction -1 geri · +1 ileri
+ * @returns {boolean} taşıma hazır değilse `false`
+ */
+export function stepRecordingDeviceFrame(direction) {
+  const stateOf = _devicePlay;
+  if (!stateOf) return false;
+  const step = Number(direction) < 0 ? -1 : 1;
+  const target = Math.max(
+    0,
+    Math.min(stateOf.positions.length - 1, frameIndexOf(stateOf, stateOf.travelled) + step),
+  );
+  return seekRecordingDevice(stateOf.distances[target]);
 }
 
 /** Geri/ileri sar: `seconds` GÖSTERİM saniyesi (iz hızıyla metreye çevrilir). */

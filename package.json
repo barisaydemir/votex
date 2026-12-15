@@ -1,7 +1,7 @@
 {
   "name": "votex",
   "private": true,
-  "version": "0.4.865",
+  "version": "0.4.895",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -23,6 +23,7 @@
     "release": "node scripts/release.mjs",
     "ship": "node scripts/release.mjs --no-setup",
     "test:js": "vitest run",
+    "reports:check": "node scripts/reportCheck.mjs",
     "test:js:shuffle": "node scripts/testJsShuffle.mjs",
     "test:js:shuffle:files": "node scripts/testJsShuffle.mjs --files",
     "test:hooks:strict": "node scripts/hookStrictGate.mjs",
@@ -43,6 +44,7 @@
     "test:e2e:live-merge-buttons": "node scripts/mergeButtonsPanelProbe.mjs",
     "test:installer-proof": "node scripts/installerDeliveryProof.mjs",
     "test:update-postflight": "node scripts/updatePostflight.mjs",
+    "test:update-baseline": "node scripts/updatePostflight.mjs --from-baseline auto",
     "test:e2e:live-grid-resets-shell": "node scripts/liveGridResetShellProbe.mjs",
     "test:e2e:record-name": "node scripts/recordNameSegmentShellProbe.mjs",
     "test:e2e:record-name-installed": "node scripts/isimHizliSecimKuruluProbe.mjs",

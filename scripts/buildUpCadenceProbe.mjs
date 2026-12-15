@@ -54,6 +54,7 @@ import { STEP_GRID_FREEZE, findStepColumn, stepGridPoints } from "../ui/live/ste
 import { cadenceTicks, DEVICE_TICK_MS } from "./liveAutoAnalyzeCadenceProbe.mjs";
 import { recordingFiles } from "./buildUpProbe.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -353,7 +354,7 @@ export function runBuildUpCadenceProbe({
   if (!files.length || !roles) {
     lines.push(`**Ölçülemedi:** ${files.length ? "kayıtlı alan eşlemesi yok" : "kayıt dosyası yok"}.`);
     fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
-    fs.writeFileSync(REPORT_PATH, `${lines.join("\n")}\n`);
+    writeSectionsReport({ reportPath: REPORT_PATH, jsonPath: String(REPORT_PATH).replace(/\.md$/, ".json"), lines: lines });;
     for (const line of lines) console.log(line);
     return { reportPath: REPORT_PATH, files: files.length, measured: 0, records: [], summary: [] };
   }
@@ -426,7 +427,7 @@ export function runBuildUpCadenceProbe({
   lines.push("");
 
   fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
-  fs.writeFileSync(REPORT_PATH, `${lines.join("\n")}\n`);
+  writeSectionsReport({ reportPath: REPORT_PATH, jsonPath: String(REPORT_PATH).replace(/\.md$/, ".json"), lines: lines });;
   for (const line of lines) console.log(line);
   console.log(`\nrapor: ${REPORT_PATH}`);
   return {
@@ -437,3 +438,12 @@ export function runBuildUpCadenceProbe({
     summary,
   };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-insa/kadans-replay.md",
+];

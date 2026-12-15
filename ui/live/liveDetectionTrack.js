@@ -11,6 +11,10 @@
  *     `confirmed`; güven 0,5 → 1,0 (kısa onay/olgunlaşma),
  *   - eşleştirme KONUM + KUTUP + KANIT yakınlığıdır (kutu örtüşmesi ya da
  *     hücre cinsinden yakınlık; genlik/derinlik farkı skoru cezalandırır),
+ *   - `matchAnchor` AÇIKKEN eşleştirme izin İLK ölçü kutusuna göre yapılır
+ *     (gösterilen ölçü yine tazelenir): satır her turda son ölçüye taşınınca
+ *     komşu tespitleri yutuyordu — defterde ölçülen aynı hata (0.4.675)
+ *     canlı listede iz katmanında açık kalmıştı.
  *   - kaybolan iz en az `TRACK_MIN_VISIBLE_PASSES` tur görünür kalır ve
  *     `TRACK_RETRACT_PASSES` tura kadar kademeli söner; tek karede silinmez,
  *   - çıktı `tracking {id, age, hits, misses, confidence, state, confirmed}`
@@ -29,14 +33,23 @@ import {
   overlapArea,
 } from "./liveDetectionLedger.js";
 
+import { captureTag } from "./detectionCapture.js";
+
 /** İz "onaylandı" sayılmak için gereken ardışık tur sayısı. */
 export const TRACK_CONFIRM_HITS = 2;
 
 /** Kaybolan izin görünür kaldığı en az tur (tek karelik düşüşü yutar). */
 export const TRACK_MIN_VISIBLE_PASSES = 3;
 
-/** Kaybolan izin söndürülerek tutulduğu tur sayısı (canlı varsayılanı). */
-export const TRACK_RETRACT_PASSES = 6;
+/**
+ * Kaybolan izin söndürülerek tutulduğu tur sayısı (canlı varsayılanı).
+ *
+ * 6 → 10 (0.4.790): operatör "çizilen yapı çok hızlı kayboluyor, kilitleme zor
+ * oluyor" dedi. Canlı analiz ritmi 2,5 s olduğu için 6 tur ≈ 15 s idi; 10 tur
+ * ≈ 25 s. ALAN eşiği DEĞİL, gösterim histerezisidir — eşleştirme kuralı (kutu
+ * örtüşmesi / hücre yakınlığı) DEĞİŞMEDİ.
+ */
+export const TRACK_RETRACT_PASSES = 10;
 
 /** Oynatma: 120 ms karede 12 tur ≈ 1,4 s (defterin oynatma penceresiyle aynı). */
 export const REPLAY_TRACK_RETRACT_PASSES = 12;
@@ -109,7 +122,7 @@ function evidenceDistance(track, detection) {
  *
  * @returns {{track:object, score:number}|null}
  */
-function matchTrack(tracks, detection, { stepM = null, used = null } = {}) {
+function matchTrack(tracks, detection, { stepM = null, used = null, matchAnchor = false } = {}) {
   const polarity = detectionPolarity(detection);
   const box = detectionBox(detection);
   if (!box) return null;
@@ -119,8 +132,11 @@ function matchTrack(tracks, detection, { stepM = null, used = null } = {}) {
   let best = null;
   for (const track of tracks) {
     if (used?.has(track)) continue;
-    if (detectionPolarity(track.detection) !== polarity) continue;
-    const previous = detectionBox(track.detection);
+    // Çapa açıksa eşleştirme referansı izin İLK ölçüsüdür; son ölçü (yumuşatılmış
+    // `detection`) yalnız gösterimi tazeler. Çapa kapalıyken davranış eskisidir.
+    const reference = matchAnchor === true && track.anchor ? track.anchor : track.detection;
+    if (detectionPolarity(reference) !== polarity) continue;
+    const previous = detectionBox(reference);
     if (!previous) continue;
     const overlap = overlapArea(previous, box);
     const distance = Math.hypot(box.cx - previous.cx, box.cz - previous.cz);
@@ -182,8 +198,23 @@ export function updateDetectionTracker(tracker, detections = [], {
   confirmHits = TRACK_CONFIRM_HITS,
   minVisiblePasses = TRACK_MIN_VISIBLE_PASSES,
   retractPasses = TRACK_RETRACT_PASSES,
+  // KİMLİK ÇAPASI (varsayılan KAPALI): eşleştirme izin İLK ölçü kutusuna göre;
+  // ölçü yine tazelenir. Defterde ölçüldü (0.4.675): satır her turda son ölçüye
+  // taşınınca komşu tespitleri yutuyor ve tur sayısı arttıkça görünür yapı
+  // düşüyordu (48 turda 76 → 42; çapayla düşüş yok). Canlı liste iz katmanını
+  // okuduğu için aynı hata burada açık kalmıştı.
+  matchAnchor = false,
+  // YAKALAMA ETİKETİ (0.4.805): iz İLK kurulduğunda yazılır, sonra korunur.
+  capture = null,
 } = {}) {
   const book = tracker && typeof tracker === "object" ? tracker : createDetectionTracker();
+  const captureOf = (detection) => captureTag({
+    atMs: capture?.atMs,
+    scanX: detection?.scanX,
+    scanY: detection?.scanY,
+    devicePoint: capture?.devicePoint ?? null,
+    unit: capture?.unit ?? null,
+  });
   if (!Array.isArray(book.tracks)) book.tracks = [];
   book.pass = Math.max(0, Math.floor(Number(book.pass) || 0)) + 1;
   const pass = book.pass;
@@ -199,7 +230,7 @@ export function updateDetectionTracker(tracker, detections = [], {
   let confirmed = 0;
 
   for (const detection of list) {
-    const hit = matchTrack(book.tracks, detection, { stepM, used });
+    const hit = matchTrack(book.tracks, detection, { stepM, used, matchAnchor });
     if (hit) {
       const track = hit.track;
       track.detection = smoothedDetection(track.detection, detection);
@@ -218,7 +249,10 @@ export function updateDetectionTracker(tracker, detections = [], {
     const created = {
       id: `t${book.nextId}`,
       detection,
+      capture: captureOf(detection),
       raw: detection,
+      // Çapa yalnız açıkken saklanır (kapalı yolda iz kaydı değişmez).
+      ...(matchAnchor === true ? { anchor: detection } : {}),
       firstPass: pass,
       lastPass: pass,
       hits: 1,
@@ -267,6 +301,7 @@ export function updateDetectionTracker(tracker, detections = [], {
     const det = track.detection;
     return {
       ...det,
+      capture: track.capture || null,
       tracking: {
         id: track.id,
         age,

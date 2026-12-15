@@ -42,5 +42,8 @@ describe.skipIf(!browser)("alt künye taşma ölçümü (gerçek yerleşim)", ()
       expect(r.spillsViewer, `${at} · hücre tuval dışında`).toBe(false);
       expect(r.footOverflow, `${at} · şerit taştı`).toBe(false);
     }
-  }, 120_000);
+    // Pay ÖLÇÜLDÜ (iddia değişmedi): gerçek Chromium yerleşimi yüksüz 2,6 s;
+    // 20 yakıcılı yapay yükte 122–135 s (120 s pay tam sınırdaydı, iki koşuda
+    // aştı). 300 s = ölçülen en kötünün ~2,2 katı.
+  }, 300_000);
 });

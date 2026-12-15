@@ -1,0 +1,268 @@
+{
+  "at": "2026-12-13T11:49:39.468Z",
+  "version": "0.4.885",
+  "recordDir": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "roles": "ble:PROTON",
+  "tickMs": 250,
+  "seconds": 30,
+  "candidates": [
+    700,
+    1000,
+    2500,
+    5000
+  ],
+  "rows": [
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "intervalMs": 700,
+      "ticks": 118,
+      "measuredSeconds": 29.5,
+      "runs": 40,
+      "runsPerMinute": 81.4,
+      "listChanges": 34,
+      "listChangesPerMinute": 69.2,
+      "reasons": {
+        "run": 40,
+        "throttled": 78,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        29
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "intervalMs": 1000,
+      "ticks": 118,
+      "measuredSeconds": 29.5,
+      "runs": 30,
+      "runsPerMinute": 61,
+      "listChanges": 27,
+      "listChangesPerMinute": 54.9,
+      "reasons": {
+        "run": 30,
+        "throttled": 88,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        27
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "intervalMs": 2500,
+      "ticks": 118,
+      "measuredSeconds": 29.5,
+      "runs": 12,
+      "runsPerMinute": 24.4,
+      "listChanges": 11,
+      "listChangesPerMinute": 22.4,
+      "reasons": {
+        "run": 12,
+        "throttled": 106,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        19
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "intervalMs": 5000,
+      "ticks": 118,
+      "measuredSeconds": 29.5,
+      "runs": 6,
+      "runsPerMinute": 12.2,
+      "listChanges": 5,
+      "listChangesPerMinute": 10.2,
+      "reasons": {
+        "run": 6,
+        "throttled": 112,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        14
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "intervalMs": 700,
+      "ticks": 117,
+      "measuredSeconds": 29.3,
+      "runs": 39,
+      "runsPerMinute": 80,
+      "listChanges": 38,
+      "listChangesPerMinute": 77.9,
+      "reasons": {
+        "run": 39,
+        "throttled": 78,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        150
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "intervalMs": 1000,
+      "ticks": 117,
+      "measuredSeconds": 29.3,
+      "runs": 30,
+      "runsPerMinute": 61.5,
+      "listChanges": 29,
+      "listChangesPerMinute": 59.5,
+      "reasons": {
+        "run": 30,
+        "throttled": 87,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        141
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "intervalMs": 2500,
+      "ticks": 117,
+      "measuredSeconds": 29.3,
+      "runs": 12,
+      "runsPerMinute": 24.6,
+      "listChanges": 11,
+      "listChangesPerMinute": 22.6,
+      "reasons": {
+        "run": 12,
+        "throttled": 105,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        84
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "intervalMs": 5000,
+      "ticks": 117,
+      "measuredSeconds": 29.3,
+      "runs": 6,
+      "runsPerMinute": 12.3,
+      "listChanges": 5,
+      "listChangesPerMinute": 10.3,
+      "reasons": {
+        "run": 6,
+        "throttled": 111,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        59
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "intervalMs": 700,
+      "ticks": 108,
+      "measuredSeconds": 27,
+      "runs": 36,
+      "runsPerMinute": 80,
+      "listChanges": 30,
+      "listChangesPerMinute": 66.7,
+      "reasons": {
+        "run": 36,
+        "throttled": 72,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        21
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "intervalMs": 1000,
+      "ticks": 108,
+      "measuredSeconds": 27,
+      "runs": 27,
+      "runsPerMinute": 60,
+      "listChanges": 25,
+      "listChangesPerMinute": 55.6,
+      "reasons": {
+        "run": 27,
+        "throttled": 81,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        17
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "intervalMs": 2500,
+      "ticks": 108,
+      "measuredSeconds": 27,
+      "runs": 11,
+      "runsPerMinute": 24.4,
+      "listChanges": 10,
+      "listChangesPerMinute": 22.2,
+      "reasons": {
+        "run": 11,
+        "throttled": 97,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        15
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "intervalMs": 5000,
+      "ticks": 108,
+      "measuredSeconds": 27,
+      "runs": 6,
+      "runsPerMinute": 13.3,
+      "listChanges": 5,
+      "listChangesPerMinute": 11.1,
+      "reasons": {
+        "run": 6,
+        "throttled": 102,
+        "same-cells": 0,
+        "selection": 0,
+        "no-cells": 0
+      },
+      "detectionsRange": [
+        0,
+        12
+      ]
+    }
+  ]
+}

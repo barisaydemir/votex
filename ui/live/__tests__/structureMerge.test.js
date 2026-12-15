@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  BUILDING_BODY_LABEL,
   MERGED_BODY_LABEL,
   boxGapM,
   mergeNoteText,
@@ -31,10 +32,11 @@ const GRID = 40; // hücre adımı (10+10)/2/40 = 0,25 m
 function voidAt(x, z, {
   widthM = 2, lengthM = 1, depth = 2, depthKnown = true, area = 12,
   symmetry = 0.95, symmetryAxes = { x: 0.95, y: 0.6 }, reliable = true, type = "void",
+  evidence = null,
 } = {}) {
   return {
     type, sign: type === "void" ? -1 : 1, x, z, y: -2,
-    widthM, lengthM, depth, depthKnown, area,
+    widthM, lengthM, depth, depthKnown, area, evidence,
     symmetry, symmetryAxes, symmetryReliable: reliable,
     confidence: null, valueMeasured: false,
   };
@@ -139,6 +141,42 @@ describe("structureMerge — birleştirme", () => {
   it("arada bir hücreden fazla boşluk varsa birleşmez", () => {
     const out = mergeVoids([voidAt(0, 0), voidAt(5, 0)], { frame: FRAME, gridRes: GRID });
     expect(out.bodies).toEqual([]);
+  });
+
+  it("iki TÜNEL değen kutularda tek gövdeye birleşir", () => {
+    const out = mergeVoids([
+      voidAt(0, 0, { type: "tunnel" }),
+      voidAt(2, 0, { type: "tunnel" }),
+    ], { frame: FRAME, gridRes: GRID });
+    expect(out.bodies).toHaveLength(1);
+    expect(out.bodies[0].memberCount).toBe(2);
+    expect(out.note).toContain("birleşik: 1 gövde · 2 tespit");
+  });
+
+  it("iki ODA (chamber) değen kutularda tek gövdeye birleşir", () => {
+    const out = mergeVoids([
+      voidAt(0, 0, { type: "chamber" }),
+      voidAt(2, 0, { type: "chamber" }),
+    ], { frame: FRAME, gridRes: GRID });
+    expect(out.bodies).toHaveLength(1);
+    expect(out.bodies[0].memberCount).toBe(2);
+  });
+
+  it("TÜNEL + BOŞLUK değen kutularda tek gövdeye birleşir", () => {
+    const out = mergeVoids([
+      voidAt(0, 0, { type: "tunnel" }),
+      voidAt(2, 0, { type: "void" }),
+    ], { frame: FRAME, gridRes: GRID });
+    expect(out.bodies).toHaveLength(1);
+    expect(out.bodies[0].members).toEqual([0, 1]);
+  });
+
+  it("ODA + BOŞLUK değen kutularda tek gövdeye birleşir", () => {
+    const out = mergeVoids([
+      voidAt(0, 0, { type: "chamber" }),
+      voidAt(2, 0, { type: "void" }),
+    ], { frame: FRAME, gridRes: GRID });
+    expect(out.bodies).toHaveLength(1);
   });
 
   it("metal tespitleri birleşmez (kanıtı genlik, biçim değil)", () => {
@@ -265,6 +303,102 @@ describe("structureMerge — simetrik çıkıntı ve giriş adayı", () => {
     const out = symmetricProtrusions(bodyOf(), { cells: [cellAt(0, 0, 100)] });
     expect(out.measured).toBe(false);
     expect(out.why).toContain("çerçeve/ızgara okunamadı");
+  });
+});
+
+describe("structureMerge — panel hücre adımı (0.4.843 kök nedeni)", () => {
+  // Panelin ölçtüğü çerçeve: 12,1 m / 25 → hücre adımı 0,484 m. 2 ondalığa
+  // AŞAĞI yuvarlama "1 hücre" toleransını 0,48'e kırpıyordu ve tam bir
+  // hücrelik boşluk (0,482 m) reddediliyordu → dört düğme de listeyi
+  // değiştiremiyordu.
+  const PANEL_FRAME = { widthM: 12.1, lengthM: 12.1 };
+  const PANEL_GRID = 25;
+
+  it("bir hücrelik boşluk toleransı aşağı yuvarlanmaz ve gövde doğar", () => {
+    const a = voidAt(0, 0, { widthM: 2.42, lengthM: 2.42, depth: 3.9 });
+    const b = voidAt(2.902, 0, { widthM: 2.42, lengthM: 2.42, depth: 3.9 });
+    const out = mergeVoids([a, b], { frame: PANEL_FRAME, gridRes: PANEL_GRID });
+    expect(out.gapLimitM).toBeGreaterThanOrEqual(0.484);
+    expect(out.bodies).toHaveLength(1);
+    expect(out.bodies[0].members).toHaveLength(2);
+  });
+
+  it("birim bandı dışındaysa biçim ÖLÇÜLEN birleşik ayak izinden (tünel — YALNIZ kanıtlı üyeyle)", () => {
+    const arms = [0, 1.6, 3.2].map((z) => voidAt(0, z, { widthM: 1.45, lengthM: 1.45, depth: 0.8 }));
+    // Tünel biçimi kapıdan geçmiş üye ister: duvar çifti kanıtı olan üye.
+    arms[0].evidence = { tunnelWalls: { ok: true } };
+    const out = mergeVoids(arms, { frame: PANEL_FRAME, gridRes: PANEL_GRID });
+    expect(out.bodies).toHaveLength(1);
+    expect(out.bodies[0].shape).toBe("tunnel");
+    expect(out.bodies[0].shapeInBand).toBe(true);
+  });
+
+  it("duvar kanıtı olmayan uzun birleşim tünel biçimi İDDİA ETMEZ", () => {
+    const arms = [0, 1.6, 3.2].map((z) => voidAt(0, z, { widthM: 1.45, lengthM: 1.45, depth: 0.8 }));
+    const out = mergeVoids(arms, { frame: PANEL_FRAME, gridRes: PANEL_GRID });
+    expect(out.bodies).toHaveLength(1);
+    expect(out.bodies[0].shape).not.toBe("tunnel");
+  });
+
+  it("birim bandı dışındaysa biçim ÖLÇÜLEN birleşik ayak izinden (oda)", () => {
+    const corners = [[0, 0], [0, 2.9], [2.9, 0], [2.9, 2.9]]
+      .map(([x, z]) => voidAt(x, z, { widthM: 2.42, lengthM: 2.42, depth: 3.9 }));
+    const out = mergeVoids(corners, { frame: PANEL_FRAME, gridRes: PANEL_GRID });
+    expect(out.bodies).toHaveLength(1);
+    expect(out.bodies[0].members).toHaveLength(4);
+    expect(out.bodies[0].shape).toBe("tombRoom");
+  });
+
+  it("birim bandı OKUNABİLİYORSA biçim birimden gelir (union kuralı onu ezmez)", () => {
+    const body = mergeVoids([voidAt(0, 0), voidAt(2, 0)], { frame: FRAME, gridRes: GRID }).bodies[0];
+    // Union 4,0 × 1,0 m tünel bandındadır ama birim 2,0 × 1,0 m mezardır.
+    expect(body.shape).toBe("grave");
+  });
+});
+
+describe("structureMerge — bina ayak izi modu", () => {
+  // Üç düşük yapı bir hücreden ÇOK uzak: komşuluk kuralı hiçbirini
+  // birleştirmez. Bina modu operatör beyanıdır → tek gövde.
+  const spread = () => [
+    voidAt(-3, -3, { widthM: 2, lengthM: 1 }),
+    voidAt(0, 0, { widthM: 1.4, lengthM: 1.4, type: "chamber" }),
+    voidAt(3, 3, { widthM: 4, lengthM: 1.2, type: "tunnel" }),
+  ];
+
+  it("komşu olmayan tüm düşük yapılar tek BİNA gövdesinde toplanır, üyeler listelenir", () => {
+    const merged = mergeVoids(spread(), { frame: FRAME, gridRes: GRID });
+    expect(merged.bodies).toEqual([]);
+    const out = mergeVoids(spread(), { frame: FRAME, gridRes: GRID, building: true });
+    expect(out.bodies).toHaveLength(1);
+    const body = out.bodies[0];
+    expect(body.label).toBe(BUILDING_BODY_LABEL);
+    expect(body.shape).toBe("building");
+    expect(body.shapeLabel).toBe("bina");
+    expect(body.members).toEqual([0, 1, 2]);
+    expect(body.memberCount).toBe(3);
+    // Ayak izi ÖLÇÜLEN birleşimdir; dış gövde tek kutu olarak çizilir.
+    expect(body.widthM).toBeCloseTo(9, 5);   // −4,0 … 5,0
+    expect(body.lengthM).toBeCloseTo(7.1, 5); // −3,5 … 3,6
+    expect(body.why).toContain("bina ayak izi modu");
+    expect(body.why).toContain("iç duvarlar üye");
+    expect(out.note).toContain("bina ayak izi: 1 gövde · 3 üye");
+    expect(mergedBodyText(body)).toContain("BİNA · 9,0 × 7,1 m · 3 tespit");
+    expect(mergedBodyText(body)).not.toContain(MERGED_BODY_LABEL);
+    expect(mergedBodyText(body)).not.toContain("birim");
+  });
+
+  it("metal bina gövdesine girmez (kanıtı genlik, biçim değil)", () => {
+    const metal = voidAt(0, 0, { type: "metal", sign: 1 });
+    const out = mergeVoids([...spread(), metal], { frame: FRAME, gridRes: GRID, building: true });
+    expect(out.bodies).toHaveLength(1);
+    expect(out.bodies[0].members).toEqual([0, 1, 2]);
+    expect(out.bodies[0].memberCount).toBe(3);
+  });
+
+  it("tek düşük yapı bina gövdesi doğurmaz (kopya satır yok)", () => {
+    const out = mergeVoids([voidAt(0, 0)], { frame: FRAME, gridRes: GRID, building: true });
+    expect(out.bodies).toEqual([]);
+    expect(out.note).toContain("bina ayak izi: birleşecek ikinci düşük yapı yok");
   });
 });
 

@@ -30,6 +30,13 @@ import { projectToMap, unifiedMapLayout } from "../hybrid/gridRender.js";
 import { formatObjectScanPosition } from "../hybrid/objectSummary.js";
 import { detectionBodyColor } from "../hybrid/structureMeshes.js";
 import { planCompassModel } from "./planCompass.js";
+// DİKDÖRTGEN PLAN (CAD): ölçülen ayak izlerinden duvar/köşe/kılavuz çıkarımı.
+// Geometri orada türetilir; burada yalnız haritanın kendi izdüşümüne çevrilir.
+import {
+  buildingOutlineText,
+  planBuildingOutline,
+  structureFootprintRects,
+} from "./buildingCorners.js";
 
 /** Harita KARESİ (px; CSS `width:100%` ile kare kalır — HİBRİT haritasıyla aynı). */
 export const LIVE_PLAN_SIZE = 320;
@@ -338,6 +345,68 @@ function cssHex(value) {
 }
 
 /**
+ * Dikdörtgen planı (m) haritanın KENDİ izdüşümüne çevir — ikinci ölçek yok.
+ *
+ * Duvarlar halkanın ardışık köşeleridir; kılavuzlar `buildingCorners`in
+ * yatay/dikey uzatma çizgileridir; ölçü etiketi yalnız 1,5 m ve üstü kenara
+ * yazılır (kısa kenarlarda yazı haritayı yutar).
+ *
+ * @param {object|null} outline — `planBuildingOutline` çıktısı
+ * @param {{bounds:object|null, layout:object|null}} [input]
+ * @returns {{walls:Array, corners:Array, guides:Array, labels:Array}|null}
+ */
+export function planOutlineSpots(outline = null, { bounds = null, layout = null } = {}) {
+  if (!outline || outline.ok !== true || !bounds || !layout) return null;
+  if (!Array.isArray(outline.loop) || outline.loop.length < 4) return null;
+  const toPx = (x, y) => projectToMap(x, y, bounds, layout);
+  const loop = outline.loop.map((point) => {
+    const spot = toPx(point.x, point.y);
+    return { px: spot.px, py: spot.py };
+  });
+  const walls = [];
+  const labels = [];
+  for (let i = 0; i < loop.length; i += 1) {
+    const a = loop[i];
+    const b = loop[(i + 1) % loop.length];
+    walls.push({ x1: a.px, y1: a.py, x2: b.px, y2: b.py });
+    const side = outline.segments[i];
+    const lengthM = Number(side?.lengthM);
+    if (Number.isFinite(lengthM) && lengthM >= 1.5) {
+      labels.push({
+        px: (a.px + b.px) / 2,
+        py: (a.py + b.py) / 2,
+        orientation: side.orientation,
+        text: `${lengthM.toFixed(1).replace(".", ",")} m`,
+      });
+    }
+  }
+  const corners = outline.corners.map((corner) => {
+    const spot = toPx(corner.x, corner.y);
+    return {
+      px: spot.px,
+      py: spot.py,
+      x: corner.x,
+      y: corner.y,
+      horizontalM: corner.horizontalM,
+      verticalM: corner.verticalM,
+    };
+  });
+  const guides = (outline.guides || []).map((guide) => {
+    const a = toPx(guide.x1, guide.y1);
+    const b = toPx(guide.x2, guide.y2);
+    return {
+      orientation: guide.orientation,
+      at: guide.at,
+      x1: a.px,
+      y1: a.py,
+      x2: b.px,
+      y2: b.py,
+    };
+  });
+  return { walls, corners, guides, labels };
+}
+
+/**
  * Haritanın TEK modeli: hücre düzeni + imleç + iz + operatör işaretleri.
  *
  * @param {{cells?:Array, gridRes?:number, frame?:object|null,
@@ -369,6 +438,11 @@ export function planMapModel({
   supported = null,
   facing = null,
   detections = [],
+  // YAPI AYAK İZLERİ: montaj bileşenleri (oda/koridor) ve birleşik gövdeler.
+  // Plan geometrisi 3B gövdeyle AYNI kaynaktan gelir; verilmezse ham tespit
+  // kutuları kullanılır (eski davranış).
+  bodies = [],
+  assembly = null,
   selected = null,
   width = LIVE_PLAN_SIZE,
   height = LIVE_PLAN_SIZE,
@@ -388,6 +462,22 @@ export function planMapModel({
     height: layout.size + shiftY + Math.max(0, Number(pad?.bottom) || 0),
   };
   const bounds = planBounds({ frame, origin });
+  // Hücre adımı (m) — birleştirmenin kullandığı AYNI formül; okunamazsa null
+  // ve çizim modülü kutuların en küçük kenarından türetir (kaynak yazılır).
+  const frameW = num(frame?.widthM);
+  const frameL = num(frame?.lengthM);
+  const frameRes = num(gridRes);
+  const cellM = frameW !== null && frameL !== null && frameRes !== null && frameW > 0 && frameL > 0 && frameRes > 0
+    ? (frameW + frameL) / 2 / frameRes
+    : null;
+  // GEOMETRİ KAYNAĞI TEK: montaj → birleşik gövde → ham tespit. 3B sahne de
+  // aynı fonksiyonu okur (`structureFootprintRects`), ikinci kural yok.
+  const structure = structureFootprintRects({ bodies, assembly, frame, origin });
+  const outline = planBuildingOutline(detections, {
+    cellM,
+    rects: structure.rects,
+    source: structure.source,
+  });
   const source = Array.isArray(points) ? points : [];
   let last = null;
   for (let index = source.length - 1; index >= 0; index -= 1) {
@@ -426,6 +516,10 @@ export function planMapModel({
     marks: planMarkSpots(marks, { bounds, layout, supported }),
     // BULUNTULAR: 3B'de çizilen tespitlerin 2B karşılığı (aynı sahada konum).
     detectionSpots: planDetectionSpots(detections, { bounds, layout, selected }),
+    // DİKDÖRTGEN PLAN (CAD): duvarlar + 90° köşeler + kılavuzlar + kenar ölçüleri.
+    // Model yoksa (ölçü yok) `null` — haritada çizim de künyede cümle de olmaz.
+    outline: planOutlineSpots(outline, { bounds, layout }),
+    outlineText: buildingOutlineText(outline),
     last,
     cells: layout.filledCount,
     gridRes: layout.res,
@@ -489,7 +583,9 @@ export function planMapText(model = null, { positionNote = "", magneticNote = ""
   // BULUNTU sayısı: haritadaki karelerin kaçı çizildi (listeyle aynı sayı).
   const found = Array.isArray(model.detectionSpots) ? model.detectionSpots.length : 0;
   const foundText = found > 0 ? `${found} buluntu` : "";
-  const withMarks = (base) => [base, foundText, markText, facingText].filter(Boolean).join(" · ");
+  // CAD planı varsa künyeye girer; yoksa "0 köşe" gibi boş bir hüküm yazılmaz.
+  const outlineText = String(model.outlineText || "").trim();
+  const withMarks = (base) => [base, foundText, outlineText, markText, facingText].filter(Boolean).join(" · ");
   const cells = Math.max(0, Math.floor(Number(model.cells) || 0));
   const gridText = cells > 0 ? `tarama: ${cells} hücre` : "";
   const magnetic = String(magneticNote || "").trim();

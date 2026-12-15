@@ -22,7 +22,9 @@
   --font-mono: Consolas, "Cascadia Mono", "Courier New", monospace;
   --text-xs: 0.74rem;
   --text-sm: 0.8rem;
-  --text-md: 0.88rem;
+  /* KÖK 16 px: 0,88rem kökü 14,08 px yapıyordu ve 0,55–0,62rem metinler
+     7,7–8,7 px'e düşüyordu (tarayıcıda ölçüldü). */
+  --text-md: 1rem;
   --r-sharp: 3px;
 }
 
@@ -570,7 +572,16 @@ body {
 }
 
 .vpe-link {
-  max-width: 200px;
+  /* Durum etiketi KISALTILMAZ: gerçek sebep (ör. bağlantı hatası) tam okunur.
+     Uzun metin iki satıra sarar; üst şerit yüksekliği esner. */
+  max-width: 320px;
+}
+
+.vpe-link .dta-label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.2;
 }
 .vpe-link[data-state="linked"] {
   border-color: rgba(80, 200, 120, 0.45);
@@ -684,7 +695,7 @@ button.mil.dta-interpret {
 /* Öneri satır ipucu: seçicinin altında, tam genişlik (gerekçe `title`da). */
 .bt-role-hint {
   grid-column: 1 / -1;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   color: #7fb6dd;
   letter-spacing: 0.02em;
 }
@@ -707,7 +718,7 @@ button.mil.dta-interpret {
  */
 .bt-sig-list {
   margin: 0.35rem 0 0.15rem;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: #9dc0dd;
   line-height: 1.5;
   white-space: pre-line;
@@ -941,7 +952,7 @@ button.mil.dta-interpret {
   border: 1px solid var(--line);
   border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   line-height: 1.25;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -979,7 +990,7 @@ button.mil.dta-interpret {
   color: var(--hud-warn);
   background: rgba(232, 160, 32, 0.1);
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   line-height: 1.25;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -1021,7 +1032,7 @@ button.mil.dta-interpret {
   display: block;
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   letter-spacing: 0.08em;
 }
 .archive-package-verification-body {
@@ -1057,7 +1068,7 @@ button.mil.dta-interpret {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.28);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   line-height: 1.35;
   white-space: pre;
 }
@@ -1252,7 +1263,7 @@ button.mil.dta-interpret {
 .stage-pane-toggle {
   min-width: 2.1rem;
   padding-inline: 0.35rem;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   letter-spacing: 0.03em;
   white-space: nowrap;
 }
@@ -1866,7 +1877,7 @@ button.mil.accent {
 .tree-section > summary::-webkit-details-marker { display: none; }
 .tree-section > summary::before {
   content: '▶';
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   color: var(--text-muted, #5a7080);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   flex-shrink: 0;
@@ -1884,7 +1895,7 @@ button.mil.accent {
   flex: 1;
 }
 .tree-section > summary .tree-badge {
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   padding: 1px 5px;
   border-radius: 8px;
   background: rgba(62,220,140,0.15);
@@ -2182,7 +2193,7 @@ button.mil.accent {
 /* Tespit numarası listesi (heatmap'in yanında) */
 #split-heatmap-list .hl-list-head {
   color: var(--muted);
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   letter-spacing: 0.08em;
   padding: 2px 4px 3px;
   border-bottom: 1px solid var(--line);
@@ -2348,7 +2359,7 @@ button.mil.accent {
   font-variant-numeric: tabular-nums;
 }
 .stage-clock-note {
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -2473,9 +2484,108 @@ button.mil.accent {
 }
 
 .stage-compass-card {
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   color: var(--hud-ok);
   letter-spacing: 0.12em;
+}
+
+/* SAĞ ÜST: OBJE KİLİDİ + CİHAZA GÖRE YÖN (ok + yazı).
+   Pusulanın ALTINDA (üst şerit pusulanın), derinlik cetvelinin KARŞISINDA.
+   Tıklamayı geçirir: rozet gövde seçimini/ölçümü engellemez. Sayı modelden
+   gelir (ölçüm yoksa ok da sayı da yok — JS `hidden` yazar). */
+.stage-target-lock {
+  position: absolute;
+  top: 54px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(230px, 46%);
+  padding: 3px 8px 4px;
+  border: 1px solid rgba(62, 220, 140, 0.45);
+  background: rgba(4, 10, 12, 0.8);
+  pointer-events: none;
+}
+
+.stage-target-lock[hidden] {
+  display: none !important;
+}
+
+/* Kilitli hedef CAMGÖBEĞİ çerçeve: cihazın sarısından (top/prob/şerit) ve
+   sarı uyarılardan ayrı bir "kilit" rengi — tek bakışta okunur. */
+.stage-target-lock[data-locked="1"] {
+  border-color: rgba(95, 224, 208, 0.8);
+  box-shadow: 0 0 0 1px rgba(95, 224, 208, 0.18);
+}
+
+/* Ok: 0° yukarı = ÖNDE; saat yönü = SAĞ (cihaza göre, haritaya göre değil). */
+.stage-target-lock-arrow {
+  flex: 0 0 auto;
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 12px solid var(--hud-ok);
+  transform-origin: 50% 62%;
+  transition: transform 0.12s linear;
+}
+
+.stage-target-lock[data-locked="1"] .stage-target-lock-arrow {
+  border-bottom-color: #5fe0d0;
+}
+
+/* KİLİT LİDER ÇİZGİSİ: rozetten sahnedeki vurgulu gövdeye. Tıklamayı geçirir. */
+.stage-lock-leader {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.stage-lock-leader[hidden] {
+  display: none !important;
+}
+
+.stage-lock-leader line {
+  stroke: rgba(95, 224, 208, 0.85);
+  stroke-width: 1.4;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.stage-lock-leader circle {
+  fill: none;
+  stroke: rgba(95, 224, 208, 0.95);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.stage-target-lock-arrow[hidden] {
+  display: none !important;
+}
+
+.stage-target-lock-text {
+  /* GERÇEK TARAYICIDA ÖLÇÜLDÜ (0.4.783): 0.6rem dar pencerede 8,448 px'e
+     düşüyordu (küçük kök yazı) — rozet yazısı 9 px'in altına inmez. */
+  font-size: max(9px, 0.6rem);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  color: #f2fff8;
+  overflow-wrap: anywhere;
+}
+
+[data-theme="light"] .stage-target-lock {
+  background: rgba(240, 242, 245, 0.92);
+  border-color: rgba(26, 154, 92, 0.45);
+}
+
+[data-theme="light"] .stage-target-lock-text {
+  color: #1a2233;
 }
 
 .stage-compass::before {
@@ -2542,7 +2652,7 @@ button.mil.accent {
   left: 3px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   color: rgba(210, 230, 220, 0.85);
   white-space: nowrap;
 }
@@ -2581,7 +2691,7 @@ button.mil.accent {
   z-index: 3;
   padding: 1px 6px;
   font-family: var(--font-mono);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: #f4faf7;
@@ -2643,7 +2753,7 @@ button.mil.accent {
   left: calc(100% + 11px);
   top: 50%;
   transform: translateY(-50%);
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   font-weight: 600;
   color: #ffe9bd;
   white-space: nowrap;
@@ -2659,7 +2769,7 @@ button.mil.accent {
   bottom: 12px;
   padding: 1px 5px;
   /* Ölçek yazılarıyla aynı punto (0.55rem) — gözle kontrol: 0.5rem çok küçüktü. */
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   font-weight: 600;
   color: #cfe6f2;
   background: rgba(4, 10, 12, 0.82);
@@ -2678,7 +2788,7 @@ button.mil.accent {
   left: calc(100% + 11px);
   transform: translateY(-50%);
   padding: 1px 6px;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   font-weight: 600;
   color: #f4faf7;
   background: rgba(4, 10, 12, 0.82);
@@ -2746,13 +2856,15 @@ button.mil.accent {
   flex-direction: column;
   gap: 1px;
   min-width: 62px;
+  /* Şerit genişliğini AŞMA: dar tuvalde hücre kırpılmak yerine içeriği sarar. */
+  max-width: 100%;
   padding: 3px 9px 4px;
   background: rgba(4, 10, 12, 0.78);
   border: 1px solid rgba(62, 220, 140, 0.4);
 }
 
 .stage-foot-label {
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2768,10 +2880,12 @@ button.mil.accent {
 }
 
 /* TÜR SAYIMI hücresi daha uzun: dört sınıf yan yana yazılır; yazı küçülür,
-   sayı gizlenmez (hücre yine alt satıra sarabilir). */
+   sayı gizlenmez. 320 px tuvalde (şerit 192 px) tek satır sığmıyordu ve
+   `nowrap` metni KIRPIYORDU — bu hücrede değer sarar (sayı gizlenmez). */
 .stage-foot-cell.wide .stage-foot-value {
   font-size: 0.62rem;
   letter-spacing: 0;
+  white-space: normal;
 }
 
 /* SEÇİLİ GÖVDENİN KÖŞE PARANTEZLERİ (canlı 3B): gövdeyi kutuyla örtmez,
@@ -3077,7 +3191,7 @@ button.mil.accent {
 .void-slice-card .void-slice-stat,
 .void-slice-card .void-slice-undo {
   margin: 0.3rem 0 0;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   line-height: 1.35;
   color: var(--muted);
 }
@@ -3112,7 +3226,7 @@ button.mil.accent {
   align-items: center;
   gap: 0.3rem;
   margin-top: 0.25rem;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 .live-void-draw .live-void-row input[type="range"] {
@@ -3132,7 +3246,7 @@ button.mil.accent {
   margin-top: 0.3rem;
 }
 .live-void-draw #btn-live-void-mode {
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   padding: 0.2rem 0.45rem;
 }
 .live-void-draw #btn-live-void-mode.active {
@@ -3143,7 +3257,7 @@ button.mil.accent {
 .live-void-draw #live-void-stat,
 .live-void-draw #live-void-note {
   margin-top: 0.2rem;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   line-height: 1.35;
   color: var(--muted);
 }
@@ -3157,7 +3271,7 @@ button.mil.accent {
   margin-top: 0.25rem;
   padding-top: 0.25rem;
   border-top: 1px dashed rgba(99, 183, 214, 0.25);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   line-height: 1.5;
   color: #9fd6ff;
   white-space: pre-line;
@@ -3196,7 +3310,7 @@ button.mil.accent {
   pointer-events: none;
   z-index: 4;
   font-family: var(--font-mono);
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   color: #9fd6ff;
   border-left: 1px solid rgba(99, 183, 214, 0.45);
   background: linear-gradient(90deg, rgba(8, 12, 16, 0.55), rgba(8, 12, 16, 0));
@@ -3208,7 +3322,7 @@ button.mil.accent {
   position: absolute;
   top: -14px;
   left: 2px;
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   letter-spacing: 0.08em;
   color: #6c8596;
 }
@@ -3261,7 +3375,7 @@ button.mil.accent {
   grid-template-columns: 30px 1fr 34px;
   gap: 0.2rem 0.35rem;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: var(--muted);
   padding: 0.12rem 0.25rem;
   background: #0a10166b;
@@ -3310,7 +3424,7 @@ button.mil.accent {
   font-style: normal;
   text-transform: none;
   letter-spacing: 0;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
 }
 .csv-slice-report .det-chips {
   display: flex;
@@ -3324,7 +3438,7 @@ button.mil.accent {
   border-radius: 9px;
   padding: 0 7px;
   font-family: var(--font-mono);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   line-height: 1.6;
   cursor: pointer;
   transition: background 0.12s;
@@ -3368,7 +3482,7 @@ button.mil.accent {
 .csv-slice-report .det-new-tag {
   display: inline-block;
   font-style: normal;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   line-height: 1.3;
   font-weight: 700;
   text-transform: uppercase;
@@ -3383,7 +3497,7 @@ button.mil.accent {
 .csv-slice-report .det-occ {
   display: inline-block;
   font-style: normal;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   line-height: 1.3;
   font-weight: 700;
   margin-left: 4px;
@@ -3396,7 +3510,7 @@ button.mil.accent {
 }
 .csv-slice-report .det-more {
   color: #55666e;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   align-self: center;
 }
 
@@ -3412,7 +3526,7 @@ button.mil.accent {
 }
 .csv-slice-report .scan-filters-title {
   font-family: var(--font-mono);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   letter-spacing: 0.08em;
   color: #55666e;
   text-transform: uppercase;
@@ -3422,7 +3536,7 @@ button.mil.accent {
   align-items: center;
   gap: 0.25rem;
   font-family: var(--font-mono);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   color: #8a9aa6;
   cursor: pointer;
   user-select: none;
@@ -3443,7 +3557,7 @@ button.mil.accent {
 }
 .csv-slice-report .sf-count {
   font-style: normal;
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   opacity: 0.65;
   margin-left: 0.1rem;
 }
@@ -3454,7 +3568,7 @@ button.mil.accent {
 }
 .csv-slice-report .scan-preset {
   font-family: var(--font-mono);
-  font-size: 0.54rem;
+  font-size: 0.62rem;
   letter-spacing: 0.06em;
   padding: 0.12rem 0.4rem;
   border: 1px solid var(--line);
@@ -3475,7 +3589,7 @@ button.mil.accent {
 }
 .csv-slice-report .slice-none-row {
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: #55666e;
   padding: 0.4rem 0.2rem;
   text-align: center;
@@ -3491,7 +3605,7 @@ button.mil.accent {
 }
 .csv-slice-report .sd-line {
   font-family: var(--font-mono);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   color: #7d8f9c;
   white-space: nowrap;
   cursor: pointer;
@@ -4272,7 +4386,7 @@ input[type="range"] {
 }
 
 .hs-status {
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: var(--muted);
   font-family: var(--font-mono);
 }
@@ -4349,7 +4463,7 @@ input[type="range"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   font-weight: 600;
   color: #fff;
   letter-spacing: 0.03em;
@@ -4394,7 +4508,7 @@ input[type="range"] {
 }
 
 .cv-stat-label {
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   color: #889;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -4425,7 +4539,7 @@ input[type="range"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   font-weight: 600;
   color: #fff;
   min-width: 0;
@@ -4452,7 +4566,7 @@ input[type="range"] {
 .cv-conf-value.warn { color: #e8a858; font-weight: 600; }
 .cv-conf-value.bad { color: #ff6a4a; font-weight: 600; }
 
-.cv-dd-max { color: #666; font-size: 0.58rem; }
+.cv-dd-max { color: #666; font-size: 0.62rem; }
 
 .cv-section-title {
   margin-top: 0.4rem;
@@ -4483,18 +4597,18 @@ input[type="range"] {
   font-weight: 600;
   min-width: 40px;
   text-transform: uppercase;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
 }
 
 .cv-detail { color: #889; }
-.cv-diff { color: #e8a858; font-size: 0.6rem; }
-.cv-reason { color: #ff6a4a; font-size: 0.6rem; flex: 1; }
-.cv-conf { color: #3edc8c; font-size: 0.6rem; min-width: 30px; text-align: right; }
+.cv-diff { color: #e8a858; font-size: 0.62rem; }
+.cv-reason { color: #ff6a4a; font-size: 0.62rem; flex: 1; }
+.cv-conf { color: #3edc8c; font-size: 0.62rem; min-width: 30px; text-align: right; }
 
 .cv-more {
   text-align: center;
   color: #666;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   padding: 0.2rem 0;
 }
 
@@ -4580,7 +4694,7 @@ button.hint-row:disabled {
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: none;
   color: var(--muted);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   line-height: 1;
   padding: 2px 5px;
   border-radius: 2px;
@@ -4594,7 +4708,7 @@ button.hint-row:disabled {
 
 .hints-count {
   color: #8ea8b8;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   padding-bottom: 0.15rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   margin-bottom: 0.15rem;
@@ -4614,12 +4728,12 @@ button.hint-row:disabled {
 
 .hint-depth {
   color: #e8a858;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
 }
 
 .hint-conf {
   color: #3edc8c;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   min-width: 30px;
   text-align: right;
 }
@@ -4627,7 +4741,7 @@ button.hint-row:disabled {
 .hints-more {
   text-align: center;
   color: #666;
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   padding: 0.15rem 0;
 }
 
@@ -4672,7 +4786,7 @@ button.hint-row:disabled {
 
 .cvcr-label {
   color: #889;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
 }
 
 .cvcr-value {
@@ -4700,7 +4814,7 @@ button.hint-row:disabled {
 
 .cvcr-summary {
   color: #a0b0a0;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
 }
 
 /* ═══ MODÜL RAYI + HEARTBEAT (sol, küçük) ═══ */
@@ -4787,7 +4901,7 @@ button.hint-row:disabled {
   display: block;
 }
 .hb-label {
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   letter-spacing: 0.08em;
   color: #8abfa0;
   white-space: nowrap;
@@ -4941,7 +5055,7 @@ body[data-saha="1"] #saha-display-status {
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5268,7 +5382,7 @@ body[data-saha="1"] #live-detections-fold > summary {
   pointer-events: none;
   padding: 0.28rem 0.7rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
 }
 
 body[data-saha="1"] #saha-cards-hint {
@@ -5364,7 +5478,7 @@ body[data-saha="1"] #saha-bearing[hidden] { display: none; }
 
 body[data-saha="1"] #saha-bearing .saha-bearing-label {
   color: rgba(126, 200, 232, 0.9);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -5469,7 +5583,7 @@ body[data-saha="1"] .radar-depth-scale-head {
   margin-bottom: 0.35rem;
   color: #9fd7ec;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   font-weight: 800;
   letter-spacing: 0.1em;
 }
@@ -5523,7 +5637,7 @@ body[data-saha="1"] .radar-depth-band-label {
 
 body[data-saha="1"] .radar-depth-band small {
   color: var(--muted);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   line-height: 1.1;
   white-space: nowrap;
 }
@@ -5726,13 +5840,13 @@ body[data-saha="1"] #radar-panel.radar-focus #radar-field-controls {
 #legacy-dik-box .legacy-input-help {
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   line-height: 1.25;
 }
 #legacy-dik-box .legacy-step-help {
   margin: 0.25rem 0 0.4rem;
   color: var(--muted);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   line-height: 1.35;
 }
 #legacy-dik-list.legacy-dik-list {
@@ -5759,7 +5873,7 @@ body[data-saha="1"] #radar-panel.radar-focus #radar-field-controls {
 .legacy-filter-label {
   margin-right: 0.15rem;
   color: var(--muted);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -5771,7 +5885,7 @@ button.legacy-filter-button {
   border-radius: 4px;
   background: rgba(255,255,255,0.025);
   color: var(--muted);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   cursor: pointer;
 }
 button.legacy-filter-button:hover,
@@ -5815,7 +5929,7 @@ button.legacy-filter-button.is-active {
 .legacy-merged-target-card.is-selected { border-color: #f4c875; background: rgba(244, 200, 117, 0.14); box-shadow: inset 2px 0 #f4c875; }
 .legacy-merged-target-card.is-review-first { border-left: 3px solid #f4c875; }
 .legacy-candidate-title { display: flex; align-items: center; flex-wrap: wrap; gap: 0.32rem; }
-.legacy-candidate-rank { color: #f4c875; font-size: 0.57rem; font-weight: 800; letter-spacing: 0.06em; }
+.legacy-candidate-rank { color: #f4c875; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.06em; }
 .legacy-candidate-hint, .legacy-candidate-disclaimer { color: #b9c8d0; font-size: 0.64rem; line-height: 1.4; margin-top: 0.18rem; }
 .legacy-candidate-disclaimer { padding: 0.35rem 0.45rem; border-left: 2px solid rgba(244, 200, 117, 0.55); background: rgba(244, 200, 117, 0.05); }
 .legacy-merged-target-connection { color: #8fe3ae; }
@@ -5823,10 +5937,10 @@ button.legacy-filter-button.is-active {
 .legacy-target-section > summary { padding: 0.38rem 0.48rem; color: #cde8f7; font-size: 0.67rem; font-weight: 700; cursor: pointer; }
 #legacy-target-section-content { padding: 0.1rem 0.45rem 0.4rem; }
 .target-section-axis-toggle { display: flex; gap: 0.25rem; margin: 0.15rem 0 0.3rem; }
-.target-section-axis-toggle .mil { font-size: 0.6rem; padding: 0.2rem 0.4rem; }
+.target-section-axis-toggle .mil { font-size: 0.62rem; padding: 0.2rem 0.4rem; }
 .target-section-axis-toggle .mil.is-active { border-color: #74c2ff; color: #dff3ff; background: rgba(116, 194, 255, 0.15); }
 .target-section-profile-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.3rem; color: var(--text); font-size: 0.62rem; }
-.target-section-profile-head span { color: var(--muted); font-size: 0.56rem; text-align: right; }
+.target-section-profile-head span { color: var(--muted); font-size: 0.62rem; text-align: right; }
 .target-section-chart { display: block; width: 100%; height: auto; margin-top: 0.1rem; overflow: visible; }
 .target-section-grid { stroke: rgba(116, 194, 255, 0.14); stroke-width: 0.7; }
 .target-section-axis-label { fill: #8ea8b8; font: 8px monospace; }
@@ -5834,7 +5948,7 @@ button.legacy-filter-button.is-active {
 .target-section-target-band { fill: rgba(244, 200, 117, 0.13); }
 .target-section-center { stroke: rgba(244, 200, 117, 0.85); stroke-dasharray: 2 2; stroke-width: 1; }
 .target-section-profile { fill: none; stroke: #3edc8c; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
-.target-section-legend { display: flex; flex-wrap: wrap; gap: 0.7rem; color: var(--muted); font-size: 0.57rem; }
+.target-section-legend { display: flex; flex-wrap: wrap; gap: 0.7rem; color: var(--muted); font-size: 0.62rem; }
 .target-section-legend span { display: inline-flex; align-items: center; gap: 0.22rem; }
 .target-section-legend i { width: 0.55rem; height: 0.2rem; display: inline-block; background: #3edc8c; }
 .target-section-legend i.is-target { background: #f4c875; }
@@ -5844,13 +5958,13 @@ button.legacy-filter-button.is-active {
 .target-depth-band { fill: #f4c875; }
 .target-section-depth-visual > div { display: flex; flex-direction: column; gap: 0.08rem; }
 .target-section-depth-visual b { color: #f4c875; font-size: 0.68rem; }
-.target-section-depth-visual span, .target-section-depth-visual small { color: var(--muted); font-size: 0.57rem; }
+.target-section-depth-visual span, .target-section-depth-visual small { color: var(--muted); font-size: 0.62rem; }
 .target-section-unavailable { padding: 0.45rem; border: 1px dashed var(--line); color: var(--muted); font-size: 0.62rem; line-height: 1.4; }
-.target-section-depth-copy { color: var(--muted); font-size: 0.6rem; margin-top: 0.3rem; }
-.target-section-caveat { margin: 0.3rem 0 0; color: #99aab5; font-size: 0.56rem; line-height: 1.4; }
+.target-section-depth-copy { color: var(--muted); font-size: 0.62rem; margin-top: 0.3rem; }
+.target-section-caveat { margin: 0.3rem 0 0; color: #99aab5; font-size: 0.62rem; line-height: 1.4; }
 .legacy-merged-reasons { display: flex; flex-direction: column; gap: 0.1rem; margin-top: 0.2rem; color: #b9c8d0; }
 .legacy-evidence-list { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
-.legacy-evidence-chip { border: 1px solid rgba(116, 194, 255, 0.35); border-radius: 4px; background: rgba(116, 194, 255, 0.08); color: #cde8f7; font: inherit; font-size: 0.59rem; padding: 0.18rem 0.3rem; cursor: pointer; }
+.legacy-evidence-chip { border: 1px solid rgba(116, 194, 255, 0.35); border-radius: 4px; background: rgba(116, 194, 255, 0.08); color: #cde8f7; font: inherit; font-size: 0.62rem; padding: 0.18rem 0.3rem; cursor: pointer; }
 .legacy-evidence-chip:hover, .legacy-evidence-chip:focus-visible { border-color: #74c2ff; background: rgba(116, 194, 255, 0.18); outline: none; }
 
 button.legacy-step-card { display: block; width: 100%; flex: 0 0 auto; padding: 0.5rem 0.55rem; border: 1px solid var(--line); border-left: 3px solid rgba(122, 138, 150, 0.45); border-radius: 5px; background: rgba(255, 255, 255, 0.025); color: var(--text); text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s, transform 0.15s; }
@@ -5860,19 +5974,19 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-step-number { display: inline-flex; align-items: center; justify-content: center; min-width: 1.8rem; height: 1.45rem; border: 1px solid rgba(244, 200, 117, 0.55); border-radius: 3px; color: #f4c875; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; }
 .legacy-step-title { color: var(--text); font-size: 0.72rem; font-weight: 700; }
 .legacy-step-station { margin-left: auto; color: #dce8ef; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
-.legacy-step-status { padding: 0.12rem 0.3rem; border-radius: 3px; font-size: 0.55rem; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
+.legacy-step-status { padding: 0.12rem 0.3rem; border-radius: 3px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
 .legacy-step-status.is-strong { color: #ff9a9a; background: rgba(226, 58, 58, 0.15); }
 .legacy-step-status.is-attention { color: #f4c875; background: rgba(232, 160, 32, 0.15); }
 .legacy-step-status.is-normal { color: #9db0bc; background: rgba(122, 138, 150, 0.12); }
-.legacy-step-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.15rem 0.55rem; margin-top: 0.32rem; color: var(--muted); font-family: var(--font-mono); font-size: 0.61rem; line-height: 1.35; }
-.legacy-step-meta b { color: #8fa5b5; font-family: var(--font-body); font-size: 0.58rem; font-weight: 500; letter-spacing: 0.03em; text-transform: uppercase; }
+.legacy-step-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.15rem 0.55rem; margin-top: 0.32rem; color: var(--muted); font-family: var(--font-mono); font-size: 0.62rem; line-height: 1.35; }
+.legacy-step-meta b { color: #8fa5b5; font-family: var(--font-body); font-size: 0.62rem; font-weight: 500; letter-spacing: 0.03em; text-transform: uppercase; }
 .legacy-step-submeta { margin-top: 0.12rem; padding-top: 0.25rem; border-top: 1px solid rgba(140, 200, 170, 0.1); }
 .legacy-detection-heading { grid-template-columns: auto 1fr; border-color: var(--line); background: rgba(255, 255, 255, 0.025); color: var(--muted); font-size: 0.62rem; }
 .legacy-detection-heading > span:last-child { text-align: right; }
 .legacy-anomaly-card { flex: 0 0 auto; padding: 0.5rem 0.55rem; border: 1px solid var(--line); border-left: 3px solid rgba(244, 200, 117, 0.5); border-radius: 5px; background: rgba(255, 255, 255, 0.025); font-size: 0.63rem; line-height: 1.4; transition: opacity 0.15s, border-color 0.15s; }
 .legacy-anomaly-card:hover { border-color: rgba(244, 200, 117, 0.65) !important; }
 .legacy-detection-main { line-height: 1.45 !important; overflow-wrap: anywhere; }
-.legacy-anomaly-card .mil { min-height: 1.55rem; font-size: 0.59rem !important; padding: 0.2rem 0.38rem !important; }
+.legacy-anomaly-card .mil { min-height: 1.55rem; font-size: 0.62rem !important; padding: 0.2rem 0.38rem !important; }
 .legacy-anomaly-card > div:last-of-type { display: flex; flex-wrap: wrap; gap: 0.3rem !important; }
 .legacy-empty-state { padding: 0.55rem; border: 1px dashed var(--line); color: var(--muted); font-size: 0.64rem; }
 @media (max-width: 760px) {
@@ -5912,13 +6026,13 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 #legacy-dik-box .legacy-input-help {
   grid-column: 1 / -1;
   color: var(--muted);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   line-height: 1.25;
 }
 #legacy-dik-box .legacy-step-help {
   margin: 0.25rem 0 0.4rem;
   color: var(--muted);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   line-height: 1.35;
 }
 #legacy-dik-list.legacy-dik-list {
@@ -5968,7 +6082,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-merged-target-connection { color: #8fe3ae; }
 .legacy-merged-reasons { display: flex; flex-direction: column; gap: 0.1rem; margin-top: 0.2rem; color: #b9c8d0; }
 .legacy-evidence-list { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
-.legacy-evidence-chip { border: 1px solid rgba(116, 194, 255, 0.35); border-radius: 4px; background: rgba(116, 194, 255, 0.08); color: #cde8f7; font: inherit; font-size: 0.59rem; padding: 0.18rem 0.3rem; cursor: pointer; }
+.legacy-evidence-chip { border: 1px solid rgba(116, 194, 255, 0.35); border-radius: 4px; background: rgba(116, 194, 255, 0.08); color: #cde8f7; font: inherit; font-size: 0.62rem; padding: 0.18rem 0.3rem; cursor: pointer; }
 .legacy-evidence-chip:hover, .legacy-evidence-chip:focus-visible { border-color: #74c2ff; background: rgba(116, 194, 255, 0.18); outline: none; }
 
 button.legacy-step-card { display: block; width: 100%; flex: 0 0 auto; padding: 0.5rem 0.55rem; border: 1px solid var(--line); border-left: 3px solid rgba(122, 138, 150, 0.45); border-radius: 5px; background: rgba(255, 255, 255, 0.025); color: var(--text); text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s, transform 0.15s; }
@@ -5978,19 +6092,19 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-step-number { display: inline-flex; align-items: center; justify-content: center; min-width: 1.8rem; height: 1.45rem; border: 1px solid rgba(244, 200, 117, 0.55); border-radius: 3px; color: #f4c875; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; }
 .legacy-step-title { color: var(--text); font-size: 0.72rem; font-weight: 700; }
 .legacy-step-station { margin-left: auto; color: #dce8ef; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
-.legacy-step-status { padding: 0.12rem 0.3rem; border-radius: 3px; font-size: 0.55rem; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
+.legacy-step-status { padding: 0.12rem 0.3rem; border-radius: 3px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
 .legacy-step-status.is-strong { color: #ff9a9a; background: rgba(226, 58, 58, 0.15); }
 .legacy-step-status.is-attention { color: #f4c875; background: rgba(232, 160, 32, 0.15); }
 .legacy-step-status.is-normal { color: #9db0bc; background: rgba(122, 138, 150, 0.12); }
-.legacy-step-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.15rem 0.55rem; margin-top: 0.32rem; color: var(--muted); font-family: var(--font-mono); font-size: 0.61rem; line-height: 1.35; }
-.legacy-step-meta b { color: #8fa5b5; font-family: var(--font-body); font-size: 0.58rem; font-weight: 500; letter-spacing: 0.03em; text-transform: uppercase; }
+.legacy-step-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.15rem 0.55rem; margin-top: 0.32rem; color: var(--muted); font-family: var(--font-mono); font-size: 0.62rem; line-height: 1.35; }
+.legacy-step-meta b { color: #8fa5b5; font-family: var(--font-body); font-size: 0.62rem; font-weight: 500; letter-spacing: 0.03em; text-transform: uppercase; }
 .legacy-step-submeta { margin-top: 0.12rem; padding-top: 0.25rem; border-top: 1px solid rgba(140, 200, 170, 0.1); }
 .legacy-detection-heading { grid-template-columns: auto 1fr; border-color: var(--line); background: rgba(255, 255, 255, 0.025); color: var(--muted); font-size: 0.62rem; }
 .legacy-detection-heading > span:last-child { text-align: right; }
 .legacy-anomaly-card { flex: 0 0 auto; padding: 0.5rem 0.55rem; border: 1px solid var(--line); border-left: 3px solid rgba(244, 200, 117, 0.5); border-radius: 5px; background: rgba(255, 255, 255, 0.025); font-size: 0.63rem; line-height: 1.4; transition: opacity 0.15s, border-color 0.15s; }
 .legacy-anomaly-card:hover { border-color: rgba(244, 200, 117, 0.65) !important; }
 .legacy-detection-main { line-height: 1.45 !important; overflow-wrap: anywhere; }
-.legacy-anomaly-card .mil { min-height: 1.55rem; font-size: 0.59rem !important; padding: 0.2rem 0.38rem !important; }
+.legacy-anomaly-card .mil { min-height: 1.55rem; font-size: 0.62rem !important; padding: 0.2rem 0.38rem !important; }
 .legacy-anomaly-card > div:last-of-type { display: flex; flex-wrap: wrap; gap: 0.3rem !important; }
 .legacy-empty-state { padding: 0.55rem; border: 1px dashed var(--line); color: var(--muted); font-size: 0.64rem; }
 @media (max-width: 760px) {
@@ -6017,10 +6131,10 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-user-toolbar-actions { display: flex; align-items: center; gap: 0.3rem; }
 .legacy-user-toolbar .legacy-select { width: auto !important; min-width: 8.4rem; }
 .legacy-field-workflow { margin: 0 0 0.45rem; padding: 0.45rem 0.5rem; border: 1px solid rgba(58,168,255,0.38); border-radius: var(--r-sharp); background: rgba(58,168,255,0.06); }
-.legacy-field-workflow-head { display: flex; justify-content: space-between; gap: 0.35rem; align-items: center; color: var(--muted); font-size: 0.6rem; }
+.legacy-field-workflow-head { display: flex; justify-content: space-between; gap: 0.35rem; align-items: center; color: var(--muted); font-size: 0.62rem; }
 .legacy-workflow-title { margin: 0.18rem 0 0.3rem; color: var(--text); font-size: 0.72rem; font-weight: 700; }
 .legacy-workflow-steps { display: flex; gap: 0.22rem; flex-wrap: wrap; margin-bottom: 0.35rem; }
-.legacy-workflow-step { padding: 0.16rem 0.25rem; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-size: 0.57rem; }
+.legacy-workflow-step { padding: 0.16rem 0.25rem; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-size: 0.62rem; }
 .legacy-workflow-step.is-done { border-color: rgba(62,220,140,0.5); color: #8fe3ae; background: rgba(62,220,140,0.1); }
 .legacy-workflow-step.is-next { border-color: rgba(244,200,117,0.65); color: #f4c875; }
 .legacy-field-workflow #btn-legacy-workflow-next { font-size: 0.65rem; padding: 0.22rem 0.42rem; }
@@ -6039,17 +6153,17 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-target-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; margin: 0.25rem 0 0.4rem; }
 .legacy-target-metric { padding: 0.25rem 0.3rem; border: 1px solid var(--line); border-radius: 4px; background: rgba(0,0,0,0.16); }
 .legacy-target-metric b { display: block; color: var(--text); font-size: 0.72rem; }
-.legacy-target-metric span { color: var(--muted); font-size: 0.58rem; }
+.legacy-target-metric span { color: var(--muted); font-size: 0.62rem; }
 .legacy-target-actions .mil { font-size: 0.65rem; padding: 0.22rem 0.38rem; }
-.legacy-target-confidence { margin: 0.25rem 0 0.4rem; padding: 0.28rem 0.35rem; border-left: 2px solid #f4c875; color: var(--muted); font-size: 0.6rem; line-height: 1.4; }
+.legacy-target-confidence { margin: 0.25rem 0 0.4rem; padding: 0.28rem 0.35rem; border-left: 2px solid #f4c875; color: var(--muted); font-size: 0.62rem; line-height: 1.4; }
 .legacy-target-confidence b { color: var(--text); }
 .legacy-target-notes { margin: 0.25rem 0 0.35rem; padding: 0.3rem 0.35rem; border: 1px solid rgba(62,220,140,0.2); border-radius: 4px; background: rgba(62,220,140,0.05); color: var(--muted); font-size: 0.62rem; line-height: 1.35; }
 .legacy-target-workspace-actions { display: flex; gap: 0.3rem; flex-wrap: wrap; margin: 0.25rem 0 0.35rem; align-items: center; }
 .legacy-target-workspace-actions .mil { font-size: 0.65rem; padding: 0.22rem 0.38rem; }
 .legacy-target-workspace-actions .mil.is-added { border-color: rgba(62,220,140,0.65); color: #8fe3ae; background: rgba(62,220,140,0.12); }
 .legacy-verify-actions .mil.is-active { border-color: rgba(62,220,140,0.65); color: #8fe3ae; background: rgba(62,220,140,0.12); }
-.legacy-learn-summary { color: var(--muted); font-size: 0.6rem; }
-.legacy-depth-learning-note { margin: 0.25rem 0 0.35rem; padding: 0.28rem 0.35rem; border-left: 2px solid #3edc8c; color: var(--muted); font-size: 0.6rem; line-height: 1.4; }
+.legacy-learn-summary { color: var(--muted); font-size: 0.62rem; }
+.legacy-depth-learning-note { margin: 0.25rem 0 0.35rem; padding: 0.28rem 0.35rem; border-left: 2px solid #3edc8c; color: var(--muted); font-size: 0.62rem; line-height: 1.4; }
 .legacy-simple-help { margin: 0 0 0.35rem; color: var(--muted); font-size: 0.64rem; line-height: 1.4; }
 #legacy-dik-box.is-simple #legacy-depth-params-fold,
 #legacy-dik-box.is-simple #legacy-label-mode-row,
@@ -6202,7 +6316,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   align-items: center;
   gap: 0.28rem;
   flex-wrap: wrap;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 .legacy-tomo-swatch {
@@ -6221,7 +6335,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   grid-template-columns: 3.4rem 1fr 3.2rem;
   gap: 0.35rem;
   align-items: center;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 .legacy-tomo-row input[type="range"] {
@@ -6229,7 +6343,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   accent-color: #6cc8d8;
 }
 .legacy-tomo-row b {
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   color: var(--text);
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -6240,7 +6354,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   gap: 0.4rem;
 }
 .legacy-tomo-hint {
-  font-size: 0.54rem;
+  font-size: 0.62rem;
   color: var(--muted);
   line-height: 1.3;
 }
@@ -6286,7 +6400,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-analysis-trace summary span {
   float: right;
   color: #8fe3ae;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
 }
 .legacy-analysis-trace-list {
   margin-top: 0.3rem;
@@ -6312,7 +6426,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-analysis-trace-foot {
   margin-top: 0.25rem;
   color: var(--muted);
-  font-size: 0.54rem;
+  font-size: 0.62rem;
 }
 @media (max-width: 560px) {
   .legacy-analysis-trace-row { grid-template-columns: 1rem minmax(0, 1fr) auto; }
@@ -6335,7 +6449,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   justify-content: space-between;
   gap: 0.5rem;
   color: var(--muted);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
 }
 .legacy-target-chart-head b { color: #9ad4ff; }
 .legacy-target-confidence-chart svg {
@@ -6356,7 +6470,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-target-confidence-chart circle { fill: #f4c875; stroke: #10202c; stroke-width: 1.5; }
 .legacy-target-chart-range {
   color: var(--muted);
-  font-size: 0.52rem;
+  font-size: 0.62rem;
   text-align: right;
 }
 .legacy-target-timeline-title {
@@ -6367,7 +6481,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-target-timeline-subtitle,
 .legacy-target-timeline-empty {
   color: var(--muted);
-  font-size: 0.57rem;
+  font-size: 0.62rem;
   margin: 0.15rem 0 0.3rem;
 }
 .legacy-target-timeline-row {
@@ -6378,11 +6492,11 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   padding: 0.27rem 0.2rem;
   border-top: 1px solid rgba(255,255,255,0.05);
   color: var(--muted);
-  font-size: 0.6rem;
+  font-size: 0.62rem;
 }
 .legacy-target-timeline-row b,
 .legacy-target-timeline-step { color: var(--text); }
-.legacy-target-timeline-row .legacy-evidence-chip { justify-self: end; padding: 0.12rem 0.28rem; font-size: 0.56rem; }
+.legacy-target-timeline-row .legacy-evidence-chip { justify-self: end; padding: 0.12rem 0.28rem; font-size: 0.62rem; }
 @media (max-width: 560px) {
   .legacy-target-timeline-row { grid-template-columns: 1fr 1fr; }
   .legacy-target-timeline-row .legacy-evidence-chip { justify-self: start; }
@@ -6401,7 +6515,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   flex-wrap: wrap;
 }
 .legacy-geo-ai-hint {
-  font-size: 0.54rem;
+  font-size: 0.62rem;
   color: var(--muted);
   line-height: 1.3;
 }
@@ -6413,7 +6527,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   white-space: pre-wrap;
   word-break: break-word;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   line-height: 1.45;
   color: #e8d8c8;
   background: rgba(0, 0, 0, 0.28);
@@ -6430,7 +6544,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   border: 1px solid var(--line);
   border-radius: var(--r-sharp);
   background: rgba(40, 100, 180, 0.06);
-  font-size: 0.54rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 .legacy-depth-swatch {
@@ -6456,7 +6570,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   border: 1px solid var(--line);
   border-radius: var(--r-sharp);
   background: rgba(255, 255, 255, 0.03);
-  font-size: 0.54rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 .legacy-object-legend-row {
@@ -6471,7 +6585,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 .legacy-object-legend-note,
 .legacy-object-legend-scale {
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   line-height: 1.35;
   opacity: 0.9;
 }
@@ -6492,7 +6606,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-object-swatch.is-reviewed { background: #e8a020; }
 .legacy-mag-response {
   margin-top: 0.2rem;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   line-height: 1.35;
   color: #9ad4ff;
 }
@@ -6566,7 +6680,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   color: #4bd0ff;
 }
 .legacy-pass-preview-hint {
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 .legacy-pass-preview-svg {
@@ -6582,7 +6696,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 .legacy-pass-preview-detail {
   margin-top: 0.25rem;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: var(--text);
 }
 /* Güvenilmez geçiş: NEDEN satırları ölçülen sayılarla, kırpılmadan okunur */
@@ -6592,7 +6706,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   border: 1px solid rgba(255, 180, 162, 0.45);
   border-radius: 4px;
   background: rgba(120, 45, 30, 0.18);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   line-height: 1.45;
   color: #ffc9bd;
   white-space: pre-line;
@@ -6626,7 +6740,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   border-radius: 4px;
   background: rgba(20, 60, 90, 0.28);
   color: var(--text);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   line-height: 1.3;
   cursor: pointer;
 }
@@ -6646,7 +6760,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 .legacy-pass-preview-note {
   margin: 0.2rem 0 0.35rem;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   line-height: 1.35;
   color: var(--muted);
 }
@@ -6795,6 +6909,149 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .csv-shot-report-dialog::backdrop { background: rgba(0,0,0,0.8); }
 .csv-shot-report-dialog iframe { display: block; width: 100%; height: calc(100% - 3rem); border: 0; margin-top: 0.5rem; background: white; }
 
+/* ── Kayda isim ver penceresi (canlı bağlantı başlarken) ── */
+.record-name-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 8, 14, 0.72);
+}
+
+.record-name-modal[hidden] {
+  display: none;
+}
+
+.record-name-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: min(440px, 92vw);
+  padding: 0.8rem 0.9rem;
+  background: #0d1420;
+  border: 1px solid rgba(55, 148, 255, 0.35);
+  border-radius: 8px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+.record-name-panel h2 {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #9fd0ff;
+}
+
+.record-name-msg {
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.record-name-input {
+  width: 100%;
+  font-size: 0.8rem;
+  padding: 0.35rem 0.45rem;
+}
+
+/* HIZLI AD: son kullanılan adlar — düğme yalnız girdiyi doldurur.
+   TEK SATIR: 8 ad + × 440 px'e sığmaz, satır SARMAZ; taşan kısım yatay
+   kaydırmayla gelir (odak halkası için 4 px iç boşluk). */
+.record-name-choices {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  padding: 4px 4px 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.record-name-choices[hidden] {
+  display: none;
+}
+
+.record-name-choice {
+  padding: 0.2rem 0.45rem;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  border: 1px solid rgba(55, 148, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(30, 80, 160, 0.18);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.record-name-choice:hover {
+  border-color: var(--accent);
+  background: rgba(30, 80, 160, 0.3);
+}
+
+/* Ad + gizleme "×" tek parça durur: hap düğmenin sağında küçük bir düğme. */
+.record-name-choice-item {
+  display: inline-flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+}
+
+.record-name-choice-item .record-name-choice {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.record-name-choice-hide {
+  padding: 0 0.35rem;
+  font-size: 0.7rem;
+  line-height: 1;
+  border: 1px solid rgba(55, 148, 255, 0.35);
+  border-left: none;
+  border-radius: 0 999px 999px 0;
+  background: rgba(30, 80, 160, 0.12);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.record-name-choice-hide:hover,
+.record-name-choice-hide:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+  background: rgba(30, 80, 160, 0.3);
+}
+
+.record-name-actions {
+  display: flex;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+/* GÖRÜNÜR ODAK HALKASI — klavyeyle gezilirken odak kaybolmaz.
+   `.mil` düğmeleri `clip-path` taşıdığı için tarayıcının çizdiği halka
+   kırpılır; içe çizilen iki halka kırpılmaz. */
+.record-name-input:focus-visible,
+.record-name-choice:focus-visible {
+  outline: 2px solid #3ec8ff;
+  outline-offset: 2px;
+}
+
+.record-name-actions .mil:focus-visible {
+  outline: none;
+  border-color: #3ec8ff;
+  box-shadow: inset 0 0 0 2px #3ec8ff;
+}
+
+.record-name-hint {
+  font-size: 0.62rem;
+  color: var(--muted);
+}
+
+/* BİRLEŞTİRME SINIF DÜĞMELERİ: kapatılan sınıf soluk/köşeli durur, açık
+   olan vurgulu kalır (durum `aria-pressed` ile de taşınır). */
+.live-merge-toggle[aria-pressed="false"],
+.live-merge-toggle.is-off {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
 /* ── Saha raporu modalı ── */
 .field-report-modal {
   position: fixed;
@@ -6898,13 +7155,13 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .main-sensitivity-card .sens-ticks {
   display: flex;
   justify-content: space-between;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   color: var(--muted, #8ea8b8);
   margin-top: 0.2rem;
 }
 
 .main-sensitivity-card .sens-desc {
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: var(--muted, #8ea8b8);
   margin-top: 0.35rem;
   line-height: 1.35;
@@ -6924,7 +7181,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .main-sensitivity-card .sens-extra-control {
   min-width: 0;
   color: var(--muted, #8ea8b8);
-  font-size: 0.58rem;
+  font-size: 0.62rem;
 }
 
 .main-sensitivity-card .sens-extra-control span {
@@ -7008,7 +7265,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 
 #dta-chat-panel .dta-chat-badge {
   color: #f4c875;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
 }
 
 #dta-chat-panel .dta-chat-hidden-badge {
@@ -7016,7 +7273,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   border: 1px solid rgba(244, 200, 117, 0.45);
   border-radius: 999px;
   color: var(--accent, #f4c875);
-  font-size: 0.52rem;
+  font-size: 0.62rem;
   letter-spacing: 0.06em;
   padding: 0.06rem 0.45rem;
 }
@@ -7071,7 +7328,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 
 #dta-chat-panel .dta-chat-meta {
   flex: 0 0 auto;
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   color: var(--muted, #8b96a5);
   letter-spacing: 0.04em;
 }
@@ -7119,7 +7376,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   color: var(--accent, #f4c875);
   cursor: pointer;
   font-family: inherit;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   letter-spacing: 0.03em;
   padding: 0.14rem 0.55rem;
 }
@@ -7139,7 +7396,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   color: var(--muted, #8b96a5);
   cursor: pointer;
   font-family: inherit;
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   padding: 0.05rem 0.2rem;
 }
 
@@ -7155,7 +7412,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   color: #6ee7a0;
   cursor: pointer;
   font-family: inherit;
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   letter-spacing: 0.03em;
   margin-left: 0.35rem;
   padding: 0.08rem 0.5rem;
@@ -7314,7 +7571,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 
 .live-plan-sub {
-  font-size: 0.56rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 
@@ -7372,7 +7629,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   left: 0;
   transform: translateY(50%);
   font-family: var(--font-mono);
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   line-height: 1;
   color: var(--muted);
   white-space: nowrap;
@@ -7404,14 +7661,14 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 
 .scale-empty {
   width: 52px;
-  font-size: 0.54rem;
+  font-size: 0.62rem;
   line-height: 1.2;
   color: var(--muted);
 }
 
 .live-plan-note {
   margin-top: 0.2rem;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -7420,7 +7677,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
    ölçek N m · pusula kuzeyi değil). Boşken yer kaplamaz. */
 .live-plan-ruler-note {
   margin-top: 0.12rem;
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   color: rgba(226, 236, 246, 0.55);
   font-family: var(--mono, monospace);
 }
@@ -7444,7 +7701,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 
 .live-mini-modes button {
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   padding: 0.2rem 0.45rem;
 }
 
@@ -7469,7 +7726,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 
 .live-mini-heading {
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   text-align: center;
   padding: 0.15rem 0;
   color: var(--muted, #9fb3c8);
@@ -7502,7 +7759,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   left: 0;
   transform: translateY(-50%);
   padding-left: 0.2rem;
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   line-height: 1;
   white-space: nowrap;
   color: var(--muted, #9fb3c8);
@@ -7513,7 +7770,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   position: absolute;
   left: 0;
   top: 0;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   white-space: nowrap;
   color: var(--muted, #9fb3c8);
 }
@@ -7527,7 +7784,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   align-items: center;
   gap: 0.35rem;
   margin-top: 0.3rem;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 
@@ -7553,7 +7810,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   align-items: center;
   gap: 0.35rem;
   margin-top: 0.3rem;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 
@@ -7581,7 +7838,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   color: var(--muted);
   cursor: pointer;
   white-space: nowrap;
@@ -7593,10 +7850,17 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   cursor: pointer;
 }
 
+/* GÖRÜNÜR SATIR SINIRI çubuğu: gizli satır yokken `hidden` gerçekten
+   gizlemeli. Satır içi `display:flex` (index.html) `[hidden]`in UA kuralını
+   ezerdi — gerçek tarayıcıda ölçüldü (0.4.855). */
+#live-row-limit-bar[hidden] {
+  display: none !important;
+}
+
 #live-structure-list {
   margin: 0.25rem 0 0;
   padding-left: 1.05rem;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: #cfe3ee;
   /* Satır metni KENDİ sırasını yazıyor ("1 · METAL …"): <ol> işareti ikinci
      bir numaralandırma olurdu. Liste `role=listbox` olduğu için sıra işareti
@@ -7641,6 +7905,13 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 #live-structure-list li.obj-row-void {
   color: #7fb2ff;
   box-shadow: inset 2px 0 0 rgba(31, 94, 255, 0.9);
+}
+
+/* Manyetik iz satırı GRİ: yapı doğrulanmadı (`STRUCTURE_COLORS.trace`).
+   Seçim rengi sonra gelir (`.active`), aynı kural. */
+#live-structure-list li.obj-row-trace {
+  color: #b6bfd1;
+  box-shadow: inset 2px 0 0 rgba(138, 148, 166, 0.9);
 }
 
 /* Odaklanılan satır: 3B'de gövde vurgusuyla AYNI seçim (tek durum). */
@@ -7723,7 +7994,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
    yalnız görünüm var (satır biçimini panele kopyalama). Çubuk/ölçü renkleri
    mevcut .bar-row/.bar-fill ve .metric/.intel-metrics sınıflarından gelir. */
 .legacy-intel-box { padding: 0.45rem 0.5rem; border: 1px solid var(--line); border-radius: var(--r-sharp); background: rgba(255, 255, 255, 0.02); }
-.legacy-intel-file { font-size: 0.58rem; color: var(--muted); word-break: break-all; margin-bottom: 0.25rem; }
+.legacy-intel-file { font-size: 0.62rem; color: var(--muted); word-break: break-all; margin-bottom: 0.25rem; }
 .legacy-intel-priority { margin-top: 0.3rem; padding: 0.3rem 0.35rem; border-left: 2px solid #f4c875; background: rgba(244, 200, 117, 0.06); font-size: 0.64rem; line-height: 1.45; color: var(--text); }
 .legacy-intel-list { display: flex; flex-direction: column; gap: 0.25rem; }
 .legacy-intel-row { display: flex; flex-direction: column; gap: 0.15rem; width: 100%; text-align: left; padding: 0.35rem 0.4rem; border: 1px solid var(--line); border-radius: var(--r-sharp); background: rgba(255, 255, 255, 0.02); color: var(--text); cursor: pointer; font: inherit; }
@@ -7731,17 +8002,17 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-intel-row.is-review-first { border-color: rgba(244, 200, 117, 0.5); background: rgba(244, 200, 117, 0.07); }
 .legacy-intel-row.is-selected { border-color: rgba(143, 227, 174, 0.75); background: rgba(62, 220, 140, 0.1); }
 .legacy-intel-row-title { font-size: 0.66rem; line-height: 1.35; }
-.legacy-intel-row-meta { font-size: 0.6rem; color: var(--muted); line-height: 1.35; }
-.legacy-intel-status { font-size: 0.56rem; padding: 0 0.25rem; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); }
+.legacy-intel-row-meta { font-size: 0.62rem; color: var(--muted); line-height: 1.35; }
+.legacy-intel-status { font-size: 0.62rem; padding: 0 0.25rem; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); }
 .legacy-intel-status.is-strong { color: #8fe3ae; border-color: rgba(62, 220, 140, 0.5); }
 .legacy-intel-status.is-attention { color: #f4c875; border-color: rgba(244, 200, 117, 0.5); }
-.legacy-intel-ratio-title { margin-top: 0.3rem; font-size: 0.58rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.legacy-intel-ratio-title { margin-top: 0.3rem; font-size: 0.62rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 /* Oran etiketleri ("ölçüm konturu") 52 px kolonda üç satıra kırılıyordu:
    bu blok için kolon genişletilir (desen: .csv-filter-bar .bar-row). */
 #legacy-intel-ratios .bar-row { grid-template-columns: 86px 1fr 48px; }
-.legacy-intel-fill { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.35rem; font-size: 0.6rem; color: var(--muted); }
+.legacy-intel-fill { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.35rem; font-size: 0.62rem; color: var(--muted); }
 .legacy-intel-fill b { color: var(--text); }
-.legacy-intel-notes { display: flex; flex-direction: column; gap: 0.12rem; margin-top: 0.3rem; font-size: 0.58rem; color: var(--muted); }
+.legacy-intel-notes { display: flex; flex-direction: column; gap: 0.12rem; margin-top: 0.3rem; font-size: 0.62rem; color: var(--muted); }
 
 /* LEGACY3DMAG obje/yapı satırı: eylem şeridi yalnız SEÇİLİ satırda görünür
    (dar panelde her satıra düğme basmak listeyi okunmaz yapıyordu). */
@@ -7750,7 +8021,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 .legacy-intel-item .legacy-intel-row { border-color: var(--line); }
 .legacy-intel-item.is-selected .legacy-intel-row { border-color: rgba(143, 227, 174, 0.7); background: rgba(62, 220, 140, 0.1); }
 .legacy-intel-row-actions { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.25rem 0.35rem 0.35rem; }
-.legacy-intel-action { font-size: 0.6rem; padding: 0.18rem 0.4rem; }
+.legacy-intel-action { font-size: 0.62rem; padding: 0.18rem 0.4rem; }
 .legacy-intel-action[aria-pressed="true"] { border-color: rgba(62, 220, 140, 0.65); color: #8fe3ae; background: rgba(62, 220, 140, 0.12); }
 
 /* ── CANLI 3D 12 Kanal Teşhis Monitörü ─────────────────────────────────── */
@@ -7774,7 +8045,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 
 .channel-vec-box .vec-label {
-  font-size: 0.54rem;
+  font-size: 0.62rem;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -7793,7 +8064,8 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 
 .live-channel-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* 2 sütun: 3 sütunda kanal etiketi ve 4 haneli değer kırpılıyordu (ölçüldü). */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.25rem;
   margin-top: 0.25rem;
 }
@@ -7827,7 +8099,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   align-items: center;
   justify-content: space-between;
   gap: 0.2rem;
-  font-size: 0.52rem;
+  font-size: 0.62rem;
   color: var(--muted);
 }
 
@@ -7838,21 +8110,27 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 
 .channel-cell .ch-hint {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.5rem;
+  /* Etiket "Many…" diye kesilmez: 2 sütunda sarar, sağa yaslanır. */
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: right;
+  line-height: 1.15;
+  font-size: 0.62rem;
 }
 
 .channel-cell .ch-val {
   font-family: var(--font-mono, monospace);
-  font-size: 0.72rem;
+  /* Sıfır dolgusu (#10 "-0001") kırpılmasın: biraz küçük, sıkı harf aralığı. */
+  font-size: 0.66rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
   margin: 0.05rem 0;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .channel-cell .ch-meta {
@@ -7860,7 +8138,8 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   align-items: baseline;
   justify-content: space-between;
   gap: 0.2rem;
-  font-size: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.62rem;
   font-family: var(--font-mono, monospace);
   color: var(--muted);
 }
@@ -7870,7 +8149,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 
 .channel-cell .ch-range {
-  font-size: 0.48rem;
+  font-size: 0.62rem;
   opacity: 0.8;
 }
 
@@ -7902,7 +8181,7 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
   background: #ffffff08;
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 0.5rem;
+  font-size: 0.62rem;
   line-height: 1.35;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -7915,8 +8194,18 @@ button.legacy-step-card.is-selected { border-color: #f4c875; border-left-color: 
 }
 
 /* CANLI 3D liste: birleşik gövde satırı ve girintili üyeleri */
-.obj-row-merged { font-weight: 600; }
-.obj-row-member { padding-left: 1.4em; opacity: .85; }
+.obj-tree-toggle { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0.3rem 0 0; font: inherit; line-height: 1; }
+.radar-object-tree { margin-top: 0.35rem; border: 1px solid var(--line); border-radius: var(--r-sharp); padding: 0.25rem 0.35rem; max-height: 12rem; overflow: auto; font-size: 0.62rem; }
+.radar-object-row { padding: 0.1rem 0; }
+.radar-object-member { padding-left: 1.1rem; opacity: .85; }
+.radar-object-note { color: var(--muted); padding-top: 0.15rem; }
+#live-structure-list li.obj-row-merged { font-weight: 600; }
+/* Girinti: `#live-structure-list li` kuralı (id + öğe) sınıf kuralını EZİYORDU —
+   üyeler gövdeyle aynı hizada başlıyordu (0.4.851'de gerçek render'da ölçüldü).
+   Sahа modundaki kart kuralı da (body[data-saha] + id + li) daha güçlü olduğu
+   için aynı gövdeyle birlikte yazılır. */
+#live-structure-list li.obj-row-member,
+body[data-saha="1"] #live-structure-list li.obj-row-member { padding-left: 1.4em; opacity: .85; }
 /* Tespit defteri: bu tazelemede yeniden bulunmayan satır soluk (gövde de soluk).
    Sözcük `objectSummary.STALE_DETECTION_NOTE`ten gelir, satırda ROZET olarak
    durur (`row.staleLabel`) — metnin içine ikinci kez yazılmaz. */
@@ -8085,7 +8374,7 @@ body.stage-3d-fullscreen #viewer canvas {
 }
 
 .voxel-stat-lbl {
-  font-size: 0.50rem;
+  font-size: 0.62rem;
   color: var(--muted);
   line-height: 1;
 }
@@ -8143,7 +8432,7 @@ body.stage-3d-fullscreen #viewer canvas {
 .voxel-ctrl-sub {
   display: flex;
   justify-content: space-between;
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   color: var(--muted);
   font-family: var(--font-mono);
 }
@@ -8236,18 +8525,127 @@ body.stage-3d-fullscreen #viewer canvas {
 
 /* KAYIT ANALİZİ — referans seçimi: plan tıklanır, tablo satırı seçilir. */
 #recording-plan { cursor: crosshair; }
-.recording-table { width: 100%; border-collapse: collapse; }
-#recording-rows { overflow-x: auto; }
-.recording-table th, .recording-table td { padding: 2px 3px; vertical-align: top; }
+/* DAR PANELDE TAŞMA YOK: sabit yerleşim + yüzde sütunlar (tek kaynak
+   `ui/app/screenLayout.js`) tabloyu panel içeriğine oturtur; metin hücre
+   içinde kırılır. Önce `overflow-x: auto` idi → yatay kaydırma çıkıyordu. */
+.recording-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  /* DAR PANEL: 8 sütun 340 px'e sığsın diye gövde 10 px, başlık 9,5 px
+     (rem kullanma: kök 14,08 px → 0,55rem = 7,7 px, okunmaz). */
+  font-size: 10px;
+  line-height: 1.25;
+}
+#recording-rows { overflow-x: hidden; }
+.recording-table th, .recording-table td {
+  padding: 2px 2px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+/* BAŞLIK KISA: uzun ad (`en × boy × yükseklik`, `çekim noktası`) tooltip'te;
+   sütunda 2–3 harflik kırılma olmasın. */
+.recording-table th {
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  font-weight: 600;
+}
+/* KADEME tek satır: sığmayan değer kesilir, tam metin tooltip'te (`title`).
+   Harf harf kırılınca satır 6 satıra çıkıyordu. */
+.recording-table .recording-tier {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .recording-table .recording-capture { font-variant-numeric: tabular-nums; }
-/* Ölçü TEK hücrede (en × boy × y): dar panelde üç sütun okunmuyordu. */
-.recording-table .recording-size {
-  font-variant-numeric: tabular-nums;
+/* `#` SÜTUNU (GERÇEK ÖLÇÜM): satır numarası + ◎ odak + ⏱ geçiş + ⌖ referans
+   düğmeleri 9 %'luk sütunda 33 px istiyordu ve kırpılıyordu (Chromium ölçümü:
+   scrollWidth 33 > clientWidth 28). Sütun payı `screenLayout.js`te büyütüldü;
+   burada düğmelerin varsayılan dolgusu sıkılaştırılır ki 12 %'ye rahat sığsın. */
+/* `#` HÜCRESİ TEK SATIR: numara + ◎ + ⌖ yan yana; alt alta düşerse satır
+   3 satıra çıkıyordu (tarayıcıda görüldü). */
+/* `#` HÜCRESİ: numara bir satır, düğmeler (◎ ⏱ ⌖) tek `nowrap` satır.
+   Düğmeleri ayrı ayrı bırakınca her biri kendi satırına düşüyordu. */
+.recording-table .recording-index {
+  display: block;
+  line-height: 1.2;
+}
+.recording-table .recording-row-actions {
+  display: block;
   white-space: nowrap;
 }
+.recording-table td:first-child button {
+  padding: 0 1px;
+  margin: 0;
+  /* DOKUNMA ALANI: 8–12 px düğmeler imleçle tutulamıyordu (ölçüldü:
+     ◎ 10×11 · ⏱ 12×13 · ⌖ 8×13). 17 px taban + sütun 19%. */
+  min-width: 17px;
+  min-height: 17px;
+  font-size: 11px;
+  line-height: 1.2;
+  vertical-align: baseline;
+}
+/* GEÇİŞ İŞARETİ: 3 px genişlikte düğme tıklanamıyordu; düğme 11 px,
+   görünen sarı çubuk ::before ile 3 px kalır. */
+.recording-transport-mark {
+  width: 16px;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.recording-transport-mark::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 3px;
+  height: 0.55rem;
+  margin-left: -1.5px;
+  border-radius: 1px;
+  background: #ffd23f;
+}
+/* SATIR DÜĞMELERİ: genel düğme ölçüsü (12 px metin, dolgu, min-height)
+   10 px'lik tabloda satırı 72 px'e şişiriyordu; hücre içi düğmeler kompakt. */
+.recording-table .recording-focus-btn,
+.recording-table .recording-pass-btn,
+.recording-table .recording-reference-btn {
+  padding: 0 1px;
+  margin: 0;
+  min-height: 17px;
+  min-width: 17px;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  border-radius: 3px;
+}
+.recording-table .recording-approve-btn {
+  padding: 0 3px;
+  margin: 0;
+  min-height: 16px;
+  font-size: 10px;
+  line-height: 1.3;
+  letter-spacing: 0;
+  border-radius: 3px;
+}
+/* SATIR AYIRICI: 8 sütun dar panelde bitişik okunuyordu. */
+.recording-table tbody tr + tr td {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.recording-table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.03);
+}
+/* Ölçü TEK hücrede (en × boy × y): dar panelde üç sütun okunmuyordu. */
+.recording-table .recording-size { font-variant-numeric: tabular-nums; }
 /* Mesafe ve yön AYRI parçalar: dar ekranda yalnız aralarında kırılır. */
 .recording-table .recording-capture > span,
-.recording-table .recording-capture-outside { white-space: nowrap; }
+.recording-table .recording-capture-outside { display: inline; }
 .recording-table tbody tr { cursor: pointer; }
 .recording-table tbody tr.is-reference { background: rgba(167, 139, 250, 0.16); }
 .recording-table tbody tr.is-reference td:first-child { box-shadow: inset 2px 0 0 #a78bfa; }
@@ -8259,6 +8657,139 @@ body.stage-3d-fullscreen #viewer canvas {
 .recording-table tbody tr.is-selected td:first-child { box-shadow: inset 2px 0 0 #7dd3fc; }
 .recording-table .recording-strongest { color: #ffc24a; }
 /* KAYIT NOTU: 8 px etiket okunmuyordu — okunur boyut + açık renk. */
+/* STANDART GÖSTERGE ŞERİDİ — CANLI 3D · 3D RADAR · KAYIT ANALİZİ aynı beş
+   yuva: KAYNAK · KAYIT · OYNATMA · ANALİZ · BULGU. Sıra/etiket burada değil,
+   `ui/app/screenIndicators.js`te; bu blok yalnız görünümü standartlaştırır. */
+.screen-indicators {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0.35rem 0 0.15rem;
+}
+.screen-indicator {
+  display: flex;
+  align-items: center;
+  /* ETİKET + DEĞER İKİ SATIR: tek satırda 5 çipte değer kutusu 3–4 px'e
+     çöküyordu ("dosya" görünmüyordu; tarayıcıda ölçüldü). */
+  flex-wrap: wrap;
+  gap: 1px 3px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sharp);
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 0.62rem;
+  line-height: 1.25;
+  color: var(--muted);
+}
+.screen-indicator i { font-style: normal; font-size: 0.62rem; line-height: 1; }
+.screen-indicator b { font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; }
+.screen-indicator .ind-value {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.screen-indicator[data-state="live"] { border-color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+.screen-indicator[data-state="ok"] { border-color: #3edc8c; background: rgba(62, 220, 140, 0.10); }
+.screen-indicator[data-state="busy"] { border-color: #38bdf8; background: rgba(56, 189, 248, 0.10); }
+.screen-indicator[data-state="warn"] { border-color: #f59e0b; background: rgba(245, 158, 11, 0.10); }
+.screen-indicator[data-state="error"] { border-color: #ef4444; background: rgba(239, 68, 68, 0.14); }
+.screen-indicator[data-state="live"],
+.screen-indicator[data-state="ok"],
+.screen-indicator[data-state="busy"],
+.screen-indicator[data-state="warn"],
+.screen-indicator[data-state="error"] { color: var(--text); }
+@media (max-width: 720px) {
+  .screen-indicators { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ORTAK EYLEM ÇUBUĞU — üç ölçüm ekranında aynı dört düğme, aynı sırada.
+   Etiket metnini JS yazar (ui/app/screenActions.js); burada yalnız yerleşim. */
+.screen-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0.3rem 0 0.15rem;
+}
+.screen-actions .mil {
+  min-width: 0;
+  padding: 0.25rem 0.3rem;
+  font-size: 0.62rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.screen-actions[hidden] { display: none; }
+.screen-actions .mil:disabled { opacity: 0.5; }
+@media (max-width: 1100px) {
+  .screen-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ÇEKİM KİPİ (CANLI 3D, panelin en üstü): sabit · hareketli · hedef.
+   Alan kuralı JS'te (`live/captureMode.js`); burada yalnız yerleşim.
+   `[hidden]` açıkça yazılır: sınıfın `display`i UA'nın gizlemesini ezmesin. */
+.live-shot-bar {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.35rem;
+}
+.live-shot-bar[hidden],
+.live-shot-area[hidden] { display: none; }
+.live-shot-area {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 0.25rem;
+  font-size: 0.62rem;
+  color: var(--text);
+}
+.live-shot-bar .mil[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* KAYIT DESTESİ BAŞLIĞI — ad + kare üç ekranda aynı yerde, panelin en üstünde. */
+.screen-deck-head {
+  margin: 0.35rem 0 0.15rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sharp);
+  background: rgba(255, 255, 255, 0.015);
+}
+.screen-deck-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.screen-deck-sub { font-size: 0.62rem; font-weight: 400; color: var(--muted); }
+.screen-deck-name {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-top: 0.3rem;
+  font-size: 0.62rem;
+  color: var(--muted);
+}
+.screen-deck-name input {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  font-size: 0.62rem;
+  padding: 0.2rem 0.3rem;
+}
+.screen-deck-note { font-size: 0.62rem; color: var(--muted); margin-top: 0.15rem; }
+.screen-deck-note:empty { display: none; }
+
 .recording-note {
   font-size: 0.8rem;
   line-height: 1.5;
@@ -8286,17 +8817,31 @@ body.stage-3d-fullscreen #viewer canvas {
 
 /* SON KAYITLAR (KAYIT ANALİZİ): ad + dosya adı + tarih; satıra tıklamak açar. */
 .rec-recent { margin-top: 0.35rem; }
-.rec-recent-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.58rem; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+.rec-recent-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.62rem; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
 .rec-recent-rows { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; max-height: 9rem; overflow-y: auto; }
 .rec-recent-row { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; padding: 3px 6px; border: 1px solid transparent; border-radius: 4px; background: rgba(255, 255, 255, 0.03); color: var(--text); cursor: pointer; }
 .rec-recent-row:hover { border-color: var(--accent); background: rgba(255, 255, 255, 0.06); }
 .rec-recent-row[aria-current="true"] { border-color: var(--accent); }
 .rec-recent-row:disabled { opacity: 0.5; cursor: default; }
+/* OTURUM BAŞLIĞI: çok bölütlü oturum tek satır; bölütler altında katlanır. */
+.rec-recent-group { display: flex; flex-direction: column; gap: 2px; }
+.rec-recent-head { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; padding: 3px 6px; border: 1px solid transparent; border-radius: 4px; background: rgba(255, 255, 255, 0.06); color: var(--text); cursor: pointer; }
+.rec-recent-headrow { display: flex; align-items: stretch; gap: 2px; }
+.rec-recent-headrow .rec-recent-head { flex: 1 1 auto; }
+.rec-recent-play { flex: 0 0 auto; padding: 3px 8px; border: 1px solid transparent; border-radius: 4px; background: rgba(255, 255, 255, 0.06); color: var(--text); cursor: pointer; }
+.rec-recent-play:hover { border-color: var(--accent); }
+.rec-recent-play:disabled { opacity: 0.5; cursor: default; }
+.rec-recent-head::before { content: "▸ "; }
+.rec-recent-head[aria-expanded="true"]::before { content: "▾ "; }
+.rec-recent-head:hover { border-color: var(--accent); }
+.rec-recent-head[aria-current="true"] { border-color: var(--accent); }
+.rec-recent-segments { display: flex; flex-direction: column; gap: 2px; margin-left: 10px; border-left: 1px solid rgba(255, 255, 255, 0.12); padding-left: 4px; }
+.rec-recent-segments[hidden] { display: none; }
 .rec-recent-name { font-size: 0.62rem; color: var(--text); }
-.rec-recent-meta { font-size: 0.56rem; color: var(--muted); }
-.rec-recent-note { font-size: 0.56rem; color: var(--muted); margin-top: 2px; }
+.rec-recent-meta { font-size: 0.62rem; color: var(--muted); }
+.rec-recent-note { font-size: 0.62rem; color: var(--muted); margin-top: 2px; }
 .recording-filter {
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   padding: 0.15rem 0.35rem;
   border: 1px solid var(--line);
   border-radius: var(--r-sharp);

@@ -36,6 +36,7 @@ import { formatObjectDepth, objectRow, objectSceneLabel } from "../ui/hybrid/obj
 import { analyzeLiveCells } from "../ui/live/liveAnalysis.js";
 import { pointsOf, savedRoles } from "./structureMergeThresholdProbe.mjs";
 import { recordings } from "./liveSurfaceSplitProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "reports", "canli-sinyal");
@@ -251,7 +252,7 @@ export function runDepthUnitAudit({ dirArg = null, limit = 3, before = null } = 
   const out = path.join(OUT_DIR, "derinlik-birimi.md");
   try {
     fs.mkdirSync(OUT_DIR, { recursive: true });
-    fs.writeFileSync(out, `${text}\n`, "utf-8");
+    writeSectionsReport({ reportPath: out, jsonPath: String(out).replace(/\.md$/, ".json"), lines: String(text).split("\n") });
     result.reportPath = out;
   } catch {
     result.reportPath = null;
@@ -267,3 +268,12 @@ export function runDepthUnitAudit({ dirArg = null, limit = 3, before = null } = 
   }
   return result;
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/derinlik-birimi.md",
+];

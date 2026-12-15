@@ -147,3 +147,12 @@ export function runBuildUpStabilityPolicyProbe({
   for (const line of lines) console.log(line);
   return { reportPath: REPORT_PATH, files: replay.files, measured: measured.length, rows, records: replay.records };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-insa/kapi-politikalari.md",
+];

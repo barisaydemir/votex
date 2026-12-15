@@ -46,6 +46,7 @@ import { fileURLToPath } from "node:url";
 
 import { createDeviceRowAssembler } from "../ui/device/deviceRowAssembler.js";
 import { collectLegacyRows } from "../ui/device/btStream.js";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -750,7 +751,7 @@ export function runTiltRangeProbe({ limit: limitArg = null, dir: dirArg = null }
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "egim-menzil.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath: reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines: lines });
   console.log(`\nrapor: ${reportPath}`);
   return {
     files: files.length,
@@ -768,3 +769,12 @@ export function runTiltRangeProbe({ limit: limitArg = null, dir: dirArg = null }
     reportPath,
   };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/egim-menzil.md",
+];

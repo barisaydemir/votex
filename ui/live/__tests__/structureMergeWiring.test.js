@@ -61,6 +61,27 @@ describe("birleşik gövde — sahne", () => {
     expect(group.userData.labelsShown || 0).toBe(0);
   });
 
+  it("bina ayak izi gövdesi TEK nesne olarak çizilir (üyeler ayrı gövde değil)", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const building = {
+      ...BODY,
+      label: "BİNA",
+      shape: "building",
+      shapeLabel: "bina",
+      shapeWhy: "bina ayak izi modu: 2 düşük yapı tek gövdede · iç duvarlar üye",
+      shapeInBand: false,
+      entrance: null,
+    };
+    showLiveStructures(scene, DETECTIONS, { bodies: [building] });
+    const group = liveStructuresGroup(scene);
+    const merged = group.children.filter((child) => child.userData?.merged === true);
+    // Gövde BİR tane; iki üye ayrı bina gövdesi çizmez.
+    expect(merged).toHaveLength(1);
+    expect(merged[0].userData.body).toBe(building);
+    expect(merged[0].userData.structure).toBe(DETECTIONS[0]);
+  });
+
   it("giriş ölçülmemişse işaret çizilmez (uydurma işaret yok)", () => {
     const { scene } = makeHybridStage();
     updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });

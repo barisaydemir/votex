@@ -1,0 +1,209 @@
+{
+  "dir": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "sessions": 7,
+  "segments": 50,
+  "bytes": 1336195,
+  "allLineCountsMatch": true,
+  "allBoundariesOk": true,
+  "allCarryOk": true,
+  "rows": [
+    {
+      "sessionId": "cihaz-ble-20261208-162308-397",
+      "segments": 10,
+      "bytes": 242126,
+      "lines": 6201,
+      "mergedLines": 6201,
+      "linesMatch": true,
+      "boundariesOk": true,
+      "carriedOk": true,
+      "carries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "order": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    {
+      "sessionId": "cihaz-ble-20261208-164423-113",
+      "segments": 8,
+      "bytes": 204009,
+      "lines": 4772,
+      "mergedLines": 4772,
+      "linesMatch": true,
+      "boundariesOk": true,
+      "carriedOk": true,
+      "carries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "order": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "sessionId": "cihaz-ble-20261208-165004-267",
+      "segments": 6,
+      "bytes": 226877,
+      "lines": 5454,
+      "mergedLines": 5454,
+      "linesMatch": true,
+      "boundariesOk": true,
+      "carriedOk": true,
+      "carries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "order": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "sessionId": "cihaz-ble-20261208-165518-638",
+      "segments": 3,
+      "bytes": 68977,
+      "lines": 1707,
+      "mergedLines": 1707,
+      "linesMatch": true,
+      "boundariesOk": true,
+      "carriedOk": true,
+      "carries": [
+        0,
+        0,
+        0
+      ],
+      "order": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "sessionId": "cihaz-ble-20261208-165741-490",
+      "segments": 9,
+      "bytes": 166167,
+      "lines": 4025,
+      "mergedLines": 4025,
+      "linesMatch": true,
+      "boundariesOk": true,
+      "carriedOk": true,
+      "carries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "order": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "sessionId": "cihaz-ble-20261208-170122-921",
+      "segments": 4,
+      "bytes": 53072,
+      "lines": 1256,
+      "mergedLines": 1256,
+      "linesMatch": true,
+      "boundariesOk": true,
+      "carriedOk": true,
+      "carries": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "order": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "sessionId": "cihaz-ble-20261208-235906-857",
+      "segments": 10,
+      "bytes": 374967,
+      "lines": 9471,
+      "mergedLines": 9471,
+      "linesMatch": true,
+      "boundariesOk": true,
+      "carriedOk": true,
+      "carries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "order": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    }
+  ]
+}

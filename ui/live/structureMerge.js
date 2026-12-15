@@ -12,6 +12,9 @@
  *      en çok `MAX_GAP_CELLS` hücre aralık → tek gövde. **Ölçü bandı şart
  *      değildir**: değen/örtüşen ya da bir hücreye kadar yaklaşan boşluklar
  *      zayıf sinyalle de birleşir (operatör kuralı). Güven/genlik kapısı yoktur.
+ *      KAPSAM: `void` · `tunnel` · `chamber` (düşük alan sınıfları) birlikte
+ *      birleşir — binada parçalanan tünel/oda tek gövdeye toplanır. METAL
+ *      kapsam dışıdır (kanıtı genlik, biçim değil).
  *   3. BİÇİM: birleşik gövdenin türü mevcut bant tablosundan okunur
  *      (`objectShape.SHAPE_BANDS`, ikinci tablo yok); tek boşluğa tür verme
  *      yasağı (`objectShape` boşluk dalı) AYNEN durur — bant yalnız birleşme
@@ -40,7 +43,7 @@
  *     tünel). Burada ikinci bir ölçü bandı yazma.
  */
 
-import { SHAPE_LABELS, classifyObjectShape } from "../hybrid/objectShape.js";
+import { SHAPE_BANDS, SHAPE_LABELS, classifyObjectShape } from "../hybrid/objectShape.js";
 // Derinlik metninin birim sözcüğü TEK kaynaktan ("m" yalnız metre kanıtı varsa).
 import { depthUnitWord } from "../hybrid/objectSummary.js";
 import { computeGridStats, zScoreOf } from "../hybrid/structureTiers.js";
@@ -56,6 +59,12 @@ export const MERGE = {
   /** İki tespit arasında izin verilen en büyük boşluk (hücre). */
   MAX_GAP_CELLS: 1,
 };
+
+/**
+ * Birleşebilen düşük-alan türleri. Metal YOK: metalin kanıtı genliktir,
+ * boşluk gövdesinin parçası değildir (`metalInVoid` ayrı sınıf).
+ */
+export const MERGEABLE_TYPES = Object.freeze(new Set(["void", "tunnel", "chamber"]));
 
 /** Çıkıntı/giriş eşikleri — HENÜZ ÖLÇÜLMEDİ (gerekçe: modül başlığı; birleşme süpürmesi bunları kapsamaz). */
 export const PROTRUSION = {
@@ -73,6 +82,13 @@ export const PROTRUSION = {
 
 /** Birleşik gövdenin satır/sahne etiketi (tek sözcük kaynağı). */
 export const MERGED_BODY_LABEL = "BİRLEŞİK BOŞLUK";
+
+/**
+ * Bina ayak izi modunun gövde etiketi. Bina bir ÖLÇÜ BANDI değildir
+ * (`SHAPE_BANDS`e bina bandı yazılmaz): mod operatör beyanıdır ve ayak izi
+ * içindeki TÜM düşük yapıları tek gövdede toplar.
+ */
+export const BUILDING_BODY_LABEL = "BİNA";
 
 const num = (value) => {
   if (value === null || value === undefined || value === "") return null;
@@ -185,11 +201,14 @@ export function boxGapM(a, b) {
 /** Bant üyesi iki tespit aynı gövdeye girebilir mi? (ölçü + kutup + derinlik + boşluk) */
 function joinable(a, b, { gapLimitM, depthToleranceM = MERGE.DEPTH_TOLERANCE_M }) {
   if (!a || !b) return false;
-  // Kutup: birleşme yalnız DÜŞÜK (boşluk) tespitlerde yapılır. Metal tespiti
-  // bir boşluğun parçası değildir (kanıtı genlik, biçimi değil).
-  if (String(a.type) !== "void" || String(b.type) !== "void") return false;
+  // Kutup: birleşme yalnız DÜŞÜK alan sınıflarında yapılır (void · tunnel ·
+  // chamber). Metal bir boşluğun parçası değildir (kanıtı genlik, biçimi değil).
+  if (!MERGEABLE_TYPES.has(String(a.type)) || !MERGEABLE_TYPES.has(String(b.type))) return false;
   const gap = boxGapM(detectionBox(a), detectionBox(b));
-  if (gap === null || gap > gapLimitM) return false;
+  // Float artığı: TAM bir hücrelik boşluk 1.0000000000000009 çıkabiliyor ve
+  // `1 > 1` sayılıp sınırda birleşme reddediliyordu. Epsilon eşik DEĞİL,
+  // yuvarlama artığıdır (sınırın kendisi değişmedi).
+  if (gap === null || gap - gapLimitM > 1e-9) return false;
   // Derinlik: iki taraf da ÖLÇÜLMÜŞSE uyum aranır; biri okunamıyorsa çelişki
   // uydurulmaz (0.4.361 kuralı: ölçülemeyen eksen çelişki üretmez) ama gövde
   // derinliği de iddia edilmez (`depthKnown=false`).
@@ -218,9 +237,10 @@ function groupsOf(items, linked) {
 }
 
 /**
- * Komşu boşlukları tek gövdeye birleştir — yalnız `void` tespitleri.
+ * Komşu düşük-alan yapılarını tek gövdeye birleştir — `void` · `tunnel` ·
+ * `chamber` (metal kapsam dışı).
  *
- * Şartlar: aynı kutup (void) · ölçülebilir kutu boşluğu ≤ `gapLimitM` ·
+ * Şartlar: aynı kutup (negatif) · ölçülebilir kutu boşluğu ≤ `gapLimitM` ·
  * derinlik uyumu · en az iki üye. **Ölçü bandı şart değil**; band yalnız
  * biçim/etiket kanıtı olarak `mixedSize=false` durumunda kullanılır. Sağlanmazsa
  * `bodies` BOŞ döner ve tespitler bugünkü gibi tek tek kalır (uydurma gövde yok).
@@ -237,6 +257,10 @@ export function mergeVoids(detections = [], {
   gapCells = MERGE.MAX_GAP_CELLS,
   tolerance = MERGE.SIZE_TOLERANCE,
   minRecurrence = MERGE.MIN_RECURRENCE,
+  // BİNA AYAK İZİ MODU (operatör düğmesi): açıkken komşuluk/derinlik/ölçü
+  // şartı aranmaz — ayak izi içindeki TÜM düşük yapılar tek BİNA gövdesine
+  // girer, iç duvarlarla ayrılan parçalar üye olarak listelenir.
+  building = false,
   // Derinlik toleransı parametre: yalnız ÖLÇÜM sondası süpürme yapar
   // (`scripts/structureMergeThresholdProbe.mjs`); üretim çağrısı varsayılanı
   // kullanır → tek kural, ikinci bir eşik yazılmadı.
@@ -247,7 +271,7 @@ export function mergeVoids(detections = [], {
   // biçim birleşmesi değil (`structureTiers.classifyCluster` aynı ayrımı yapar).
   const voidOnly = list
     .map((detection, index) => ({ detection, index }))
-    .filter(({ detection }) => String(detection.type) === "void");
+    .filter(({ detection }) => MERGEABLE_TYPES.has(String(detection.type)));
   // Hücre adımı: metraj çerçevesi ve ızgara çözünürlüğünden (ikinci ölçü yok).
   const width = positive(frame?.widthM);
   const length = positive(frame?.lengthM);
@@ -263,7 +287,7 @@ export function mergeVoids(detections = [], {
     // Aday kümesi TÜM boşluklar (ölçü bandı şart değil): sebep metni de
     // "tekrar eden ölçü yok" deyip adayları gizlemez.
     note: voidOnly.length >= 2
-      ? `birleşik gövde yok — ${voidOnly.length} boşluk komşuluk/derinlik tutmadı`
+      ? `birleşik gövde yok — ${voidOnly.length} düşük yapı komşuluk/derinlik tutmadı`
       : "birleşik gövde yok — birleşecek ikinci boşluk yok",
   };
   // Ölçü adımı okunamıyorsa komşuluk ÖLÇÜLEMEZ: birleştirme yapılmaz (cm
@@ -272,12 +296,31 @@ export function mergeVoids(detections = [], {
 
   const requested = Number(gapCells);
   const cells = Number.isFinite(requested) && requested >= 0 ? requested : MERGE.MAX_GAP_CELLS;
-  const gapLimitM = round(cells * step);
+  // Tolerans AŞAĞI yuvarlanmaz: `round` (2 ondalık) 0,484'lük hücreyi 0,48
+  // yapıyordu; tam BİR hücrelik boşluk (0,482) "1 hücreden uzak" sayılıp
+  // birleşme reddediliyordu (0.4.843'te panelde ölçüldü: 4 boşluk, 0 gövde).
+  // Tavan yuvarlama niyeti korur, eşiği DEĞİŞTİRMEZ.
+  const gapLimitM = Math.ceil(cells * step * 100) / 100;
   // ADAY KÜMESİ TÜM BOŞLUKLAR: operatör "zayıf sinyal bile olsa, birleşim
   // varsa tek yapıya çevir" dedi. Güven/genlik kapısı YOK — kutup zaten
   // `void` (düşük alan). Ölçü bandı da ŞART DEĞİL: bir hücreye kadar yaklaşan
   // farklı ölçüler de aynı gövdeye girer; `joinable` yalnız boşluk+derinlik bakar.
   const items = [...voidOnly];
+  // BİNA AYAK İZİ MODU: ayak izi sınırı = bu turun tüm düşük yapıları. Tek
+  // gövde üretilir; metal kapsam dışıdır (kanıtı genlik). Kanıtsız birleşme
+  // yoktur: mod operatör beyanıdır, üye sayısı ve ölçüler değişmez.
+  if (building === true) {
+    if (items.length < 2) {
+      return { ...empty, gapLimitM, note: "bina ayak izi: birleşecek ikinci düşük yapı yok" };
+    }
+    const body = buildBody(items, { id: 0, tolerance, gapLimitM, building: true });
+    return {
+      bodies: [body],
+      bands,
+      gapLimitM,
+      note: `bina ayak izi: 1 gövde · ${body.memberCount} üye · iç duvarlar üye olarak listelenir`,
+    };
+  }
   const linked = [];
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
@@ -300,7 +343,7 @@ export function mergeVoids(detections = [], {
 }
 
 /** Birleşik gövdeyi üyelerinden ÖLÇEREK kur (uydurma ölçü yok). */
-function buildBody(group, { id, tolerance, gapLimitM }) {
+function buildBody(group, { id, tolerance, gapLimitM, building = false }) {
   const detections = group.map((item) => item.detection);
   const boxes = detections.map(detectionBox).filter(Boolean);
   const x0 = Math.min(...boxes.map((box) => box.x0));
@@ -348,7 +391,8 @@ function buildBody(group, { id, tolerance, gapLimitM }) {
     { longM: bandLong, shortM: bandShort },
     tolerance,
   ));
-  const shapeInfo = !mixedSize && bandLong !== null && bandShort !== null
+  // BİRİM ÖLÇÜSÜNDEN BİÇİM (değişmez kural): bant yalnız birleşme kanıtıyla.
+  const unitShape = !mixedSize && bandLong !== null && bandShort !== null
     ? classifyObjectShape({
       type: "void",
       widthM: bandLong,
@@ -364,13 +408,53 @@ function buildBody(group, { id, tolerance, gapLimitM }) {
         : "tekrar eden birim ölçüsü okunamadı — tür uydurulmadı",
       inBand: false,
     };
+  // BİRİM BELİRSİZSE BİÇİM ÖLÇÜLEN BİRLEŞİK AYAK İZİNDEN: üyeler `void`
+  // olmak zorunda ve `void` tespitleri kısa/dar olduğu için birim ölçüsü
+  // tünel (oran ≥ 2,5 · boy ≥ 4) ya da oda (iki kenar ≥ 2,5) bandına hiç
+  // giremiyordu → bu iki sınıfın düğmeleri listeyi HİÇ değiştiremiyordu
+  // (0.4.843'te panelde ölçüldü: 3 düğme etkisiz). Bant yine aynı tablodan
+  // (`SHAPE_BANDS`), yeni eşik yok; birimin okunabildiği durumlar DEĞİŞMEZ.
+  const unionLong = Math.max(widthM, lengthM);
+  const unionShort = Math.min(widthM, lengthM);
+  const unionAspect = unionShort > 0 ? unionLong / unionShort : 0;
+  // TÜNEL BİÇİMİ KAPIDAN GEÇMİŞ ÜYE İSTER: birleşik gövde, üyelerinin tünel
+  // kanıtını (duvar çifti + derinlik) MİRAS alır. Tek yüzeyli/sığ şeritlerin
+  // birleşimi uzun + ince çıksa bile tünel etiketi yazılmaz.
+  const hasGatedTunnel = detections.some(
+    (det) => String(det?.type) === "tunnel" || det?.evidence?.tunnelWalls?.ok === true,
+  );
+  // Karışık ölçülerde tür uydurulmaz (değişmez kural): union kuralı yalnız
+  // TEK biçimli grupta, birim bandı okunamadığında devreye girer.
+  const unionShape = mixedSize || unitShape.shape !== "unknown"
+    ? null
+    : (hasGatedTunnel && unionAspect >= SHAPE_BANDS.tunnel.minAspect && unionLong >= SHAPE_BANDS.tunnel.minLength
+      ? classifyObjectShape({ type: "tunnel", widthM, lengthM })
+      : (unionShort >= SHAPE_BANDS.tombRoom.minBoth
+        ? classifyObjectShape({
+          type: "void",
+          widthM,
+          lengthM,
+          evidence: { merged: true, recurrence: group.length, tolerance },
+        })
+        : null));
+  // BİNA modunda biçim ölçü bandından OKUNMAZ: gövde bina olarak çizilir,
+  // üyeler (iç duvarlarla ayrılan düşük yapılar) altında listelenir.
+  const buildingShape = {
+    shape: "building",
+    label: SHAPE_LABELS.building,
+    why: `bina ayak izi modu: ${group.length} düşük yapı tek gövdede · iç duvarlar üye`,
+    inBand: false,
+  };
+  const shapeInfo = building === true
+    ? buildingShape
+    : (!mixedSize && unitShape.shape !== "unknown" ? unitShape : (unionShape || unitShape));
   const area = detections.reduce((sum, det) => sum + (num(det.area) || 0), 0);
   return {
     id,
     merged: true,
     type: "void",
     sign: -1,
-    label: MERGED_BODY_LABEL,
+    label: building === true ? BUILDING_BODY_LABEL : MERGED_BODY_LABEL,
     members: group.map((item) => item.index),
     memberCount: group.length,
     x: round((x0 + x1) / 2),
@@ -412,9 +496,11 @@ function buildBody(group, { id, tolerance, gapLimitM }) {
       gapLimitM,
       reason: mixedSize ? "adjacent" : "recurring-band",
     },
-    why: mixedSize
-      ? `birleşik boşluk: ${group.length} tespit komşu/örtüşen kutularda · arada ≤ ${gapLimitM} m`
-      : `birleşik boşluk: ${group.length} tespit aynı EN/BOY bandında (${bandLong ?? "?"} × ${bandShort ?? "?"} m) · arada ≤ ${gapLimitM} m`,
+    why: building === true
+      ? buildingShape.why
+      : (mixedSize
+        ? `birleşik boşluk: ${group.length} tespit komşu/örtüşen kutularda · arada ≤ ${gapLimitM} m`
+        : `birleşik boşluk: ${group.length} tespit aynı EN/BOY bandında (${bandLong ?? "?"} × ${bandShort ?? "?"} m) · arada ≤ ${gapLimitM} m`),
   };
 }
 
@@ -576,7 +662,7 @@ export function symmetricProtrusions(body, { cells = [], frame = null, gridRes =
  */
 export function mergedBodyText(body = {}) {
   const parts = [
-    MERGED_BODY_LABEL,
+    typeof body.label === "string" && body.label ? body.label : MERGED_BODY_LABEL,
     `${fmt(body.widthM)} × ${fmt(body.lengthM)} m`,
     `${Math.max(0, Math.floor(Number(body.memberCount) || 0))} tespit`,
   ];
@@ -586,7 +672,8 @@ export function mergedBodyText(body = {}) {
   // Farklı ölçüler yalnız değme/örtüşmeyle birleştiyse ortalama "birim" diye yazılmaz.
   const unitLong = num(body.unit?.longM);
   const unitShort = num(body.unit?.shortM);
-  if (body.mixedSize !== true && unitLong !== null && unitShort !== null) {
+  // Bina gövdesinin "birim" ölçüsü yoktur: tek bina, üyelerin birim bandı değil.
+  if (body.shape !== "building" && body.mixedSize !== true && unitLong !== null && unitShort !== null) {
     parts.push(`birim ${fmt(unitLong)} × ${fmt(unitShort)} m`);
   }
   const shape = typeof body.shape === "string" && body.shape !== "unknown" ? (body.shapeLabel || body.shape) : null;

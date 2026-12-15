@@ -16,6 +16,12 @@ use votex_prob::http;
 
 pub const DTA_BRIDGE_ADDR: &str = "127.0.0.1:18765";
 
+/// Bağlanamayan köprü oturum boyunca kapalı kalmaz: bind 5 s'de bir yeniden
+/// denenir. Eskiden tek deneme vardı; portu geçici olarak eski bir süreç
+/// tutuyorsa durum satırı "Köprü kapalı"da donuyordu (operatör: "DTA köprüsü
+/// kapalı çıktı").
+pub const DTA_BRIDGE_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GuideRequest {
@@ -47,38 +53,91 @@ struct GuideResponse {
     saved: bool,
 }
 
+/// Köprü olayı — UI sözleşmesi TEK yerde (`payload`). `start_bridge` kendi
+/// JSON'unu YAZMAZ; başsız test de aynı sözleşmeyi okur.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BridgeEvent {
+    Listening,
+    Failed(String),
+}
+
+impl BridgeEvent {
+    pub fn payload(&self) -> serde_json::Value {
+        match self {
+            BridgeEvent::Listening => serde_json::json!({
+                "ok": true,
+                "listening": true,
+                "addr": DTA_BRIDGE_ADDR,
+                "message": "DTA köprüsü açık",
+            }),
+            BridgeEvent::Failed(reason) => serde_json::json!({
+                "ok": false,
+                "listening": false,
+                "retry": true,
+                "message": format!("DTA köprü açılamadı: {reason} (yeniden denenecek)"),
+            }),
+        }
+    }
+}
+
+/// Başarıya kadar bind dener; başarısızlık BİR kez duyurulur (günlük şişmesin).
+///
+/// Ayrı fonksiyon olmasının sebebi: portu geçici tutan bir süreç senaryosu
+/// başsız testte birebir koşabilsin — eski tek-deneme davranışı burada kırmızı
+/// yanar, düzeltme yeşil.
+pub fn bind_with_retry<F, A>(
+    mut bind: F,
+    mut announce: A,
+    retry: std::time::Duration,
+    max_attempts: usize,
+) -> Option<TcpListener>
+where
+    F: FnMut() -> std::io::Result<TcpListener>,
+    A: FnMut(BridgeEvent),
+{
+    let mut failure_announced = false;
+    for attempt in 0..max_attempts {
+        match bind() {
+            Ok(listener) => {
+                announce(BridgeEvent::Listening);
+                return Some(listener);
+            }
+            Err(error) => {
+                if !failure_announced {
+                    failure_announced = true;
+                    announce(BridgeEvent::Failed(error.to_string()));
+                }
+                if attempt + 1 < max_attempts {
+                    thread::sleep(retry);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn start_bridge(app: AppHandle) {
     thread::spawn(move || {
-        let listener = match TcpListener::bind(DTA_BRIDGE_ADDR) {
-            Ok(l) => {
-                {
-                    let state = app.state::<AppState>();
-                    state.bridge_listening.store(true, Ordering::Relaxed);
+        let listener = match bind_with_retry(
+            || TcpListener::bind(DTA_BRIDGE_ADDR),
+            |event| {
+                if matches!(&event, BridgeEvent::Listening) {
+                    app.state::<AppState>()
+                        .bridge_listening
+                        .store(true, Ordering::Relaxed);
+                    eprintln!("[votex] DTA bridge listening on http://{DTA_BRIDGE_ADDR}");
+                } else if let BridgeEvent::Failed(reason) = &event {
+                    eprintln!(
+                        "[votex] DTA bridge bind failed ({DTA_BRIDGE_ADDR}): {reason} — {DTA_BRIDGE_RETRY:?} sonra yeniden denenecek"
+                    );
                 }
-                eprintln!("[votex] DTA bridge listening on http://{DTA_BRIDGE_ADDR}");
-                let _ = app.emit(
-                    "dta-bridge",
-                    serde_json::json!({
-                        "ok": true,
-                        "listening": true,
-                        "addr": DTA_BRIDGE_ADDR,
-                        "message": "DTA köprüsü açık",
-                    }),
-                );
-                l
-            }
-            Err(e) => {
-                eprintln!("[votex] DTA bridge bind failed ({DTA_BRIDGE_ADDR}): {e}");
-                let _ = app.emit(
-                    "dta-bridge",
-                    serde_json::json!({
-                        "ok": false,
-                        "listening": false,
-                        "message": format!("DTA köprü açılamadı: {e}"),
-                    }),
-                );
-                return;
-            }
+                let _ = app.emit("dta-bridge", event.payload());
+            },
+            DTA_BRIDGE_RETRY,
+            usize::MAX,
+        ) {
+            Some(listener) => listener,
+            None => return,
         };
         for stream in listener.incoming() {
             match stream {
@@ -515,7 +574,7 @@ fn write_response(stream: &mut std::net::TcpStream, status: u16, body: &str) -> 
 #[cfg(test)]
 mod bridge_tests {
     use super::*;
-    use std::io::{Read as _, Write as _};
+    use std::io::Write as _;
     use std::net::{Shutdown, TcpListener, TcpStream};
     use std::sync::Arc;
     use std::time::Duration;
@@ -537,6 +596,66 @@ mod bridge_tests {
         let client = TcpStream::connect(addr).unwrap();
         let (server, _) = listener.accept().unwrap();
         (client, server)
+    }
+
+    /// Operatör arızası: portu geçici tutan bir süreç yüzünden ilk bind
+    /// başarısız; port serbest kalınca köprü AÇILMALI ve "açık" olayı
+    /// yayınlanmalı. Bu test tek-deneme davranışında kırmızıya düşer.
+    #[test]
+    fn retry_opens_bridge_after_temporary_bind_failure() {
+        let occupant = TcpListener::bind("127.0.0.1:0").expect("geçici sahip");
+        let addr = occupant.local_addr().unwrap();
+        let worker = thread::spawn(move || {
+            let mut events = Vec::new();
+            let listener = bind_with_retry(
+                || TcpListener::bind(addr),
+                |event| events.push(event),
+                Duration::from_millis(20),
+                200,
+            );
+            (listener, events)
+        });
+
+        // İlk denemeler sahip yüzünden başarısız olsun, sonra portu bırak.
+        thread::sleep(Duration::from_millis(120));
+        drop(occupant);
+
+        let (listener, events) = worker.join().expect("retry işçisi");
+        let listener = listener.expect("port serbest kalınca köprü açılmalıydı");
+        // Açık köprü gerçekten bağlantı kabul eder (olay değil, davranış kanıtı).
+        assert!(
+            TcpStream::connect(addr).is_ok(),
+            "açılan köprü bağlantı kabul etmeliydi"
+        );
+        assert_eq!(
+            events.len(),
+            2,
+            "bir başarısızlık + bir açık olayı beklenir: {events:?}"
+        );
+        let reason = match &events[0] {
+            BridgeEvent::Failed(reason) => reason,
+            other => panic!("ilk olay başarısızlık olmalıydı: {other:?}"),
+        };
+        assert!(!reason.is_empty(), "hata sebebi taşınmalı");
+        assert_eq!(events[1], BridgeEvent::Listening);
+        drop(listener);
+    }
+
+    /// UI aynı sözleşmeyi okuyor: açık olayı `ok/listening`, hata olayı
+    /// `retry` alanını taşır; `main.js` bu olayda bağlantıyı tazeler.
+    #[test]
+    fn bridge_events_publish_the_ui_contract() {
+        let opened = BridgeEvent::Listening.payload();
+        assert_eq!(opened["ok"], true);
+        assert_eq!(opened["listening"], true);
+        assert_eq!(opened["addr"], DTA_BRIDGE_ADDR);
+
+        let failed = BridgeEvent::Failed("port dolu".into()).payload();
+        assert_eq!(failed["ok"], false);
+        assert_eq!(failed["listening"], false);
+        assert_eq!(failed["retry"], true);
+        // Metnin tamamı değil, sebebin mesaja taşındığı doğrulanır.
+        assert!(failed["message"].as_str().unwrap().contains("port dolu"));
     }
 
     fn parse_req(buf: &[u8]) -> (String, String, String) {

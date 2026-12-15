@@ -32,6 +32,11 @@
  * @module livePositionEstimate
  */
 
+import {
+  liveMotionRowText,
+  motionModelOf,
+} from "./liveMotionModel.js";
+
 export const POSITION_ESTIMATE_VERSION = 1;
 
 /** Konum için gereken en az gerçek (sönümlenmemiş) iz ölçümü. */
@@ -63,6 +68,7 @@ export const POSITION_ASSUMPTIONS = Object.freeze([
   "x/y, tespitin analiz çerçevesindeki/saha tarama uzayındaki yatay konumudur; mutlak ölçüm değildir",
   "ilk konum sıfır kabul edilmez; yalnız tekrarlı ölçümlerin ortalamasıdır",
   "belirsizlik bir MODELDİR (standart hata + hücre tabanı), ölçülmüş doğruluk değildir",
+  "hareket hızı TUR/KARE başınadır (m/tur · birim/tur); saniye ölçülmediği için m/s değildir",
 ]);
 
 const finite = (value) => {
@@ -88,6 +94,10 @@ const fmt = (value, digits = 2) => {
 };
 
 const unitWord = (unit) => (unit === "m" ? "m" : "birim");
+
+const motionText = (motion) => (
+  motion && motion.ok === true ? ` · ${liveMotionRowText(motion)}` : ""
+);
 
 const trackIdOf = (detection) => {
   const id = detection?.tracking?.id ?? detection?.ledger?.id ?? null;
@@ -152,6 +162,10 @@ export function observationOf(detection, { pass = 0 } = {}) {
     x,
     z,
     pass: Math.max(0, Math.floor(Number(pass) || 0)),
+    // Sınıf (metal/boşluk) yalnız tespitin KENDİ türünden; model seçimi
+    // bu alandan okunur (sıfır uydurulmaz).
+    type: detection?.type ?? null,
+    sign: finite(detection?.sign),
     depth: detection?.depthKnown === true ? finite(detection.depth) : null,
     magnetic: finite(detection?.magnetic),
     // Saha koordinatı varsa çerçeve koordinatına tercih edilir; iki uzay aynı
@@ -204,6 +218,15 @@ function estimateFromEntry(entry, { unit = "frame", cellSizeM = null, latest = n
   const base = n / (n + 2);
   const freshness = 1 / (1 + uncertainty / POSITION_CONFIDENCE_SCALE);
   const confidence = Math.max(0, Math.min(1, base * freshness));
+  // SINIFA ÖZGÜ HAREKET MODELİ (IMM): aynı iz geçmişi; sınıf geçiş/süreç
+  // kurallarını seçer. Çıktı yalnız model kararı + tur başına hız; "m/s" yok.
+  const motion = motionModelOf(observations, {
+    type: latest?.type ?? observations[n - 1]?.type ?? entry.type ?? null,
+    sign: latest?.sign ?? observations[n - 1]?.sign ?? null,
+    cellSizeM: cell,
+    unit: unitOfSpace,
+    space: observations[0].space,
+  });
   return {
     ok: true,
     version: POSITION_ESTIMATE_VERSION,
@@ -224,6 +247,7 @@ function estimateFromEntry(entry, { unit = "frame", cellSizeM = null, latest = n
     confidence: round(confidence, 3),
     observations: n,
     spread: round(spread, 3),
+    motion,
     evidence: {
       source: "track-history",
       space: observations[0].space || "frame",
@@ -369,7 +393,8 @@ export function livePositionRowText(estimate, { unit = null } = {}) {
   return `${id} · ${type} · x ${fmt(estimate.x)} · y ${fmt(estimate.y)} ${unitLabel}`
     + `${depth} · ±${fmt(estimate.uncertainty)} ${unitLabel}`
     + ` · güven ${confidence} · ${estimate.observations} ölçüm`
-    + ` · ${positionSpaceText(estimate.space)}`;
+    + ` · ${positionSpaceText(estimate.space)}`
+    + motionText(estimate.motion);
 }
 
 /**
@@ -397,5 +422,6 @@ export function livePositionSummaryText(estimates = [], { reason = "", unit = nu
   return `konum tahmini: ${list.length} iz · ${best.trackId} x ${fmt(best.x)} · y ${fmt(best.y)} ${unitLabel}`
     + ` · belirsizlik medyan ±${fmt(uncertainty)} ${unitLabel}`
     + ` · güven ${conf} · ${best.observations} ölçüm`
-    + ` · ${positionSpaceText(best.space)}`;
+    + ` · ${positionSpaceText(best.space)}`
+    + motionText(best.motion);
 }

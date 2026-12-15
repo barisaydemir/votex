@@ -11,6 +11,15 @@ import { legacyIntelUnboundActions } from "../legacyIntelPanel.js";
  * Satır/tıklama DAVRANIŞI `legacyIntelPanel.test.js`te ölçülür (saf modül +
  * tıklama köprüsü); burada yalnız bağlanan fonksiyonlar ve yazma yasağı var.
  */
+// Panel modülü COLLECT'te yüklenir: test gövdesinde `await import` yok (yük
+// altında 5 s'lik test sınırına vuruyordu — rapor §18). Modül import anında
+// tarayıcı yuvalarına bakıyor (aiClient → localStorage, setStatus → #status),
+// o yüzden taklitler ÖNCE kurulur.
+vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+vi.stubGlobal("document", { getElementById: () => null, querySelectorAll: () => [], addEventListener: () => {} });
+vi.stubGlobal("window", { addEventListener: () => {}, dispatchEvent: () => {} });
+const legacyDikPanel = await import("../legacyDikPanel.js");
+
 const panelSrc = readFileSync(join(process.cwd(), "ui", "ui", "legacyDikPanel.js"), "utf8");
 const viewSrc = readFileSync(join(process.cwd(), "ui", "ui", "legacyIntelPanel.js"), "utf8");
 
@@ -54,13 +63,9 @@ describe("LEGACY3DMAG sağ panel eylem bağlantısı (tek komut yolu)", () => {
     expect(viewSrc).not.toMatch(/export function (focus|select|toggle|calibrate)[A-Za-z]*Row?\(/);
   });
 
-  it("uygulama bağlantısı: bildirilen eylemin TAMAMI gerçek komuta bağlı (ölü düğme yok)", async () => {
-    // Panel modülü tarayıcı yuvaları bekler (aiClient → localStorage, setStatus → #status).
-    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
-    vi.stubGlobal("document", { getElementById: () => null, querySelectorAll: () => [], addEventListener: () => {} });
-    vi.stubGlobal("window", { addEventListener: () => {}, dispatchEvent: () => {} });
-    const mod = await import("../legacyDikPanel.js");
-    const commands = mod.LEGACY_DIK_INTEL_COMMANDS;
+  it("uygulama bağlantısı: bildirilen eylemin TAMAMI gerçek komuta bağlı (ölü düğme yok)", () => {
+    // Panel modülü dosya yüklenirken (COLLECT) çözüldü; burada yalnız bağlar okunur.
+    const commands = legacyDikPanel.LEGACY_DIK_INTEL_COMMANDS;
     // Bildirilen eylem ↔ bağlanan komut uyuşmazlığı burada kırılır (yuva tablosu tek kaynak).
     expect(legacyIntelUnboundActions(commands)).toEqual([]);
     for (const [slot, fn] of Object.entries(commands)) expect(typeof fn, slot).toBe("function");

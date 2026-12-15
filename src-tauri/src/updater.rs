@@ -400,6 +400,49 @@ pub fn pick_package_folder() -> Result<UpdateStatus, String> {
     set_package_path(&dir.to_string_lossy())
 }
 
+/// Kurulu hedeflerin SAF çözümü: çalışan ikili + VAR OLAN motor kopyası.
+///
+/// Neden gerekli (0.4.797'de ölçüldü): Program Files kurulumunda uygulama
+/// `C:\Program Files\VOTEX\Votex.exe`ten çalışıyor, motoru da yanındaki
+/// `VotexProb.exe`; ama eski kod motor hedefini SABİT
+/// `%LOCALAPPDATA%\Programs\VotexProb\VotexProb.exe` yazıyordu. Sonuç:
+/// SİSTEM > Güncelleme uygulamayı da motoru da sahada kullanılan Program Files
+/// ikililerine değil, gölge LOCALAPPDATA klasörlerine yazıyordu.
+///
+/// Sıra (ikinci bir kural yok):
+///  1) `Votex.exe` → çalışan ikilinin kendisi (gerçek kurulum neredeyse orası),
+///  2) motor → `Votex.exe`nin yanındaki `VotexProb.exe` varsa ORASI,
+///  3) yoksa kardeş kurulum `…\VotexArtemis\VotexProb.exe` varsa ORASI,
+///  4) hiçbiri yoksa varsayılan `%LOCALAPPDATA%\Programs\VotexProb\VotexProb.exe`.
+///
+/// Var olan kopya yeğlenir: güncelleme, kullanıcının gerçekten çalıştırdığı
+/// motoru yenilemeli — kullanılmayan bir gölge dosyayı değil.
+pub fn resolve_install_targets(
+    exe: &Path,
+    local_appdata: &Path,
+    exists: impl Fn(&Path) -> bool,
+) -> (PathBuf, PathBuf) {
+    let votex = exe.to_path_buf();
+    let dir = exe.parent().unwrap_or_else(|| Path::new("."));
+    let beside = dir.join("VotexProb.exe");
+    if exists(&beside) {
+        return (votex, beside);
+    }
+    if let Some(parent) = dir.parent() {
+        let sibling = parent.join("VotexArtemis").join("VotexProb.exe");
+        if exists(&sibling) {
+            return (votex, sibling);
+        }
+    }
+    (
+        votex,
+        local_appdata
+            .join("Programs")
+            .join("VotexProb")
+            .join("VotexProb.exe"),
+    )
+}
+
 fn install_targets() -> (PathBuf, PathBuf) {
     // Artemis: hedefler YALNIZ kendi klasörü — LOCALAPPDATA\Programs\VOTEX ve
     // ...\Programs\VotexProb diğer programa (Votex) aittir, dokunulmaz.
@@ -414,14 +457,10 @@ fn install_targets() -> (PathBuf, PathBuf) {
     let local = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    let votex = local.join("Programs").join("VOTEX").join("Votex.exe");
-    let vpe = local
-        .join("Programs")
-        .join("VotexProb")
-        .join("VotexProb.exe");
-    // Çalışan exe farklı yerdeyse onu da hedefle
-    let votex = std::env::current_exe().unwrap_or(votex.clone()).canonicalize().unwrap_or(votex);
-    (votex, vpe)
+    let exe = std::env::current_exe().unwrap_or_else(|_| {
+        local.join("Programs").join("VOTEX").join("Votex.exe")
+    });
+    resolve_install_targets(&exe, &local, |p| p.is_file())
 }
 
 fn staging_dir() -> PathBuf {
@@ -686,6 +725,12 @@ fn stage_build_meta(stage: &Path, source: Option<&SourceInfo>) -> std::io::Resul
 struct HelperSpec<'a> {
     stage_votex: &'a Path,
     dest_votex: &'a Path,
+    /// Eski ikilinin yedeği; kopya yarım kalırsa buradan geri yüklenir.
+    prev_votex: &'a Path,
+    /// Yalnız sınama içindir: `""` normal koşu, `truncate` yarım kopya,
+    /// `copy_fail` kopya hatası, `restore_fail` yedek kilitli (geri dönüş düşer).
+    /// Gerçek güncellemede ortam değişkeni yoktur.
+    inject: &'a str,
     stage_meta: &'a Path,
     dest_meta: &'a Path,
     stage_vpe: &'a Path,
@@ -703,6 +748,8 @@ struct HelperSpec<'a> {
 const HELPER_TEMPLATE: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
 $stageVotex = '@@STAGE_VOTEX@@'
 $destVotex = '@@DEST_VOTEX@@'
+$prevVotex = '@@PREV_VOTEX@@'
+$inject = '@@INJECT@@'
 $stageMeta = '@@STAGE_META@@'
 $destMeta = '@@DEST_META@@'
 $stageVpe = '@@STAGE_VPE@@'
@@ -721,6 +768,18 @@ function Copy-Retry([string]$src, [string]$dst) {
   for ($i = 0; $i -lt 40; $i++) {
     try {
       Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop
+      return $true
+    } catch {
+      Start-Sleep -Milliseconds 500
+    }
+  }
+  return $false
+}
+
+function Restore-Retry([string]$backup, [string]$dst) {
+  for ($i = 0; $i -lt 40; $i++) {
+    try {
+      Copy-Item -LiteralPath $backup -Destination $dst -Force -ErrorAction Stop
       return $true
     } catch {
       Start-Sleep -Milliseconds 500
@@ -756,55 +815,146 @@ if ($waitForExit -eq 1) {
 }
 
 $err = ''
+$cause = ''
 $vpeOk = 0
 $dtaOk = 0
 $bytes = 0
+$restored = 0
+$hadPrev = 0
 if (-not (Test-Path -LiteralPath $stageVotex -PathType Leaf)) { $err = 'stage_missing' }
 elseif (Test-Path -LiteralPath $destVotex -PathType Container) { $err = 'target_dir' }
 elseif ((Get-Item -LiteralPath $stageVotex).Length -le 0) { $err = 'empty_votex' }
 elseif (-not $appExited) { $err = 'app_running' }
-elseif (-not (Copy-Retry $stageVotex $destVotex)) { $err = 'copy_votex' }
+elseif ((Test-Path -LiteralPath $destVotex -PathType Leaf) -and -not (Copy-Retry $destVotex $prevVotex)) { $err = 'backup_votex' }
 else {
-  $srcBytes = (Get-Item -LiteralPath $stageVotex).Length
-  $bytes = (Get-Item -LiteralPath $destVotex).Length
-  if ($bytes -ne $srcBytes) { $err = 'size_votex' }
-  elseif ((Test-Path -LiteralPath $stageMeta -PathType Leaf) -and -not (Copy-Retry $stageMeta $destMeta)) { $err = 'copy_meta' }
-  elseif (Test-Path -LiteralPath $stageVpe -PathType Leaf) {
-    if (Copy-Retry $stageVpe $destVpe) { $vpeOk = 1 } else { $err = 'copy_vpe' }
+  # Yedek alındıktan SONRA hedefe dokunulur: yedek alınamazsa kopya denenmez.
+  if (Test-Path -LiteralPath $prevVotex -PathType Leaf) { $hadPrev = 1 }
+  if ($inject -eq 'copy_fail') { $err = 'copy_votex' }
+  elseif (-not (Copy-Retry $stageVotex $destVotex)) { $err = 'copy_votex' }
+  if ($err -eq '' -and ($inject -eq 'truncate' -or $inject -eq 'restore_fail')) {
+    # Sınama enjeksiyonu: yarım kalan kopyayı taklit et (boyut denetimi düşer).
+    [System.IO.File]::WriteAllBytes($destVotex, [byte[]]@())
   }
-  if ($err -eq '' -and $dtaStage -ne '' -and $dtaDest -ne '') {
-    if (Copy-Tree-Retry $dtaStage $dtaDest) { $dtaOk = 1 } else { $err = 'copy_dta' }
+  if ($err -eq '') {
+    $srcBytes = (Get-Item -LiteralPath $stageVotex).Length
+    $bytes = (Get-Item -LiteralPath $destVotex).Length
+    if ($bytes -ne $srcBytes) { $err = 'size_votex' }
   }
-  if ($err -eq '' -and $nsisDest -ne '') {
-    Copy-Item -LiteralPath $stageVotex -Destination $nsisDest -Force -ErrorAction SilentlyContinue | Out-Null
+  if ($err -eq 'copy_votex' -or $err -eq 'size_votex') {
+    # Kopya YARIM kaldı: eski ikiliyi yerine koy. Eski ikili yoksa (ilk kurulum)
+    # yarım dosya silinir, böylece bozuk bir Votex.exe bırakılmaz.
+    $cause = $err
+    if ($hadPrev -eq 1) {
+      if ($inject -eq 'restore_fail') {
+        # Sınama enjeksiyonu: yedeği kilitle (başka süreç okuyamaz) → geri yazma
+        # adımı düşer. Kilit süreç bitince kalkar; dosya kanıt olarak kalır.
+        $prevLock = [System.IO.File]::Open($prevVotex, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
+      }
+      if (Restore-Retry $prevVotex $destVotex) {
+        $restored = 1
+        $bytes = (Get-Item -LiteralPath $destVotex).Length
+      } else { $err = 'restore_failed' }
+    } else {
+      Remove-Item -LiteralPath $destVotex -Force -ErrorAction SilentlyContinue
+      $restored = 1
+      $bytes = 0
+    }
+  }
+  if ($err -eq '') {
+    if ((Test-Path -LiteralPath $stageMeta -PathType Leaf) -and -not (Copy-Retry $stageMeta $destMeta)) { $err = 'copy_meta' }
+    elseif (Test-Path -LiteralPath $stageVpe -PathType Leaf) {
+      if (Copy-Retry $stageVpe $destVpe) { $vpeOk = 1 } else { $err = 'copy_vpe' }
+    }
+    if ($err -eq '' -and $dtaStage -ne '' -and $dtaDest -ne '') {
+      if (Copy-Tree-Retry $dtaStage $dtaDest) { $dtaOk = 1 } else { $err = 'copy_dta' }
+    }
+    if ($err -eq '' -and $nsisDest -ne '') {
+      Copy-Item -LiteralPath $stageVotex -Destination $nsisDest -Force -ErrorAction SilentlyContinue | Out-Null
+    }
   }
 }
 
-$obj = [ordered]@{ ok = ($err -eq ''); code = 0; version = $version; votexBytes = $bytes; vpe = $vpeOk; dta = $dtaOk }
-if ($err -ne '') { $obj.code = 1; $obj.error = $err }
-($obj | ConvertTo-Json -Compress) | Set-Content -LiteralPath $result -Encoding ascii -Force
+# Yedek yalnız başarılı kopyadan ya da başarılı geri dönüşten sonra silinir;
+# geri dönüş başarısızsa kanıt olarak kalır.
+if ($err -eq '' -or $restored -eq 1) { Remove-Item -LiteralPath $prevVotex -Force -ErrorAction SilentlyContinue }
 
 function Start-App([string]$exe) {
-  if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return }
+  if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return 0 }
+  $name = [System.IO.Path]::GetFileNameWithoutExtension($exe)
+  # Önce VAR OLAN süreçler: döndürülecek PID yalnız bunlardan farklı olanıdır.
+  $before = @(Get-Process -Name $name -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
   $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   if ($isAdmin) {
     # Yükseltilmiş yardımcı uygulamayı da yönetici olarak açardı; kabuk
     # (explorer) üzerinden başlatıp normal kullanıcı yetkisine döndürüyoruz.
     Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $exe + '"') | Out-Null
   } else {
-    Start-Process -FilePath $exe -WorkingDirectory (Split-Path -LiteralPath $exe -Parent) | Out-Null
+    # `Split-Path -LiteralPath ... -Parent` PowerShell 5.1'de "Parameter set cannot
+    # be resolved" verir ve boş dize döndürür (0.4.846'da ölçüldü): Start-Process
+    # boş -WorkingDirectory ile sessizce düşüyordu, uygulama açılmıyordu. Klasör
+    # .NET ile alınır.
+    $dir = [System.IO.Path]::GetDirectoryName($exe)
+    try {
+      if ($dir) {
+        Start-Process -FilePath $exe -WorkingDirectory $dir -ErrorAction Stop | Out-Null
+      } else {
+        Start-Process -FilePath $exe -ErrorAction Stop | Out-Null
+      }
+    } catch { }
   }
+  # Kabuk üzerinden açılan süreç hemen görünmez: kısa süre bekle ve YENİ PID'i
+  # döndür. Eski süreç yoksa 0 döner (0 = "açılmadı", "PID bilinmiyor" değil).
+  for ($i = 0; $i -lt 40; $i++) {
+    $new = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Select-Object -First 1
+    if ($new) { return [int]$new.Id }
+    Start-Sleep -Milliseconds 250
+  }
+  return 0
 }
 
+$launchedPid = 0
 if ($launch -eq 1 -and $appExited) {
-  Start-App $destVotex
-  Start-App $destVpe
+  # Başlatma yolu ÖNEKSİZ gelir: Start-Process `\\?\` (uzun yol) kabul etmez.
+  # Kopyalama hâlâ uzun yol önekli yolları kullanır.
+  $launchedPid = Start-App '@@LAUNCH_VOTEX@@'
+  Start-App '@@LAUNCH_VPE@@' | Out-Null
 }
+
+$obj = [ordered]@{ ok = ($err -eq ''); code = 0; version = $version; votexBytes = $bytes; vpe = $vpeOk; dta = $dtaOk; restored = $restored; launchedPid = $launchedPid }
+if ($err -ne '') {
+  $obj.code = 1
+  $obj.error = $err
+  if ($cause -ne '' -and $cause -ne $err) { $obj.cause = $cause }
+}
+($obj | ConvertTo-Json -Compress) | Set-Content -LiteralPath $result -Encoding ascii -Force
 "#;
 
 /// PowerShell tek tırnaklı dize: yalnız `'` ikiye katlanır.
 fn ps_lit(text: &str) -> String {
     text.replace('\'', "''")
+}
+
+/// Başlatma yolu: `Start-Process` `\\?\` (uzun yol) önekini kabul etmez ve
+/// hata `SilentlyContinue` altında sessiz kalır (0.4.846'da ölçüldü: geri
+/// dönüşten sonra uygulama açılmıyordu). Kopyalama yolları önekli kalır.
+fn launch_path(p: &Path) -> String {
+    let s = p.to_string_lossy().into_owned();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        // Yalnız sürücü harfli yol (\\?\C:\...) çevrilir; `Volume{...}` gibi
+        // diğer uzun yol biçimleri olduğu gibi kalır (çevirisi yok).
+        let b = rest.as_bytes();
+        if b.len() > 2
+            && b[0].is_ascii_alphabetic()
+            && b[1] == b':'
+            && (b[2] == b'\\' || b[2] == b'/')
+        {
+            return rest.to_string();
+        }
+    }
+    s
 }
 
 fn update_helper_script(spec: HelperSpec<'_>) -> String {
@@ -818,6 +968,8 @@ fn update_helper_script(spec: HelperSpec<'_>) -> String {
     HELPER_TEMPLATE
         .replace("@@STAGE_VOTEX@@", &ps_lit(&spec.stage_votex.to_string_lossy()))
         .replace("@@DEST_VOTEX@@", &ps_lit(&spec.dest_votex.to_string_lossy()))
+        .replace("@@PREV_VOTEX@@", &ps_lit(&spec.prev_votex.to_string_lossy()))
+        .replace("@@INJECT@@", &ps_lit(spec.inject))
         .replace("@@STAGE_META@@", &ps_lit(&spec.stage_meta.to_string_lossy()))
         .replace("@@DEST_META@@", &ps_lit(&spec.dest_meta.to_string_lossy()))
         .replace("@@STAGE_VPE@@", &ps_lit(&spec.stage_vpe.to_string_lossy()))
@@ -831,6 +983,8 @@ fn update_helper_script(spec: HelperSpec<'_>) -> String {
         .replace("@@WAIT_FOR_EXIT@@", if spec.wait_for_exit { "1" } else { "0" })
         .replace("@@LAUNCH@@", if spec.launch { "1" } else { "0" })
         .replace("@@VERSION@@", &ps_lit(spec.version))
+        .replace("@@LAUNCH_VOTEX@@", &ps_lit(&launch_path(spec.dest_votex)))
+        .replace("@@LAUNCH_VPE@@", &ps_lit(&launch_path(spec.dest_vpe)))
 }
 
 /// Klasör yazılabiliyor mu? Program Files gibi korumalı yerlerde kopyalama
@@ -989,6 +1143,11 @@ fn apply_update_inner(
     let _ = fs::remove_file(&result);
     let _ = fs::remove_file(&started);
     let ps1 = stage.join("apply_update.ps1");
+    // Yedek stage'de durur: hedef klasör kilitli olsa bile yazılabilir ve
+    // geri dönüş aynı yardımcı süreçte yapılır. Sınama enjeksiyonu YALNIZ
+    // ortam değişkeniyle açılır; normal koşuda boş dizedir.
+    let prev_votex = stage.join("Votex.exe.prev");
+    let inject = std::env::var("VOTEX_UPDATE_HELPER_INJECT").unwrap_or_default();
     let stage_meta = stage.join("build_meta.json");
     let dest_meta = dest_votex.with_file_name("build_meta.json");
     let dta_note = match dta.as_ref() {
@@ -1001,6 +1160,8 @@ fn apply_update_inner(
     let ps1_body = update_helper_script(HelperSpec {
         stage_votex: &stage_votex,
         dest_votex: &dest_votex,
+        prev_votex: &prev_votex,
+        inject: &inject,
         stage_meta: &stage_meta,
         dest_meta: &dest_meta,
         stage_vpe: &stage_vpe,
@@ -1231,6 +1392,8 @@ mod tests {
         let script = update_helper_script(HelperSpec {
             stage_votex: Path::new(r"C:\stage\Votex.exe"),
             dest_votex: Path::new(r"C:\Program Files\VOTEX\Votex.exe"),
+            prev_votex: Path::new(r"C:\stage\Votex.exe.prev"),
+            inject: "",
             stage_meta: Path::new(r"C:\stage\build_meta.json"),
             dest_meta: Path::new(r"C:\Program Files\VOTEX\build_meta.json"),
             stage_vpe: Path::new(r"C:\stage\VotexProb.exe"),
@@ -1257,6 +1420,8 @@ mod tests {
         let quoted = update_helper_script(HelperSpec {
             stage_votex: Path::new(r"C:\o'brien\Votex.exe"),
             dest_votex: Path::new(r"C:\d\Votex.exe"),
+            prev_votex: Path::new(r"C:\o'brien\Votex.exe.prev"),
+            inject: "",
             stage_meta: Path::new(r"C:\stage\build_meta.json"),
             dest_meta: Path::new(r"C:\d\build_meta.json"),
             stage_vpe: Path::new(r"C:\stage\VotexProb.exe"),
@@ -1273,6 +1438,211 @@ mod tests {
         assert!(quoted.contains(r"$stageVotex = 'C:\o''brien\Votex.exe'"));
         assert!(quoted.contains("$dtaStage = ''"));
         assert!(quoted.contains("$waitForExit = 0"));
+    }
+
+    #[test]
+    fn helper_takes_the_backup_before_it_touches_the_target() {
+        // Yedek, kopyalamadan ÖNCE alınmalı: ters sırada eski ikili kaybolur.
+        let script = update_helper_script(HelperSpec {
+            stage_votex: Path::new(r"C:\stage\Votex.exe"),
+            dest_votex: Path::new(r"C:\app\Votex.exe"),
+            prev_votex: Path::new(r"C:\stage\Votex.exe.prev"),
+            inject: "",
+            stage_meta: Path::new(r"C:\stage\build_meta.json"),
+            dest_meta: Path::new(r"C:\app\build_meta.json"),
+            stage_vpe: Path::new(r"C:\stage\VotexProb.exe"),
+            dest_vpe: Path::new(r"C:\app\VotexProb.exe"),
+            dta: None,
+            result: Path::new(r"C:\stage\apply_update.result.json"),
+            started: Path::new(r"C:\stage\apply_update.started.txt"),
+            app_pid: 1,
+            wait_for_exit: false,
+            launch: false,
+            version: "0.4.600",
+            nsis_dest: "",
+        });
+        assert!(script.contains(r"$prevVotex = 'C:\stage\Votex.exe.prev'"));
+        let backup_at = script
+            .find("(Copy-Retry $destVotex $prevVotex)")
+            .expect("yedek kopyası betikte olmalı");
+        let copy_at = script
+            .find("Copy-Retry $stageVotex $destVotex")
+            .expect("yeni ikili kopyası betikte olmalı");
+        assert!(backup_at < copy_at, "önce yedek, sonra kopya");
+        assert!(script.contains("Restore-Retry $prevVotex $destVotex"));
+        assert!(script.contains("restored = $restored"));
+        // Geri dönüş yalnız yarım kalan kopyada koşar.
+        assert!(script.contains("$err -eq 'copy_votex' -or $err -eq 'size_votex'"));
+        assert!(!script.contains("@@"));
+        // Enjeksiyon YALNIZ ortam değişkeni dolduğunda açılır: değişken yoksa
+        // `$inject` boş dizedir ve hiçbir enjeksiyon dalı eşleşmez.
+        assert!(script.contains("$inject = ''"));
+        // Başlatma yolu ÖNEKSİZ yazılır: `\\?\` ile Start-Process sessizce düşüyordu.
+        assert!(script.contains(r"Start-App 'C:\app\Votex.exe'"));
+        assert!(!script.contains(r"Start-App '\\?\"));
+    }
+
+    #[test]
+    fn launch_path_drops_only_the_extended_prefix() {
+        assert_eq!(
+            launch_path(Path::new(r"\\?\C:\app\Votex.exe")),
+            r"C:\app\Votex.exe"
+        );
+        assert_eq!(
+            launch_path(Path::new(r"C:\app\Votex.exe")),
+            r"C:\app\Votex.exe"
+        );
+        assert_eq!(
+            launch_path(Path::new(r"\\?\UNC\srv\share\Votex.exe")),
+            r"\\srv\share\Votex.exe"
+        );
+        // Sürücü harfi olmayan uzun yol ön eki olduğu gibi kalır (çevrilemez).
+        assert_eq!(
+            launch_path(Path::new(r"\\?\Volume{abc}\x\Votex.exe")),
+            r"\\?\Volume{abc}\x\Votex.exe"
+        );
+    }
+
+    /// Gerçek yardımcı betiği PowerShell ile koşar; hata enjeksiyonu betik
+    /// metnini değiştirmez, yalnız `$inject` değişkenini doldurur.
+    #[cfg(windows)]
+    fn run_helper_script(
+        tag: &str,
+        inject: &str,
+        stage_bytes: &[u8],
+        old_bytes: Option<&[u8]>,
+    ) -> (PathBuf, PathBuf, serde_json::Value) {
+        let root = tmp(tag);
+        let stage = root.join("stage");
+        let app = root.join("app");
+        fs::create_dir_all(&stage).unwrap();
+        fs::create_dir_all(&app).unwrap();
+        let stage_votex = stage.join("Votex.exe");
+        fs::write(&stage_votex, stage_bytes).unwrap();
+        let dest_votex = app.join("Votex.exe");
+        if let Some(bytes) = old_bytes {
+            fs::write(&dest_votex, bytes).unwrap();
+        }
+        let prev_votex = stage.join("Votex.exe.prev");
+        let result = stage.join("apply_update.result.json");
+        let started = stage.join("apply_update.started.txt");
+        let ps1 = stage.join("apply_update.ps1");
+        let script = update_helper_script(HelperSpec {
+            stage_votex: &stage_votex,
+            dest_votex: &dest_votex,
+            prev_votex: &prev_votex,
+            inject,
+            stage_meta: &stage.join("build_meta.json"),
+            dest_meta: &app.join("build_meta.json"),
+            stage_vpe: &stage.join("VotexProb.exe"),
+            dest_vpe: &app.join("VotexProb.exe"),
+            dta: None,
+            result: &result,
+            started: &started,
+            app_pid: std::process::id(),
+            wait_for_exit: false,
+            launch: false,
+            version: "0.4.600",
+            nsis_dest: "",
+        });
+        fs::write(&ps1, script).unwrap();
+        let status = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(&ps1)
+            .status()
+            .expect("powershell çalışmalı");
+        assert!(status.success(), "yardımcı betik hata koduyla döndü: {status:?}");
+        let text = fs::read_to_string(&result).expect("sonuç dosyası yazılmalı");
+        let json: serde_json::Value = serde_json::from_str(&text).expect("sonuç JSON olmalı");
+        (root, dest_votex, json)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn helper_restores_the_previous_binary_when_the_copy_is_truncated() {
+        let new_bytes = vec![b'N'; 4096];
+        let old_bytes = vec![b'O'; 1234];
+        let (root, dest, json) =
+            run_helper_script("rollback-truncate", "truncate", &new_bytes, Some(&old_bytes));
+        assert_eq!(json["ok"], serde_json::json!(false), "kopya yarım: {json}");
+        assert_eq!(json["error"], serde_json::json!("size_votex"));
+        assert_eq!(json["restored"], serde_json::json!(1));
+        assert_eq!(
+            fs::read(&dest).unwrap(),
+            old_bytes,
+            "eski ikili geri gelmeli"
+        );
+        assert!(
+            !root.join("stage").join("Votex.exe.prev").exists(),
+            "başarılı geri dönüşten sonra yedek silinir"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn helper_restores_the_previous_binary_when_the_copy_fails() {
+        let new_bytes = vec![b'N'; 4096];
+        let old_bytes = vec![b'O'; 1234];
+        let (root, dest, json) =
+            run_helper_script("rollback-copyfail", "copy_fail", &new_bytes, Some(&old_bytes));
+        assert_eq!(json["ok"], serde_json::json!(false), "kopya hatası: {json}");
+        assert_eq!(json["error"], serde_json::json!("copy_votex"));
+        assert_eq!(json["restored"], serde_json::json!(1));
+        assert_eq!(fs::read(&dest).unwrap(), old_bytes);
+        assert!(!root.join("stage").join("Votex.exe.prev").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn helper_reports_restore_failed_when_the_backup_cannot_be_written_back() {
+        // Kilitli yedek: Restore-Retry 40 kez dener, düşer. Sonuç sebebi ve
+        // geri dönüş durumunu ayrı alanlarda taşır; yedek kanıt olarak kalır.
+        let new_bytes = vec![b'N'; 4096];
+        let old_bytes = vec![b'O'; 1234];
+        let (root, dest, json) = run_helper_script(
+            "rollback-restorefail",
+            "restore_fail",
+            &new_bytes,
+            Some(&old_bytes),
+        );
+        assert_eq!(json["ok"], serde_json::json!(false), "{json}");
+        assert_eq!(json["error"], serde_json::json!("restore_failed"));
+        assert_eq!(json["cause"], serde_json::json!("size_votex"));
+        assert_eq!(json["restored"], serde_json::json!(0));
+        assert_eq!(
+            fs::metadata(&dest).unwrap().len(),
+            0,
+            "geri yazma düştü: yarım dosya hedefte kalır"
+        );
+        let prev = root.join("stage").join("Votex.exe.prev");
+        assert!(prev.exists(), "başarısız geri dönüşte yedek silinmez");
+        assert_eq!(fs::read(&prev).unwrap(), old_bytes);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn helper_removes_a_partial_copy_on_a_first_install() {
+        // Eski ikili YOK: geri dönülecek dosya da yok, yarım dosya bırakılmaz.
+        let new_bytes = vec![b'N'; 4096];
+        let (root, dest, json) = run_helper_script("rollback-first", "truncate", &new_bytes, None);
+        assert_eq!(json["ok"], serde_json::json!(false), "{json}");
+        assert_eq!(json["error"], serde_json::json!("size_votex"));
+        assert_eq!(json["restored"], serde_json::json!(1));
+        assert!(!dest.exists(), "yarım Votex.exe bırakılmamalı");
+        assert!(!root.join("stage").join("Votex.exe.prev").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn helper_copies_and_leaves_no_backup_on_success() {
+        let new_bytes = vec![b'N'; 4096];
+        let old_bytes = vec![b'O'; 1234];
+        let (root, dest, json) =
+            run_helper_script("rollback-ok", "", &new_bytes, Some(&old_bytes));
+        assert_eq!(json["ok"], serde_json::json!(true), "{json}");
+        assert_eq!(json["restored"], serde_json::json!(0));
+        assert_eq!(fs::read(&dest).unwrap(), new_bytes);
+        assert!(!root.join("stage").join("Votex.exe.prev").exists());
     }
 
     #[test]
@@ -1466,5 +1836,49 @@ mod tests {
         // eski SHA "kurulu kod" diye gösterilmez.
         stage_build_meta(&stage, None).unwrap();
         assert!(installed_source(&stage).is_none());
+    }
+
+    /// 0.4.797'de ölçülen hata: Program Files kurulumunda motor hedefi sabit
+    /// `%LOCALAPPDATA%\Programs\VotexProb`ydı — SİSTEM > Güncelleme sahada
+    /// çalışan motoru yenilemiyordu.
+    #[test]
+    fn install_targets_follow_the_running_exe_and_its_engine() {
+        let local = Path::new(r"C:\Users\a\AppData\Local");
+        let exe = Path::new(r"C:\Program Files\VOTEX\Votex.exe");
+        let beside = PathBuf::from(r"C:\Program Files\VOTEX\VotexProb.exe");
+        let (votex, vpe) = resolve_install_targets(exe, local, |p| *p == beside);
+        assert_eq!(votex, PathBuf::from(exe));
+        assert_eq!(vpe, beside, "yanındaki motor yeğlenmeli (gerçek kurulum)");
+    }
+
+    #[test]
+    fn install_targets_use_the_peer_artemis_install_when_engine_is_not_beside() {
+        let local = Path::new(r"C:\Users\a\AppData\Local");
+        let exe = Path::new(r"C:\Program Files\VOTEX\Votex.exe");
+        let peer = PathBuf::from(r"C:\Program Files\VotexArtemis\VotexProb.exe");
+        let (_, vpe) = resolve_install_targets(exe, local, |p| *p == peer);
+        assert_eq!(vpe, peer, "kardeş VotexArtemis kurulumu da hedeflenir");
+    }
+
+    #[test]
+    fn install_targets_fall_back_to_localappdata_when_no_engine_is_installed() {
+        let local = Path::new(r"C:\Users\a\AppData\Local");
+        let exe = Path::new(r"D:\votex_Artemis\target\release\votex-elic.exe");
+        let (votex, vpe) = resolve_install_targets(exe, local, |_| false);
+        assert_eq!(votex, PathBuf::from(exe), "hedef çalışan ikilinin kendisidir");
+        assert_eq!(
+            vpe,
+            PathBuf::from(r"C:\Users\a\AppData\Local\Programs\VotexProb\VotexProb.exe")
+        );
+    }
+
+    #[test]
+    fn install_targets_prefer_the_engine_beside_the_exe_over_the_peer_install() {
+        let local = Path::new(r"C:\Users\a\AppData\Local");
+        let exe = Path::new(r"C:\Program Files\VOTEX\Votex.exe");
+        let beside = PathBuf::from(r"C:\Program Files\VOTEX\VotexProb.exe");
+        let peer = PathBuf::from(r"C:\Program Files\VotexArtemis\VotexProb.exe");
+        let (_, vpe) = resolve_install_targets(exe, local, |p| *p == beside || *p == peer);
+        assert_eq!(vpe, beside);
     }
 }

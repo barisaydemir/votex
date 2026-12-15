@@ -56,6 +56,7 @@ import { detectionBox } from "../ui/live/structureMerge.js";
 // Rozet ölçümü (`badge:true`) AYNI kuraldan: panel `renderAnalysis` içinde
 // `followPatternConsistency`i çağırır — ikinci desen/tutarlılık kuralı yok.
 import { followPatternConsistency } from "../ui/live/patternFollow.js";
+import { dateOf, packageVersion, refreshReport, withSourceData } from "./reportBlocks.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
@@ -67,6 +68,44 @@ export const CHURN_MODES = ["karekok", "metraj"];
 
 /** Sabit operatör metrajı (mod `metraj`). */
 export const OPERATOR_FRAME = { widthM: 11, lengthM: 6.3 };
+
+/** Rapor dosyası — sayılar ölçümden (JSON) üretilir, iki yerde durmaz. */
+export const REPORT_MD = path.join(OUT_DIR, "canli-tur-kaymasi.md");
+export const REPORT_JSON = path.join(OUT_DIR, "canli-tur-kaymasi.json");
+
+/** Rapor blokları (ortak motor: `scripts/reportBlocks.mjs`). */
+export const REPORT_BLOCKS = {
+  header: (d) => [
+    `- Kayıt klasörü: \`${d.recordDir}\``,
+    `- Alan eşlemesi: \`${d.roles ?? "(yok)"}\``,
+    `- Tur sayısı: ${d.turns} · hassasiyet: %${d.sensitivity}`,
+    `- Ölçüm: ${d.at}`,
+  ].join("\n"),
+  records: (d) => [
+    "| kayıt | yol | mod | tur | pencere büyüdü | çözünürlük değişti | biçim değişti | tespit aralığı | eklenen | geri çekilen | bayat (max) | kayma medyan | kayma p90 | hücreden büyük |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ...(d.records || []).flatMap((rec) => (rec.runs || []).map((run) => {
+      const s = run.summary || {};
+      const range = s.detectionsRange || [null, null];
+      return `| ${rec.name} | ${rec.source} | ${s.mode} | ${s.turns} | ${s.frameGrewTurns} | ${s.resChanges}`
+        + ` | ${s.shapeChanges} | ${range[0]}–${range[1]} | ${s.added} | ${s.dropped}`
+        + ` | ${s.staleMax} | ${round((s.moves || {}).median, 2)} m | ${round((s.moves || {}).p90, 2)} m | ${s.overCell}/${s.detectionTotal} |`;
+    })),
+  ].join("\n"),
+  turns: (d) => [
+    "| mod | tur | nokta | biçim | pencere (m) | büyüdü | gridRes | değişti | hücre | hücre (m) | tespit | eklenen | geri çekilen | bayat | kayma (m) |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ...(d.turnTable || []).map((row) => {
+      if (row.skipped) {
+        return `| ${row.mode} | ${row.turn} | — | — | — | — | — | — | — | — | — | — | — | — | ${row.skipped} |`;
+      }
+      return `| ${row.mode} | ${row.turn} | ${row.points} | ${row.shape || "—"} | ${row.frameW}×${row.frameL}`
+        + ` | ${row.frameGrew ? "✔" : ""} | ${row.res} | ${row.resChanged ? "✔" : ""} | ${row.cells}`
+        + ` | ${row.cellM} | ${row.detections} | ${row.added} | ${row.dropped} | ${row.stale}`
+        + ` | ${row.moved.length ? `${round(row.movedMedian, 2)} (${row.moved.length})` : "—"} |`;
+    }),
+  ].join("\n"),
+};
 
 const EPS_M = 1e-6;
 
@@ -379,63 +418,69 @@ export function runChurnProbe({ limit: limitArg = null, dir: dirArg = null, turn
     return rec;
   });
 
-  const lines = [
-    "# Canlı tur kayması — \"sürekli farklı yapılar\" ölçümü",
-    "",
-    `- Kayıt klasörü: \`${dir}\``,
-    `- Alan eşlemesi: \`${roles ? roles.key : "(yok)"}\``,
-    `- Tur sayısı: ${turnCount} · hassasiyet: %50`,
-    `- Ölçüm: ${new Date().toISOString()}`,
-    "",
-    "## Kayıt / mod özeti",
-    "",
-    "| kayıt | yol | mod | tur | pencere büyüdü | çözünürlük değişti | biçim değişti | tespit aralığı | eklenen | geri çekilen | bayat (max) | kayma medyan | kayma p90 | hücreden büyük |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
-  ];
-  for (const rec of records) {
-    for (const run of rec.runs || []) {
-      const s = run.summary;
-      lines.push(
-        `| ${rec.name} | ${rec.source} | ${s.mode} | ${s.turns} | ${s.frameGrewTurns} | ${s.resChanges}`
-        + ` | ${s.shapeChanges} | ${s.detectionsRange[0]}–${s.detectionsRange[1]} | ${s.added} | ${s.dropped}`
-        + ` | ${s.staleMax} | ${round(s.moves.median, 2)} m | ${round(s.moves.p90, 2)} m | ${s.overCell}/${s.detectionTotal} |`,
-      );
-    }
-  }
-  lines.push(
-    "",
-    "## Tur tablosu (ilk kayıt · her mod)",
-    "",
-    "| mod | tur | nokta | biçim | pencere (m) | büyüdü | gridRes | değişti | hücre | hücre (m) | tespit | eklenen | geri çekilen | bayat | kayma (m) |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
-  );
+  // TEK ölçüm kaynağı: JSON; markdown ondan üretilir.
   const first = records.find((rec) => (rec.runs || []).length);
-  for (const run of first?.runs || []) {
-    for (const row of run.turns) {
-      if (row.skipped) {
-        lines.push(`| ${run.mode} | ${row.turn} | — | — | — | — | — | — | — | — | — | — | — | — | ${row.skipped} |`);
-        continue;
-      }
-      lines.push(
-        `| ${run.mode} | ${row.turn} | ${row.points} | ${row.shape || "—"} | ${row.frameW}×${row.frameL}`
-        + ` | ${row.frameGrew ? "✔" : ""} | ${row.res} | ${row.resChanged ? "✔" : ""} | ${row.cells}`
-        + ` | ${row.cellM} | ${row.detections} | ${row.added} | ${row.dropped} | ${row.stale}`
-        + ` | ${row.moved.length ? `${round(movementStats(row.moved).median, 2)} (${row.moved.length})` : "—"} |`,
-      );
-    }
-  }
-  lines.push(
-    "",
-    "## Sınırlar (hüküm değil)",
-    "",
-    "- Bu ölçüm bir SİMÜLASYONDUR: gerçek kayıt büyüyen liste gibi beslenir; cihazın 700 ms'lik canlı tur ritmi ve BLE zamanlaması burada yok.",
-    "- `karekok` modunda operatör metrajı yoktur (karekök kuralı); `metraj` modunda sabit 11 × 6,3 m verilir.",
-    "- Sıra ızgarasında hücre = tarama SIRASI, metre iddiası yoktur; `kayma (m)` ızgara noktalarının metre uzayındaki merkez farkıdır.",
-    "- Tespitler nesne kanıtı değildir (sinyal sürekliliği kontrolü ayrı sondada: `adim-izgara-sinyali.md`).",
-  );
+  const at = new Date().toISOString();
+  const measurement = {
+    at,
+    version: packageVersion(),
+    recordDir: dir,
+    roles: roles ? roles.key : null,
+    turns: turnCount,
+    sensitivity: 50,
+    operatorFrame: OPERATOR_FRAME,
+    records: records.map((rec) => ({
+      name: rec.name,
+      source: rec.source,
+      error: rec.error || null,
+      runs: (rec.runs || []).map((run) => ({ mode: run.mode, summary: run.summary || null })),
+    })),
+    turnTable: (first?.runs || []).flatMap((run) => (run.turns || []).map((row) => ({
+      mode: run.mode,
+      turn: row.turn,
+      skipped: row.skipped || null,
+      points: row.points,
+      shape: row.shape || null,
+      frameW: row.frameW,
+      frameL: row.frameL,
+      frameGrew: !!row.frameGrew,
+      res: row.res,
+      resChanged: !!row.resChanged,
+      cells: row.cells,
+      cellM: row.cellM,
+      detections: row.detections,
+      added: row.added,
+      dropped: row.dropped,
+      stale: row.stale,
+      moved: row.moved || [],
+      movedMedian: (row.moved || []).length ? movementStats(row.moved).median : null,
+    }))),
+  };
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const reportPath = path.join(OUT_DIR, "canli-tur-kaymasi.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
-  console.log(`\nrapor: ${reportPath}`);
-  return { files: files.length, turns: turnCount, records, reportPath };
+  fs.writeFileSync(REPORT_JSON, `${JSON.stringify(withSourceData(measurement), null, 2)}\n`, "utf8");
+  const report = refreshReport({
+    reportPath: REPORT_MD,
+    measurement,
+    blocks: REPORT_BLOCKS,
+    meta: { date: dateOf(at), version: measurement.version },
+  });
+  console.log(`\nrapor: ${REPORT_MD} (${report.blocks} blok · ${report.changed ? "tazelendi" : "değişmedi"})`);
+  console.log(`ölçüm: ${REPORT_JSON}`);
+  return {
+    files: files.length,
+    turns: turnCount,
+    records,
+    reportPath: REPORT_MD,
+    jsonPath: REPORT_JSON,
+    report,
+  };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/canli-tur-kaymasi.md",
+];

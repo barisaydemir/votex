@@ -66,6 +66,26 @@ describe("drawSurface", () => {
     expect(fallback.noiseFloor.measured).toBe(true);
   });
 
+  it("birim → metre geçişi kafes sıfırını SAYAR; aynı pencerede sayaç artmaz", () => {
+    const surface = emptySurface();
+    const unit = [...Array(64).keys()].map((i) => point((i % 8) + 0.5, Math.floor(i / 8) + 0.5));
+    drawSurface({ surface, points: unit, frame: { widthM: 62, lengthM: 62 }, source: "measured" });
+    expect(surface.gridResets.count).toBe(0);
+    // Metraj geldi: aynı ölçümler 12 m'lik çerçevede 0,125 m aralıkla yerleşir.
+    const meters = [...Array(64).keys()].map((i) => point(
+      ((i % 8) + 0.5) * 0.125,
+      (Math.floor(i / 8) + 0.5) * 0.125,
+    ));
+    drawSurface({ surface, points: meters, frame: { widthM: 12, lengthM: 12 }, source: "measured" });
+    // Sayaç YÜZEYDE durur (panel `panel.scene.gridResets`i okur; dönüşte kopya yok).
+    expect(surface.gridResets.count).toBe(1);
+    expect(surface.gridResets.last.fromWidthM).toBeCloseTo(62, 6);
+    expect(surface.gridResets.last.widthM).toBeCloseTo(12, 6);
+    // Aynı pencerede yeni tur sıfırlama DEĞİLDİR.
+    drawSurface({ surface, points: meters, frame: { widthM: 12, lengthM: 12 }, source: "measured" });
+    expect(surface.gridResets.count).toBe(1);
+  });
+
   it("CANLI yol: ölçülen pencere çizilir, kaynağı kutuya yazılır", () => {
     const { scene, camera, controls } = makeHybridStage();
     const surface = emptySurface();

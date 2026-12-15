@@ -1,0 +1,1404 @@
+{
+  "at": "2026-12-13T12:38:47.128Z",
+  "version": "0.4.887",
+  "recordDir": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "roles": "ble:PROTON",
+  "frame": {
+    "widthM": 12,
+    "lengthM": 12
+  },
+  "sensitivity": 50,
+  "minDetections": 10,
+  "pooled": {
+    "production": {
+      "records": 4,
+      "resMean": 26.75,
+      "supportMean": 1.5,
+      "detectionsMean": 10.25
+    },
+    "fresh": {
+      "records": 4,
+      "resMean": 30.25,
+      "supportMean": 1,
+      "detectionsMean": 10.75
+    }
+  },
+  "productionShort": [
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "detections": 8
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "detections": 3
+    },
+    {
+      "name": "cihaz-ble-20261213-113003-037.bin",
+      "detections": 1
+    }
+  ],
+  "freshShort": [
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "detections": 9
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "detections": 4
+    },
+    {
+      "name": "cihaz-ble-20261213-113003-037.bin",
+      "detections": 1
+    }
+  ],
+  "records": [
+    {
+      "name": "cihaz-ble-20261213-113347-960.bin",
+      "rows": 586,
+      "stepPoints": 586,
+      "production": {
+        "points": 586,
+        "gridRes": 18,
+        "cellM": 0.653,
+        "cells": 324,
+        "fillRatio": 1,
+        "supportMedian": 2,
+        "supportMax": 4,
+        "detections": 8,
+        "raw": 8,
+        "confirmed": 8,
+        "candidate": 0,
+        "noise": 0,
+        "kept": 8,
+        "params": {
+          "seedZ": 1.75,
+          "minArea": 133,
+          "minConfidence": 0.48
+        }
+      },
+      "fresh": {
+        "points": 586,
+        "gridRes": 25,
+        "cellM": 0.47,
+        "cells": 586,
+        "fillRatio": 0.9376,
+        "supportMedian": 1,
+        "supportMax": 1,
+        "detections": 9,
+        "raw": 12,
+        "confirmed": 9,
+        "candidate": 0,
+        "noise": 3,
+        "kept": 9,
+        "params": {
+          "seedZ": 1.75,
+          "minArea": 133,
+          "minConfidence": 0.48
+        }
+      },
+      "gridSweep": [
+        {
+          "requested": 24,
+          "points": 586,
+          "gridRes": 24,
+          "cellM": 0.49,
+          "cells": 562,
+          "fillRatio": 0.9756944444444444,
+          "supportMedian": 1,
+          "supportMax": 2,
+          "detections": 9,
+          "raw": 12,
+          "confirmed": 9,
+          "candidate": 0,
+          "noise": 3,
+          "kept": 9,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 32,
+          "points": 586,
+          "gridRes": 32,
+          "cellM": 0.367,
+          "cells": 586,
+          "fillRatio": 0.572265625,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 10,
+          "raw": 14,
+          "confirmed": 10,
+          "candidate": 0,
+          "noise": 4,
+          "kept": 10,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 40,
+          "points": 586,
+          "gridRes": 40,
+          "cellM": 0.294,
+          "cells": 586,
+          "fillRatio": 0.36625,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 8,
+          "raw": 13,
+          "confirmed": 8,
+          "candidate": 0,
+          "noise": 5,
+          "kept": 8,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 48,
+          "points": 586,
+          "gridRes": 48,
+          "cellM": 0.245,
+          "cells": 586,
+          "fillRatio": 0.2543402777777778,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 2,
+          "raw": 2,
+          "confirmed": 2,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 2,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 56,
+          "points": 586,
+          "gridRes": 56,
+          "cellM": 0.21,
+          "cells": 586,
+          "fillRatio": 0.1868622448979592,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 64,
+          "points": 586,
+          "gridRes": 64,
+          "cellM": 0.184,
+          "cells": 586,
+          "fillRatio": 0.14306640625,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 72,
+          "points": 586,
+          "gridRes": 72,
+          "cellM": 0.163,
+          "cells": 586,
+          "fillRatio": 0.11304012345679013,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 80,
+          "points": 586,
+          "gridRes": 80,
+          "cellM": 0.147,
+          "cells": 586,
+          "fillRatio": 0.0915625,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 88,
+          "points": 586,
+          "gridRes": 88,
+          "cellM": 0.134,
+          "cells": 586,
+          "fillRatio": 0.07567148760330579,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 96,
+          "points": 586,
+          "gridRes": 96,
+          "cellM": 0.122,
+          "cells": 586,
+          "fillRatio": 0.06358506944444445,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        }
+      ],
+      "sensSweep": [
+        {
+          "percent": 20,
+          "raw": 4,
+          "confirmed": 4,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 4,
+          "params": {
+            "seedZ": 2.2,
+            "minArea": 203,
+            "minConfidence": 0.67
+          }
+        },
+        {
+          "percent": 35,
+          "raw": 8,
+          "confirmed": 8,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 8,
+          "params": {
+            "seedZ": 1.975,
+            "minArea": 168,
+            "minConfidence": 0.57
+          }
+        },
+        {
+          "percent": 50,
+          "raw": 8,
+          "confirmed": 8,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 8,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "percent": 65,
+          "raw": 8,
+          "confirmed": 8,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 8,
+          "params": {
+            "seedZ": 1.525,
+            "minArea": 97,
+            "minConfidence": 0.38
+          }
+        },
+        {
+          "percent": 80,
+          "raw": 9,
+          "confirmed": 7,
+          "candidate": 0,
+          "noise": 2,
+          "kept": 7,
+          "params": {
+            "seedZ": 1.3,
+            "minArea": 62,
+            "minConfidence": 0.28
+          }
+        },
+        {
+          "percent": 95,
+          "raw": 10,
+          "confirmed": 7,
+          "candidate": 0,
+          "noise": 3,
+          "kept": 7,
+          "params": {
+            "seedZ": 1.075,
+            "minArea": 27,
+            "minConfidence": 0.18
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113046-968.bin",
+      "rows": 3372,
+      "stepPoints": 3372,
+      "production": {
+        "points": 3372,
+        "gridRes": 60,
+        "cellM": 0.198,
+        "cells": 3372,
+        "fillRatio": 0.9366666666666666,
+        "supportMedian": 1,
+        "supportMax": 1,
+        "detections": 29,
+        "raw": 48,
+        "confirmed": 29,
+        "candidate": 0,
+        "noise": 19,
+        "kept": 29,
+        "params": {
+          "seedZ": 1.75,
+          "minArea": 133,
+          "minConfidence": 0.48
+        }
+      },
+      "fresh": {
+        "points": 3372,
+        "gridRes": 60,
+        "cellM": 0.198,
+        "cells": 3372,
+        "fillRatio": 0.9366666666666666,
+        "supportMedian": 1,
+        "supportMax": 1,
+        "detections": 29,
+        "raw": 48,
+        "confirmed": 29,
+        "candidate": 0,
+        "noise": 19,
+        "kept": 29,
+        "params": {
+          "seedZ": 1.75,
+          "minArea": 133,
+          "minConfidence": 0.48
+        }
+      },
+      "gridSweep": [
+        {
+          "requested": 24,
+          "points": 3372,
+          "gridRes": 24,
+          "cellM": 0.496,
+          "cells": 576,
+          "fillRatio": 1,
+          "supportMedian": 6,
+          "supportMax": 9,
+          "detections": 8,
+          "raw": 12,
+          "confirmed": 8,
+          "candidate": 0,
+          "noise": 4,
+          "kept": 8,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 32,
+          "points": 3372,
+          "gridRes": 32,
+          "cellM": 0.372,
+          "cells": 1024,
+          "fillRatio": 1,
+          "supportMedian": 4,
+          "supportMax": 4,
+          "detections": 17,
+          "raw": 22,
+          "confirmed": 17,
+          "candidate": 0,
+          "noise": 5,
+          "kept": 17,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 40,
+          "points": 3372,
+          "gridRes": 40,
+          "cellM": 0.297,
+          "cells": 1600,
+          "fillRatio": 1,
+          "supportMedian": 2,
+          "supportMax": 4,
+          "detections": 19,
+          "raw": 32,
+          "confirmed": 19,
+          "candidate": 0,
+          "noise": 13,
+          "kept": 19,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 48,
+          "points": 3372,
+          "gridRes": 48,
+          "cellM": 0.248,
+          "cells": 2304,
+          "fillRatio": 1,
+          "supportMedian": 1,
+          "supportMax": 4,
+          "detections": 27,
+          "raw": 39,
+          "confirmed": 27,
+          "candidate": 0,
+          "noise": 12,
+          "kept": 27,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 56,
+          "points": 3372,
+          "gridRes": 56,
+          "cellM": 0.212,
+          "cells": 3136,
+          "fillRatio": 1,
+          "supportMedian": 1,
+          "supportMax": 4,
+          "detections": 29,
+          "raw": 42,
+          "confirmed": 29,
+          "candidate": 0,
+          "noise": 13,
+          "kept": 29,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 64,
+          "points": 3372,
+          "gridRes": 64,
+          "cellM": 0.186,
+          "cells": 3372,
+          "fillRatio": 0.8232421875,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 33,
+          "raw": 50,
+          "confirmed": 33,
+          "candidate": 0,
+          "noise": 17,
+          "kept": 33,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 72,
+          "points": 3372,
+          "gridRes": 72,
+          "cellM": 0.165,
+          "cells": 3372,
+          "fillRatio": 0.6504629629629629,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 40,
+          "raw": 60,
+          "confirmed": 40,
+          "candidate": 0,
+          "noise": 20,
+          "kept": 40,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 80,
+          "points": 3372,
+          "gridRes": 80,
+          "cellM": 0.149,
+          "cells": 3372,
+          "fillRatio": 0.526875,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 43,
+          "raw": 64,
+          "confirmed": 43,
+          "candidate": 0,
+          "noise": 21,
+          "kept": 43,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 88,
+          "points": 3372,
+          "gridRes": 88,
+          "cellM": 0.135,
+          "cells": 3372,
+          "fillRatio": 0.43543388429752067,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 53,
+          "raw": 79,
+          "confirmed": 53,
+          "candidate": 0,
+          "noise": 26,
+          "kept": 53,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 96,
+          "points": 3372,
+          "gridRes": 96,
+          "cellM": 0.124,
+          "cells": 3372,
+          "fillRatio": 0.3658854166666667,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 50,
+          "raw": 77,
+          "confirmed": 50,
+          "candidate": 0,
+          "noise": 27,
+          "kept": 50,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        }
+      ],
+      "sensSweep": [
+        {
+          "percent": 20,
+          "raw": 29,
+          "confirmed": 25,
+          "candidate": 0,
+          "noise": 4,
+          "kept": 25,
+          "params": {
+            "seedZ": 2.2,
+            "minArea": 203,
+            "minConfidence": 0.67
+          }
+        },
+        {
+          "percent": 35,
+          "raw": 38,
+          "confirmed": 31,
+          "candidate": 0,
+          "noise": 7,
+          "kept": 31,
+          "params": {
+            "seedZ": 1.975,
+            "minArea": 168,
+            "minConfidence": 0.57
+          }
+        },
+        {
+          "percent": 50,
+          "raw": 48,
+          "confirmed": 29,
+          "candidate": 0,
+          "noise": 19,
+          "kept": 29,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "percent": 65,
+          "raw": 55,
+          "confirmed": 24,
+          "candidate": 0,
+          "noise": 31,
+          "kept": 24,
+          "params": {
+            "seedZ": 1.525,
+            "minArea": 97,
+            "minConfidence": 0.38
+          }
+        },
+        {
+          "percent": 80,
+          "raw": 51,
+          "confirmed": 20,
+          "candidate": 0,
+          "noise": 31,
+          "kept": 20,
+          "params": {
+            "seedZ": 1.3,
+            "minArea": 62,
+            "minConfidence": 0.28
+          }
+        },
+        {
+          "percent": 95,
+          "raw": 46,
+          "confirmed": 21,
+          "candidate": 0,
+          "noise": 25,
+          "kept": 21,
+          "params": {
+            "seedZ": 1.075,
+            "minArea": 27,
+            "minConfidence": 0.18
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113017-489.bin",
+      "rows": 538,
+      "stepPoints": 538,
+      "production": {
+        "points": 538,
+        "gridRes": 17,
+        "cellM": 0.691,
+        "cells": 289,
+        "fillRatio": 1,
+        "supportMedian": 2,
+        "supportMax": 4,
+        "detections": 3,
+        "raw": 3,
+        "confirmed": 3,
+        "candidate": 0,
+        "noise": 0,
+        "kept": 3,
+        "params": {
+          "seedZ": 1.75,
+          "minArea": 133,
+          "minConfidence": 0.48
+        }
+      },
+      "fresh": {
+        "points": 538,
+        "gridRes": 24,
+        "cellM": 0.49,
+        "cells": 538,
+        "fillRatio": 0.9340277777777778,
+        "supportMedian": 1,
+        "supportMax": 1,
+        "detections": 4,
+        "raw": 4,
+        "confirmed": 4,
+        "candidate": 0,
+        "noise": 0,
+        "kept": 4,
+        "params": {
+          "seedZ": 1.75,
+          "minArea": 133,
+          "minConfidence": 0.48
+        }
+      },
+      "gridSweep": [
+        {
+          "requested": 24,
+          "points": 538,
+          "gridRes": 24,
+          "cellM": 0.49,
+          "cells": 538,
+          "fillRatio": 0.9340277777777778,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 4,
+          "raw": 4,
+          "confirmed": 4,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 4,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 32,
+          "points": 538,
+          "gridRes": 32,
+          "cellM": 0.367,
+          "cells": 538,
+          "fillRatio": 0.525390625,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 9,
+          "raw": 9,
+          "confirmed": 9,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 9,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 40,
+          "points": 538,
+          "gridRes": 40,
+          "cellM": 0.294,
+          "cells": 538,
+          "fillRatio": 0.33625,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 10,
+          "raw": 11,
+          "confirmed": 10,
+          "candidate": 0,
+          "noise": 1,
+          "kept": 10,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 48,
+          "points": 538,
+          "gridRes": 48,
+          "cellM": 0.245,
+          "cells": 538,
+          "fillRatio": 0.23350694444444445,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 56,
+          "points": 538,
+          "gridRes": 56,
+          "cellM": 0.21,
+          "cells": 538,
+          "fillRatio": 0.17155612244897958,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 64,
+          "points": 538,
+          "gridRes": 64,
+          "cellM": 0.184,
+          "cells": 538,
+          "fillRatio": 0.13134765625,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 72,
+          "points": 538,
+          "gridRes": 72,
+          "cellM": 0.163,
+          "cells": 538,
+          "fillRatio": 0.10378086419753087,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 80,
+          "points": 538,
+          "gridRes": 80,
+          "cellM": 0.147,
+          "cells": 538,
+          "fillRatio": 0.0840625,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 88,
+          "points": 538,
+          "gridRes": 88,
+          "cellM": 0.134,
+          "cells": 538,
+          "fillRatio": 0.06947314049586777,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 96,
+          "points": 538,
+          "gridRes": 96,
+          "cellM": 0.122,
+          "cells": 538,
+          "fillRatio": 0.05837673611111111,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        }
+      ],
+      "sensSweep": [
+        {
+          "percent": 20,
+          "raw": 3,
+          "confirmed": 3,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 3,
+          "params": {
+            "seedZ": 2.2,
+            "minArea": 203,
+            "minConfidence": 0.67
+          }
+        },
+        {
+          "percent": 35,
+          "raw": 3,
+          "confirmed": 3,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 3,
+          "params": {
+            "seedZ": 1.975,
+            "minArea": 168,
+            "minConfidence": 0.57
+          }
+        },
+        {
+          "percent": 50,
+          "raw": 3,
+          "confirmed": 3,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 3,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "percent": 65,
+          "raw": 3,
+          "confirmed": 3,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 3,
+          "params": {
+            "seedZ": 1.525,
+            "minArea": 97,
+            "minConfidence": 0.38
+          }
+        },
+        {
+          "percent": 80,
+          "raw": 3,
+          "confirmed": 3,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 3,
+          "params": {
+            "seedZ": 1.3,
+            "minArea": 62,
+            "minConfidence": 0.28
+          }
+        },
+        {
+          "percent": 95,
+          "raw": 3,
+          "confirmed": 3,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 3,
+          "params": {
+            "seedZ": 1.075,
+            "minArea": 27,
+            "minConfidence": 0.18
+          }
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-113003-037.bin",
+      "rows": 125,
+      "stepPoints": 125,
+      "production": {
+        "points": 125,
+        "gridRes": 12,
+        "cellM": 0.958,
+        "cells": 120,
+        "fillRatio": 0.8333333333333334,
+        "supportMedian": 1,
+        "supportMax": 1,
+        "detections": 1,
+        "raw": 2,
+        "confirmed": 1,
+        "candidate": 0,
+        "noise": 1,
+        "kept": 1,
+        "params": {
+          "seedZ": 1.75,
+          "minArea": 133,
+          "minConfidence": 0.48
+        }
+      },
+      "fresh": {
+        "points": 125,
+        "gridRes": 12,
+        "cellM": 0.958,
+        "cells": 120,
+        "fillRatio": 0.8333333333333334,
+        "supportMedian": 1,
+        "supportMax": 1,
+        "detections": 1,
+        "raw": 2,
+        "confirmed": 1,
+        "candidate": 0,
+        "noise": 1,
+        "kept": 1,
+        "params": {
+          "seedZ": 1.75,
+          "minArea": 133,
+          "minConfidence": 0.48
+        }
+      },
+      "gridSweep": [
+        {
+          "requested": 24,
+          "points": 125,
+          "gridRes": 24,
+          "cellM": 0.479,
+          "cells": 120,
+          "fillRatio": 0.20833333333333334,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 32,
+          "points": 125,
+          "gridRes": 32,
+          "cellM": 0.359,
+          "cells": 120,
+          "fillRatio": 0.1171875,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 40,
+          "points": 125,
+          "gridRes": 40,
+          "cellM": 0.287,
+          "cells": 120,
+          "fillRatio": 0.075,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 48,
+          "points": 125,
+          "gridRes": 48,
+          "cellM": 0.24,
+          "cells": 120,
+          "fillRatio": 0.052083333333333336,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 56,
+          "points": 125,
+          "gridRes": 56,
+          "cellM": 0.205,
+          "cells": 120,
+          "fillRatio": 0.03826530612244898,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 64,
+          "points": 125,
+          "gridRes": 64,
+          "cellM": 0.18,
+          "cells": 120,
+          "fillRatio": 0.029296875,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 72,
+          "points": 125,
+          "gridRes": 72,
+          "cellM": 0.16,
+          "cells": 120,
+          "fillRatio": 0.023148148148148147,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 80,
+          "points": 125,
+          "gridRes": 80,
+          "cellM": 0.144,
+          "cells": 120,
+          "fillRatio": 0.01875,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 88,
+          "points": 125,
+          "gridRes": 88,
+          "cellM": 0.131,
+          "cells": 120,
+          "fillRatio": 0.015495867768595042,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "requested": 96,
+          "points": 125,
+          "gridRes": 96,
+          "cellM": 0.12,
+          "cells": 120,
+          "fillRatio": 0.013020833333333334,
+          "supportMedian": 1,
+          "supportMax": 1,
+          "detections": 0,
+          "raw": 0,
+          "confirmed": 0,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 0,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        }
+      ],
+      "sensSweep": [
+        {
+          "percent": 20,
+          "raw": 1,
+          "confirmed": 1,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 1,
+          "params": {
+            "seedZ": 2.2,
+            "minArea": 203,
+            "minConfidence": 0.67
+          }
+        },
+        {
+          "percent": 35,
+          "raw": 1,
+          "confirmed": 1,
+          "candidate": 0,
+          "noise": 0,
+          "kept": 1,
+          "params": {
+            "seedZ": 1.975,
+            "minArea": 168,
+            "minConfidence": 0.57
+          }
+        },
+        {
+          "percent": 50,
+          "raw": 2,
+          "confirmed": 1,
+          "candidate": 0,
+          "noise": 1,
+          "kept": 1,
+          "params": {
+            "seedZ": 1.75,
+            "minArea": 133,
+            "minConfidence": 0.48
+          }
+        },
+        {
+          "percent": 65,
+          "raw": 4,
+          "confirmed": 1,
+          "candidate": 0,
+          "noise": 3,
+          "kept": 1,
+          "params": {
+            "seedZ": 1.525,
+            "minArea": 97,
+            "minConfidence": 0.38
+          }
+        },
+        {
+          "percent": 80,
+          "raw": 4,
+          "confirmed": 1,
+          "candidate": 0,
+          "noise": 3,
+          "kept": 1,
+          "params": {
+            "seedZ": 1.3,
+            "minArea": 62,
+            "minConfidence": 0.28
+          }
+        },
+        {
+          "percent": 95,
+          "raw": 4,
+          "confirmed": 1,
+          "candidate": 0,
+          "noise": 3,
+          "kept": 1,
+          "params": {
+            "seedZ": 1.075,
+            "minArea": 27,
+            "minConfidence": 0.18
+          }
+        }
+      ]
+    }
+  ]
+}

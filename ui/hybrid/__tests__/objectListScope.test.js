@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, afterAll } from "vitest";
 import * as THREE from "three";
 import { state } from "../../app/state.js";
 import { createTierBuckets } from "../unifiedAnalysis.js";
@@ -7,9 +7,10 @@ import { contentBoxForWorld } from "../viewFit.js";
 import {
   clearHybridStage,
   flushFrames,
-  installDomStubs,
   makeHybridStage,
   pendingFrames,
+  preloadUnifiedPanel,
+  resetFrames,
   restoreDomStubs,
 } from "./helpers/headlessScene.js";
 
@@ -93,43 +94,92 @@ function makeSink(id) {
   };
 }
 
-let panel = null;
 let previousState = null;
 
-/** Panel modülleri `localStorage`/`#status` ister; sonuç yuvaları da yazılmalı. */
-beforeEach(async () => {
-  installDomStubs();
-  const base = globalThis.document;
-  const nodes = new Map();
-  const sink = (id) => {
-    if (!nodes.has(id)) nodes.set(id, makeSink(id));
-    return nodes.get(id);
-  };
-  globalThis.document = {
-    ...base,
-    getElementById: (id) => (WRITABLE_IDS.has(id) ? sink(id) : base.getElementById(id)),
-    // `rail.setModule` modül değişimini body/documentElement damgasıyla duyurur.
-    body: { dataset: {} },
-    documentElement: { dataset: {} },
-  };
-  globalThis.__objectsHost = () => nodes.get("unified-objects") || null;
-  globalThis.__statsHost = () => nodes.get("unified-stats") || null;
+// Panel ön yüklemesi — gerekçe/ölçüm: helpers/headlessScene.js → preloadUnifiedPanel.
+const panel = await preloadUnifiedPanel();
+// Rail de COLLECT'te çözülür: test gövdesinde `await import` kalmaz (yük
+// altında 5 s'lik test sınırına vuruyordu — rapor §18).
+const rail = await import("../../modules/rail.js");
+// Katman görünürlüğü AKTİF sekmeye bağlıdır (`worldForModule`): sekme "hybrid"
+// değilken `unifiedScene` görünmez olur ve harita işaretleri konmaz. Bağlam
+// BURADA kurulur (hook değil, COLLECT): testler bu karara sıraya bakmadan
+// güvenir ve 50 ms'lik hook bütçesine ilk `setModule` yükü binmez.
+// `setModule` sekme damgasını `document.body.dataset`e yazar — stub'da gövde yok.
+globalThis.document.body = { dataset: {} };
+await rail.setModule("hybrid");
 
-  previousState = { surfaceState: state.surfaceState, csvStructures: state.csvStructures };
+/**
+ * DOM kurgusu DOSYA BAŞINDA BİR KEZ kurulur; hook'lar yalnız durumu sıfırlar.
+ *
+ * Gerekçe (ölçüldü): 25 yakıcı altında `beforeEach` p95 2,0 ms görüyordu ve
+ * 50 ms bütçesinde tek bir zamanlama sapması `Hook timed out in 50ms`
+ * üretiyordu (kapı aynı ayarda 3 koşumun 2'sinde kırmızıydı). Kurulumun
+ * kendisi (installDomStubs + 11 sahte yuva + document sarmalı) HER testte
+ * yeniden kuruluyordu; artık bir kez kuruluyor. Eşik (50 ms), faktör
+ * (2,3417) ve hedef toplam yük DEĞİŞMEDİ — yalnız hook'un gerçek işi azaldı.
+ *
+ * Sızma kapıları `afterEach`te kapanır (kurulumun aksine ucuz iş): kalan kare
+ * kuyruğu, kademe süzgeci modül kararı ve görünüm (`state.hybridWorld`) her
+ * testten sonra geri alınır — testler SIRADAN bağımsız kalır.
+ */
+const nodes = new Map();
+const sink = (id) => {
+  if (!nodes.has(id)) nodes.set(id, makeSink(id));
+  return nodes.get(id);
+};
+const baseDocument = globalThis.document;
+const SCOPED_DOCUMENT = {
+  ...baseDocument,
+  getElementById: (id) => (WRITABLE_IDS.has(id) ? sink(id) : baseDocument.getElementById(id)),
+  // `rail.setModule` modül değişimini body/documentElement damgasıyla duyurur.
+  body: { dataset: {} },
+  documentElement: { dataset: {} },
+};
+globalThis.__objectsHost = () => nodes.get("unified-objects") || null;
+globalThis.__statsHost = () => nodes.get("unified-stats") || null;
+
+/** Test başına değişen: yazılan yuvanın içeriği, sahne ve ölçülen `state` alanları. */
+beforeEach(() => {
+  for (const node of nodes.values()) {
+    node.innerHTML = "";
+    node.textContent = "";
+    node.value = "";
+  }
+  // Panel modülleri tercihleri okur (`uiMemory`): disk belleği testler arası taşınmaz.
+  globalThis.localStorage?.clear?.();
+  globalThis.document = SCOPED_DOCUMENT;
+  previousState = {
+    surfaceState: state.surfaceState,
+    csvStructures: state.csvStructures,
+    hybridWorld: state.hybridWorld,
+  };
   makeHybridStage({ width: 960, height: 540 });
-  panel = panel || (await import("../unifiedPanel.js"));
 });
 
 afterEach(() => {
   flushFrames(4, performance.now() + 5000);
+  // Kademe süzgeci ve bekleyen canlı tazleme MODÜL durumudur (oturumlar arası
+  // saklanır): sahne inmeden önce varsayılana döndürülür ki sonraki test
+  // "hepsi görünür" varsayımına sıraya bakmadan güvenebilsin.
+  const tiers = panel.tierFilterState();
+  if (!tiers.confirmed || !tiers.candidate || !tiers.noise) panel.resetTierFilterToDefault();
+  else panel.flushLiveTiers();
   clearHybridStage();
-  restoreDomStubs();
+  // Sahnesi indirilmiş bir kare bir sonraki testte koşmaz.
+  resetFrames();
   if (previousState) {
     state.surfaceState = previousState.surfaceState;
     state.csvStructures = previousState.csvStructures;
+    state.hybridWorld = previousState.hybridWorld;
   }
+});
+
+// Taklitler dosya boyunca kurulu kalır (hook maliyeti); dosya bitince geri alınır.
+afterAll(() => {
   delete globalThis.__objectsHost;
   delete globalThis.__statsHost;
+  restoreDomStubs();
 });
 
 // ── Ölçüm verisi ──
@@ -292,10 +342,8 @@ describe("HİBRİT obje listesi — kapsam ve güç sırası", () => {
     expect(objects).not.toContain("elendi");
   });
 
-  it("büyük zayıf alanı KIRPMAZ; numara bütçesini harita özetinde dürüstçe söyler", async () => {
+  it("büyük zayıf alanı KIRPMAZ; numara bütçesini harita özetinde dürüstçe söyler", () => {
     // Sahnede çizilmiş tespitler: harita işaretleri yalnız ÇİZİLEN nesneye konur.
-    const rail = await import("../../modules/rail.js");
-    await rail.setModule("hybrid");
     const weak = Array.from({ length: 30 }, (_, i) => ({
       type: "metal",
       x: i % 5,
@@ -427,7 +475,6 @@ describe("hassasiyet çubuğu — kademeler canlı tazelenir (analiz koşmaz)", 
     panel.toggleTierFilter("noise");
     panel.refreshLiveTiers(0);
     expect(buckets.noise.visible).toBe(false);
-    panel.toggleTierFilter("noise");
   });
 
   it("sahne içi kademe künyesi ve özet sayaçları çubukla birlikte döner", () => {
@@ -588,6 +635,8 @@ describe("hassasiyet çubuğu — kademeler canlı tazelenir (analiz koşmaz)", 
     // Boşa iş yok: bekleyen değer yokken fazladan kare koşmaz.
     flushFrames(4);
     expect(writes).toBe(2);
+    // Sayan erişimci ortak yuvada kalmasın (sıradaki test yazarken saymasın).
+    delete host.innerHTML;
   });
 
   it("kademe süzgeci bekleyen tazlemeyi ÖNCE uygular — sayaç eski kademeyi okumaz", () => {
@@ -609,8 +658,6 @@ describe("hassasiyet çubuğu — kademeler canlı tazelenir (analiz koşmaz)", 
     expect(noteText()).not.toContain("gizli");
     // Bekleyen iş tükendi: ikinci bir tazleme kurulmaz.
     expect(panel.flushLiveTiers()).toBe(false);
-    // Süzgeç modül durumudur: sonraki testlere sızmasın.
-    panel.resetTierFilterToDefault();
   });
 
   it("görünüm değişimi bekleyen tazlemeyi ÖNCE uygular — mesh'ler eski kovada kalmaz", () => {
@@ -644,8 +691,6 @@ describe("hassasiyet çubuğu — kademeler canlı tazelenir (analiz koşmaz)", 
     state.surfaceState = null;
     state.csvStructures = null;
     panel.showResults({ ...RESULT, structures: fusion, allStructures: fusion, tieredStructures: fusion, sensitivityPercent: 50 });
-    // Kademe süzgeci modül durumudur: bu test "hepsi görünür" varsayar.
-    panel.resetTierFilterToDefault();
     const rowsNow = () => rowTexts(globalThis.__objectsHost().innerHTML);
 
     // Operatörün GÖRDÜĞÜ liste: index 1 = B (zayıf).

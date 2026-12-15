@@ -11,7 +11,10 @@ import {
   LIVE_VECTOR_EDGES_NAME,
   LIVE_PLAN,
   PROBE_VIEW_MODES,
+  RADAR_DISK_NAME,
   VIRTUAL_PROBE_NAME,
+  PROBE_ROLE_LABEL_NAME,
+  PROBE_ROLE_LABEL_TEXT,
   applyLiveFraming,
   cellToScenePoint,
   clearLivePool,
@@ -30,12 +33,12 @@ import {
   showLiveStructures,
   updateLiveScene,
 } from "../liveScene.js";
-import { PROBE_BEAM_BASE_DEPTH_M } from "../probeRadarView.js";
+import { PROBE_BEAM_BASE_DEPTH_M, PROBE_HOLD_HEIGHT_M, RADAR_DISK_LIFT_M } from "../probeRadarView.js";
 import { LIVE_LEADERS_NAME } from "../structureLeader.js";
 import { poolFrameFromDeviceAxes, subPoolFrames } from "../livePool.js";
 import { VIEW_DIRECTION, contentBoxForWorld, contentFraming } from "../../hybrid/viewFit.js";
 import { SIDE_VIEW_ELEVATION_DEG } from "../liveViewAngle.js";
-import { ANOMALY_SIGN_COLORS, STRUCTURE_COLORS } from "../../hybrid/structureMeshes.js";
+import { ANOMALY_SIGN_COLORS, STRUCTURE_COLORS, nominalHeightFor } from "../../hybrid/structureMeshes.js";
 import { GREEN_SURFACE_OPACITY, SURFACE_PALETTE_GREEN } from "../../hybrid/gridRender.js";
 import { WORLD_HYBRID } from "../../app/worldLayers.js";
 import {
@@ -478,6 +481,19 @@ describe("clearLiveScene", () => {
 });
 
 describe("showLiveStructures", () => {
+  // GÖVDE KOTASI (2026-12-12): dikey gövde yüzeyden (0) başlar; yatay gövdenin
+  // ÜSTÜ ölçülen derinlikte durur (gövde yarı boyu kadar batırılır) — yüzeye
+  // yapışmaz. Bina gövdesi yerelinde yüzeyden aşağı uzanır.
+  const expectedBodyY = (det) => {
+    if (det.type === "shaft" || det.shape === "column") return 0;
+    const depth = det.depthKnown === true && Number.isFinite(Number(det.depth))
+      ? -Math.abs(Number(det.depth))
+      : (Number(det.y) || 0);
+    if (det.shape === "building") return depth;
+    const h = nominalHeightFor(det.shape || "unknown", { widthM: det.widthM, lengthM: det.lengthM }).heightM;
+    return depth - h / 2;
+  };
+
   it("her tespiti ÖLÇÜLEN konum ve derinlikte, türüne göre gövde olarak koyar", () => {
     const { scene } = makeHybridStage();
     updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
@@ -495,7 +511,7 @@ describe("showLiveStructures", () => {
     detections.forEach((det, i) => {
       const body = group.children[i];
       expect(body.position.x).toBe(det.x);
-      expect(body.position.y).toBe(det.y);
+      expect(body.position.y).toBeCloseTo(expectedBodyY(det), 6);
       expect(body.position.z).toBe(det.z);
       // Satır ↔ gövde bağı kaynak tespitle kurulur (kopya değil).
       expect(body.userData.structure).toBe(det);
@@ -527,6 +543,79 @@ describe("showLiveStructures", () => {
     // Izgara dokusu + şeffaflık: altındaki yapılar görünür kalır.
     expect(beam.material.wireframe).toBe(true);
     expect(beam.material.depthWrite).toBe(false);
+  });
+
+  it("sanal prob ve radar diski ÖLÇÜLEN cihaz noktasına oturur (tek cihaz)", () => {
+    const { scene } = makeHybridStage();
+    const lastCell = { x: 0.85, y: 0.2 };
+    updateLiveScene(scene, {
+      cells: [cell(0, 0, 2)],
+      frame,
+      gridRes: 2,
+      lastCell,
+      viewMode: PROBE_VIEW_MODES.PROBE_RADAR,
+    });
+    const group = liveSceneGroup(scene);
+    const expected = cellToScenePoint(lastCell, frame);
+    const probe = group.getObjectByName(VIRTUAL_PROBE_NAME);
+    const radar = group.getObjectByName(RADAR_DISK_NAME);
+    const mark = group.getObjectByName(LIVE_LAST_MARK_NAME);
+    // Sarı top, prob ve radar AYNI noktada: sahnede ikinci bir cihaz yok.
+    for (const object of [probe, radar, mark]) {
+      expect(object.position.x).toBeCloseTo(expected.x, 6);
+      expect(object.position.z).toBeCloseTo(expected.z, 6);
+    }
+    expect(probe.position.y).toBeCloseTo(PROBE_HOLD_HEIGHT_M, 6);
+    expect(radar.position.y).toBeCloseTo(RADAR_DISK_LIFT_M, 6);
+
+    // Ölçüm noktası yoksa köken korunur — uydurma cihaz konumu yazılmaz.
+    updateLiveScene(scene, {
+      cells: [cell(0, 0, 2)],
+      frame,
+      gridRes: 2,
+      lastCell: null,
+      viewMode: PROBE_VIEW_MODES.PROBE_RADAR,
+    });
+    expect(probe.position.x).toBe(0);
+    expect(probe.position.z).toBe(0);
+    expect(radar.position.x).toBe(0);
+    expect(radar.position.z).toBe(0);
+  });
+
+  it("radar diski ÇERÇEVE DEĞİŞİNCE yeni alana geçer (eski yarıçapta kalmaz)", () => {
+    const { scene } = makeHybridStage();
+    // Kilit yok: iz alanı. Kilit var: hedefe kadar daha büyük alan.
+    const released = { widthM: 14.35, lengthM: 6.45 };
+    const locked = { widthM: 20.1, lengthM: 10.1 };
+    updateLiveScene(scene, {
+      cells: [cell(0, 0, 2)],
+      frame: released,
+      gridRes: 2,
+      viewMode: PROBE_VIEW_MODES.PROBE_RADAR,
+    });
+    const group = liveSceneGroup(scene);
+    const first = group.getObjectByName(RADAR_DISK_NAME);
+    expect(first.userData.radiusM).toBeCloseTo(Math.min(released.widthM, released.lengthM) / 2, 6);
+
+    // Aynı çerçeve: disk yeniden kurulmaz (nesne kimliği korunur).
+    updateLiveScene(scene, {
+      cells: [cell(0, 0, 2)],
+      frame: released,
+      gridRes: 2,
+      viewMode: PROBE_VIEW_MODES.PROBE_RADAR,
+    });
+    expect(group.getObjectByName(RADAR_DISK_NAME)).toBe(first);
+
+    // Çerçeve büyüdü: disk yeni yarıçapla kurulur.
+    updateLiveScene(scene, {
+      cells: [cell(0, 0, 2)],
+      frame: locked,
+      gridRes: 2,
+      viewMode: PROBE_VIEW_MODES.PROBE_RADAR,
+    });
+    const second = group.getObjectByName(RADAR_DISK_NAME);
+    expect(second).not.toBe(first);
+    expect(second.userData.radiusM).toBeCloseTo(Math.min(locked.widthM, locked.lengthM) / 2, 6);
   });
 
   it("yüzeyden yapıya bağ çizgisi + yüzey işareti kurulur, gövde sayısı değişmez", () => {
@@ -710,7 +799,7 @@ describe("showLiveStructures", () => {
     expect(hit).not.toBeNull();
     expect(hit.mesh.userData.structure).toBe(metal);
     expect(hit.position.x).toBe(metal.x);
-    expect(hit.position.y).toBe(metal.y);
+    expect(hit.position.y).toBeCloseTo(expectedBodyY(metal), 6);
     expect(hit.position.z).toBe(metal.z);
     // Yarıçap ölçülen ayak izinden: en uzun kenarın yarısı.
     expect(hit.radiusM).toBeCloseTo(0.7, 6);
@@ -764,7 +853,7 @@ describe("showLiveStructures", () => {
     // Çapa = ÖLÇÜLEN ayak izleriyle sınır kutusunun merkezi (0..4, 0..2).
     expect(hit.position.x).toBeCloseTo(2, 6);
     expect(hit.position.z).toBeCloseTo(1, 6);
-    expect(hit.position.y).toBeCloseTo(-2, 6);
+    expect(hit.position.y).toBeCloseTo(expectedBodyY(near), 6);
     // Yarıçap = kutunun yatay köşegeninin yarısı (kutu 4,8 × 2,8).
     expect(hit.radiusM).toBeCloseTo(Math.hypot(4.8 / 2, 2.8 / 2), 6);
     // Tek gövde seçiminden BÜYÜK: kamera grubu görmek için uzaklaşır.
@@ -943,5 +1032,52 @@ describe("facingStatusText — iğne çizilemediyse sebebi ekranda", () => {
     expect(facingStatusText(null)).toBe("");
     expect(facingStatusText({ shown: false, note: null })).toBe("");
     expect(facingStatusText({ shown: false, note: "   " })).toBe("");
+  });
+});
+
+describe("gövde kotası ve araç ayrımı (2026-12-12)", () => {
+  it("bina gövdesi ÖLÇÜLEN derinlikte durur (üstü yüzeyde değil)", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const building = {
+      type: "metal", shape: "building", x: 0, y: -6, z: 0,
+      depth: 6, depthKnown: true, widthM: 12, lengthM: 9,
+    };
+    showLiveStructures(scene, [building]);
+    const body = liveStructuresGroup(scene).children[0];
+    expect(body.position.y).toBeCloseTo(-6, 6);
+    expect(body.userData.structure).toBe(building);
+  });
+
+  it("yatay gövdenin ÜSTÜ ölçülen derinlikte: yüzeye taşmaz", () => {
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, { cells: [cell(0, 0, 2)], frame, gridRes: 2 });
+    const metal = {
+      type: "metal", shape: "metal", x: 1, y: -3, z: 1,
+      depth: 3, depthKnown: true, widthM: 1.6, lengthM: 1.2,
+    };
+    showLiveStructures(scene, [metal]);
+    const body = liveStructuresGroup(scene).children[0];
+    const h = Number(body.userData?.heightM) || 0;
+    // Üst = kota + h/2 = ölçülen derinlik (−3). Yüzeyin (0) üstüne çıkmaz.
+    expect(body.position.y + h / 2).toBeCloseTo(-3, 6);
+    expect(body.position.y + h / 2).toBeLessThan(0);
+  });
+
+  it("prob/radar ARAÇTIR: role taşır ve 'PROB · RADAR' etiketi görünür", () => {
+    installDomStubs();
+    const { scene } = makeHybridStage();
+    updateLiveScene(scene, {
+      cells: [cell(0, 0, 2)], frame, gridRes: 2,
+      viewMode: PROBE_VIEW_MODES.PROBE_RADAR,
+      lastCell: { x: 0, y: 0 },
+    });
+    const group = liveSceneGroup(scene);
+    const probe = group.getObjectByName(VIRTUAL_PROBE_NAME);
+    expect(probe.userData.role).toBe("probe");
+    expect(probe.userData.instrument).toBe(true);
+    const label = probe.getObjectByName(PROBE_ROLE_LABEL_NAME);
+    expect(label).toBeTruthy();
+    expect(PROBE_ROLE_LABEL_TEXT).toContain("RADAR");
   });
 });

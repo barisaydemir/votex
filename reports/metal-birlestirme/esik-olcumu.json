@@ -1,0 +1,1182 @@
+{
+  "generatedAt": "2026-12-13T16:31:02.626Z",
+  "root": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "sensitivity": 50,
+  "currentCells": 3,
+  "calibration": {
+    "runs": 3,
+    "bounded": 3,
+    "meshBounded": 1,
+    "noInter": 0,
+    "votes": [
+      3
+    ],
+    "chosen": 3,
+    "chosenM": 2.91,
+    "rows": [
+      {
+        "name": "cihaz-ble-20261213-151136-374.bin",
+        "metals": 10,
+        "stepM": 0.967,
+        "meshMembers": 3,
+        "maxIntra": 2.9,
+        "minInter": 7.73,
+        "chosen": 3
+      },
+      {
+        "name": "cihaz-ble-20261213-150750-122.bin",
+        "metals": 5,
+        "stepM": 0.948,
+        "meshMembers": 2,
+        "maxIntra": 2,
+        "minInter": 2.99,
+        "chosen": 3
+      },
+      {
+        "name": "cihaz-ble-20261213-150202-124.bin",
+        "metals": 15,
+        "stepM": 0.976,
+        "meshMembers": 2,
+        "maxIntra": 2.77,
+        "minInter": 14.47,
+        "chosen": 3
+      }
+    ]
+  },
+  "runs": [
+    {
+      "name": "cihaz-ble-20261213-151136-374.bin",
+      "sensitivity": 50,
+      "metals": 10,
+      "cells": 707,
+      "gridRes": 27,
+      "stepM": 0.967,
+      "gapLimitM": 2.9,
+      "pairGaps": [
+        1.93,
+        5.797,
+        10.63,
+        17.398,
+        19.333,
+        9.663,
+        9.665,
+        15.463,
+        2.9,
+        7.73,
+        7.732,
+        14.5,
+        14.498,
+        17.4,
+        16.43,
+        22.23,
+        1.93,
+        12.563,
+        15.463,
+        15.463,
+        4.83
+      ],
+      "gapStats": {
+        "n": 21,
+        "min": 1.93,
+        "p50": 12.56,
+        "p75": 15.46,
+        "p90": 17.4,
+        "max": 22.23
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 2
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 1
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 18
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.49,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.97,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.45,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.94,
+          "bodies": 2,
+          "grouped": 4,
+          "largest": 2
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.9,
+          "bodies": 2,
+          "grouped": 5,
+          "largest": 3
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-151054-207.bin",
+      "sensitivity": 50,
+      "metals": 4,
+      "cells": 791,
+      "gridRes": 29,
+      "stepM": 0.952,
+      "gapLimitM": 2.855,
+      "pairGaps": [],
+      "gapStats": {
+        "n": 0
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 0
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 0
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.48,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.96,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.43,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.91,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.86,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-151041-968.bin",
+      "sensitivity": 50,
+      "metals": 1,
+      "cells": 227,
+      "gridRes": 16,
+      "stepM": 0.912,
+      "gapLimitM": 2.737,
+      "pairGaps": [],
+      "gapStats": {
+        "n": 0
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 0
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 0
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.46,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.92,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.37,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.83,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.74,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-150836-448.bin",
+      "sensitivity": 50,
+      "metals": 0,
+      "cells": 2185,
+      "gridRes": 47,
+      "stepM": 0.981,
+      "gapLimitM": 2.943,
+      "pairGaps": [],
+      "gapStats": {
+        "n": 0
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 0
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 0
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.5,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.99,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.48,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.97,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.95,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-150750-122.bin",
+      "sensitivity": 50,
+      "metals": 5,
+      "cells": 683,
+      "gridRes": 27,
+      "stepM": 0.948,
+      "gapLimitM": 2.844,
+      "pairGaps": [
+        2.001,
+        10.794,
+        15.467,
+        5.444,
+        2.994,
+        12.881,
+        11.6
+      ],
+      "gapStats": {
+        "n": 7,
+        "min": 2,
+        "p50": 10.79,
+        "p75": 11.6,
+        "p90": 12.88,
+        "max": 15.47
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 2
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 5
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.48,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.95,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.43,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.9,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.85,
+          "bodies": 1,
+          "grouped": 2,
+          "largest": 2
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-150708-872.bin",
+      "sensitivity": 50,
+      "metals": 1,
+      "cells": 737,
+      "gridRes": 28,
+      "stepM": 0.95,
+      "gapLimitM": 2.85,
+      "pairGaps": [],
+      "gapStats": {
+        "n": 0
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 0
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 0
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.48,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.95,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.43,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.9,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.85,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-150632-102.bin",
+      "sensitivity": 50,
+      "metals": 9,
+      "cells": 698,
+      "gridRes": 27,
+      "stepM": 0.948,
+      "gapLimitM": 2.844,
+      "pairGaps": [
+        13.014,
+        13.014
+      ],
+      "gapStats": {
+        "n": 2,
+        "min": 13.01,
+        "p50": 13.01,
+        "p75": 13.01,
+        "p90": 13.01,
+        "max": 13.01
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 0
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 2
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.48,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.95,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.43,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.9,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.85,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-150503-361.bin",
+      "sensitivity": 50,
+      "metals": 0,
+      "cells": 1424,
+      "gridRes": 38,
+      "stepM": 0.976,
+      "gapLimitM": 2.929,
+      "pairGaps": [],
+      "gapStats": {
+        "n": 0
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 0
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 0
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.49,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.98,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.47,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.96,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.93,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-150320-456.bin",
+      "sensitivity": 50,
+      "metals": 0,
+      "cells": 1840,
+      "gridRes": 43,
+      "stepM": 0.979,
+      "gapLimitM": 2.937,
+      "pairGaps": [],
+      "gapStats": {
+        "n": 0
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 0
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 0
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.49,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.98,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.47,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.96,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.94,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-150202-124.bin",
+      "sensitivity": 50,
+      "metals": 15,
+      "cells": 1347,
+      "gridRes": 37,
+      "stepM": 0.976,
+      "gapLimitM": 2.927,
+      "pairGaps": [
+        15.977,
+        28.29,
+        28.29,
+        14.474,
+        17.558,
+        2.766
+      ],
+      "gapStats": {
+        "n": 6,
+        "min": 2.77,
+        "p50": 15.98,
+        "p75": 17.56,
+        "p90": 28.29,
+        "max": 28.29
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 1
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 5
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.49,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.98,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.47,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.96,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.93,
+          "bodies": 1,
+          "grouped": 2,
+          "largest": 2
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-150108-268.bin",
+      "sensitivity": 50,
+      "metals": 10,
+      "cells": 1000,
+      "gridRes": 32,
+      "stepM": 0.972,
+      "gapLimitM": 2.916,
+      "pairGaps": [
+        10.013,
+        3.599,
+        19.44,
+        10.693,
+        7.778
+      ],
+      "gapStats": {
+        "n": 5,
+        "min": 3.6,
+        "p50": 10.01,
+        "p75": 10.69,
+        "p90": 10.69,
+        "max": 19.44
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 0
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 5
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.49,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.98,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.46,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.95,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.92,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        }
+      ]
+    },
+    {
+      "name": "cihaz-ble-20261213-150009-236.bin",
+      "sensitivity": 50,
+      "metals": 8,
+      "cells": 858,
+      "gridRes": 30,
+      "stepM": 0.953,
+      "gapLimitM": 2.86,
+      "pairGaps": [
+        14.047
+      ],
+      "gapStats": {
+        "n": 1,
+        "min": 14.05,
+        "p50": 14.05,
+        "p75": 14.05,
+        "p90": 14.05,
+        "max": 14.05
+      },
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "count": 0
+        },
+        {
+          "from": 0.5,
+          "to": 1,
+          "count": 0
+        },
+        {
+          "from": 1,
+          "to": 1.5,
+          "count": 0
+        },
+        {
+          "from": 1.5,
+          "to": 2,
+          "count": 0
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "count": 0
+        },
+        {
+          "from": 3,
+          "to": null,
+          "count": 1
+        }
+      ],
+      "candidates": [
+        {
+          "cells": 0.5,
+          "gapLimitM": 0.48,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1,
+          "gapLimitM": 0.96,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 1.5,
+          "gapLimitM": 1.44,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 2,
+          "gapLimitM": 1.91,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        },
+        {
+          "cells": 3,
+          "gapLimitM": 2.87,
+          "bodies": 0,
+          "grouped": 0,
+          "largest": 0
+        }
+      ]
+    }
+  ],
+  "at": "2026-12-13T16:31:02.628Z",
+  "version": "0.4.888",
+  "preamble": [
+    "Koşum: 2026-12-13T16:31:02.628Z · klasör: `C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings`",
+    "Kayıt: 12 · metal tespiti: 63 · en az iki metal: 7 · duyarlılık %50"
+  ],
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "## Yöntem",
+      "body": [
+        "- Zincir üretimin kendisidir: kayıt → |B| → sıra ızgarası → canlı ızgara → `analyzeLiveCells` → `mergeMetalDetections`.",
+        "- Donatı ağı = kayıttaki EN BÜYÜK metal öbeği (3 hücre adayında).",
+        "- Eşik alt sınırı: ağı tek parça yapan en büyük bağ boşluğu (`maxIntra`).",
+        "- Eşik üst sınırı: ağ dışındaki en yakın metale boşluk (`minInter`).",
+        "- Aday (0,5 · 1 · 1,5 · 2 · 3 hücre) bu aralıkta olmalı; aralıktaki EN KÜÇÜK aday seçilir.",
+        "- Aralık ölçülemeyen koşum oy vermez; hiçbir koşum vermezse eşik DEĞİŞMEZ."
+      ]
+    },
+    {
+      "id": "s2",
+      "heading": "## Eşik adayları",
+      "body": [
+        "| Kayıt | Metal | Adım m | Boşluk p50 | 0,5 h: öbek/giren/en büyük | 1 h | 1,5 h | 2 h | 3 h |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| cihaz-ble-20261213-151136-374.bin | 10 | 0.967 | 12.56 | 0/0/0 | 0/0/0 | 0/0/0 | 2/4/2 | 2/5/3 |",
+        "| cihaz-ble-20261213-151054-207.bin | 4 | 0.952 | — | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 |",
+        "| cihaz-ble-20261213-150750-122.bin | 5 | 0.948 | 10.79 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 | 1/2/2 |",
+        "| cihaz-ble-20261213-150632-102.bin | 9 | 0.948 | 13.01 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 |",
+        "| cihaz-ble-20261213-150202-124.bin | 15 | 0.976 | 15.98 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 | 1/2/2 |",
+        "| cihaz-ble-20261213-150108-268.bin | 10 | 0.972 | 10.01 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 |",
+        "| cihaz-ble-20261213-150009-236.bin | 8 | 0.953 | 14.05 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 | 0/0/0 |"
+      ]
+    },
+    {
+      "id": "s3",
+      "heading": "## Aday toplamları (en az iki metalli koşumlar)",
+      "body": [
+        "| Eşik | Öbek | Öbeğe giren metal | En büyük öbek |",
+        "| --- | --- | --- | --- |",
+        "| 0.5 hücre | 0 | 0 | 0 |",
+        "| 1 hücre | 0 | 0 | 0 |",
+        "| 1.5 hücre | 0 | 0 | 0 |",
+        "| 2 hücre | 2 | 4 | 2 |",
+        "| 3 hücre | 4 | 9 | 3 |"
+      ]
+    },
+    {
+      "id": "s4",
+      "heading": "## Donatı ağı sınırı",
+      "body": [
+        "| Kayıt | Ağ üyesi | maxIntra (m) | minInter (m) | Seçilen (hücre) |",
+        "| --- | --- | --- | --- | --- |",
+        "| cihaz-ble-20261213-151136-374.bin | 3 | 2.9 | 7.73 | 3 |",
+        "| cihaz-ble-20261213-150750-122.bin | 2 | 2 | 2.99 | 3 |",
+        "| cihaz-ble-20261213-150202-124.bin | 2 | 2.77 | 14.47 | 3 |",
+        "",
+        "**Karar: eşik 3 hücre (≈ 2.91 m).** Ağ koşumu (≥3 üye) ve iki sınırı ölçülen: 1 · oy: 3 · ağ koşumu: 1",
+        "",
+        "Önceki üretim eşiği 1 hücreydi. Ölçüm 3 hücreyi seçti; üretim eşiği 3 hücre. Veri, üretimdeki sayıyı doğruladı."
+      ]
+    },
+    {
+      "id": "s5",
+      "heading": "## Sınırlar",
+      "body": [
+        "- Donatı ağı ÖLÇÜLEN metal tespitlerinden tanımlanır; kayıtta bilinen bir donatı ağı etiketi yoktur.",
+        "- Hücre adımı kaydın çerçevesinden gelir; kayıtlar arasında değişir (0,9–1,1 m ölçüldü).",
+        "- Eşik yalnız komşu metal öbeklerini birleştirir; metal sınıfı/parlaklık hükmü vermez."
+      ]
+    }
+  ]
+}

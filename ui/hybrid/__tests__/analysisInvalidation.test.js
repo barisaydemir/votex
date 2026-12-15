@@ -7,6 +7,7 @@ import {
   flushFrames,
   installDomStubs,
   makeHybridStage,
+  preloadUnifiedPanel,
   restoreDomStubs,
 } from "./helpers/headlessScene.js";
 
@@ -141,6 +142,9 @@ function sink(id) {
   return nodes.get(id);
 }
 
+// Panel ön yüklemesi — gerekçe/ölçüm: helpers/headlessScene.js → preloadUnifiedPanel.
+const panelModule = await preloadUnifiedPanel();
+
 beforeEach(async () => {
   installDomStubs();
   const base = globalThis.document;
@@ -152,7 +156,7 @@ beforeEach(async () => {
     documentElement: { dataset: {} },
   };
   makeHybridStage({ width: 960, height: 540 });
-  panel = panel || (await import("../unifiedPanel.js"));
+  panel = panel || (await panelModule);
 });
 
 afterEach(() => {

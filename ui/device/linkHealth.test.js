@@ -109,7 +109,8 @@ describe('bağlantı sağlığı metni', () => {
     expect(after.silentMs).toBe(LINK_SILENT_MS);
     expect(after.text).toContain('cihaz sessiz');
     expect(after.text).not.toContain('Bağlı ·');
-    expect(after.clause).toContain('4.0 sn veri yok');
+    // Eşik metni SABİTTEN türetilir (literal "4.0 sn" yazma — sonda eşiği ölçüyor).
+    expect(after.clause).toContain(`${(LINK_SILENT_MS / 1000).toFixed(1)} sn veri yok`);
   });
 
   it('gelecekteki/bozuk zaman damgası negatif sessizlik üretmez', () => {

@@ -64,6 +64,7 @@ import { pointsFromRecordingBase64 } from "../ui/live/liveStream.js";
 import { findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { flyCameraPose } from "../ui/viewer/labels.js";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -342,7 +343,7 @@ export function buildReport({ rows = [], recordDir = "" } = {}) {
 export function writeReport(options = {}) {
   const text = buildReport(options);
   fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
-  fs.writeFileSync(REPORT_PATH, text, "utf8");
+  writeSectionsReport({ reportPath: REPORT_PATH, jsonPath: String(REPORT_PATH).replace(/\.md$/, ".json"), lines: String(text).split("\n") });
   return REPORT_PATH;
 }
 
@@ -372,3 +373,12 @@ export function runRadarFocusProbe({ limit: limitArg = null, dir: dirArg = null 
   const reportPath = writeReport({ rows, recordDir: dir });
   return { files: files.length, rows, summary: shareSummary(rows), reportPath };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/radar-odak.md",
+];

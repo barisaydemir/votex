@@ -38,7 +38,7 @@
  */
 
 import { buildDataGrid, suggestDataGridRes } from "../hybrid/dataGrid.js";
-import { planLiveGrid } from "./liveGridPlan.js";
+import { nextGridResetDiag, planLiveGrid } from "./liveGridPlan.js";
 import { normaliseFrame } from "../hybrid/frameScale.js";
 import { LOW_FIELD_RGB, lowFieldSummary } from "../hybrid/lowField.js";
 import { noiseFloor } from "./noiseFloor.js";
@@ -147,6 +147,9 @@ export function emptySurface() {
     gridRes: 0,
     // Canlı kafes (hücre boyu · taban · kare çerçeve): `liveGridPlan`.
     gridPlan: null,
+    // KAFES SIFIRLAMA SAYACI (tanı): kaç kez koordinat uzayı değişip kafes
+    // sıfırdan çözüldü + son geçişin ölçüleri (`liveGridPlan.nextGridResetDiag`).
+    gridResets: { count: 0, last: null },
     cells: [],
     stats: null,
     framed: false,
@@ -375,6 +378,12 @@ export function drawSurface({
   box = null,
   // Anket köşeleri ([{index,x,y}] metre) — sahnede "1"–"4" etiketi çizilir.
   corners = null,
+  // CİHAZ YÖNÜ (ÖLÇÜLMÜŞ BAŞ): panel bunu 12 kanallı satırdan kurar
+  // (`livePanel` → `headingIndicator`, ivme #1–#3 + pusula #7–#9) ve AYNEN
+  // geçer. Verilmezse baş noktaların kendi taşıdığı ivme/pusula örneklerinden
+  // hesaplanır (oynatma yolu) — ikinci bir açı kuralı yazılmaz: karar/açı TEK
+  // yerde `ui/live/heading`te.
+  facing: deviceFacing = null,
 } = {}) {
   const empty = {
     frame: null,
@@ -407,11 +416,12 @@ export function drawSurface({
   // canlı ölçülen yola uygulanır: oynatma kaydın planını, veri yokken
   // operatör çerçevesi eski (ortalanan) davranışı korur.
   const measuredPath = String(source || "operator") === "measured";
+  const previousPlan = surface.gridPlan ?? null;
   const plan = measuredPath
     ? planLiveGrid({
       frame: resolvedFrame,
       points: list,
-      previous: surface.gridPlan ?? null,
+      previous: previousPlan,
       gridRes: Number(gridRes) > 0 ? Number(gridRes) : 0,
       // Noktalar çerçevenin 0…w yerel uzayında: taban 0 olmalı, ilk hücre
       // merkezi haritayı kaydırmasın (3B/2B/radar aynı merkez).
@@ -419,6 +429,8 @@ export function drawSurface({
     })
     : null;
   const drawnFrame = plan?.frame ?? resolvedFrame;
+  // SAYAÇ: plan kararı ne verdiyse o sayılır (bayrak burada yorumlanmaz).
+  surface.gridResets = nextGridResetDiag(surface.gridResets, previousPlan, plan);
   surface.gridPlan = plan;
   surface.frame = drawnFrame;
   surface.source = String(source || "operator");
@@ -472,9 +484,11 @@ export function drawSurface({
   // referansı, tekrarlanabilirlik) ÖLÇÜLÜR ve yoksa ok çizilmez. Burada eşik/açı
   // formülü YOK; 3B iğne ve 2B ok aynı `facing.ok` bayrağını okur.
   const lastPoint = lastMeasurementPoint(list);
-  const facing = headingIndicator(list, {
-    referenceM: Math.max(drawnFrame.widthM, drawnFrame.lengthM),
-  });
+  const facing = deviceFacing && typeof deviceFacing === "object"
+    ? deviceFacing
+    : headingIndicator(list, {
+      referenceM: Math.max(drawnFrame.widthM, drawnFrame.lengthM),
+    });
   // ÇİZİLEN liste kutuda KALIR: iğnenin açısı bu listenin son noktasından
   // doğduğu için 2B harita künyesini de aynı listenin sonundan yazar. Aksi
   // hâlde oynatma yarıda durdurulunca künye kaydın son noktasını, ok bırakılan

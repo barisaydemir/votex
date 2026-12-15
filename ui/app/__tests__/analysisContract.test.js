@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as THREE from "three";
@@ -43,14 +43,25 @@ const read = (...parts) => readFileSync(join(process.cwd(), ...parts), "utf8");
 const htmlSrc = read("index.html");
 
 // ── sekmelerin temizleyicileri kayıt için içe aktarılır (main.js gibi) ──
-beforeAll(async () => {
-  installDomStubs();
-  await import("../../viewer/analysisReset.js");
-  await import("../../hybrid/unifiedPanel.js");
-  await import("../../ui/legacyDikPanel.js");
-  await import("../../ui/csvPanel.js");
-  await import("../../recording/recordingPanel.js");
-});
+// PANELLER COLLECT AŞAMASINDA, PARALEL YÜKLENİR — neden: bu beş modülün import'u
+// tek başına hook'un TAMAMIYDI (ölçüm, 20 yakıcı: hook toplamı 10 003 ms; stub 0).
+// Sıralı `await` zinciri 12,4 s'ye çıkıyordu (unifiedPanel 6,3 s + analysisReset
+// 3,2 s + recordingPanel 2,9 s; legacyDikPanel/csvPanel aynı bağımlılık grafiğini
+// paylaştığı için 0 ms) — o yüzden import'lar PARALEL. Üst düzey `await` işi
+// COLLECT aşamasında bitirir; hookTimeout'a hiç binmez. `beforeAll`/`beforeEach`
+// içinde kalsaydı (paralel olsa bile) süre hook'a sayılmaya devam ederdi.
+// Modüller import ANINDA DOM'a dokunabildiği için taklitler ÖNCE kurulur; her
+// test kendi `installSinks()`iyle tazeler, `afterEach` geri alır. Modüller
+// birbirinden bağımsız: her biri KENDİ sekmesinin temizleyicisini
+// `registerAnalysisSurface` ile kaydeder, sıra anlamlı değil. İddialar değişmiyor.
+installDomStubs();
+await Promise.all([
+  import("../../viewer/analysisReset.js"),
+  import("../../hybrid/unifiedPanel.js"),
+  import("../../ui/legacyDikPanel.js"),
+  import("../../ui/csvPanel.js"),
+  import("../../recording/recordingPanel.js"),
+]);
 
 // ── DOM taklidi: yazılabilir yuvalar ─────────────────────────
 const WRITABLE_IDS = new Set([

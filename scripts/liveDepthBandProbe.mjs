@@ -28,6 +28,7 @@ import { analyzeDepth } from "../ui/hybrid/depthAnalysis.js";
 import { findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { recordings } from "./liveSurfaceSplitProbe.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = path.join(ROOT, "reports", "canli-sinyal");
@@ -125,9 +126,18 @@ export function runDepthBandAudit({ dirArg = null, limit = 3 } = {}) {
   const out = path.join(OUT_DIR, "derinlik-bandi.md");
   try {
     fs.mkdirSync(OUT_DIR, { recursive: true });
-    fs.writeFileSync(out, `${text}\n`, "utf-8");
+    writeSectionsReport({ reportPath: out, jsonPath: String(out).replace(/\.md$/, ".json"), lines: String(text).split("\n") });
   } catch {
     // Rapor yazılamazsa ölçüm metinde kalır.
   }
   return { records, text, reportPath: out };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/derinlik-bandi.md",
+];

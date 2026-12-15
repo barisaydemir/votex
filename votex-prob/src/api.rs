@@ -13,7 +13,7 @@ use crate::schema::{
 pub fn dispatch(raw: &str, policy: &RwLock<PolicyState>) -> (String, String) {
     let (method, path, body) = parse_request(raw);
     if method == "OPTIONS" {
-        return ("204 No Content".into(), String::new());
+        return ("HTTP/1.1 204 No Content".into(), String::new());
     }
     match (method.as_str(), path.as_str()) {
         ("GET", "/") | ("GET", "/health") => {
@@ -114,16 +114,16 @@ fn parse_request(raw: &str) -> (String, String, &str) {
 
 fn json_ok<T: serde::Serialize>(v: &T) -> (String, String) {
     (
-        "200 OK".into(),
+        "HTTP/1.1 200 OK".into(),
         serde_json::to_string(v).unwrap_or_else(|_| "{}".into()),
     )
 }
 
 fn json_err(code: u16, msg: &str) -> (String, String) {
     let status = match code {
-        400 => "400 Bad Request",
-        404 => "404 Not Found",
-        _ => "500 Internal Server Error",
+        400 => "HTTP/1.1 400 Bad Request",
+        404 => "HTTP/1.1 404 Not Found",
+        _ => "HTTP/1.1 500 Internal Server Error",
     };
     (
         status.into(),

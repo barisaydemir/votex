@@ -314,7 +314,7 @@ export function runLiveProbe({ directory = "", out = "" } = {}) {
   const outDir = path.join(root, "reports", "konum-kaynagi-ag");
   fs.mkdirSync(outDir, { recursive: true });
   const outFile = out || path.join(outDir, "canli-cift-sinamasi.md");
-  fs.writeFileSync(outFile, `${lines.join("\n").replace(/\n+$/, "")}\n`, "utf8");
+  writeSectionsReport({ reportPath: outFile, jsonPath: String(outFile).replace(/\.md$/, ".json"), lines: String(`${lines.join("\n")}\n`).split("\n") });;
   return { results: decided, summary: { byKind, measured: measured.length, candidates }, out: outFile, lines, mapping };
 }
 
@@ -332,3 +332,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     })}`,
   );
 }
+import { writeSectionsReport } from "./reportBlocks.mjs";
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/konum-kaynagi-ag/canli-cift-sinamasi.md",
+];

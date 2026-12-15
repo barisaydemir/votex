@@ -49,6 +49,7 @@ import { analyzeLiveCells } from "../ui/live/liveAnalysis.js";
 import { boxGapM, detectionBox, mergeVoids } from "../ui/live/structureMerge.js";
 import { vectorEdgeSegments } from "../ui/hybrid/vectorEdges.js";
 import { planRecording } from "../ui/live/liveRecording.js";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -419,7 +420,7 @@ export function runThresholdProbe({ limit: limitArg = null, dir: dirArg = null, 
   );
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const reportPath = path.join(OUT_DIR, "esikler-latest.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
+  writeSectionsReport({ reportPath: reportPath, jsonPath: String(reportPath).replace(/\.md$/, ".json"), lines: lines });
   console.log(`\nrapor: ${reportPath}`);
   return {
     files: files.length,
@@ -432,3 +433,12 @@ export function runThresholdProbe({ limit: limitArg = null, dir: dirArg = null, 
     paths: [...new Set(usable.map((rec) => rec.source))],
   };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/birlesik-bosluk/esikler-latest.md",
+];

@@ -32,6 +32,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { measureChurn } from "./liveAnalysisChurnProbe.mjs";
+import { dateOf, packageVersion, refreshReport, withSourceData } from "./reportBlocks.mjs";
 import { savedRoles } from "./structureMergeThresholdProbe.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
@@ -123,6 +124,36 @@ export function shapeRowText(row) {
   );
 }
 
+/** Rapor dosyası — sayılar ölçümden (JSON) üretilir, iki yerde durmaz. */
+export const REPORT_MD = path.join(OUT_DIR, "sira-izgarasi.md");
+export const REPORT_JSON = path.join(OUT_DIR, "sira-izgarasi.json");
+
+/** Rapor blokları (ortak motor: `scripts/reportBlocks.mjs`). */
+export const REPORT_BLOCKS = {
+  header: (d) => [
+    `- Kayıt klasörü: \`${d.recordDir}\``,
+    `- Alan eşlemesi: \`${d.roles ?? "(yok)"}\``,
+    `- Mod: \`${d.mode}\` (metraj yok) · tur: ${d.turns} · hassasiyet: %${d.sensitivity}`,
+    `- Ölçüm: ${d.at}`,
+  ].join("\n"),
+  rows: (d) => [
+    "| kayıt | aday | dondurma | tur | biçim değişti | yeniden dağıtım | çözünürlük değişti | tespit | eklenen | geri çekilen | kayma medyan | kayma p90 | hücreden büyük |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ...(d.rows || []).map((row) => {
+      if (row.error) {
+        return `| ${row.name} | ${row.candidate} | — | — | — | — | — | — | — | — | — | ${row.error} |`;
+      }
+      const m = row.moves || {};
+      const range = row.detectionsRange || [null, null];
+      return `| ${row.name} | ${row.candidate} | ${row.freeze || "yok"} | ${row.turns} | ${row.shapeChanges}`
+        + ` | ${row.relayouts} | ${row.resChanges} | ${range[0]}–${range[1]} | ${row.added} | ${row.dropped}`
+        + ` | ${m.median === null || m.median === undefined ? "—" : `${round(m.median)} m`}`
+        + ` | ${m.p90 === null || m.p90 === undefined ? "—" : `${round(m.p90)} m`}`
+        + ` | ${row.overCell}/${row.detectionTotal} |`;
+    }),
+  ].join("\n"),
+};
+
 /**
  * Kayıtları bul, üç adayı ölç, raporu yaz. Dönüş ÖZET ÖLÇÜMDÜR (hüküm değil).
  * @param {{limit?:number, dir?:string, turns?:number}} [options]
@@ -150,49 +181,43 @@ export function runStepGridShapeProbe({ limit: limitArg = null, dir: dirArg = nu
   const rows = shapeSummaryRows(results);
   for (const row of rows) console.log(shapeRowText(row));
 
-  const lines = [
-    "# Sıra ızgarası biçimi — dondurma adaylarının ölçümü",
-    "",
-    `- Kayıt klasörü: \`${dir}\``,
-    `- Alan eşlemesi: \`${roles ? roles.key : "(yok)"}\``,
-    `- Mod: \`${SHAPE_MODE}\` (metraj yok) · tur: ${turnCount} · hassasiyet: %50`,
-    `- Ölçüm: ${new Date().toISOString()}`,
-    "",
-    "## Adaylar",
-    "",
-    "- `mevcut` — dondurma yok (her turda karekök biçimi).",
-    "- `sutun` — sütun sayısı ilk turdan dondurulur, satır adımla büyür.",
-    "- `gecis` — geçiş uzunluğu (sütun başına adım) dondurulur, sütun sayısı büyür.",
-    "",
-    "| kayıt | aday | dondurma | tur | biçim değişti | yeniden dağıtım | çözünürlük değişti | tespit | eklenen | geri çekilen | kayma medyan | kayma p90 | hücreden büyük |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
-  ];
-  for (const row of rows) {
-    if (row.error) {
-      lines.push(`| ${row.name} | ${row.candidate} | — | — | — | — | — | — | — | — | — | ${row.error} |`);
-      continue;
-    }
-    const m = row.moves || {};
-    lines.push(
-      `| ${row.name} | ${row.candidate} | ${row.freeze || "yok"} | ${row.turns} | ${row.shapeChanges}`
-      + ` | ${row.relayouts} | ${row.resChanges} | ${row.detectionsRange[0]}–${row.detectionsRange[1]} | ${row.added} | ${row.dropped}`
-      + ` | ${m.median === null || m.median === undefined ? "—" : `${round(m.median)} m`}`
-      + ` | ${m.p90 === null || m.p90 === undefined ? "—" : `${round(m.p90)} m`}`
-      + ` | ${row.overCell}/${row.detectionTotal} |`,
-    );
-  }
-  lines.push(
-    "",
-    "## Sınırlar (hüküm değil)",
-    "",
-    "- SİMÜLASYON: kayıt büyüyen liste gibi beslenir; cihazın canlı tur ritmi ve BLE zamanlaması burada yok.",
-    "- Sıra ızgarasında hücre = tarama SIRASI, metre iddiası yok; kayma ızgara noktalarının metre uzayındaki merkez farkıdır.",
-    "- Tespitler nesne kanıtı değildir; bu ölçüm yalnız biçim dondurmasının kaymayı azaltıp azaltmadığını söyler.",
-    "- `sutun` adayı serpentin ızgarada satır sayısını değiştirmeden duramaz: satır sayısı adımla büyüdüğü için adımların sütun içi yeri yeniden dağılır — ölçüm bunu ayırt eder.",
-  );
+  // TEK ölçüm kaynağı: JSON; markdown ondan üretilir.
+  const at = new Date().toISOString();
+  const measurement = {
+    at,
+    version: packageVersion(),
+    recordDir: dir,
+    roles: roles ? roles.key : null,
+    mode: SHAPE_MODE,
+    turns: turnCount,
+    sensitivity: 50,
+    rows,
+  };
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const reportPath = path.join(OUT_DIR, "sira-izgarasi.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
-  console.log(`\nrapor: ${reportPath}`);
-  return { files: files.length, turns: turnCount, rows, reportPath };
+  fs.writeFileSync(REPORT_JSON, `${JSON.stringify(withSourceData(measurement), null, 2)}\n`, "utf8");
+  const report = refreshReport({
+    reportPath: REPORT_MD,
+    measurement,
+    blocks: REPORT_BLOCKS,
+    meta: { date: dateOf(at), version: measurement.version },
+  });
+  console.log(`\nrapor: ${REPORT_MD} (${report.blocks} blok · ${report.changed ? "tazelendi" : "değişmedi"})`);
+  console.log(`ölçüm: ${REPORT_JSON}`);
+  return {
+    files: files.length,
+    turns: turnCount,
+    rows,
+    reportPath: REPORT_MD,
+    jsonPath: REPORT_JSON,
+    report,
+  };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/sira-izgarasi.md",
+];

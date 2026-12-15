@@ -47,6 +47,7 @@ import {
   preciousProbability,
 } from "../ui/hybrid/metalSignature.js";
 import { describeNumbers } from "./metalCalibration.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -466,12 +467,14 @@ async function main() {
   });
   const outDir = join(ROOT, REPORT_DIR);
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, "yayilim-olcumu.md"), md, "utf-8");
-  writeFileSync(
-    join(outDir, "yayilim-olcumu.json"),
-    `${JSON.stringify({ generatedAt, dir, metals, files, sensitivity, rows: result.rows }, null, 2)}\n`,
-    "utf-8",
-  );
+  // Ölçüm alanları bölüm JSON'una yazılır; ham JSON üzerine yazım KALDIRILDI
+  // (bölüm yapısını siliyordu — ölçüldü 2026-12-13).
+  writeSectionsReport({
+    reportPath: join(outDir, "yayilim-olcumu.md"),
+    jsonPath: String(join(outDir, "yayilim-olcumu.md")).replace(/\.md$/, ".json"),
+    measurement: { generatedAt, dir, metals, files, sensitivity, rows: result.rows },
+    lines: String(md).split("\n"),
+  });
   console.log("📊 Değerli metal yayılım ölçümü (gerçek kayıtlar)");
   console.log(`   dosya: ${metals.files} · metal: ${metals.metals} · ölçülen: ${metals.measured} · sıfır: ${metals.zeroSpread}`);
   console.log(`   bantlar: ≤%${Math.round(SPREAD_SHARP * 100)} ${metals.bands.sharp} · arası ${metals.bands.between} · ≥%${Math.round(SPREAD_OXIDIZED * 100)} ${metals.bands.oxidized}`);
@@ -493,3 +496,12 @@ export const THRESHOLD_NOTE = [
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main();
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/degerli-metal/yayilim-olcumu.md",
+];

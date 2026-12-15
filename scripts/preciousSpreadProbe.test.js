@@ -13,7 +13,9 @@
  *   VOTEX_PRECIOUS_SPREAD_AUDIT=1 npx vitest run scripts/preciousSpreadProbe.test.js
  */
 import { describe, expect, it } from "vitest";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
+
+import { writeSectionsReport } from "./reportBlocks.mjs";
 import { join } from "node:path";
 
 import {
@@ -252,12 +254,14 @@ describe("gerçek kayıtlar (opt-in)", () => {
       thresholdNote: THRESHOLD_NOTE,
     });
     mkdirSync(REPORT_DIR, { recursive: true });
-    writeFileSync(join(REPORT_DIR, "yayilim-olcumu.md"), `${md}\n`, "utf-8");
-    writeFileSync(
-      join(REPORT_DIR, "yayilim-olcumu.json"),
-      `${JSON.stringify({ dir: result.dir, metals: totals, files, sensitivity, rows: result.rows }, null, 2)}\n`,
-      "utf-8",
-    );
+    // Rapor ÜRETİM yazıcısından geçer: md + bölüm JSON'u aynı yerden doğar
+    // (ikinci bir ham JSON yazımı bölüm yapısını siliyordu — ölçüldü 2026-12-13).
+    writeSectionsReport({
+      reportPath: join(REPORT_DIR, "yayilim-olcumu.md"),
+      jsonPath: join(REPORT_DIR, "yayilim-olcumu.json"),
+      measurement: { dir: result.dir, metals: totals, files, sensitivity, rows: result.rows },
+      lines: String(md).split("\n"),
+    });
     console.log(md.split("\n").slice(8, 26).join("\n"));
   }, 600000);
 });

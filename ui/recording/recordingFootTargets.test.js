@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { els, flushDom, installRecordingDom } from "./helpers/recordingDom.js";
+import { stageClockRecording } from "../ui/stageClock.js";
 
 /**
  * ALT KÜNYE BESLEMESİ — KAYIT ANALİZİ PANELİ (GERÇEK modül).
@@ -14,6 +16,11 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
  *  · Değerli hücresi metalin ÖLÇÜLEN en düşük yayılımından okunur; yayılım
  *    yoksa "ölçümedi" der (olasılık uydurulmaz) ve gerekçeyi `title`a yazar.
  *  · Yeni girdi/temizleme eski sayıları bırakmaz: hücreler "—"ya döner.
+ *  · Oturum kapanışı HUD MODÜL DURUMUNU temizler: alt künye hücreleri ve 3B
+ *    çekim saati (`stageClockRecording()`); sonuç durur, dönüşte yeniden basılır.
+ *
+ * Saat GERÇEK modülle koşar (taklit edilmez): `#stage-clock` her sekmede
+ * görünür olduğu için modül durumunun temizlenmesi ölçülebilir bir iddiadır.
  */
 
 const h = vi.hoisted(() => ({
@@ -63,12 +70,6 @@ vi.mock("../hybrid/structureMeshes.js", async (importOriginal) => ({
 vi.mock("../hybrid/objectSummary.js", async (importOriginal) => ({
   ...(await importOriginal()),
   depthUnitNote: () => "bilinmiyor",
-}));
-
-vi.mock("../ui/stageClock.js", () => ({
-  resetStageClock: () => {},
-  setStageClockProgress: () => {},
-  setStageClockRecording: () => {},
 }));
 
 vi.mock("../ui/reportExport.js", () => ({
@@ -209,86 +210,28 @@ vi.mock("../api/tauri.js", () => ({
 
 /* ---------------------------------------------------------------- DOM ---- */
 
-function makeEl(id) {
-  const el = {
-    id,
-    tagName: "DIV",
-    className: "",
-    textContent: "",
-    title: "",
-    value: "",
-    checked: false,
-    disabled: false,
-    hidden: false,
-    type: "",
-    style: {},
-    dataset: {},
-    attrs: {},
-    children: [],
-    _handlers: {},
-    width: 320,
-    height: 200,
-    setAttribute(name, value) {
-      this.attrs[name] = String(value);
-    },
-    removeAttribute(name) {
-      delete this.attrs[name];
-    },
-    hasAttribute(name) {
-      return Object.prototype.hasOwnProperty.call(this.attrs, name);
-    },
-    append(...nodes) {
-      this.children.push(...nodes);
-    },
-    appendChild(node) {
-      this.children.push(node);
-      return node;
-    },
-    replaceChildren(...nodes) {
-      this.children = [...nodes];
-    },
-    addEventListener(type, fn) {
-      (this._handlers[type] = this._handlers[type] || []).push(fn);
-    },
-    click() {
-      for (const fn of this._handlers.click || []) fn({ target: this });
-    },
-  };
-  let inner = "";
-  Object.defineProperty(el, "innerHTML", {
-    get: () => inner,
-    set: (value) => {
-      inner = String(value ?? "");
-      if (!inner) el.children = [];
-    },
-  });
-  return el;
-}
 
-const els = {};
-const flush = async () => {
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
-};
+const flush = flushDom;
+
+/**
+ * Kaydı SON KAYITLAR listesinden aç — TEK giriş yolu (analiz oradan koşar).
+ *
+ * Her test kendi durumunu kurar: dosya sırası değişince (shuffle) bir testin
+ * temizlediği hücreler sonrakine miras kalmaz (seed 2/3'te ölçüldü).
+ */
+async function openRecording() {
+  els["recording-recent-rows"].children[0].click();
+  await flush();
+}
 
 let panel = null;
 
+// Kayıt paneli ön yüklemesi — gerekçe/ölçüm: helpers/recordingDom.js.
+installRecordingDom();
+const panelModule = await import("./recordingPanel.js");
+
 beforeAll(async () => {
-  globalThis.document = {
-    body: { dataset: {} },
-    getElementById: (id) => {
-      if (!els[id]) els[id] = makeEl(id);
-      return els[id];
-    },
-    querySelectorAll: () => [],
-    createElement: (tag) => {
-      const node = makeEl(`${tag}#${els.__n = (els.__n || 0) + 1}`);
-      node.tagName = String(tag).toUpperCase();
-      return node;
-    },
-  };
-  panel = await import("./recordingPanel.js");
+  panel = panelModule;
   panel.bindRecordingPanel();
   await flush();
 
@@ -307,29 +250,81 @@ beforeAll(async () => {
   };
   els["recording-recent-refresh"].click();
   await flush();
-  // Açma zinciri analizi koşar (`render(result)` künyeyi burada besler).
-  els["recording-recent-rows"].children[0].click();
-  await flush();
 });
 
 describe("alt künye beslemesi — kayıt analizi paneli", () => {
-  it("Hedef hücresi dört kovayı sayar; bölge ve tanınmayan tür sayılmaz", () => {
-    expect(h.calls.analyze).toHaveLength(1);
+  it("Hedef hücresi dört kovayı sayar; bölge ve tanınmayan tür sayılmaz", async () => {
+    const before = h.calls.analyze.length;
+    await openRecording();
+    // Açma zinciri TAM BİR analiz koşar (`render(result)` künyeyi burada besler).
+    expect(h.calls.analyze.length).toBe(before + 1);
     // Sıra `TARGET_KIND_ORDER`: tünel · metal · oda · mezar (sıfırlar yazılır).
     expect(els["stage-foot-targets"].textContent).toBe("1 tünel · 1 metal · 1 oda · 1 mezar");
   });
 
-  it("Değerli hücresi ÖLÇÜLEN en düşük yayılımdan okunur ve gerekçeyi taşır", () => {
+  it("Değerli hücresi ÖLÇÜLEN en düşük yayılımdan okunur ve gerekçeyi taşır", async () => {
+    await openRecording();
     // metalSpread 0,3 ≤ SPREAD_SHARP (0,6) → yüksek; eşik panelde yazılmaz.
-    // HANGİ OBJE + ORAN: metal tabloda #2'dir (tespit sırası) ve yayılım %30 —
+    // HANGİ OBJE + ORAN: metal tabloda #2'dir (tespit sırası) ve hale/çekirdek %30 —
     // hücre numarayı ve ölçülen oranı birlikte yazar.
-    expect(els["stage-foot-precious"].textContent).toBe("yüksek · #2 metal · yayılım %30");
-    expect(els["stage-foot-precious"].title).toContain("en düşük metal yayılımı %30");
+    expect(els["stage-foot-precious"].textContent).toBe("yüksek · #2 metal · hale/çekirdek %30");
+    expect(els["stage-foot-precious"].title).toContain("en düşük hale/çekirdek oranı %30");
   });
 
-  it("temizleme eski analizin sayılarını bırakmaz", () => {
+  it("temizleme eski analizin sayılarını bırakmaz", async () => {
+    await openRecording();
     panel.clearRecordingAnalysis();
     expect(els["stage-foot-targets"].textContent).toBe("—");
     expect(els["stage-foot-precious"].textContent).toBe("—");
+  });
+
+  // OTURUM KAPANIŞI: sekmeden çıkış analizi DÜŞÜRMEZ (dönüşte aynı sonuç
+  // yeniden çizilir) ama HUD'un modül durumundaki alt künye metni oturumla
+  // biter — `stopLivePanel` ile aynı sözleşme.
+  // AYNI SÖZLEŞME, İKİNCİ YÜZEY: `#stage-clock` görünürlüğünü kimse yönetmez
+  // (CSS'te sabit, her sekmede görünür) ve metni `stageClock`un modül
+  // durumundan gelir. Oturum kapanışı onu "kayıt yok"a döndürmezse başka
+  // sekmenin sahnesinde eski kaydın çekim saati/tarihi kalırdı.
+  it("oturum kapanışı çekim saatini temizler, dönüşte sonuçtan yeniden basılır", async () => {
+    await openRecording();
+    const opened = stageClockRecording();
+    expect(opened.fileName).toBe(FILE);
+    // Damga dosya adından (UTC) okunur; saat dilimi bağımsız epoch ms.
+    expect(opened.startMs).toBe(Date.UTC(2026, 10, 27, 9, 5, 22));
+    expect(opened.progressSource).toBe("distance");
+    expect(els["stage-clock-time"].textContent).not.toBe("--:--:--");
+    expect(els["stage-clock-note"].textContent).toContain("çekim");
+
+    panel.stopRecordingPanel();
+    expect(stageClockRecording()).toEqual({
+      fileName: "",
+      startMs: null,
+      stopMs: null,
+      endSource: null,
+      progressSource: null,
+      progress: 0,
+    });
+    expect(els["stage-clock-time"].textContent).toBe("--:--:--");
+    expect(els["stage-clock-note"].textContent).toBe("kayıt yok");
+
+    // Sonuç silinmedi: sekmeye dönüş saati aynı analizden geri kurar.
+    expect(panel.redrawRecordingScene()).toBe(true);
+    expect(stageClockRecording().fileName).toBe(FILE);
+    expect(stageClockRecording().startMs).toBe(Date.UTC(2026, 10, 27, 9, 5, 22));
+    expect(els["stage-clock-time"].textContent).not.toBe("--:--:--");
+  });
+
+  it("oturum kapanışı alt künyeyi temizler, sonuç durur (dönüşte yeniden basılır)", async () => {
+    await openRecording();
+    expect(els["stage-foot-targets"].textContent).toBe("1 tünel · 1 metal · 1 oda · 1 mezar");
+
+    panel.stopRecordingPanel();
+    expect(els["stage-foot-targets"].textContent).toBe("—");
+    expect(els["stage-foot-precious"].textContent).toBe("—");
+
+    // Sonuç silinmedi: sekmeye dönüş aynı analizden künyeyi geri basar.
+    expect(panel.redrawRecordingScene()).toBe(true);
+    expect(els["stage-foot-targets"].textContent).toBe("1 tünel · 1 metal · 1 oda · 1 mezar");
+    expect(els["stage-foot-precious"].textContent).toContain("yüksek");
   });
 });

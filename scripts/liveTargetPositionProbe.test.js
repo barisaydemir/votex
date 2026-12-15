@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   POSITION_INTERVAL_MS,
   positionRowText,
+  runPositionProbe,
   summarisePositionFrames,
 } from "./liveTargetPositionProbe.mjs";
 
@@ -75,7 +76,6 @@ const runAudit = process.env.VOTEX_POSITION_AUDIT === "1";
 
 describe.runIf(runAudit)("gerçek kayıt süpürmesi (opt-in)", () => {
   it("üç kayıtta konum kestirimini ölçer ve raporu yazar", async () => {
-    const { runPositionProbe } = await import("./liveTargetPositionProbe.mjs");
     const out = runPositionProbe();
     if (out.error) {
       console.log(`ÖLÇÜLEMEDİ: ${out.error}`);

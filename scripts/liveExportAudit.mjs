@@ -246,3 +246,12 @@ if (usable) {
   console.log("HİBRİT: ölçülemedi — konumlu kayıt yok");
 }
 console.log(`rapor: ${path.relative(root, reportPath)}`);
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/live-export/latest.md",
+];

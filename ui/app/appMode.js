@@ -158,6 +158,7 @@ export const MODULE_REGISTRY = Object.freeze({
       "archive-fold",
       "update-fold",
       "tablet-fold",
+      "netkonum-fold",
       "ui-settings-fold",
     ]),
     entry: null,

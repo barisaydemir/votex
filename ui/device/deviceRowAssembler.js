@@ -88,6 +88,14 @@ export function createDeviceRowAssembler() {
     arrivedAtOf(i) {
       return format === STREAM_FORMAT.G3D ? null : text.arrivedAtOf(i);
     },
+    /** Demet-farkında etkin zaman (G3D satırlarında yok → null). */
+    effectiveAtOf(i) {
+      return format === STREAM_FORMAT.G3D ? null : text.effectiveAtOf(i);
+    },
+    /** Oturum kadansı (ms); G3D biçiminde ölçüm yok → null. */
+    cadenceMs() {
+      return format === STREAM_FORMAT.G3D ? null : text.cadenceMs();
+    },
     /** Metin biçimi için sayaç: ikili kuyruğa geçişte de artar (sıfırlanmaz). */
     generation() {
       return text.generation();

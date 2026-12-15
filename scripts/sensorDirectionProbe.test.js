@@ -40,15 +40,14 @@ describe("sensör yönü sondası — sözleşme", () => {
     expect(south.mag[1]).toBeCloseTo(-48, 10);
   });
 
-  it("iğne KUZEYİ gösterir: güneye bakan operatörde obje yönüne göre fark 180°", () => {
-    // Kuzeye bakarken iğne objeyle aynı tarafta (fark 0).
-    expect(needleForFacing(0).deg).toBeCloseTo(90, 6);
-    // Güneye bakarken iğne tam ters tarafta (operatörün bildirdiği durum).
+  it("iğne CİHAZ YÖNÜNÜ gösterir (0.4.803): kuzeye bakan 0°, güneye bakan 180°", () => {
+    // 0.4.803 öncesi iğne manyetik kuzeyi gösteriyordu (kuzeye bakarken 90°);
+    // artık cihazın kendi yönü okunur: aynı yöne bakan iğne aynı açıyı yazar.
+    expect(needleForFacing(0).deg).toBeCloseTo(0, 6);
     const south = needleForFacing(180);
     expect(south.ok).toBe(true);
-    expect(south.deg).toBeCloseTo(270, 6);
-    const delta = shortestDeg(south.deg - OBJECT_BEARING_DEG);
-    expect(Math.abs(delta)).toBeCloseTo(180, 6);
+    expect(south.deg).toBeCloseTo(180, 6);
+    expect(Math.abs(shortestDeg(south.deg - needleForFacing(0).deg))).toBeCloseTo(180, 6);
   });
 
   it("tablo A her adımda ölçüm taşır (tahmin satırı yok)", () => {
@@ -59,9 +58,9 @@ describe("sensör yönü sondası — sözleşme", () => {
       expect(row.deltaToObject).not.toBeNull();
       expect(Math.abs(row.deltaToObject)).toBeLessThanOrEqual(180);
     }
-    // Fark, operatörün yönüyle döner: kuzeyde 0, güneyde ±180.
-    expect(rows[0].deltaToObject).toBe(0);
-    expect(Math.abs(rows[4].deltaToObject)).toBe(180);
+    // İğne = cihaz yönü; obje kuzeyde sabit olduğu için fark yönle döner.
+    expect(rows[0].needleDeg).toBeCloseTo(0, 6);
+    expect(Math.abs(shortestDeg(rows[4].needleDeg - rows[0].needleDeg))).toBeCloseTo(180, 0);
   });
 
   it("harita ve cetvel AYNI dili konuşur (0° sağ · 90° aşağı = ekran −90)", () => {

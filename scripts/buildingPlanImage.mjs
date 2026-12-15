@@ -22,6 +22,10 @@ import { fileURLToPath } from "node:url";
 
 import { buildDataGrid } from "../ui/hybrid/dataGrid.js";
 import { analyzeLiveCells } from "../ui/live/liveAnalysis.js";
+import { buildingOutlineText } from "../ui/live/buildingCorners.js";
+// TEK BİLEŞİM: ızgara + tespit → CAD planı (3B sahne ve adım ızgarası yolu da
+// bu modülü okur; ikinci bir plan kuralı yazılmaz).
+import { planOutlineOf } from "../ui/live/livePlanOutline.js";
 import { planRecording } from "../ui/live/liveRecording.js";
 import { STRUCTURE_COLORS } from "../ui/hybrid/structureMeshes.js";
 import { pointsOf, savedRoles } from "./buildingTunnelGateProbe.mjs";
@@ -40,13 +44,29 @@ export function planOfRecord(file, sensitivity = 50) {
   const framePlan = source === "points" ? planRecording({ points }) : null;
   const grid = buildDataGrid({ points, frame: framePlan?.frame ?? null, gridRes: framePlan?.gridRes });
   const analysis = analyzeLiveCells({ cells: grid.cells, frame: grid.frame, gridRes: grid.gridRes, sensitivity });
-  return { name: path.basename(file), grid, detections: analysis.detections || [] };
+  // YAPI KAYNAĞI da taşınır: plan montaj/gövde ayak izinden çizilir (2B harita
+  // ve 3B sahne aynı kaynağı okur).
+  return {
+    name: path.basename(file),
+    grid,
+    detections: analysis.detections || [],
+    bodies: analysis.bodies || [],
+    assembly: analysis.assembly || null,
+  };
 }
 
+/**
+ * Dikdörtgen CAD planı — üretim zincirinin KENDİ tespitlerinden.
+ *
+ * Bileşim `ui/live/livePlanOutline`ta tek yerde durur (aynı çağrı 3B sahne ve
+ * adım ızgarası planında da koşar); burada yeniden yazılmaz.
+ */
+export { planOutlineOf };
+
 /** Üretim sınıflarını SVG'ye çizer (tek kaynak: tespit `type` alanı). */
-export function renderPlanSvg({ name, grid, detections }, size = 900) {
+export function renderPlanSvg({ name, grid, detections, bodies = [], assembly = null }, size = 900) {
   const pad = 48;
-  const height = size + 84; // alt lejant şeridi (görselde kırpılmasın)
+  const height = size + 112; // alt lejant + CAD plan satırı (kırpılmasın)
   const inner = size - pad * 2;
   const frame = grid.frame || {};
   const widthM = Number(frame.widthM) || 1;
@@ -83,6 +103,33 @@ export function renderPlanSvg({ name, grid, detections }, size = 900) {
     const gy = Number(cell.gy);
     if (!Number.isFinite(gx) || !Number.isFinite(gy)) continue;
     parts.push(`<rect x="${(pad + gx * stepX).toFixed(2)}" y="${(pad + gy * stepY).toFixed(2)}" width="${stepX.toFixed(2)}" height="${stepY.toFixed(2)}" fill="${colorOf(valueOf(cell))}"/>`);
+  }
+  // DİKDÖRTGEN CAD PLANI: ölçülen ayak izlerinden duvar/köşe/kılavuz. Tespit
+  // kutularının ALTINDA çizilir (kutular ölçümü, duvar planı geometriyi anlatır).
+  const outline = planOutlineOf({ grid, detections, bodies, assembly });
+  const scanToPx = (sx, sy) => ({
+    x: pad + (Number(sx) / widthM) * inner,
+    y: pad + (Number(sy) / lengthM) * inner,
+  });
+  if (outline.ok) {
+    // Kılavuzlar: köşelerin yatay/dikey uzatmaları (kesikli, ince).
+    for (const guide of outline.guides) {
+      const a = scanToPx(guide.x1, guide.y1);
+      const b = scanToPx(guide.x2, guide.y2);
+      parts.push(`<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="#9ca3af" stroke-width="0.8" stroke-dasharray="4 3"/>`);
+    }
+    // Duvarlar: koyu, kalın — mimar planı konturu.
+    parts.push(`<polygon points="${outline.loop.map((p) => { const at = scanToPx(p.x, p.y); return `${at.x.toFixed(1)},${at.y.toFixed(1)}`; }).join(" ")}" fill="none" stroke="#0f172a" stroke-width="2.4"/>`);
+    // Köşeler: dolu kare + ölçü etiketi (≥1,5 m).
+    for (const corner of outline.corners) {
+      const at = scanToPx(corner.x, corner.y);
+      parts.push(`<rect x="${(at.x - 3).toFixed(1)}" y="${(at.y - 3).toFixed(1)}" width="6" height="6" fill="#0f172a"/>`);
+    }
+    for (const segment of outline.segments) {
+      if (!(segment.lengthM >= 1.5)) continue;
+      const at = scanToPx((segment.x1 + segment.x2) / 2, (segment.y1 + segment.y2) / 2);
+      parts.push(`<text x="${at.x.toFixed(1)}" y="${(at.y - 5).toFixed(1)}" font-size="9" fill="#0f172a" text-anchor="middle">${segment.lengthM.toFixed(1).replace(".", ",")} m</text>`);
+    }
   }
   // Tespitler: ölçülen ayak izi kutusu (gx/gy aralığı tespit merkezinden ± ölçü).
   const boxOf = (det) => {
@@ -127,8 +174,10 @@ export function renderPlanSvg({ name, grid, detections }, size = 900) {
     ["void", "boşluk (doğrulanmış)"],
     ["chamber", "oda (doğrulanmış)"],
   ];
-  parts.push(`<text x="${pad}" y="${size - 12}" font-size="11" fill="#111827">Zemin: tarama çerçevesi (prizma taraması) — bina konturu değil · Sınıf sayımı: ${esc(Object.entries(types).map(([k, v]) => `${k} ${v}`).join(" · ") || "tespit yok")}</text>`);
-  let y = size + 10;
+  parts.push(`<text x="${pad}" y="${size - 12}" font-size="11" fill="#111827">Zemin: tarama çerçevesi (prizma taraması) · Sınıf sayımı: ${esc(Object.entries(types).map(([k, v]) => `${k} ${v}`).join(" · ") || "tespit yok")}</text>`);
+  parts.push(`<text x="${pad}" y="${size + 2}" font-size="11" fill="#0f172a">${esc(buildingOutlineText(outline) || "bina ayak izi planı: ölçülen ayak izi yok")}</text>`);
+  let y0 = size + 18;
+  let y = y0;
   for (const [key, label] of legend) {
     parts.push(`<rect x="${pad}" y="${y - 7}" width="14" height="10" fill="none" stroke="${hex(STRUCTURE_COLORS[key] ?? 0x94a3b8)}" stroke-width="1.5"${key === "trace" ? ' stroke-dasharray="4 3"' : ""}/>`);
     parts.push(`<text x="${pad + 20}" y="${y + 2}" font-size="10" fill="#374151">${esc(label)}</text>`);

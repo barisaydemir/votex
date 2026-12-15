@@ -111,9 +111,27 @@ pub fn response_header(status: u16, body: &str) -> String {
 }
 
 /// Durum satırını metinle alan varyant ("200 OK" gibi).
+///
+/// `status_line` HTTP sürümünü taşımıyorsa `HTTP/1.1 ` öneki EKLENİR: eskiden
+/// yanıt `200 OK` diye başlıyordu, bu geçerli bir HTTP durum satırı değil ve
+/// istemci (ve curl) motoru kapalı sanıyordu. Tek yer burada normalize edilir —
+/// çağıranların hepsi `HTTP/1.1 …` yazsa da iki önek oluşmaz.
+pub fn normalise_status_line(status_line: &str) -> String {
+    let line = status_line.trim();
+    if line.is_empty() {
+        return "HTTP/1.1 200 OK".to_string();
+    }
+    if line.starts_with("HTTP/") {
+        line.to_string()
+    } else {
+        format!("HTTP/1.1 {line}")
+    }
+}
+
 pub fn response_header_line(status_line: &str, body: &str) -> String {
     format!(
-        "{status_line}\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-Votex-Pair\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "{}\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-Votex-Pair\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        normalise_status_line(status_line),
         body.as_bytes().len()
     )
 }
@@ -207,16 +225,24 @@ mod tests {
     #[test]
     fn response_bytes_pairs_header_and_body() {
         let body = "{\"ok\":true}";
-        // VotexProb api::dispatch "200 OK" biçiminde durum satırı döndürür.
+        // Eski çağıran "200 OK" yazsa da tel üzerinde geçerli HTTP/1.1 satırı çıkar.
         let bytes = response_bytes("200 OK", body);
         let raw = String::from_utf8(bytes).unwrap();
-        assert!(raw.starts_with("200 OK\r\n"));
+        assert!(raw.starts_with("HTTP/1.1 200 OK\r\n"));
         assert!(raw.ends_with(body));
         let cl: usize = raw
             .lines()
             .find_map(|l| l.strip_prefix("Content-Length: ")?.parse().ok())
             .unwrap();
         assert_eq!(cl, body.as_bytes().len());
+    }
+
+    #[test]
+    fn status_line_gets_http_version_once() {
+        assert_eq!(normalise_status_line("200 OK"), "HTTP/1.1 200 OK");
+        assert_eq!(normalise_status_line("HTTP/1.1 200 OK"), "HTTP/1.1 200 OK");
+        assert_eq!(normalise_status_line("HTTP/1.0 404 Not Found"), "HTTP/1.0 404 Not Found");
+        assert_eq!(normalise_status_line("  200 OK  "), "HTTP/1.1 200 OK");
     }
 
     #[test]

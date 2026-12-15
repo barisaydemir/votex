@@ -141,12 +141,29 @@ export function calibratePosition(
     return { ...empty, reason: "sütunlar çözülemedi — pencere genişliği tutmuyor", noise, rows };
   }
 
-  // Gürültü tabanı sıfır olabilir (sabit sütun): o zaman tepki/gürültü oranı
-  // tanımsızdır — 0'a bölüp "sonsuz tepki" yazma.
+  // Gürültü tabanı sıfır olabilir (sabit/kuantize sütun): o zaman tepki/gürültü
+  // oranı tanımsızdır. 0'a bölüp "sonsuz tepki" yazmak, HİÇ oynamayan bir sütunu
+  // (Δ birkaç birim) iki eksenin de kazananı yapıyordu — gerçek kayıtlarda tam
+  // olarak bu oldu (`#7`: duruşta jitter 0, Δ 14 birim). Taban, verinin KENDİ
+  // çözünürlüğüdür: aynı duruş penceresindeki en küçük POZİTİF gürültü. Hiçbir
+  // sütun jitter göstermiyorsa oran ölçülemez — karar verilmez.
+  const resolution = noise.reduce(
+    (min, value) => (value !== null && value > 0 && (min === null || value < min) ? value : min),
+    null,
+  );
+  const floor = resolution === null ? null : resolution;
+  const effectiveNoise = (i) => (noise[i] !== null && noise[i] > 0 ? noise[i] : floor);
+  if (floor === null) {
+    return {
+      ...empty,
+      noise,
+      measured: true,
+      reason: "gürültü tabanı sıfır (hiçbir sütun duruşta jitter göstermiyor) — tepki/gürültü oranı ölçülemez",
+    };
+  }
   const score = (delta, i) => {
-    const n = noise[i];
+    const n = effectiveNoise(i);
     if (n === null || delta === null) return null;
-    if (!(n > 0)) return Math.abs(delta) > 0 ? Infinity : 0;
     return Math.abs(delta) / n;
   };
 

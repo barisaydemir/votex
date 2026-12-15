@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>VOTEX — 2B plan ↔ 3B sahne kanıtı</title>
+    <style>
+      html, body { margin: 0; background: #0a0f15; color: #dbe8f2; font: 13px/1.4 monospace; }
+      #wrap { display: flex; gap: 12px; padding: 12px; }
+      .card { background: #0e141c; border: 1px solid #1f2b38; border-radius: 8px; padding: 10px; }
+      h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; color: #9fb4c6; }
+      #note { padding: 4px 2px 0; color: #94e2ff; white-space: pre-line; max-width: 700px; }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div class="card">
+        <h2>2B HARİTA (panel çizimi)</h2>
+        <canvas id="plan2d" width="660" height="740"></canvas>
+      </div>
+      <div class="card">
+        <h2>3B SAHNE (canlı sahne modülleri)</h2>
+        <canvas id="scene3d" width="660" height="700"></canvas>
+        <div id="note"></div>
+      </div>
+    </div>
+    <script type="module">
+      import * as THREE from "three";
+      import { updateLiveScene, showLiveStructures } from "/ui/live/liveScene.js";
+      import { renderLivePlan } from "/ui/ui/livePlanView.js";
+
+      const fixture = await (await fetch("/scripts/plan3dProof/fixture.json")).json();
+      const { frame, gridRes, origin, cells, detections, bodies, assembly } = fixture;
+
+      // ── 2B: panelin kendi çizimi ──
+      const planCanvas = document.getElementById("plan2d");
+      const noteEl = document.getElementById("note");
+      const ruler = document.createElement("span");
+      const scaleEl = document.createElement("span");
+      const model2d = renderLivePlan({
+        canvas: planCanvas,
+        note: ruler,
+        ruler,
+        scaleEl,
+        cells,
+        gridRes,
+        frame,
+        origin,
+        detections,
+        bodies,
+        assembly,
+      });
+
+      // ── 3B: canlı sahne + analiz gövdeleri (plan burada çizilir) ──
+      const canvas3d = document.getElementById("scene3d");
+      const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true });
+      renderer.setPixelRatio(1);
+      renderer.setSize(660, 700, false);
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a0f15);
+      scene.add(new THREE.HemisphereLight(0xb8d4c0, 0x101820, 1.05));
+      const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+      sun.position.set(24, 42, 18);
+      scene.add(sun);
+      updateLiveScene(scene, { cells, frame, gridRes, origin, viewMode: null });
+      showLiveStructures(scene, detections, { bodies, assembly, frame, origin, gridRes });
+
+      const camera = new THREE.PerspectiveCamera(42, 660 / 700, 0.1, 500);
+      // Planın bulunduğu yere bak (sahne merkezine değil) ve TAMAMI sığsın:
+      // mesafe plan yarıçapından ve görüş açısından türetilir (sabit metre yok).
+      const plan = scene.getObjectByName("liveBuildingOutline");
+      const box = new THREE.Box3().setFromObject(plan || new THREE.Object3D());
+      const center = box.isEmpty() ? new THREE.Vector3(0, 0, 0) : box.getCenter(new THREE.Vector3());
+      const size = box.isEmpty() ? new THREE.Vector3(1, 1, 1) : box.getSize(new THREE.Vector3());
+      const radius = Math.max(size.x, size.z, 1);
+      const distance = radius / (2 * Math.tan((42 * Math.PI) / 360)) * 1.75;
+      camera.position.set(
+        center.x + distance * 0.5,
+        distance * 0.62,
+        center.z + distance * 0.66,
+      );
+      camera.lookAt(center.x, 0, center.z);
+      renderer.render(scene, camera);
+
+      noteEl.textContent = [
+        fixture.outlineText,
+        `montaj: ${assembly.note}`,
+        `çerçeve ${frame.widthM} × ${frame.lengthM} m · ızgara ${gridRes}`,
+        `2B plan modeli: ${model2d?.outlineText || "(çizim yok)"}`,
+      ].join("\n");
+      window.__ready = true;
+    </script>
+  </body>
+</html>

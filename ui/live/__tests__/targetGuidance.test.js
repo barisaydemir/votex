@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_GUIDANCE_BANDS,
   GUIDANCE_BAND_KEYS,
+  GUIDANCE_MANUAL_HEADING,
   GUIDANCE_NO_HEADING,
   GUIDANCE_NEAR_M,
   GUIDANCE_SWING_LIMIT_DEG_PER_SEC,
@@ -297,6 +298,33 @@ describe("guidanceModel — satır modeli", () => {
     expect(model.text).not.toMatch(/(sağa|sola|hafif|çok yavaş) dön/);
     expect(model.relativeDeg).toBeNull();
     expect(model.turn).toBeNull();
+  });
+
+  it("elle girilen yön yönlendirmeyi TAMAMLAR ama 'cihaz yönüne göre' DEMEZ", () => {
+    const model = guidanceModel({
+      detection: det({ bearingDeg: 300 }),
+      // 270° bakan cihaz; hedef 300° → +30° sağda (harita dili).
+      facing: {
+        ok: true,
+        deg: 270,
+        direction: [0, 0, -1],
+        label: "270° · elle girildi — doğrulanmadı",
+        manual: true,
+      },
+    });
+    expect(model.visible).toBe(true);
+    expect(model.manual).toBe(true);
+    expect(model.text).toContain(GUIDANCE_MANUAL_HEADING);
+    expect(model.text).not.toContain("cihaz yönüne göre");
+    expect(model.relativeDeg).toBe(30);
+    expect(model.text).toContain("hafif sağa dön");
+  });
+
+  it("ölçülmüş yönde cümle değişmez (elle etiketi sızmaz)", () => {
+    const model = guidanceModel({ detection: det({ bearingDeg: 35 }), facing: FACING_EAST });
+    expect(model.manual).toBe(false);
+    expect(model.text).toContain("cihaz yönüne göre");
+    expect(model.text).not.toContain(GUIDANCE_MANUAL_HEADING);
   });
 
   it("menzil yoksa sayı uydurulmaz (tespitin sebebi yazılır)", () => {

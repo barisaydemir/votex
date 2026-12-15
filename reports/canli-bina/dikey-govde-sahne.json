@@ -1,0 +1,77 @@
+{
+  "record": "cihaz-ble-20261211-172509-150.bin",
+  "sizeBytes": 12887,
+  "frame": {
+    "widthM": 30,
+    "lengthM": 30,
+    "square": true
+  },
+  "gridRes": 30,
+  "cells": 322,
+  "detections": 5,
+  "verticalBodies": 3,
+  "columns": 3,
+  "shafts": 0,
+  "counts": "1 metal · 3 dikey metal · 1 manyetik iz",
+  "rows": [
+    {
+      "text": "1 · METAL · 1.0 × 1.0 m · 8.7 birim derinlik · kanıt 1 hücre · dikey metal · %69 güven · güçlü",
+      "vertical": true,
+      "shape": "column"
+    },
+    {
+      "text": "1 · METAL · 1.0 × 1.0 m · 8.9 birim derinlik · kanıt 1 hücre · dikey metal · oksitlenmiş taban metal · %66 güven · güçlü",
+      "vertical": true,
+      "shape": "column"
+    },
+    {
+      "text": "1 · METAL · 1.0 × 1.0 m · 8.4 birim derinlik · kanıt 1 hücre · dikey metal · oksitlenmiş taban metal · %64 güven · güçlü",
+      "vertical": true,
+      "shape": "column"
+    }
+  ],
+  "bodies": [
+    {
+      "type": "metal",
+      "shape": "column",
+      "x": -2.5,
+      "z": -1.5,
+      "widthM": 1,
+      "lengthM": 1,
+      "depthM": 8.41,
+      "depthKnown": true,
+      "topY": 0,
+      "bottomY": -8.41,
+      "heightM": 8.41,
+      "heightMeasured": true
+    },
+    {
+      "type": "metal",
+      "shape": "column",
+      "x": 0.5,
+      "z": 1.5,
+      "widthM": 1,
+      "lengthM": 1,
+      "depthM": 8.67,
+      "depthKnown": true,
+      "topY": 0,
+      "bottomY": -8.67,
+      "heightM": 8.67,
+      "heightMeasured": true
+    },
+    {
+      "type": "metal",
+      "shape": "column",
+      "x": 0.5,
+      "z": 3.5,
+      "widthM": 1,
+      "lengthM": 1,
+      "depthM": 8.91,
+      "depthKnown": true,
+      "topY": 0,
+      "bottomY": -8.91,
+      "heightM": 8.91,
+      "heightMeasured": true
+    }
+  ]
+}

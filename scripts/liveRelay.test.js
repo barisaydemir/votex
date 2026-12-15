@@ -215,6 +215,15 @@ describe("sıkıştırma ve önbellek", () => {
     expect(relayCacheControl("/index.html")).toBe("no-store");
     expect(relayCacheControl("/assets/main-DWjEoTzB.js")).toContain("immutable");
     expect(relayCacheControl("/votex-logo.webp")).toContain("max-age");
+    // ÖLÇÜM HATTI ÖNBELLEKLENMEZ (gerçek tarayıcıda ölçüldü: snapshot bir gün
+    // önbellekte kalıyordu — tablet yeni noktaları hiç görmüyordu).
+    expect(relayCacheControl("/snapshot")).toBe("no-store");
+    expect(relayCacheControl("/publish")).toBe("no-store");
+    expect(relayCacheControl("/command")).toBe("no-store");
+    expect(relayCacheControl("/commands")).toBe("no-store");
+    expect(relayCacheControl("/pair")).toBe("no-store");
+    expect(relayCacheControl("/pairing")).toBe("no-store");
+    expect(relayCacheControl("/pairing/refresh")).toBe("no-store");
     const asset = handleRelayRequest({
       method: "GET",
       url: "/assets/x.js",

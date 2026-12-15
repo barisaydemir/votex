@@ -30,6 +30,7 @@ import { analyzeLiveCells } from "../ui/live/liveAnalysis.js";
 import { planRecording } from "../ui/live/liveRecording.js";
 import { formatObjectRow, objectRow } from "../ui/hybrid/objectSummary.js";
 import { pointsOf, savedRoles } from "./buildingTunnelGateProbe.mjs";
+import { writeSectionsReport } from "./reportBlocks.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -190,7 +191,7 @@ export function runTraceInteriorDepthProbe({ limit = null } = {}) {
   const report = lines.join("\n");
   try {
     fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
-    fs.writeFileSync(OUT_PATH, report, "utf8");
+    writeSectionsReport({ reportPath: OUT_PATH, jsonPath: String(OUT_PATH).replace(/\.md$/, ".json"), lines: String(report).split("\n") });
   } catch {
     // rapor yazılamazsa ölçüm yine döner
   }
@@ -207,3 +208,12 @@ export function runTraceInteriorDepthProbe({ limit = null } = {}) {
     reportPath: OUT_PATH,
   };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/iz-ic-derinligi.md",
+];

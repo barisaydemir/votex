@@ -312,7 +312,10 @@ export function recordingDeviceMapping({
       k.toLowerCase().startsWith(`${t}:`) &&
       fits(normaliseFieldRoles(roleMaps[k]).roles))
     : [];
-  if (sameRoles.length === 1) {
+  // KAPI (ölçüldü 06.12.2026): künye cihazı TANIMLIYORSA (serial:COM3) başka
+  // portun profili bu kayda YAZILMAZ. `serial:COM4` profili, COM3 kaydına
+  // `mappingKey: serial:COM4` olarak düşüyordu — kimlik yanlış etiketleniyordu.
+  if (!exactKey && sameRoles.length === 1) {
     return {
       roles: normaliseFieldRoles(roleMaps[sameRoles[0]]).roles,
       unit: '',
@@ -321,6 +324,11 @@ export function recordingDeviceMapping({
       label: '',
       reason: `kayıtta cihaz adı yok — ${t} için tek kayıtlı eşleme (${sameRoles[0]}) uygulandı`,
     };
+  }
+  if (exactKey) {
+    return none(
+      `${exactKey} için kayıtlı alan eşlemesi yok — başka cihazın eşlemesi uygulanmadı (CİHAZ BAĞLANTISI'nda eşlemeyi kaydedin)`,
+    );
   }
 
   // Hiçbir aday kalmadı: sebep ÖLÇÜLENDEN yazılır, nokta uydurulmaz.

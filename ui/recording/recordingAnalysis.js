@@ -23,7 +23,7 @@
 import { radarDepthFromRecording } from "../radar/radarReplay.js";
 import { recordingVerdict } from "./recordingVerdict.js";
 import { withApprovalId } from "./recordingApproval.js";
-import { normaliseRecordingName } from "./recordingName.js";
+import { normaliseRecordingName, noteWithRecordingName } from "./sessionPlayback.js";
 import {
   captureOriginAt,
   captureOriginOf,
@@ -131,28 +131,8 @@ export async function analyzeRecording({
  *   analiz notuyla birlikte yazılır ki her yazma onu silmesin.
  * @returns {object|null} analiz başarısızsa `null` (uydurma not yazılmaz)
  */
-/**
- * Var olan analiz notuna AD ekle — okuma-birleştirme-yazma TEK yerde.
- *
- * Ad yazarken metraj/özet KORUNUR (`...existing`); not yoksa en küçük geçerli
- * not üretilir (`version` + `file` + `name` — Rust çerçevesiz notu kabul eder).
- * Boş ad `null` olur: "adsız" kayıt adı uydurulmaz, mevcut ad SİLİNİR.
- *
- * @param {object|null} existing — `loadRecordingAnalysis` çıktısı
- * @param {unknown} name
- * @param {unknown} fileName
- * @returns {object}
- */
-export function noteWithRecordingName(existing, name, fileName) {
-  const base = existing && typeof existing === "object" ? existing : {};
-  const file = typeof base.file === "string" && base.file ? base.file : (fileName || null);
-  return {
-    ...base,
-    version: Number(base.version) || 1,
-    file,
-    name: normaliseRecordingName(name) || null,
-  };
-}
+/** Ad birleştirme kuralı TEK kaynakta (`sessionPlayback`) — burada yeniden dışa aktarılır. */
+export { noteWithRecordingName };
 
 /**
  * TUR SATIRI — kayıt analizi özetinin tek satırı.

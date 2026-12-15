@@ -16,7 +16,8 @@
  * okuyucu gerekiyorsa `snapshot()`/`link()`/`record()` kullanılır.
  */
 
-import { createLinkMeter, linkHealthStatus } from "./linkHealth.js";
+import { LINK_SILENT_MS, createLinkMeter, linkHealthStatus } from "./linkHealth.js";
+import { createCadenceMeter, sessionSilenceGateMs } from "./cadence.js";
 import { reconnectText } from "./reconnectPolicy.js";
 
 /** Oturum olayları — paneller bu adlara abone olur (ikinci bir kanal yok). */
@@ -64,6 +65,13 @@ export function createDeviceSession({ now = () => Date.now(), meter = createLink
   let connectedAt = null;
   let target = null;
   let reconnect = { ...EMPTY_RECONNECT };
+  // OTURUM KADANSI (0.4.765): demet arası boşluklardan ölçülür; sessizlik
+  // kapısı bundan türetilir (`cadence.sessionSilenceGateMs`). Ölçüm yoksa
+  // kanıtlı taban `LINK_SILENT_MS` geçerli kalır — kapı daraltılmaz.
+  const cadence = createCadenceMeter();
+  // İKİ ZAMAN EKSENİ: Rust `rx_at_ms` (monoton) ↔ yerel duvar saati çapası.
+  let rxAnchor = null;
+  let rxQueueMs = null;
   /** @type {Map<string, Set<Function>>} */
   const listeners = new Map();
 
@@ -129,6 +137,9 @@ export function createDeviceSession({ now = () => Date.now(), meter = createLink
       linkState.byteCount = Math.max(0, Number(next.byteCount) || 0);
       if (connected && !wasConnected) {
         meter.reset();
+        cadence.reset();
+        rxAnchor = null;
+        rxQueueMs = null;
         lastDataAt = null;
         connectedAt = now();
         reconnect = { ...EMPTY_RECONNECT };
@@ -136,6 +147,9 @@ export function createDeviceSession({ now = () => Date.now(), meter = createLink
         // Kopmada sağlık ölçümü taşınmaz; yeniden bağlanma durumu AYRIDIR ve
         // `setReconnect` ile yönetilir (kopma onu silmez).
         meter.reset();
+        cadence.reset();
+        rxAnchor = null;
+        rxQueueMs = null;
         lastDataAt = null;
         connectedAt = null;
       }
@@ -154,6 +168,60 @@ export function createDeviceSession({ now = () => Date.now(), meter = createLink
       emit(SESSION_EVENTS.HEALTH, api.health());
     },
 
+    /**
+     * Demet arası boşluğu kadansa ver — `noteData`dan ÖNCE çağrılır:
+     * `lastDataAt` o an hâlâ ÖNCEKİ parçanın anıdır. Kadans yalnız OTURUMDAN
+     * ölçülür; demet içi (≤3 ms) ve sessizlik (>8 s) boşluklar örnek değildir.
+     */
+    noteArrivalGap(atMs = now()) {
+      const t = Number(atMs);
+      if (!Number.isFinite(t) || lastDataAt === null) return cadence.snapshot();
+      cadence.sampleGap(t - lastDataAt);
+      return cadence.snapshot();
+    },
+
+    /**
+     * İki zaman eksenini eşler: Rust `rx_at_ms` (bağlantı başından monoton ms)
+     * ile yerel duvar saati. Kuyruk gecikmesi = yerel geçen süre − taşıma geçen
+     * süresi; ilk örnek çapa olur. Eksen yoksa (COM / eski yayın) `null`.
+     */
+    noteRxStamp(rxAtMs, localMs = now()) {
+      const rx = Number(rxAtMs);
+      const local = Number(localMs);
+      if (!Number.isFinite(rx) || !Number.isFinite(local)) {
+        rxQueueMs = null;
+        return null;
+      }
+      if (!rxAnchor) {
+        rxAnchor = { rx, local };
+        rxQueueMs = null;
+        return null;
+      }
+      const queue = Math.round((local - rxAnchor.local) - (rx - rxAnchor.rx));
+      rxQueueMs = Number.isFinite(queue) ? Math.max(0, queue) : null;
+      return rxQueueMs;
+    },
+
+    /** Oturum kadansı anlık görüntüsü — `{count, cadenceMs, p90Ms}`. */
+    cadence() {
+      return cadence.snapshot();
+    },
+
+    /** Taşıma → UI kuyruk gecikmesi (ms) — ölçülmediyse null. */
+    rxQueueMs() {
+      return rxQueueMs;
+    },
+
+    /** Oturumdan türetilen sessizlik kapısı (ms); ölçüm yoksa taban. */
+    gateMs() {
+      const gate = sessionSilenceGateMs({
+        baseMs: LINK_SILENT_MS,
+        p90Ms: cadence.p90Ms(),
+        samples: cadence.count(),
+      });
+      return gate === null ? LINK_SILENT_MS : gate;
+    },
+
     /** Veri gelmese de sağlık penceresini ilerletir (saniyelik bekçi). */
     tickHealth() {
       meter.sample(now(), linkState.messageCount);
@@ -170,6 +238,7 @@ export function createDeviceSession({ now = () => Date.now(), meter = createLink
         lastDataAt,
         connectedAt,
         meter,
+        gateMs: api.gateMs(),
       });
       if (!linkState.connected && reconnect.active) {
         // Deneme SAYI SINIRI YOK (operatör kararı, 2026-10-30): düzey hep
@@ -186,9 +255,16 @@ export function createDeviceSession({ now = () => Date.now(), meter = createLink
           text,
           clause: text,
           reconnect: { ...reconnect, nextInMs },
+          cadenceMs: cadence.cadenceMs(),
+          rxQueueMs,
         };
       }
-      return { ...base, reconnect: { ...reconnect } };
+      return {
+        ...base,
+        reconnect: { ...reconnect },
+        cadenceMs: cadence.cadenceMs(),
+        rxQueueMs,
+      };
     },
 
     /** Kayıt durumu (Rust `session_record` yanıtı ya da birleştirilmiş hâli). */
@@ -239,6 +315,9 @@ export function createDeviceSession({ now = () => Date.now(), meter = createLink
       lastDataAt = null;
       connectedAt = linkState.connected ? now() : null;
       meter.reset();
+      cadence.reset();
+      rxAnchor = null;
+      rxQueueMs = null;
       emit(SESSION_EVENTS.DATA, api.snapshot());
       emit(SESSION_EVENTS.HEALTH, api.health());
     },
@@ -254,6 +333,9 @@ export function createDeviceSession({ now = () => Date.now(), meter = createLink
       target = null;
       reconnect = { ...EMPTY_RECONNECT };
       meter.reset();
+      cadence.reset();
+      rxAnchor = null;
+      rxQueueMs = null;
       emit(SESSION_EVENTS.LINK, api.snapshot());
       emit(SESSION_EVENTS.RECORD, null);
       emit(SESSION_EVENTS.CASE, "");

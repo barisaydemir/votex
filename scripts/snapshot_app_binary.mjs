@@ -23,6 +23,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { uiPayloadAssets, writeAssetsRecord } from "./uiPayloadAssets.mjs";
+
 const MODE_ELIC = "elic";
 const MODE_ARTEMIS = "artemis";
 
@@ -65,6 +67,21 @@ function main() {
   console.log(
     `🧬 ${mode} ikilisi saklandı: ${target.replace(root + "\\", "").replace(root + "/", "")} ` +
       `(${sizeMb} MB, sha256 ${hash}…)`
+  );
+
+  // ARAYÜZ KAYDI: hangi varlık dosyaları bu derlemeden geldi? Kapı CANLI dist'e
+  // değil bu kayda bakar (Vite adları derleme başına değişebilir).
+  let version = "";
+  try {
+    version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version || "";
+  } catch {
+    version = "";
+  }
+  const assets = uiPayloadAssets({ distDir: join(root, "dist", "assets") });
+  const record = writeAssetsRecord({ exe: target, assets, version });
+  console.log(
+    `🧾 arayüz kaydı: ${record.path.replace(root + "\\", "").replace(root + "/", "")} ` +
+      `(${assets.length} varlık${assets.length ? `: ${assets.map((a) => a.name).join(", ")}` : ""})`
   );
 }
 

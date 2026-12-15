@@ -1,0 +1,173 @@
+{
+  "version": "0.4.822",
+  "channel": "D:\\votex_Artemis",
+  "generatedAt": "2026-12-08T02:16:24.421Z",
+  "results": [
+    {
+      "key": "inno",
+      "label": "Inno (DFT Suite)",
+      "setup": "D:\\votex_Artemis\\KURULUM_PAKETLERI\\Votex_0.4.822_Kurulum.exe",
+      "problems": [],
+      "steps": {
+        "installLog": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-proof-inno-8076.log",
+        "install": {
+          "ok": true,
+          "ms": 47365,
+          "exitCode": 0,
+          "seconds": 47.4
+        },
+        "files": {
+          "ok": true,
+          "missing": []
+        },
+        "uninstaller": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-proof-inno-Ywyb6V\\unins000.exe",
+        "exe": {
+          "path": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-proof-inno-Ywyb6V\\VOTEX\\Votex.exe",
+          "sha256": "6e07d2f20529f39d2aa8e6ffb0a0c363ad7a4cad69eb173fd54baf76567e9c00",
+          "bytes": 12092416
+        },
+        "reference": {
+          "path": "D:\\votex_Artemis\\Votex.exe",
+          "sha256": "6e07d2f20529f39d2aa8e6ffb0a0c363ad7a4cad69eb173fd54baf76567e9c00"
+        },
+        "exactMatch": true,
+        "exeVersion": "0.4.822|0.4.822|Votex",
+        "dta": {
+          "ok": true,
+          "missing": [],
+          "bytes": 385789
+        },
+        "launch": {
+          "ok": true,
+          "pid": 12228,
+          "title": "Votex 0.4.822 - Magnetic Anomaly Analysis",
+          "responsive": true,
+          "aliveAfterWait": true,
+          "ms": 3760
+        },
+        "updateProbe": {
+          "exitCode": 0,
+          "stdout": [
+            "🧭 okuma yolu: uygulamanın güncelleme ekranı (probe_dir)",
+            "📂 kanal: D:\\votex_Artemis",
+            "🖥️  çalışan sürüm: 0.4.822",
+            "📄 ekran satırı: Güncel (0.4.822)",
+            "   güncelleme hazır: hayır · not: 4 · paket sürümü: 0.4.822",
+            "   DTA arayüzü: kurulu (bilinmiyor) · paket 0.4.822 · yenilenecek: hayır · atlandı: geliştirme kopyası",
+            "✅ ekran bu kanalı doğru okuyor"
+          ],
+          "stderr": ""
+        },
+        "uninstall": {
+          "ok": true,
+          "ms": 5200,
+          "exitCode": 0
+        },
+        "uninstallLeft": [],
+        "addRemove": {
+          "added": [],
+          "removed": []
+        },
+        "shortcuts": {
+          "added": [],
+          "removed": []
+        }
+      },
+      "setupSha256": "9eaf75151351b95ab11d042148f981fee6175be8613282ef561d84ca995a75be",
+      "setupBytes": 307438712,
+      "mirrorSha256": "9eaf75151351b95ab11d042148f981fee6175be8613282ef561d84ca995a75be",
+      "dir": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-proof-inno-Ywyb6V"
+    },
+    {
+      "key": "nsis",
+      "label": "NSIS (Tauri)",
+      "setup": "D:\\votex_Artemis\\target\\release\\bundle\\nsis\\Votex_0.4.822_x64-setup.exe",
+      "problems": [],
+      "steps": {
+        "install": {
+          "ok": true,
+          "ms": 30503,
+          "exitCode": 0,
+          "seconds": 30.5
+        },
+        "files": {
+          "ok": true,
+          "missing": []
+        },
+        "uninstaller": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-proof-nsis-QyVkuY\\uninstall.exe",
+        "exe": {
+          "path": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-proof-nsis-QyVkuY\\Votex.exe",
+          "sha256": "181b265a91d2cd6d6235992c17ca3f3bf3b0d168e67cdc2c9b5e7d06bced073c",
+          "bytes": 12092416
+        },
+        "reference": {
+          "path": "D:\\votex_Artemis\\target\\release\\votex.exe",
+          "sha256": "6e07d2f20529f39d2aa8e6ffb0a0c363ad7a4cad69eb173fd54baf76567e9c00"
+        },
+        "exactMatch": false,
+        "binaryDelta": {
+          "sizeA": 12092416,
+          "sizeB": 12092416,
+          "total": 3,
+          "rangeCount": 1,
+          "ranges": [
+            {
+              "start": 8294818,
+              "end": 8294820
+            }
+          ]
+        },
+        "bundleStamp": {
+          "markerOffset": 8294794,
+          "offset": 8294818,
+          "section": ".rdata",
+          "totalChanged": 3,
+          "referenceTag": "UNK",
+          "installedTag": "NSS",
+          "ok": true,
+          "reason": "Tauri NSIS bundle damgası: UNK→NSS, 3 bayt, tek aralık"
+        },
+        "bundlePatched": true,
+        "exeVersion": "0.4.822|0.4.822|Votex",
+        "launch": {
+          "ok": true,
+          "pid": 2060,
+          "title": "Votex 0.4.822 - Magnetic Anomaly Analysis",
+          "responsive": true,
+          "aliveAfterWait": true,
+          "ms": 3481
+        },
+        "updateProbe": {
+          "exitCode": 0,
+          "stdout": [
+            "🧭 okuma yolu: uygulamanın güncelleme ekranı (probe_dir)",
+            "📂 kanal: D:\\votex_Artemis",
+            "🖥️  çalışan sürüm: 0.4.822",
+            "📄 ekran satırı: Güncel (0.4.822)",
+            "   güncelleme hazır: hayır · not: 4 · paket sürümü: 0.4.822",
+            "   DTA arayüzü: kurulu (bilinmiyor) · paket 0.4.822 · yenilenecek: hayır · atlandı: geliştirme kopyası",
+            "✅ ekran bu kanalı doğru okuyor"
+          ],
+          "stderr": ""
+        },
+        "uninstall": {
+          "ok": true,
+          "ms": 1013,
+          "exitCode": 0
+        },
+        "uninstallLeft": [],
+        "addRemove": {
+          "added": [],
+          "removed": []
+        },
+        "shortcuts": {
+          "added": [],
+          "removed": []
+        }
+      },
+      "setupSha256": "72cacf756ed7bdedd9796e2b8f00d0f3ca0a5f7f5cd19451053ff2253dee7dba",
+      "setupBytes": 304748725,
+      "dir": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-proof-nsis-QyVkuY"
+    }
+  ]
+}

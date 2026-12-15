@@ -1,0 +1,133 @@
+{
+  "kind": "vpe-http-durum",
+  "measuredAt": "2026-12-05T02:29:00Z",
+  "problem": {
+    "before": {
+      "rawStatusLine": "200 OK",
+      "chipLabel": "Hesap motoru kapalı · yerel (HTTP hata: 200 OK)",
+      "effect": "Sağlıklı motor 'kapalı' sayılıyordu; VPE kararları sessizce yerel legacy yedeğe düşüyordu."
+    },
+    "cause": {
+      "producer": "votex-prob/src/api.rs json_ok → \"200 OK\" (HTTP sürüm öneki yok)",
+      "client": "src-tauri/src/prob_client/mod.rs yalnız \"HTTP/1.1 200\" / \"HTTP/1.0 200\" önekini kabul ediyordu"
+    }
+  },
+  "fix": {
+    "producer": "votex-prob/src/api.rs + votex-prob/src/http.rs normalise_status_line → HTTP/1.1 öneki (tek yer, çift önek yok)",
+    "client": "src-tauri/src/prob_client/mod.rs parse_status_line → HTTP/1.x, HTTP/2 ve eski sürümsüz '200 OK'; yalnız 2xx başarı",
+    "label": "src-tauri/src/prob_client/mod.rs → 'VPE bağlı · <faz>' / 'VPE kapalı · <gerçek sebep>'",
+    "leaderVisibility": "ui/ui/stageHud.js updateLockLeader → SVGElement'te `hidden` IDL özelliği YOK; `svg.hidden = false` özniteliği kaldırmıyordu ve CSS [hidden] çizgiyi hep gizliyordu. Görünürlük artık setAttribute/removeAttribute ile yönetiliyor."
+  },
+  "measured": {
+    "engine": {
+      "path": "D:\\votex_Artemis\\target\\debug\\VotexProb.exe",
+      "listen": "127.0.0.1:18766",
+      "note": "Ham HTTP/1.1 yanıtı bu depo derlemesiyle ölçüldü; ölçümden sonra kullanıcının kurulu motoru geri başlatıldı."
+    },
+    "rawResponse": {
+      "firstLine": "HTTP/1.1 200 OK",
+      "curlExit": 0,
+      "contentType": "application/json; charset=utf-8",
+      "contentLength": 97,
+      "body": {
+        "ok": true,
+        "version": "0.1.0-D",
+        "policyId": "standard",
+        "legacyCompatible": true,
+        "phase": "D-explain"
+      },
+      "note": "curl --http0.9 olmadan kabul etti."
+    },
+    "client": {
+      "path": "prob_probe → votex_lib::prob_engine_status_json → prob_client::probe_status",
+      "endpoint": "http://127.0.0.1:18767/status",
+      "online": true,
+      "label": "VPE bağlı · D-explain",
+      "version": "0.1.0-D",
+      "phase": "D-explain",
+      "addr": "127.0.0.1:18766",
+      "fallback": false
+    },
+    "legacyTolerance": {
+      "engine": "C:\\Program Files\\VotexArtemis\\VotexProb.exe (kurulu eski sürüm, PID 12164)",
+      "rawFirstLine": "200 OK",
+      "clientOnline": true,
+      "clientLabel": "VPE bağlı · D-explain",
+      "note": "Kurulu ikili HTTP sürümü yazmıyor; istemci toleransı sayesinde bağlı okunuyor. Test sonunda geri başlatıldı ve doğrulandı."
+    },
+    "hudProof": {
+      "page": "http://localhost:1420/ (uygulamanın GERÇEK önyüzü, Chromium 1920×1400)",
+      "bridge": "prob_probe /status → applyProbEngineStatus(st) (uygulamanın kendi yazıcısı; sahte metin yok)",
+      "chip": {
+        "state": "linked",
+        "text": "VPE bağlı · D-explain",
+        "rectPx": [1010, 14, 158, 22],
+        "labelOverflowPx": 0,
+        "forbiddenText": "'kapalı' / 'HTTP hata' yok"
+      },
+      "badge": {
+        "text": "kilitli · hedef önde sağda · üstünde · 12,7 m",
+        "rectPx": [1290, 253, 230, 32],
+        "display": "flex"
+      },
+      "leader": {
+        "visible": true,
+        "hiddenAttribute": false,
+        "linePx": [856, 71, 548, 590],
+        "svgRectPx": [434, 215, 1097, 1181],
+        "targetScreenPx": [549, 591]
+      },
+      "channelMonitor": {
+        "cells": 12,
+        "channel10": "-0001",
+        "valueOverflowPx": 0,
+        "hintOverflowPx": 0,
+        "hint": "Ham/Genel"
+      },
+      "foot": {
+        "labels": ["Radar derinliği", "Kamera mesafesi", "Kamera açısı", "Hedef", "Değerli olasılığı"],
+        "preciousSample": "düşük · #4 metal · hale/çekirdek %200",
+        "targetsSample": "tünel 0 · metal 12 · oda 0 · mezar 0"
+      },
+      "modeButton": "📡 3D Prob & Radar"
+    }
+  },
+  "artifacts": {
+    "reportJson": "reports/vpe-http-durum/latest.json",
+    "reportMarkdown": "reports/vpe-http-durum/latest.md",
+    "screenshotFull": "reports/vpe-http-durum/hud-vpe-bagli-1920.png",
+    "screenshotSmall": "reports/vpe-http-durum/hud-vpe-bagli-kucuk.jpg",
+    "cropHeader": "reports/vpe-http-durum/kanit-ust-serit.png",
+    "cropBadge": "reports/vpe-http-durum/kanit-rozet.png",
+    "cropTarget": "reports/vpe-http-durum/kanit-hedef.png",
+    "cropChannels": "reports/vpe-http-durum/kanit-kanallar.png",
+    "cropFoot": "reports/vpe-http-durum/kanit-alt-kunye.png"
+  },
+  "scripts": {
+    "probeServer": "src-tauri/src/bin/prob_probe.rs (127.0.0.1:18767/status; uygulama çalıştırmaz)",
+    "proofRunner": "node scripts/vpeHudProof.mjs",
+    "proofPageScript": "scripts/vpeHudProofPage.js"
+  },
+  "tests": {
+    "votexProbCargo": "21 passed, 0 failed",
+    "probClientCargo": "4 passed, 0 failed (parse_status_line + canlı probe)",
+    "js": "5930 passed, 71 skipped (6001) — 1 yeni dosya: stageHudLockLeader (2 test)",
+    "build": "✓ 7,36 s",
+    "gitDiffCheck": "temiz"
+  },
+  "uiReadability": [
+    "Çip: 'VPE bağlı · D-explain' tam metin, taşma 0 px; 'kapalı'/'HTTP hata' yok (kanit-ust-serit.png).",
+    "Kilit rozeti camgöbeği (#5fe0d0), ok ve lidere bağlı; metin '12,7 m' (kanit-rozet.png).",
+    "Sarı anlamları ayrı: cihaz/prob sarısı #ffd23f, radar diski mavi, kilit/hedef camgöbeği (kanit-hedef.png).",
+    "Lider çizgisi görünür: rozet (856,71) → hedef (548,590); SVG 1097×1181, hidden özniteliği yok.",
+    "Değerli ekseni: 'Değerli olasılığı' + 'hale/çekirdek %200' (kanit-alt-kunye.png).",
+    "12 kanal: 2 sütun, #10 '-0001' sıfır dolgusu tam, değer/etiket taşması 0 px (kanit-kanallar.png).",
+    "Üç mesafe ayrı: 'Radar derinliği' 6,00 m · 'Kamera mesafesi' 46,4 m · 'Kamera açısı' serbest.",
+    "Yazım: '3D Prob & Radar'; görünen hiçbir yerde '3B' yok."
+  ],
+  "limitations": [
+    "Ekran görüntüsü, uygulamanın gerçek önyüzünde (http://localhost:1420) köprü enjekte edilerek alındı; Tauri'nin yerel penceresi bu oturumda yakalanamadı (paylaşılan tarayıcı sekmesi çizilmiyordu). Çip metni GERÇEK istemcinin /status yanıtından gelir; sahte metin değildir.",
+    "Kilit hedefi ve 12 kanal değerleri yerleşim kanıtı için enjekte edilmiş örneklerdir; çip, faz ve online durumu ölçümdür. Örnek satırlar raporda 'sample' olarak işaretlendi.",
+    "Ham HTTP/1.1 200 OK depodaki derlemeden alındı; Program Files'taki kurulu ikili hâlâ sürümsüz '200 OK' yazıyor (istemci toleransı bağlı okuyor). Kurulum/ship yapılmadı."
+  ]
+}

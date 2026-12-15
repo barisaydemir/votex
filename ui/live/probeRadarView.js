@@ -33,6 +33,12 @@ export const DEFAULT_RADAR_RADIUS_M = 4.0;
 /** Radar halka mesafeleri (m) */
 export const RADAR_RINGS_M = Object.freeze([1.0, 2.0, 3.0, 4.0]);
 
+/** Probun zeminden yüksekliği (m) — elde tutuş; sahne yerleştirmesi de bunu okur. */
+export const PROBE_HOLD_HEIGHT_M = 1.15;
+
+/** Radar diskinin zemin plakasının hemen üstündeki yüksekliği (m). */
+export const RADAR_DISK_LIFT_M = -0.01;
+
 /**
  * Tarama huzmesi (konik ızgara): taban uzunluğu, sınırlar ve sıklık.
  *
@@ -45,6 +51,24 @@ export const PROBE_BEAM_MIN_DEPTH_M = 0.6;
 export const PROBE_BEAM_MAX_DEPTH_M = 30.0;
 export const PROBE_BEAM_RADIAL_SEGMENTS = 24;
 export const PROBE_BEAM_HEIGHT_SEGMENTS = 8;
+/**
+ * Duruş yumuşatma zaman sabiti (ms) — AKIŞ ZAMANLAMASI.
+ *
+ * Gövde her satırda hedefe SIÇRAMAZ: iki örnek ARASINDAKİ GERÇEK süreyle
+ * ilerler (`1 − e^(−Δt/τ)`). 4 Hz'lik köprü yolu ile 10 Hz'lik cihaz yolu
+ * aynı görsel hızı verir; paket sıklığı değişince animasyon hızlanıp
+ * yavaşlamaz. Satır zamanı yoksa (ölçüm, test) yumuşatma YAPILMAZ — hedef
+ * aynen yazılır.
+ */
+export const PROBE_MOTION_TIME_CONSTANT_MS = 140;
+/**
+ * KOPUK DAMGA EŞİĞİ: bundan uzun sessizlikte üstel eğri 1'e doyar ve ekranda
+ * ışınlanma olur. Gerçek kayıtlarda satır aralığı 40 ms (medyan, `arrivals.csv`),
+ * en büyük 88 ms — 500 ms'in üstü her zaman "damga düştü"dür.
+ */
+export const PROBE_GAP_SNAP_MS = 500;
+/** Kopuk damgada tek karede alınabilecek en büyük yol (aşma yok, yakınsama var). */
+export const PROBE_GAP_MAX_ALPHA = 0.5;
 /**
  * Izgara çizgileri ve şeffaf kabuk saydamlığı.
  *
@@ -74,7 +98,7 @@ const COLOR_RADAR_SWEEP = "#7ec8e8";
 export function createVirtualProbeGroup() {
   const group = new THREE.Group();
   group.name = VIRTUAL_PROBE_NAME;
-  group.position.set(0, 1.15, 0); // Yerden 1.15 m yukarıda (elde tutuş yüksekliği)
+  group.position.set(0, PROBE_HOLD_HEIGHT_M, 0); // Elde tutuş yüksekliği (tek kural).
 
   // Prob Gövdesi (Şaft)
   const shaftGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.75, 16);
@@ -223,12 +247,20 @@ export const PROBE_DOWN_AXIS = Object.freeze([0, -1, 0]);
  * adlandırır, yani sonda eksenine DİK iki yerçekimi bileşeni. Cihaz düz
  * tutulduğunda ölçüm (0, 0, +g) gelir ve sonda dümdüz aşağı bakar.
  *
- * Ölçüm yoksa (üçlü eksik/bozuk/sıfır) `null`: duruş UYDURULMAZ.
+ * DİKKAT: bu fonksiyon YALNIZ eşlemeyi yapar (ve istenirse ham azimut
+ * döndürmesi ekler). PROB DURUŞU BURADAN KURULMAZ — cihaz çerçevesindeki
+ * yerçekimi azimutu ba'dan farklıdır (gerçek kayıtta ≈90°); duruş tek kuralı
+ * `probeSceneDirection`dır (eğim yerçekiminden, azimut ölçülen ba'dan).
+ * Dönüş dili haritanın/okun diliyle aynıdır: 0° = +x, saat yönünde, 90° = +z.
+ *
+ * Ölçüm yoksa (üçlü eksik/bozuk/sıfır) `null`: duruş UYDURULMAZ. Baş yoksa
+ * (`null`) dönüş yapılmaz — ölçülmemiş bir yaw varsayılmaz.
  *
  * @param {number[]|null} gravity — ölçülen yerçekimi üçlüsü (cihaz çerçevesi)
+ * @param {number|null} [headingDeg] — ölçülen baş (0° = +x, 90° = +z)
  * @returns {number[]|null} sahne çerçevesinde birim vektör
  */
-export function gravitySceneVector(gravity) {
+export function gravitySceneVector(gravity, headingDeg = null) {
   const list = Array.isArray(gravity)
     ? gravity.map((value) => (value === null || value === undefined || value === "" ? Number.NaN : Number(value)))
     : [];
@@ -237,7 +269,35 @@ export function gravitySceneVector(gravity) {
   const length = Math.hypot(gx, gy, gz);
   if (!(length > 0)) return null;
   // `-0` sızmasın: eşitlik karşılaştırmaları -0 ile 0'ı ayrı görür.
-  return [gx / length, -gz / length, gy / length].map((value) => (value === 0 ? 0 : value));
+  const scene = [gx / length, -gz / length, gy / length].map((value) => (value === 0 ? 0 : value));
+  return rotateSceneAzimuth(scene, headingDeg);
+}
+
+/**
+ * Sahne vektörünü BAŞ kadar (Y ekseni çevresinde) döndürür — harita dili.
+ *
+ * 0° = +x, saat yönünde artar (90° = +z). Y bileşeni değişmez (yaw düşey
+ * bileşeni döndürmez); baş okunamıyorsa vektör AYNEN döner.
+ *
+ * @param {number[]} vector — sahne çerçevesinde vektör
+ * @param {number|null} headingDeg
+ * @returns {number[]} döndürülmüş vektör (yeni dizi)
+ */
+export function rotateSceneAzimuth(vector, headingDeg = null) {
+  const [x, y, z] = Array.isArray(vector) ? vector : [];
+  if (![x, y, z].every((value) => Number.isFinite(Number(value)))) return vector;
+  const deg = headingDeg === null || headingDeg === undefined || headingDeg === ""
+    ? null
+    : Number(headingDeg);
+  if (deg === null || !Number.isFinite(deg)) return [Number(x), Number(y), Number(z)];
+  const rad = (deg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  // Azimut φ (atan2(z, x)) → φ + deg; x' = x cosθ − z sinθ · z' = x sinθ + z cosθ.
+  const nx = Number(x) * cos - Number(z) * sin;
+  const nz = Number(x) * sin + Number(z) * cos;
+  const clean = (value) => (Math.abs(value) < 1e-12 ? 0 : value);
+  return [clean(nx), Number(y), clean(nz)];
 }
 
 /**
@@ -250,32 +310,196 @@ export function gravitySceneVector(gravity) {
  * eğilirse o yöne eğilir (işaret ve eksen ölçümden gelir).
  *
  * @param {THREE.Group} group
- * @param {number[]|null} gravity — ölçülen yerçekimi üçlüsü
+ * @param {number[]|null} gravity — ölçülen yerçekimi üçlüsü (cihaz çerçevesi)
+ * @param {number|null} [headingDeg] — ölçülen baş; gövde bu yaw ile döner
  * @returns {number[]|null} uygulanan sahne yönü (ölçüm yoksa null)
  */
-export function applyProbeStance(group, gravity) {
+/**
+ * PROBUN SAHNE YÖNÜ — TEK HİZA KURALI (gövde · ok · radar aynı azimut).
+ *
+ * Neden ayrı kural: `gravitySceneVector(gravity, heading)` ölçülen yerçekiminin
+ * CİHAZ ÇERÇEVESİNDEKİ azimutunu koruyup üstüne ba'yı ekliyordu. Gerçek
+ * kayıtlarda yerçekimi #1'de ≈0, #2'de ≈900'dür (prob öne doğru yatırılmış);
+ * yani cihaz çerçevesindeki sapma azimutu ba'dan ≈90° kayıktır ve gövde
+ * ekranda oka göre 90° dönük görünür (operatörün bildirdiği "animasyon
+ * oturmuyor" hatası). Ba ölçümü cihazın +x'ine göre bir PUSULA açısıdır; gövde
+ * yönünü ondan türetmek gerekir.
+ *
+ * Kural: EĞİM MİKTARI yerçekiminden (düşeyden sapma, ba'dan bağımsız),
+ * AZİMUT ölçülen ba'dan (`headingDeg`, harita dili 0° = +x · 90° = +z).
+ * Böylece gövdenin yatay izdüşümü, yön oku ve radar dilimi AYNI azimuttadır —
+ * ikinci bir açı kuralı yok, üç çizim de bu tek vektörü okur.
+ *
+ * Ba ölçülmediyse (`null`) cihaz çerçevesi korunur: ölçülmemiş bir yaw
+ * varsayılmaz. Yerçekimi yoksa `null` (duruş uydurulmaz).
+ *
+ * @param {number[]|null} gravity — ölçülen yerçekimi üçlüsü (cihaz çerçevesi)
+ * @param {number|null} [headingDeg] — ölçülen baş; yoksa cihaz çerçevesi
+ * @returns {number[]|null} sahne çerçevesinde birim yön (sensör ucu)
+ */
+export function probeSceneDirection(gravity, headingDeg = null) {
+  const device = gravitySceneVector(gravity, null);
+  if (!device) return null;
+  const deg = headingDeg === null || headingDeg === undefined || headingDeg === ""
+    ? null
+    : Number(headingDeg);
+  if (deg === null || !Number.isFinite(deg)) return device;
+  const [dx, dy, dz] = device;
+  const sinTilt = Math.hypot(dx, dz);
+  if (!(sinTilt > 1e-9)) return device; // tam düşey: azimut tanımsız, ölçüm korunur
+  const rad = (deg * Math.PI) / 180;
+  const clean = (value) => (Math.abs(value) < 1e-12 ? 0 : value);
+  return [
+    clean(Math.cos(rad) * sinTilt),
+    clean(dy),
+    clean(Math.sin(rad) * sinTilt),
+  ];
+}
+
+/**
+ * Duruşu verilen sahne yönüne oturtur (dönüş yardımcısı; tek uygulama yeri).
+ *
+ * @param {THREE.Group} group
+ * @param {number[]|null} direction — sahne çerçevesinde birim yön
+ * @returns {number[]|null}
+ */
+export function applyProbeDirection(group, direction) {
   if (!group) return null;
-  const direction = gravitySceneVector(gravity);
-  if (!direction) {
+  if (!Array.isArray(direction) || direction.length !== 3
+    || !direction.every((value) => Number.isFinite(Number(value)))) {
     group.quaternion.identity();
-    group.userData = { ...group.userData, stance: { measured: false, direction: null } };
+    group.userData = { ...group.userData, stance: { measured: false, direction: null }, motion: null };
     return null;
   }
   group.quaternion.setFromUnitVectors(
     new THREE.Vector3(PROBE_DOWN_AXIS[0], PROBE_DOWN_AXIS[1], PROBE_DOWN_AXIS[2]),
-    new THREE.Vector3(direction[0], direction[1], direction[2]),
+    new THREE.Vector3(direction[0], direction[1], direction[2]).normalize(),
   );
-  group.userData = { ...group.userData, stance: { measured: true, direction } };
-  return direction;
+  group.userData = {
+    ...group.userData,
+    stance: { measured: true, direction: [Number(direction[0]), Number(direction[1]), Number(direction[2])] },
+  };
+  return group.userData.stance.direction;
+}
+
+/**
+ * Probun duruşunu ölçümden kurar (eğim yerçekiminden, azimut ba'dan).
+ *
+ * @param {THREE.Group} group
+ * @param {number[]|null} gravity — ölçülen yerçekimi üçlüsü (cihaz çerçevesi)
+ * @param {number|null} [headingDeg] — ölçülen baş; gövde bu yaw ile döner
+ * @returns {number[]|null} uygulanan sahne yönü (ölçüm yoksa null)
+ */
+export function applyProbeStance(group, gravity, headingDeg = null) {
+  return applyProbeDirection(group, probeSceneDirection(gravity, headingDeg));
+}
+
+/**
+ * İki birim yön arasında KÜRE ÜZERİNDE (en kısa yay) ilerler.
+ *
+ * @param {number[]} current
+ * @param {number[]} target
+ * @param {number} [alpha] — 0 = current, 1 = target
+ * @returns {number[]|null}
+ */
+export function advanceDirectionOnSphere(current, target, alpha = 1) {
+  const unit = (vec) => {
+    if (!Array.isArray(vec) || vec.length !== 3) return null;
+    const values = vec.map(Number);
+    if (!values.every((value) => Number.isFinite(value))) return null;
+    const length = Math.hypot(values[0], values[1], values[2]);
+    if (!(length > 0)) return null;
+    return values.map((value) => value / length);
+  };
+  const a = unit(current);
+  const b = unit(target);
+  if (!b) return null;
+  if (!a) return b;
+  const t = Math.min(1, Math.max(0, Number(alpha)));
+  const dot = Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+  if (dot > 1 - 1e-12) return b;
+  if (dot < -1 + 1e-12) {
+    // Tam ters yön: a'ya dik bir eksen çevresinde π·t döndür (Rodrigues).
+    const axis = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const ux = axis[1] * a[2] - axis[2] * a[1];
+    const uy = axis[2] * a[0] - axis[0] * a[2];
+    const uz = axis[0] * a[1] - axis[1] * a[0];
+    const uLen = Math.hypot(ux, uy, uz);
+    const ex = ux / uLen;
+    const ey = uy / uLen;
+    const ez = uz / uLen;
+    const angle = Math.PI * t;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const crossX = ey * a[2] - ez * a[1];
+    const crossY = ez * a[0] - ex * a[2];
+    const crossZ = ex * a[1] - ey * a[0];
+    const along = ex * a[0] + ey * a[1] + ez * a[2];
+    const out = [
+      a[0] * cos + crossX * sin + ex * along * (1 - cos),
+      a[1] * cos + crossY * sin + ey * along * (1 - cos),
+      a[2] * cos + crossZ * sin + ez * along * (1 - cos),
+    ];
+    const length = Math.hypot(out[0], out[1], out[2]);
+    return out.map((value) => value / length);
+  }
+  const theta = Math.acos(dot);
+  const sinTheta = Math.sin(theta);
+  const w0 = Math.sin((1 - t) * theta) / sinTheta;
+  const w1 = Math.sin(t * theta) / sinTheta;
+  const out = [
+    w0 * a[0] + w1 * b[0],
+    w0 * a[1] + w1 * b[1],
+    w0 * a[2] + w1 * b[2],
+  ];
+  const length = Math.hypot(out[0], out[1], out[2]);
+  return out.map((value) => value / length);
+}
+
+/**
+ * AKIŞ ZAMANLAMASI → animasyon ilerlemesi.
+ *
+ * İki örnek arasında geçen GERÇEK süreye göre yumuşatma oranı: örnek sıklığı
+ * (4 Hz köprü / 10 Hz cihaz) değişse de gövde aynı hızda döner. Zaman damgası
+ * YOKSA 1 döner (hedef aynen yazılır); damga var ama süre geçmemiş/geri
+ * gidiyorsa 0 (durur).
+ *
+ * @param {number|null} atMs — bu örneğin zaman damgası
+ * @param {number|null} fromMs — önceki uygulanan örneğin damgası
+ * @param {number} [timeConstantMs]
+ * @returns {number} 0..1
+ */
+export function probeMotionAlpha(atMs, fromMs, timeConstantMs = PROBE_MOTION_TIME_CONSTANT_MS) {
+  // `Number(null) === 0` tuzağı: yokluk damga DEĞİLDİR (0 ms gerçek bir andır).
+  const stamp = (value) => (value === null || value === undefined || value === ""
+    ? Number.NaN
+    : Number(value));
+  const at = stamp(atMs);
+  const from = stamp(fromMs);
+  const tau = Number(timeConstantMs);
+  if (!Number.isFinite(at) || !Number.isFinite(from) || !(tau > 0)) return 1;
+  const dt = at - from;
+  // Aynı damga (iki yazıcı aynı ms'de) → HAREKET YOK: sıçrayıp yumuşatmayı
+  // bozmasın; ilerleme yalnız GERÇEK süre geçince olur.
+  if (!(dt > 0)) return 0;
+  const alpha = 1 - Math.exp(-dt / tau);
+  // Kopuk damga: hedef aynı kalır ama tek karede yarıdan fazlası alınmaz —
+  // ışınlanma yerine 2–3 karede yakınsama (aşma yok, geri atma yok).
+  return dt > PROBE_GAP_SNAP_MS ? Math.min(alpha, PROBE_GAP_MAX_ALPHA) : alpha;
 }
 
 /**
  * Sanal probun duruşunu ve anomali rengini günceller.
  *
- * `gravity` ölçüldüyse duruş ondan gelir (`applyProbeStance`); yoksa prob düz
- * durur — ölçülmemiş bir eğim gösterilmez. `headingDeg` yalnız zemin radar
- * dilimini sürer (aynı nesne `updateRadarSweep`e geçer): yön açısı ölçülen
- * eğimin AZİMUTUNU ikinci kez döndürmemeli.
+ * `gravity` ölçüldüyse eğim miktarı ondan gelir; yön `headingDeg`den
+ * (`probeSceneDirection`). Ölçüm yoksa prob düz durur — ölçülmemiş bir eğim
+ * gösterilmez. `headingDeg` HEM gövdenin azimutuna HEM zemin radar dilimine
+ * girer (aynı nesne `updateRadarSweep`e geçer): gövde, ok ve dilim aynı açıyı
+ * okur (tek açı kaynağı).
+ *
+ * `atMs` — örneğin AKIŞ zaman damgası: duruş hedefe sıçramaz, iki örnek
+ * arasındaki gerçek süreyle ilerler (`probeMotionAlpha`). Damga yoksa hedef
+ * aynen yazılır (ölçüm/test yolu).
  *
  * @param {THREE.Group} group
  * @param {{gravity?:number[]|null, headingDeg?:number, magneticNorm?:number,
@@ -283,13 +507,31 @@ export function applyProbeStance(group, gravity) {
  */
 export function updateVirtualProbe(group, {
   gravity = null,
-  headingDeg = 0,
+  headingDeg = null,
   magneticNorm = 0,
   depthM = null,
+  atMs = null,
 } = {}) {
   if (!group) return;
 
-  applyProbeStance(group, gravity);
+  // DURUŞ: hedef yön tek kuraldan (`probeSceneDirection`); AKIŞ ZAMANI varsa
+  // iki örnek arasındaki gerçek süreyle ilerlenir (zamanlama ilişkisi).
+  const target = probeSceneDirection(gravity, headingDeg);
+  if (!target) {
+    applyProbeDirection(group, null);
+  } else {
+    const motion = group.userData?.motion || null;
+    const at = atMs === null || atMs === undefined || atMs === "" ? null : Number(atMs);
+    let direction = target;
+    if (motion?.direction && Number.isFinite(at)) {
+      direction = advanceDirectionOnSphere(motion.direction, target, probeMotionAlpha(at, motion.atMs));
+    }
+    applyProbeDirection(group, direction || target);
+    group.userData = {
+      ...group.userData,
+      motion: { direction: (direction || target).slice(), atMs: Number.isFinite(at) ? at : null },
+    };
+  }
 
   // Manyetik anomaliye göre LED ve ışın rengi
   const mag = Math.abs(Number(magneticNorm) || 0);
@@ -335,7 +577,7 @@ export function updateVirtualProbe(group, {
 export function createRadarDiskGroup({ radiusM = DEFAULT_RADAR_RADIUS_M } = {}) {
   const group = new THREE.Group();
   group.name = RADAR_DISK_NAME;
-  group.position.set(0, -0.01, 0); // Zemin plakasının hemen üstü
+  group.position.set(0, RADAR_DISK_LIFT_M, 0); // Zemin plakasının hemen üstü
 
   // 1. Zemin Diski için Canvas Texture (512x512)
   const size = 512;
@@ -518,16 +760,20 @@ function drawRadarCanvas(data) {
   ctx.stroke();
 
   // Anlık Tarama Işını (Sweep line) — dilimlerle AYNI açı kuralı: 0° sağ · 90° aşağı.
-  const sweepAngle = radarCanvasAngle(lastHeadingDeg);
-  const sx = cx + Math.cos(sweepAngle) * maxR;
-  const sy = cy + Math.sin(sweepAngle) * maxR;
+  // Baş ÖLÇÜLMEDİYSE (null) tarama çizgisi ÇİZİLMEZ: 0°'ye düşüp uydurma bir
+  // yön göstermesin (kapı geçmeyen #7/#8 artık buraya gelmez).
+  if (lastHeadingDeg !== null && Number.isFinite(Number(lastHeadingDeg))) {
+    const sweepAngle = radarCanvasAngle(lastHeadingDeg);
+    const sx = cx + Math.cos(sweepAngle) * maxR;
+    const sy = cy + Math.sin(sweepAngle) * maxR;
 
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(sx, sy);
-  ctx.strokeStyle = COLOR_RADAR_SWEEP;
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(sx, sy);
+    ctx.strokeStyle = COLOR_RADAR_SWEEP;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
 
   if (texture) texture.needsUpdate = true;
 }
@@ -539,13 +785,24 @@ function drawRadarCanvas(data) {
  * @param {{headingDeg?:number, magneticNorm?:number}} options
  */
 export function updateRadarSweep(group, {
-  headingDeg = 0,
+  headingDeg = null,
   magneticNorm = 0,
 } = {}) {
   if (!group || !group.userData) return;
   const data = group.userData;
 
-  const deg = ((((Number(headingDeg) || 0) % 360) + 360) % 360);
+  // BAŞ YOKSA AÇI YOK: `headingIndicator` kapısı geçmediyse (null) tarama
+  // çizgisi ve dilim kaydı yapılmaz — eski "yoksa 0°" davranışı sahte bir yön
+  // çiziyordu (radar açısı ölçülmüş cihaz yönü sanılabilirdi).
+  const heading = headingDeg === null || headingDeg === undefined || headingDeg === ""
+    ? null
+    : Number(headingDeg);
+  if (heading === null || !Number.isFinite(heading)) {
+    data.lastHeadingDeg = null;
+    drawRadarCanvas(data);
+    return;
+  }
+  const deg = (((heading % 360) + 360) % 360);
   data.lastHeadingDeg = deg;
 
   const sectorIndex = Math.min(

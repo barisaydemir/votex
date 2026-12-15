@@ -1,0 +1,375 @@
+{
+  "at": "2026-12-05T13:15:00+03:00",
+  "claim": "Üç kurulu VotexProb kopyası da 0.1.1-D ve sha256 kanalla aynı; her biri kendi kurulu yolundan HTTP/1.1 200 OK veriyor. Önce/sonra tablosunda eksik hücre yok. 1108b274 öneki dosya sisteminde ve 4 Inno setup'ın içinde arandı: eşleşme 0. Kurulum artefaktlarının gömülü ikilileri gerçekten çıkarılıp hash'lendi (3 VotexProb.exe, 2 benzersiz sha); baseline 9108b274… bayt bayt aynı iki staging kopyasından alındı.",
+  "channel": {
+    "dir": "D:\\votex_Artemis",
+    "version": "0.4.798",
+    "vpeVersion": "0.1.1-D",
+    "engine": {
+      "path": "D:\\votex_Artemis\\VotexProb.exe",
+      "bytes": 306176,
+      "sha256": "633846134dca3c7d02b8d6278510ccebae0442802d21103d9d45171af6de17c1"
+    }
+  },
+  "strictCurlCommand": "curl -sS -i --max-time 5 http://127.0.0.1:18766/health -o resp.txt -w 'CURL_HTTP_CODE=%{http_code}\\n'",
+  "toleranceFlagsUsed": [],
+  "prefixSearch": {
+    "searchedPrefix": "1108b274",
+    "criteria": [
+      "boyut tam 292352 B olan her dosya",
+      "adı *VotexProb* olan her dosya (boyut sınırsız)"
+    ],
+    "roots": [
+      "C:\\Program Files",
+      "C:\\Program Files (x86)",
+      "C:\\Users\\cpbar",
+      "C:\\ProgramData",
+      "D:\\"
+    ],
+    "sizeMatchCount": 8,
+    "sizeMatchNote": "8 dosyadan 2 kayıt baseline (aynı baytlar, iki yol), 5'i Windows DLL'i (AppLockerCSP.dll ×4, ESim.dll), 1 tekrar.",
+    "nameMatchCount": 94,
+    "prefixHitsBySize": 0,
+    "prefixHitsByName": 0,
+    "git": {
+      "logAllPath": "0 kayıt",
+      "revList": "0 kayıt",
+      "tracked": "0 kayıt",
+      "conclusion": "VPE ikilisi hiçbir zaman git'e girmemiş; git'te eski release blob'u yok."
+    },
+    "installerExtraction": {
+      "status": "yapıldı",
+      "toolAttempt": {
+        "tool": "innoextract 1.9",
+        "source": "https://github.com/dscharrer/innoextract/releases/download/1.9/innoextract-1.9-windows.zip",
+        "zipBytes": 520705,
+        "result": "4/4 setup için 'Done with 1 error' — 1.9 yalnız Inno Setup <= 6.0.5 destekliyor; bu paketler daha yeni Inno ile üretilmiş, 0 dosya çıkarıldı",
+        "cleanedUp": true
+      },
+      "fallbackMethod": {
+        "name": "ürünün kendi sessiz izole kurulum hattı (installerSmoke.installArgs)",
+        "args": ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/CURRENTUSER", "/NOICONS", "/TASKS=\"\"", "/DIR=<temp>", "/LOG=<temp>", "/SMOKETEST=1"],
+        "safety": "izole /DIR + -SMOKE AppId; süreç kapatma/runtime/ayar/DTA adımları kapalı",
+        "perSetup": "kurulum exit 0 → VotexProb.exe bulundu ve hash'lendi → uninstaller exit 0 → klasör silindi",
+        "smokeRegistryLeftovers": 0,
+        "installExitCodes": [0, 0, 0, 0],
+        "uninstallExitCodes": [0, 0, 0, 0]
+      },
+      "setups": [
+        {
+          "file": "D:\\votex_Artemis\\KURULUM_PAKETLERI\\VotexArtemis_0.4.509_Kurulum.exe",
+          "setupBytes": 62818619,
+          "embeddedCount": 1,
+          "embedded": [
+            { "innerPath": "VotexProb.exe", "bytes": 304128, "sha256": "3a1a2ea4f91bfb964e3ab42cd347123e935f4b1dac884d284c00a9ece4ef900b" }
+          ],
+          "matchesPrefix1108b274": false
+        },
+        {
+          "file": "D:\\votex_Artemis\\KURULUM_PAKETLERI\\VotexLite_0.4.553_Kurulum.exe",
+          "setupBytes": 10133982,
+          "embeddedCount": 0,
+          "embedded": [],
+          "note": "Lite paketi hesap motoru taşımıyor",
+          "matchesPrefix1108b274": false
+        },
+        {
+          "file": "D:\\votex_Artemis\\KURULUM_PAKETLERI\\Votex_0.4.616_Kurulum.exe",
+          "setupBytes": 307255682,
+          "embeddedCount": 1,
+          "embedded": [
+            { "innerPath": "VOTEX\\VotexProb.exe", "bytes": 306176, "sha256": "3740e826d63cdb4cc5452cbfcc6236a66549321fb699222287ce5330465ab605" }
+          ],
+          "matchesPrefix1108b274": false
+        },
+        {
+          "file": "D:\\votex_Artemis\\KURULUM_PAKETLERI\\Votex_0.4.726_Kurulum.exe",
+          "setupBytes": 307343819,
+          "embeddedCount": 1,
+          "embedded": [
+            { "innerPath": "VOTEX\\VotexProb.exe", "bytes": 306176, "sha256": "3740e826d63cdb4cc5452cbfcc6236a66549321fb699222287ce5330465ab605" }
+          ],
+          "matchesPrefix1108b274": false
+        }
+      ],
+      "totals": {
+        "setups": 4,
+        "embeddedVotexProb": 3,
+        "uniqueSha256": 2,
+        "uniqueHashes": [
+          "3a1a2ea4f91bfb964e3ab42cd347123e935f4b1dac884d284c00a9ece4ef900b",
+          "3740e826d63cdb4cc5452cbfcc6236a66549321fb699222287ce5330465ab605"
+        ],
+        "prefix1108Matches": 0,
+        "baseline9108PresentInAnySetup": false
+      },
+      "conclusion": "Hiçbir setup'ta 1108b274 ile başlayan ikili yok; baseline 9108b274 da hiçbir setup içinde değil. Bulunan iki ikili, zaten ölçülmüş iki eski Program Files kurulumuyla birebir aynı.",
+      "tempDirsRemoved": true
+    },
+    "conclusion": "1108b274 ile başlayan hiçbir ikili makinede, depoda veya 4 kurulum artefaktında yok."
+  },
+  "baselineAccounting": {
+    "reportedPrefixInEarlierReport": "1108b274",
+    "measuredFullSha256": "9108b2747264622bbd6275e5ed7c08af6aac8b45496f2b4cfb71d0af9431df33",
+    "baselineBytes": 292352,
+    "baselineMtime": "2026-07-19T17:56:07",
+    "baselineVersion": "0.1.0-D",
+    "byteIdentityVerified": true,
+    "byteIdenticalCopies": [
+      "C:\\Users\\cpbar\\AppData\\Local\\Programs\\VOTEX\\update_staging\\VotexProb.exe",
+      "D:\\votex_Artemis\\modules\\dft_packager\\dist\\VPE_Yama\\VotexProb.exe"
+    ],
+    "byteIdentityEvidence": "Aynı sha256 (9108b274…), aynı boyut (292352 B), aynı mtime (2026-07-19T17:56:07).",
+    "hypotheses": [
+      {
+        "id": "H1",
+        "text": "Önceki raporda hash yazılırken 9 → 1 düşmüş (transkripsiyon hatası).",
+        "supportingEvidence": [
+          "Boyut ve tarih baseline kopyalarıyla birebir aynı",
+          "1108b274 ile başlayan hiçbir dosya yok (dosya sistemi taraması)",
+          "4 setup'ın hiçbirinde 1108b274 yok; artefaktlar yalnız 3a1a2ea4 ve 3740e826 derlemelerini taşıyor"
+        ]
+      },
+      {
+        "id": "H2",
+        "text": "Farklı bir 0.1.0-D ikilisi vardı; üzerine yazıldı, yedeği alınmadı.",
+        "supportingEvidence": ["Önceki raporun ölçüm notu (doğrulanamaz)"],
+        "againstEvidence": [
+          "Aynı boyut+tarih tesadüfü zayıf",
+          "Hiçbir yedek/staging/artefakt o hash'i taşımıyor",
+          "Setup'lar böyle bir derlemenin hiç yayınlanmadığını gösteriyor"
+        ],
+        "recoverable": false
+      }
+    ],
+    "supportedReading": "H1; baseline 9108b274… kabulü operatör onayına bırakıldı.",
+    "beforeMeasurementSource": "9108b274… kopyası geçici klasöre alınıp oradan çalıştırıldı; strict curl ile ÖNCE tel çıktısı ölçüldü; kopya silindi."
+  },
+  "decisionRequests": [
+    {
+      "id": "baseline-accept",
+      "question": "Önceki rapordaki `1108b274…` öneki makinede, depoda ve 4 setup'ta hiçbir dosyayla eşleşmiyor; baseline `9108b274…` (bayt bayt aynı iki staging kopyası) kabul edilsin mi?",
+      "options": [
+        "Kabul et — baseline 9108b274… olarak sabitlensin (önerilen)",
+        "Reddet — 0.1.0-D ikilisi yeniden sağlansın (kaynak derlemesi farklı sha üretir; ayrı onay gerekir)"
+      ],
+      "recommended": "Kabul et",
+      "status": "open"
+    },
+    {
+      "id": "before-scope",
+      "question": "Bu hedef için 'önce' ölçümü kapsam dışı bırakılsın mı?",
+      "options": [
+        "Hayır — ölçüm yapıldı, baseline kopyasından alınan gerçek değer kalsın (önerilen)",
+        "Evet — satır 'ölçülemedi' olarak işaretlensin"
+      ],
+      "recommended": "Hayır",
+      "status": "open"
+    },
+    {
+      "id": "installer-payload",
+      "question": "KURULUM_PAKETLERI altındaki 4 setup'ın iç yükü de taranmalı mı?",
+      "options": [
+        "Gerekmiyor — dosya sistemi taraması yeterli",
+        "Evet — innoextract/7z kurulup arşivler açılsın"
+      ],
+      "recommended": "Evet",
+      "status": "resolved",
+      "resolvedHow": "innoextract 1.9 denendi (Inno 6.x desteklenmiyor); ürünün kendi sessiz izole kurulum hattıyla 4 setup açıldı, 3 gömülü VotexProb.exe hash'lendi, 1108b274 eşleşmesi 0; geçici klasörler silindi.",
+      "resolvedAt": "2026-12-05T13:10:00+03:00"
+    }
+  ],
+  "targets": [
+    {
+      "path": "C:\\Program Files\\VotexArtemis\\VotexProb.exe",
+      "before": {
+        "sha256": "3a1a2ea4f91bfb964e3ab42cd347123e935f4b1dac884d284c00a9ece4ef900b",
+        "bytes": 304128,
+        "mtime": "2026-11-05T15:02:53",
+        "mtimeSource": "bayt bayt aynı bulunan dosya: D:\\votex_Artemis\\target\\release\\deps\\VotexProb.exe (aynı sha, setup 0.4.509 içinde de aynı)",
+        "version": "0.1.0-D",
+        "wire": {
+          "measured": true,
+          "statusLine": null,
+          "statusLineAbsent": true,
+          "rawFirstBytes": "b'200 OK\\r\\nContent-Type: application/json; charset=utf-8\\r\\n...'",
+          "httpCode": "000",
+          "curlExit": 1,
+          "curlStderr": "curl: (1) Received HTTP/0.9 when not allowed",
+          "validHttp": false
+        }
+      },
+      "after": {
+        "sha256": "633846134dca3c7d02b8d6278510ccebae0442802d21103d9d45171af6de17c1",
+        "bytes": 306176,
+        "mtime": "2026-12-05T10:53:48",
+        "version": "0.1.1-D",
+        "wire": {
+          "measured": true,
+          "statusLine": "HTTP/1.1 200 OK",
+          "httpCode": "200",
+          "curlExit": 0,
+          "body": "{\"ok\":true,\"version\":\"0.1.1-D\",\"policyId\":\"standard\",\"legacyCompatible\":true,\"phase\":\"D-explain\"}",
+          "validHttp": true,
+          "servingProcessPath": "C:\\Program Files\\VotexArtemis\\VotexProb.exe"
+        },
+        "shaEqualsChannel": true
+      },
+      "update": {
+        "pipeline": "update_apply_probe → updater::apply_update_at → stage → apply_update.ps1 → Copy-Retry → apply_update.result.json",
+        "helperResult": { "ok": true, "code": 0, "version": "0.4.798", "votexBytes": 12034048, "vpe": 1, "dta": 0 },
+        "elevated": true
+      }
+    },
+    {
+      "path": "C:\\Program Files\\VOTEX\\VotexProb.exe",
+      "before": {
+        "sha256": "3740e826d63cdb4cc5452cbfcc6236a66549321fb699222287ce5330465ab605",
+        "bytes": 306176,
+        "mtime": "2026-11-17T12:32:10",
+        "mtimeSource": "bayt bayt aynı bulunan dosya: modules\\dft_packager\\staging\\VOTEX\\VotexProb.exe (setup 0.4.616 ve 0.4.726 içinde de aynı)",
+        "version": "0.1.0-D",
+        "wire": {
+          "measured": true,
+          "statusLine": null,
+          "statusLineAbsent": true,
+          "rawFirstBytes": "b'200 OK\\r\\nContent-Type: application/json; charset=utf-8\\r\\n...'",
+          "httpCode": "000",
+          "curlExit": 1,
+          "curlStderr": "curl: (1) Received HTTP/0.9 when not allowed",
+          "validHttp": false
+        }
+      },
+      "after": {
+        "sha256": "633846134dca3c7d02b8d6278510ccebae0442802d21103d9d45171af6de17c1",
+        "bytes": 306176,
+        "mtime": "2026-12-05T10:53:48",
+        "version": "0.1.1-D",
+        "wire": {
+          "measured": true,
+          "statusLine": "HTTP/1.1 200 OK",
+          "httpCode": "200",
+          "curlExit": 0,
+          "body": "{\"ok\":true,\"version\":\"0.1.1-D\",\"policyId\":\"standard\",\"legacyCompatible\":true,\"phase\":\"D-explain\"}",
+          "validHttp": true,
+          "servingProcessPath": "C:\\Program Files\\VOTEX\\VotexProb.exe"
+        },
+        "shaEqualsChannel": true
+      },
+      "update": {
+        "pipeline": "update_apply_probe → updater::apply_update_at → stage → apply_update.ps1 → Copy-Retry → apply_update.result.json",
+        "helperResult": { "ok": true, "code": 0, "version": "0.4.798", "votexBytes": 12034048, "vpe": 1, "dta": 0 },
+        "elevated": true
+      }
+    },
+    {
+      "path": "C:\\Users\\cpbar\\AppData\\Local\\Programs\\VotexProb\\VotexProb.exe",
+      "before": {
+        "sha256": "9108b2747264622bbd6275e5ed7c08af6aac8b45496f2b4cfb71d0af9431df33",
+        "bytes": 292352,
+        "mtime": "2026-07-19T17:56:07",
+        "mtimeSource": "bayt bayt aynı iki staging kopyası; hiçbir setup içinde yok",
+        "version": "0.1.0-D",
+        "wire": {
+          "measured": true,
+          "statusLine": "HTTP/1.1 200 OK",
+          "httpCode": "200",
+          "curlExit": 0,
+          "body": "{\"ok\":true,\"version\":\"0.1.0-D\",\"policyId\":\"standard\",\"legacyCompatible\":true,\"phase\":\"D-explain\"}",
+          "validHttp": true,
+          "measuredFrom": "C:\\Users\\cpbar\\AppData\\Local\\Programs\\VOTEX\\update_staging\\VotexProb.exe (geçici kopya, silindi)"
+        }
+      },
+      "after": {
+        "sha256": "633846134dca3c7d02b8d6278510ccebae0442802d21103d9d45171af6de17c1",
+        "bytes": 306176,
+        "mtime": "2026-12-05T10:53:48",
+        "version": "0.1.1-D",
+        "wire": {
+          "measured": true,
+          "statusLine": "HTTP/1.1 200 OK",
+          "httpCode": "200",
+          "curlExit": 0,
+          "body": "{\"ok\":true,\"version\":\"0.1.1-D\",\"policyId\":\"standard\",\"legacyCompatible\":true,\"phase\":\"D-explain\"}",
+          "validHttp": true,
+          "servingProcessPath": "C:\\Users\\cpbar\\AppData\\Local\\Programs\\VotexProb\\VotexProb.exe"
+        },
+        "shaEqualsChannel": true
+      },
+      "update": {
+        "pipeline": "update_apply_probe → updater::apply_update_at → stage → apply_update.ps1 → Copy-Retry → apply_update.result.json",
+        "helperResult": { "ok": true, "code": 0, "version": "0.4.798", "votexBytes": 12034048, "vpe": 1, "dta": 0 },
+        "elevated": false
+      }
+    }
+  ],
+  "installTargetsFix": {
+    "function": "updater::resolve_install_targets(exe, local_appdata, exists)",
+    "rule": [
+      "Votex.exe hedefi = çalışan ikilinin kendisi",
+      "motor = exe'nin yanındaki VotexProb.exe varsa orası",
+      "yoksa kardeş <parent>\\VotexArtemis\\VotexProb.exe",
+      "yoksa %LOCALAPPDATA%\\Programs\\VotexProb\\VotexProb.exe"
+    ],
+    "tests": { "file": "src-tauri/src/updater.rs", "count": 4, "result": "4/4 ok" }
+  },
+  "app": {
+    "path": "D:\\votex_Artemis\\Votex.exe",
+    "pid": 21296,
+    "version": "0.4.798",
+    "launch": "DFT_LICENSE_ENFORCE=0",
+    "healthFromApp": {
+      "url": "http://127.0.0.1:18766/health",
+      "statusLine": "HTTP/1.1 200 OK",
+      "body": "{\"ok\":true,\"version\":\"0.1.1-D\",\"policyId\":\"standard\",\"legacyCompatible\":true,\"phase\":\"D-explain\"}",
+      "servingProcessPath": "C:\\Program Files\\VOTEX\\VotexProb.exe",
+      "servingProcessPid": 31152,
+      "servingFileSha256": "633846134dca3c7d02b8d6278510ccebae0442802d21103d9d45171af6de17c1"
+    },
+    "chip": { "text": "VPE bağlı · D-explain", "secondaryChip": "DTA bağlı · güçlü" },
+    "capture": {
+      "file": "reports/vpe-native/native-all-installed-vpe-bagli.png",
+      "crops": ["reports/vpe-native/kanit-all-ust-serit.png", "reports/vpe-native/kanit-all-vpe-cip.png"],
+      "method": "PrintWindow(PW_RENDERFULLCONTENT=2)",
+      "screenCopy": false,
+      "syntheticInput": false
+    }
+  },
+  "verificationThisTurn": {
+    "threeInstalledShaEqualChannel": true,
+    "threeInstalledStrictHttp": [
+      { "path": "C:\\Program Files\\VotexArtemis\\VotexProb.exe", "statusLine": "HTTP/1.1 200 OK", "httpCode": "200", "version": "0.1.1-D" },
+      { "path": "C:\\Program Files\\VOTEX\\VotexProb.exe", "statusLine": "HTTP/1.1 200 OK", "httpCode": "200", "version": "0.1.1-D" },
+      { "path": "C:\\Users\\cpbar\\AppData\\Local\\Programs\\VotexProb\\VotexProb.exe", "statusLine": "HTTP/1.1 200 OK", "httpCode": "200", "version": "0.1.1-D" }
+    ],
+    "checks": [
+      { "name": "4 setup gömülü yük çıkarma + hash", "ok": true, "detail": "3 VotexProb.exe, 2 benzersiz sha, 1108b274 eşleşmesi 0" },
+      { "name": "innoextract 1.9 denemesi", "ok": false, "detail": "Inno 6.x destek dışı → eşdeğer yol kullanıldı (kayıtlı sınır)" },
+      { "name": "geçici klasör/araç temizliği", "ok": true, "detail": "silindi; SMOKE kayıt kalıntısı 0" },
+      { "name": "npm run ship (0.4.798)", "ok": true, "detail": "exit 0; ship sonrası değişen kod dosyası 0" },
+      { "name": "npm run test:js", "ok": true, "detail": "486 dosya / 5936 test; 24/71 atlandı" },
+      { "name": "cargo test votex-prob", "ok": true, "detail": "21/21" },
+      { "name": "cargo test --lib updater::tests::install_targets", "ok": true, "detail": "4/4" },
+      { "name": "vitest publish_update + releaseLane", "ok": true, "detail": "32/32" },
+      { "name": "cargo check (src-tauri)", "ok": true, "detail": "exit 0" },
+      { "name": "git diff --check", "ok": true, "detail": "exit 0 (yalnız CRLF uyarıları)" },
+      { "name": "görsel", "ok": true, "detail": "çip: VPE bağlı · D-explain" }
+    ]
+  },
+  "openItems": [
+    { "item": "Karar bekleyen: baseline 9108b274… kabulü ve önce-ölçüm kapsamı", "ref": "decisionRequests", "blocking": false },
+    {
+      "item": "Eski 0.1.0-D baytları derleme/staging artığı olarak diskte",
+      "paths": ["D:\\votex_Artemis\\target\\release\\deps\\VotexProb.exe", "D:\\votex_Artemis\\modules\\dft_packager\\staging\\VOTEX\\VotexProb.exe"],
+      "why": "Önce-ölçüm kanıtı; kurulu değil, temizlik ayrı iş"
+    },
+    { "item": "innoextract 1.9 bu Inno 6.x setup'larını açamıyor", "why": "çıkarma, ürünün sessiz izole kurulum hattıyla yapıldı; sınır kayıtlı" },
+    { "item": "Setup paketi üretilmedi, arayüzden tıklayarak güncelleme koşulmadı", "why": "Kanal hattı + aynı fonksiyon CLI üzerinden sürüldü" }
+  ],
+  "limits": [
+    "Görüntü PrintWindow ile pencerenin kendi yüzeyinden alındı; masaüstü kopyası değil, tıklama/tuş üretilmedi.",
+    "Lisans zorunluluğu koşumda kapalı (DFT_LICENSE_ENFORCE=0).",
+    "Setup içeriği kurulumun kendi çıkarma yoluyla elde edildi (innoextract sürüm desteklemiyor); kurulumlar geçici klasördeydi ve silindi.",
+    "BLE cihazı bağlı değil; çip yalnız hesap motorunu kanıtlar."
+  ]
+}

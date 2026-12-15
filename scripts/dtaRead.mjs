@@ -63,3 +63,12 @@ console.log(`\nrapor: ${path.relative(ROOT, REPORT)}`);
 if (!textRun.ok || !liveRun.ok) {
   console.warn("UYARI: bir adım hata koduyla bitti; rapor nedeni ve ölçülen sayıları taşıyor.");
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/dta-sayisal-okuma.md",
+];

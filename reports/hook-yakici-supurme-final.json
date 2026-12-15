@@ -1,0 +1,1145 @@
+{
+  "cores": 12,
+  "plan": {
+    "from": 0,
+    "to": 20,
+    "step": 1,
+    "repeat": 3,
+    "hookTimeout": 50,
+    "runTimeoutMs": 150000,
+    "busySampleMs": 250,
+    "values": [
+      20,
+      36,
+      40,
+      44
+    ],
+    "merged": [
+      "reports/hook-yakici-supurme.json"
+    ],
+    "dryRun": false,
+    "mdOut": "reports/hook-yakici-supurme.md",
+    "jsonOut": "reports/hook-yakici-supurme-final.json",
+    "help": false
+  },
+  "records": [
+    {
+      "burners": 0,
+      "repeat": 1,
+      "busyCores": 5.231070306532464,
+      "totalLoad": 5.231070306532464,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 6.656,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 1,
+      "repeat": 1,
+      "busyCores": 4.180945935134962,
+      "totalLoad": 5.180945935134962,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 10.2,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 2,
+      "repeat": 1,
+      "busyCores": 4.791430948858033,
+      "totalLoad": 6.791430948858033,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 10.499,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 3,
+      "repeat": 1,
+      "busyCores": 4.023488655163727,
+      "totalLoad": 7.023488655163727,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 10.853,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 4,
+      "repeat": 1,
+      "busyCores": 4.621714031413351,
+      "totalLoad": 8.621714031413351,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 11.22,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 5,
+      "repeat": 1,
+      "busyCores": 4.629467395855849,
+      "totalLoad": 9.62946739585585,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 11.664,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 6,
+      "repeat": 1,
+      "busyCores": 6.616226947631163,
+      "totalLoad": 12.616226947631162,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 12.196,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 7,
+      "repeat": 1,
+      "busyCores": 7.3179065961763925,
+      "totalLoad": 14.317906596176392,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 12.743,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 8,
+      "repeat": 1,
+      "busyCores": 4.589938430983119,
+      "totalLoad": 12.589938430983118,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 13.097,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 9,
+      "repeat": 1,
+      "busyCores": 4.268700779801364,
+      "totalLoad": 13.268700779801364,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 14.497,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 10,
+      "repeat": 1,
+      "busyCores": 4.576194105526782,
+      "totalLoad": 14.576194105526781,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 14.785,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 11,
+      "repeat": 1,
+      "busyCores": 3.4295322696910517,
+      "totalLoad": 14.429532269691052,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 15.752,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 12,
+      "repeat": 1,
+      "busyCores": 4.795784513581809,
+      "totalLoad": 16.795784513581808,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 16.326,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 13,
+      "repeat": 1,
+      "busyCores": 6.464664536045614,
+      "totalLoad": 19.464664536045614,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 17.12,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 14,
+      "repeat": 1,
+      "busyCores": 6.119915223578625,
+      "totalLoad": 20.119915223578623,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 18.145,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 15,
+      "repeat": 1,
+      "busyCores": 5.18287541154042,
+      "totalLoad": 20.18287541154042,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 22.792,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 16,
+      "repeat": 1,
+      "busyCores": 4.508086390128613,
+      "totalLoad": 20.50808639012861,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 20.091,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 17,
+      "repeat": 1,
+      "busyCores": 6.034158073252497,
+      "totalLoad": 23.0341580732525,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 21.179,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 18,
+      "repeat": 1,
+      "busyCores": 5.006609882756682,
+      "totalLoad": 23.00660988275668,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 21.817,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 19,
+      "repeat": 1,
+      "busyCores": 4.271366423848516,
+      "totalLoad": 23.271366423848516,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 22.742,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 20,
+      "repeat": 1,
+      "busyCores": 8.093896545240998,
+      "totalLoad": 28.093896545240998,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 24.706,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 20,
+      "repeat": 1,
+      "busyCores": 5.952668494989849,
+      "totalLoad": 25.95266849498985,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 26.853,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 20,
+      "repeat": 2,
+      "busyCores": 12,
+      "totalLoad": 32,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 29.795,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 20,
+      "repeat": 3,
+      "busyCores": 11.674633668836627,
+      "totalLoad": 31.674633668836627,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 25.6,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 36,
+      "repeat": 1,
+      "busyCores": 9.241255186977657,
+      "totalLoad": 45.241255186977654,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 42.991,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 36,
+      "repeat": 2,
+      "busyCores": 6.6269999839997435,
+      "totalLoad": 42.626999983999745,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 36.778,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 36,
+      "repeat": 3,
+      "busyCores": 7.322888553386667,
+      "totalLoad": 43.32288855338667,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 32.227,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 40,
+      "repeat": 1,
+      "busyCores": 3.9286537226528884,
+      "totalLoad": 43.92865372265289,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 34.131,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 40,
+      "repeat": 2,
+      "busyCores": 4.000036097804311,
+      "totalLoad": 44.00003609780431,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 37.529,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 40,
+      "repeat": 3,
+      "busyCores": 7.132680848173949,
+      "totalLoad": 47.13268084817395,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 35.35,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 44,
+      "repeat": 1,
+      "busyCores": 5.191448887342001,
+      "totalLoad": 49.191448887342,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 39.086,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 44,
+      "repeat": 2,
+      "busyCores": 9.220278157042141,
+      "totalLoad": 53.220278157042145,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 124.154,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    },
+    {
+      "burners": 44,
+      "repeat": 3,
+      "busyCores": 8.938212879652278,
+      "totalLoad": 52.938212879652276,
+      "exitCode": 0,
+      "timedOut": false,
+      "seconds": 109.462,
+      "failedTests": 0,
+      "failedFiles": 0,
+      "hookTimeouts": 0,
+      "gateSaidGreen": true
+    }
+  ],
+  "summary": {
+    "points": [
+      {
+        "burners": 0,
+        "runs": [
+          {
+            "burners": 0,
+            "repeat": 1,
+            "busyCores": 5.231070306532464,
+            "totalLoad": 5.231070306532464,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 6.656,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 5.231070306532464,
+        "totalLoad": 5.231070306532464,
+        "secondsMax": 6.656
+      },
+      {
+        "burners": 1,
+        "runs": [
+          {
+            "burners": 1,
+            "repeat": 1,
+            "busyCores": 4.180945935134962,
+            "totalLoad": 5.180945935134962,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 10.2,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.180945935134962,
+        "totalLoad": 5.180945935134962,
+        "secondsMax": 10.2
+      },
+      {
+        "burners": 2,
+        "runs": [
+          {
+            "burners": 2,
+            "repeat": 1,
+            "busyCores": 4.791430948858033,
+            "totalLoad": 6.791430948858033,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 10.499,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.791430948858033,
+        "totalLoad": 6.791430948858033,
+        "secondsMax": 10.499
+      },
+      {
+        "burners": 3,
+        "runs": [
+          {
+            "burners": 3,
+            "repeat": 1,
+            "busyCores": 4.023488655163727,
+            "totalLoad": 7.023488655163727,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 10.853,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.023488655163727,
+        "totalLoad": 7.023488655163727,
+        "secondsMax": 10.853
+      },
+      {
+        "burners": 4,
+        "runs": [
+          {
+            "burners": 4,
+            "repeat": 1,
+            "busyCores": 4.621714031413351,
+            "totalLoad": 8.621714031413351,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 11.22,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.621714031413351,
+        "totalLoad": 8.621714031413351,
+        "secondsMax": 11.22
+      },
+      {
+        "burners": 5,
+        "runs": [
+          {
+            "burners": 5,
+            "repeat": 1,
+            "busyCores": 4.629467395855849,
+            "totalLoad": 9.62946739585585,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 11.664,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.629467395855849,
+        "totalLoad": 9.62946739585585,
+        "secondsMax": 11.664
+      },
+      {
+        "burners": 6,
+        "runs": [
+          {
+            "burners": 6,
+            "repeat": 1,
+            "busyCores": 6.616226947631163,
+            "totalLoad": 12.616226947631162,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 12.196,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 6.616226947631163,
+        "totalLoad": 12.616226947631162,
+        "secondsMax": 12.196
+      },
+      {
+        "burners": 7,
+        "runs": [
+          {
+            "burners": 7,
+            "repeat": 1,
+            "busyCores": 7.3179065961763925,
+            "totalLoad": 14.317906596176392,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 12.743,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 7.3179065961763925,
+        "totalLoad": 14.317906596176392,
+        "secondsMax": 12.743
+      },
+      {
+        "burners": 8,
+        "runs": [
+          {
+            "burners": 8,
+            "repeat": 1,
+            "busyCores": 4.589938430983119,
+            "totalLoad": 12.589938430983118,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 13.097,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.589938430983119,
+        "totalLoad": 12.589938430983118,
+        "secondsMax": 13.097
+      },
+      {
+        "burners": 9,
+        "runs": [
+          {
+            "burners": 9,
+            "repeat": 1,
+            "busyCores": 4.268700779801364,
+            "totalLoad": 13.268700779801364,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 14.497,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.268700779801364,
+        "totalLoad": 13.268700779801364,
+        "secondsMax": 14.497
+      },
+      {
+        "burners": 10,
+        "runs": [
+          {
+            "burners": 10,
+            "repeat": 1,
+            "busyCores": 4.576194105526782,
+            "totalLoad": 14.576194105526781,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 14.785,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.576194105526782,
+        "totalLoad": 14.576194105526781,
+        "secondsMax": 14.785
+      },
+      {
+        "burners": 11,
+        "runs": [
+          {
+            "burners": 11,
+            "repeat": 1,
+            "busyCores": 3.4295322696910517,
+            "totalLoad": 14.429532269691052,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 15.752,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 3.4295322696910517,
+        "totalLoad": 14.429532269691052,
+        "secondsMax": 15.752
+      },
+      {
+        "burners": 12,
+        "runs": [
+          {
+            "burners": 12,
+            "repeat": 1,
+            "busyCores": 4.795784513581809,
+            "totalLoad": 16.795784513581808,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 16.326,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.795784513581809,
+        "totalLoad": 16.795784513581808,
+        "secondsMax": 16.326
+      },
+      {
+        "burners": 13,
+        "runs": [
+          {
+            "burners": 13,
+            "repeat": 1,
+            "busyCores": 6.464664536045614,
+            "totalLoad": 19.464664536045614,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 17.12,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 6.464664536045614,
+        "totalLoad": 19.464664536045614,
+        "secondsMax": 17.12
+      },
+      {
+        "burners": 14,
+        "runs": [
+          {
+            "burners": 14,
+            "repeat": 1,
+            "busyCores": 6.119915223578625,
+            "totalLoad": 20.119915223578623,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 18.145,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 6.119915223578625,
+        "totalLoad": 20.119915223578623,
+        "secondsMax": 18.145
+      },
+      {
+        "burners": 15,
+        "runs": [
+          {
+            "burners": 15,
+            "repeat": 1,
+            "busyCores": 5.18287541154042,
+            "totalLoad": 20.18287541154042,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 22.792,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 5.18287541154042,
+        "totalLoad": 20.18287541154042,
+        "secondsMax": 22.792
+      },
+      {
+        "burners": 16,
+        "runs": [
+          {
+            "burners": 16,
+            "repeat": 1,
+            "busyCores": 4.508086390128613,
+            "totalLoad": 20.50808639012861,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 20.091,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.508086390128613,
+        "totalLoad": 20.50808639012861,
+        "secondsMax": 20.091
+      },
+      {
+        "burners": 17,
+        "runs": [
+          {
+            "burners": 17,
+            "repeat": 1,
+            "busyCores": 6.034158073252497,
+            "totalLoad": 23.0341580732525,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 21.179,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 6.034158073252497,
+        "totalLoad": 23.0341580732525,
+        "secondsMax": 21.179
+      },
+      {
+        "burners": 18,
+        "runs": [
+          {
+            "burners": 18,
+            "repeat": 1,
+            "busyCores": 5.006609882756682,
+            "totalLoad": 23.00660988275668,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 21.817,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 5.006609882756682,
+        "totalLoad": 23.00660988275668,
+        "secondsMax": 21.817
+      },
+      {
+        "burners": 19,
+        "runs": [
+          {
+            "burners": 19,
+            "repeat": 1,
+            "busyCores": 4.271366423848516,
+            "totalLoad": 23.271366423848516,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 22.742,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 4.271366423848516,
+        "totalLoad": 23.271366423848516,
+        "secondsMax": 22.742
+      },
+      {
+        "burners": 20,
+        "runs": [
+          {
+            "burners": 20,
+            "repeat": 1,
+            "busyCores": 8.093896545240998,
+            "totalLoad": 28.093896545240998,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 24.706,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          },
+          {
+            "burners": 20,
+            "repeat": 1,
+            "busyCores": 5.952668494989849,
+            "totalLoad": 25.95266849498985,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 26.853,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          },
+          {
+            "burners": 20,
+            "repeat": 2,
+            "busyCores": 12,
+            "totalLoad": 32,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 29.795,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          },
+          {
+            "burners": 20,
+            "repeat": 3,
+            "busyCores": 11.674633668836627,
+            "totalLoad": 31.674633668836627,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 25.6,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 12,
+        "totalLoad": 32,
+        "secondsMax": 29.795
+      },
+      {
+        "burners": 36,
+        "runs": [
+          {
+            "burners": 36,
+            "repeat": 1,
+            "busyCores": 9.241255186977657,
+            "totalLoad": 45.241255186977654,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 42.991,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          },
+          {
+            "burners": 36,
+            "repeat": 2,
+            "busyCores": 6.6269999839997435,
+            "totalLoad": 42.626999983999745,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 36.778,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          },
+          {
+            "burners": 36,
+            "repeat": 3,
+            "busyCores": 7.322888553386667,
+            "totalLoad": 43.32288855338667,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 32.227,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 9.241255186977657,
+        "totalLoad": 45.241255186977654,
+        "secondsMax": 42.991
+      },
+      {
+        "burners": 40,
+        "runs": [
+          {
+            "burners": 40,
+            "repeat": 1,
+            "busyCores": 3.9286537226528884,
+            "totalLoad": 43.92865372265289,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 34.131,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          },
+          {
+            "burners": 40,
+            "repeat": 2,
+            "busyCores": 4.000036097804311,
+            "totalLoad": 44.00003609780431,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 37.529,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          },
+          {
+            "burners": 40,
+            "repeat": 3,
+            "busyCores": 7.132680848173949,
+            "totalLoad": 47.13268084817395,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 35.35,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 7.132680848173949,
+        "totalLoad": 47.13268084817395,
+        "secondsMax": 37.529
+      },
+      {
+        "burners": 44,
+        "runs": [
+          {
+            "burners": 44,
+            "repeat": 1,
+            "busyCores": 5.191448887342001,
+            "totalLoad": 49.191448887342,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 39.086,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          },
+          {
+            "burners": 44,
+            "repeat": 2,
+            "busyCores": 9.220278157042141,
+            "totalLoad": 53.220278157042145,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 124.154,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          },
+          {
+            "burners": 44,
+            "repeat": 3,
+            "busyCores": 8.938212879652278,
+            "totalLoad": 52.938212879652276,
+            "exitCode": 0,
+            "timedOut": false,
+            "seconds": 109.462,
+            "failedTests": 0,
+            "failedFiles": 0,
+            "hookTimeouts": 0,
+            "gateSaidGreen": true,
+            "ok": true
+          }
+        ],
+        "ok": true,
+        "busyCores": 9.220278157042141,
+        "totalLoad": 53.220278157042145,
+        "secondsMax": 124.154
+      }
+    ],
+    "greenThrough": 44,
+    "redFrom": null,
+    "isolatedGreens": [],
+    "greenMaxTotalLoad": 53.220278157042145,
+    "redMinTotalLoad": null,
+    "loadPerCore": 4.435023179753512,
+    "quiet": true
+  }
+}

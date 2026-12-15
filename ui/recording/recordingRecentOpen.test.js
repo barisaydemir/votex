@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { els, flushDom, installRecordingDom } from "./helpers/recordingDom.js";
 
 /**
  * SON KAYITLAR — TIKLAMA YOLU KİLİDİ.
@@ -152,63 +153,8 @@ vi.mock("../api/tauri.js", () => ({
 
 /* ---------------------------------------------------------------- DOM ---- */
 
-function makeEl(id) {
-  const el = {
-    id,
-    tagName: "DIV",
-    className: "",
-    textContent: "",
-    title: "",
-    value: "",
-    checked: false,
-    disabled: false,
-    hidden: false,
-    type: "",
-    style: {},
-    dataset: {},
-    attrs: {},
-    children: [],
-    _handlers: {},
-    setAttribute(name, value) {
-      this.attrs[name] = String(value);
-    },
-    removeAttribute(name) {
-      delete this.attrs[name];
-    },
-    append(...nodes) {
-      this.children.push(...nodes);
-    },
-    appendChild(node) {
-      this.children.push(node);
-      return node;
-    },
-    replaceChildren(...nodes) {
-      this.children = [...nodes];
-    },
-    addEventListener(type, fn) {
-      (this._handlers[type] = this._handlers[type] || []).push(fn);
-    },
-    click() {
-      for (const fn of this._handlers.click || []) fn({ target: this });
-    },
-  };
-  let inner = "";
-  Object.defineProperty(el, "innerHTML", {
-    get: () => inner,
-    set: (value) => {
-      inner = String(value ?? "");
-      if (!inner) el.children = [];
-    },
-  });
-  return el;
-}
 
-const els = {};
-const flush = async () => {
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
-};
+const flush = flushDom;
 
 /* -------------------------------------------------------------- fixtures -- */
 
@@ -235,21 +181,12 @@ const libraryWithName = () => ({
 
 let panel = null;
 
+// Kayıt paneli ön yüklemesi — gerekçe/ölçüm: helpers/recordingDom.js.
+installRecordingDom();
+const panelModule = await import("./recordingPanel.js");
+
 beforeAll(async () => {
-  globalThis.document = {
-    body: { dataset: {} },
-    getElementById: (id) => {
-      if (!els[id]) els[id] = makeEl(id);
-      return els[id];
-    },
-    querySelectorAll: () => [],
-    createElement: (tag) => {
-      const node = makeEl(`${tag}#${els.__n = (els.__n || 0) + 1}`);
-      node.tagName = String(tag).toUpperCase();
-      return node;
-    },
-  };
-  panel = await import("./recordingPanel.js");
+  panel = panelModule;
   panel.bindRecordingPanel();
   await flush();
 });
@@ -283,6 +220,17 @@ describe("son kayıtlar — satır tıklaması seçiciyle AYNI açma zinciri", (
     const rows = els["recording-recent-rows"].children;
     expect(rows).toHaveLength(12);
     expect(rows.map((row) => row.dataset.path)).toEqual(recent.map((row) => row.path));
+  });
+
+  it("oynatma künyesi taşıma kartına TEK modülden yazılır (künye yoksa —)", async () => {
+    els["recording-recent-rows"].children[0].click();
+    await flush();
+    const info = els["recording-transport-info"].textContent;
+    // Oynatma FPS'i her zaman GÖSTERİM'dir; kayıt FPS'i künye varsa ölçülür.
+    expect(info).toContain("kare/sn (gösterim)");
+    expect(info).toContain("kayıt ");
+    expect(info).toContain("hücre ");
+    expect(info).toContain("nokta");
   });
 
   it("liste satırı adı analiz notundan basar (ad → başlık, dosya adı alt satırda)", () => {
@@ -342,14 +290,62 @@ describe("son kayıtlar — satır tıklaması seçiciyle AYNI açma zinciri", (
     expect(els["recording-name"].value).toBe("");
   });
 
+  it("OTURUM: bölütler tek başlık altında, başlık açar/kapar ve kayıt AÇMAZ", async () => {
+    const session = Array.from({ length: 3 }, (_, i) => ({
+      path: `C:\\r\\cihaz-ble-20261208-10000${i}-00${i + 1}.bin`,
+      fileName: `cihaz-ble-20261208-10000${i}-00${i + 1}.bin`,
+      bytes: 1000 * (i + 1),
+      modifiedMs: Date.UTC(2026, 11, 8, 7, i, 0),
+      complete: true,
+      name: NAME,
+      sessionId: "S1",
+      segmentIndex: 3 - i,
+    }));
+    h.library = { exists: true, dir: "C:\\r", count: 3, recent: session };
+    els["recording-recent-refresh"].click();
+    await flush();
+
+    const list = els["recording-recent-rows"];
+    // TEK başlık satırı — 3 bölüt satırı başlığın altında.
+    expect(list.children).toHaveLength(1);
+    const group = list.children[0];
+    const [headRow, segments] = group.children;
+    const head = headRow.children[0];
+    expect(head.children[1].textContent).toContain("3 bölüt");
+    expect(segments.children).toHaveLength(3);
+    // Varsayılan KATLI: bölütler gizli, başlık "kapalı".
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    expect(segments.hidden).toBe(true);
+
+    // Başlık yalnız açar — kayıt AÇMAZ (açma zinciri boş kalır).
+    head.click();
+    await flush();
+    expect(h.calls.load).toEqual([]);
+    const [headRowAgain, segmentsAgain] = list.children[0].children;
+    const headAgain = headRowAgain.children[0];
+    expect(headAgain.getAttribute("aria-expanded")).toBe("true");
+    expect(segmentsAgain.hidden).toBe(false);
+    expect(segmentsAgain.children).toHaveLength(3);
+
+    // Bölüt satırı seçicinin AYNI zincirini koşar.
+    segmentsAgain.children[0].click();
+    await flush();
+    expect(h.calls.load).toEqual([session[0].path]);
+    h.calls.load.length = 0;
+  });
+
   it("kaynak kilidi: tek açma zinciri (`openDesktopRecording`), tek dosya okuma", () => {
     const src = readFileSync(new URL("./recordingPanel.js", import.meta.url), "utf8");
     // Dosya okuma TEK yerde: açma zincirinin içinde.
     expect(src.match(/loadSessionRecording\(/g)).toHaveLength(1);
-    // İki giriş de aynı zincire bağlanır (seçici + son kayıtlar satırı).
-    expect(src.match(/await openDesktopRecording\(/g)).toHaveLength(2);
+    // Üç giriş de AYNI zincire bağlanır (seçici + son kayıtlar satırı +
+    // oturumun tamamını oynat); ayrı bir açma yolu yok.
+    expect(src.match(/await openDesktopRecording\(/g)).toHaveLength(3);
     expect(src).toContain("void openRecentRecording(row.path);");
     expect(src).toContain("await openDesktopRecording(target);");
+    // Oturum zinciri TEK çağrıdan geçer ve yalnız `chain: true` ile açılır.
+    expect(src.match(/loadSessionRecordingChain\(/g)).toHaveLength(1);
+    expect(src).toContain("await openDesktopRecording(first.path, { chain: true });");
     expect(src).toContain("await openDesktopRecording(path);");
     // AD tek kaynaktan: notun `name`i (yeni depo yok).
     expect(src).toContain("applyRecordingName(note?.name);");

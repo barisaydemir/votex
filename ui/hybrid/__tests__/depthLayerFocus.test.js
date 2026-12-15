@@ -26,6 +26,7 @@ import {
   installDomStubs,
   makeHybridStage,
   moveCameraToQuarter,
+  preloadUnifiedPanel,
   restoreDomStubs,
 } from "./helpers/headlessScene.js";
 
@@ -102,11 +103,14 @@ const DEFAULT_MARKS = MARKS;
 
 let panel = null;
 
+// Panel ön yüklemesi — gerekçe/ölçüm: helpers/headlessScene.js → preloadUnifiedPanel.
+const panelModule = await preloadUnifiedPanel();
+
 /** Panel modülleri yüklemede `localStorage`/`#status` ister → stub'lar önce. */
 beforeEach(async () => {
   installDomStubs();
   setDepthLayersVisible(true);
-  panel = panel || (await import("../unifiedPanel.js"));
+  panel = panel || panelModule;
 });
 
 afterEach(() => {

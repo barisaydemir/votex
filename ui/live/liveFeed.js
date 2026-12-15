@@ -47,7 +47,7 @@ import { LIVE_MODE_LIVE } from "./liveStream.js";
  *   `count:-1` = henüz tur atılmadı
  */
 export function emptyFeed() {
-  return { points: [], count: -1, signature: "", leveler: createLiveLeveler() };
+  return { points: [], count: -1, signature: "", drawKey: "", leveler: createLiveLeveler() };
 }
 
 /** Kutuyu ve seviyeleyiciyi boşalt (temizle düğmesi / oynatma başlangıcı). */
@@ -56,6 +56,7 @@ export function resetFeed(feed) {
   feed.points = [];
   feed.count = -1;
   feed.signature = "";
+  feed.drawKey = "";
   // Önbellek eski geçmişi anlatıyor: ofsetler yeni veriye TAŞINMAZ.
   feed.leveler?.reset?.();
 }
@@ -109,16 +110,33 @@ export function runLiveTurn({
   surface = null,
   render = null,
   frame = null,
+  // Çerçevenin KAYNAĞI: canlı tur bugüne kadar "measured" yazıyordu. Çekim
+  // kipinde SABİT alan operatörün girdisidir ("declared") — "cihazdan"
+  // denemez. Varsayılan davranış değişmez.
+  frameSource = "measured",
+  // GECİKME BÜTÇESİ (0.4.777, isteğe bağlı): verilirse "yakalama" aşaması
+  // (nokta okuma) süresi ölçülür; verilmezse davranış DEĞİŞMEZ.
+  timing = null,
+  // ÇİZİM ANAHTARI (cihaz yönü, 0.4.793): noktalar birebir aynı kalsa bile
+  // ÖLÇÜLEN BAŞ değişince yüzey/iğne aynı turda tazelenir. Anahtar karşılaştırması
+  // nokta imzasıyla AYNI kapıda: ikisi de aynıysa çizim YOK.
+  drawKey = "",
+  // Çizime taşınacak ölçülmüş baş (panel `drawSurface({facing})`ye aynen geçirir).
+  // Anahtarı üreten tur, çizimi de AYNI başla yapar (iki ayrı okuma yok).
+  facing = null,
 } = {}) {
   if (!feed) return { drawn: false, reason: "no-feed" };
   if (mode !== LIVE_MODE_LIVE) return { drawn: false, reason: "replay" };
   if (typeof readPoints !== "function") return { drawn: false, reason: "no-reader" };
   let value;
+  const captureStarted = timing ? performance.now() : 0;
   try {
     value = readPoints();
   } catch (error) {
     return { drawn: false, reason: "read-error", error };
   }
+  // YAKALAMA aşaması: cihaz/köprü noktalarını okuma süresi (tek damga).
+  if (timing) timing.sample("capture", performance.now() - captureStarted);
   feed.points = Array.isArray(value) ? value : [];
   const points = feed.points;
   const heldPoints = Array.isArray(held?.points) ? held.points : [];
@@ -137,11 +155,18 @@ export function runLiveTurn({
   }
 
   const signature = pointsSignature(points);
-  if (points.length === feed.count && signature === feed.signature && !sceneMissing) {
+  const key = typeof drawKey === "string" ? drawKey : "";
+  if (
+    points.length === feed.count
+    && signature === feed.signature
+    && key === (feed.drawKey ?? "")
+    && !sceneMissing
+  ) {
     return { drawn: false, reason: "unchanged" };
   }
   feed.count = points.length;
   feed.signature = signature;
+  feed.drawKey = key;
   // Yetkili alan verilmişse AYNEN kullanılır: noktalar o çerçeveye yerleştiği
   // hâlde sınırlardan yeniden hesaplamak 3B/2B/radar sayılarını ayırıyordu.
   const declared = frame && Number(frame.widthM) > 0 && Number(frame.lengthM) > 0
@@ -159,8 +184,8 @@ export function runLiveTurn({
   surface?.draw?.(
     leveled,
     window.frame
-      ? { frame: window.frame, source: "measured", noise }
-      : { frame: null, source: "operator", noise },
+      ? { frame: window.frame, source: frameSource || "measured", noise, facing }
+      : { frame: null, source: "operator", noise, facing },
   );
   render?.();
   return { drawn: true, reason: "live", points: points.length, frame: window.frame };

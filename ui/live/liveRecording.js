@@ -155,6 +155,11 @@ export function createRecording({
   return {
     path: String(file?.path || path || ""),
     fileName: String(file?.fileName || ""),
+    // ÇEKİM ARALIĞI: kayıt FPS'i yalnız bu künye varsa ÖLÇÜLÜR
+    // (`sessionPlayback.recordingFps`); yoksa satır "—" der.
+    startedAt: file?.startedAt ?? null,
+    stoppedAt: file?.stoppedAt ?? null,
+    stopSource: file?.stopSource ?? null,
     bytes: Number(file?.bytes) || 0,
     totalBytes: Number(file?.totalBytes) || 0,
     truncated: !!file?.truncated,

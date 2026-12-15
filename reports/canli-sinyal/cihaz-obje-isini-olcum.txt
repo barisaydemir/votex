@@ -1,0 +1,48 @@
+VOTEX 0.4.790 — sensör ucu ışını · cihaz–obje yakınlığı · yapı kalıcılığı
+Tarih: 2026-12-04
+Not: Bu dosya gerçek komut çıktısıdır (özet değil). Gerçek Vite dev sayfası
+ölçümü BU TURDA YAPILMADI; aşağıdaki sayılar birim/panel/başsız sahne
+testlerinden ve derlemeden gelir.
+
+1) Odaklı koşum (yeni testler + dokunulan alan)
+komut: npx vitest run ui/live/__tests__/sensorRay.test.js
+       ui/live/__tests__/targetGuidanceProximity.test.js
+       ui/live/__tests__/targetGuidance.test.js
+       ui/live/__tests__/liveDetectionTrack.test.js
+       ui/live/__tests__/liveDetectionLedger.test.js
+       ui/live/__tests__/liveScene.test.js ui/live/__tests__/livePanel.test.js
+ilk koşum: 1 failed | 219 passed (220)
+  FAIL ui/live/__tests__/livePanel.test.js
+    "radar kilidi çözülünce kamera KAYITLI otomatik poza yumuşak döner"
+    AssertionError: tespit listesi boşalan tur: expected false to be true
+  sebep: test tur sınırı sabit 8 idi; gösterim histerezisi 6 → 10 tur olunca
+  boşalan tur pencere dışında kaldı.
+düzeltme: tur sınırı sabitten (`TRACK_RETRACT_PASSES`) türetildi.
+
+2) livePanel tekrar
+komut: npx vitest run ui/live/__tests__/livePanel.test.js
+sonuç: Test Files 1 passed (1) · Tests 104 passed (104) · EXIT 0
+
+3) Sensör ucu sahne koşumu
+komut: npx vitest run ui/live/__tests__/sensorRayScene.test.js
+sonuç: Test Files 1 passed (1) · Tests 5 passed (5) · EXIT 0
+
+4) Tam paket
+komut: npm run test:js
+sonuç: Test Files 483 passed | 24 skipped (507) · Tests 5887 passed | 71
+       skipped (5958) · Duration 32.24s · EXIT 0
+
+5) Derleme
+komut: npm run build
+sonuç: ✓ built in 7.34s · dist/assets/livePanel-*.js 274.52 kB · EXIT 0
+
+6) Değişen tek kaynaklar
+ui/live/sensorRay.js            (yeni: sensorRayModel · proximityText/Word)
+ui/live/liveScene.js             (liveSensorTipM · liveStructureBodyPosition ·
+                                 showSensorRay · clearSensorRay · STALE 0,62 ·
+                                 temizlik listesine SENSOR_RAY_NAME)
+ui/live/targetGuidance.js        (proximityM girdisi: guidanceModel + rozet)
+ui/live/livePanel.js             (ışın seçili gövdeye kurulur; proximityM rozet +
+                                 yönlendirme satırına)
+ui/live/liveDetectionTrack.js    (TRACK_RETRACT_PASSES 6 → 10)
+ui/live/liveDetectionLedger.js   (LEDGER_RETRACT_PASSES 6 → 10)

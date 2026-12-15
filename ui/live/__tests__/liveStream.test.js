@@ -1,16 +1,9 @@
-import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import {
   LIVE_MODE_LIVE,
   LIVE_MODE_REPLAY,
-  PLAYBACK_SPEED_MAX,
-  PLAYBACK_SPEED_MIN,
-  PLAYBACK_SPEED_STEP,
   PLAYBACK_TICKS_DEFAULT,
   PLAYBACK_TICKS_MAX,
-  normalisePlaybackSpeed,
-  playbackIntervalMs,
-  playbackSpeedText,
   lastMeasurementPoint,
   liveFrameNoteText,
   liveLinkText,
@@ -574,67 +567,5 @@ describe("replayRolesNote — oynatma çözümünün tek metni", () => {
     });
     expect(out).toBe("kayıtta alan eşlemesi yok — ble için kayıtlı eşleme bulunamadı · ölçüm noktası yok");
     expect(replayRolesNote({})).toContain("çözülebilen ölçüm noktası yok");
-  });
-});
-
-describe("oynatma hızı", () => {
-  it("aralık = 120 ms ÷ çarpan; bilinmeyen çarpan 1× sayılır", () => {
-    expect(playbackIntervalMs(1)).toBe(120);
-    expect(playbackIntervalMs(2)).toBe(60);
-    expect(playbackIntervalMs(4)).toBe(30);
-    expect(playbackIntervalMs(0.5)).toBe(240);
-    // Geçersiz/okunamayan değer uydurma hız üretmez: 1×.
-    expect(playbackIntervalMs(0)).toBe(120);
-    expect(playbackIntervalMs("abc")).toBe(120);
-    expect(playbackIntervalMs(undefined)).toBe(120);
-    // YAVAŞ ÇEKİM gerçek çarpanıyla koşar: 0,25× = 480 ms, en yavaş çubuk
-    // değeri 0,1× = 1200 ms (kırpılmış "0,25× ama 0,3× gibi akıyor" yok).
-    expect(playbackIntervalMs(0.25)).toBe(480);
-    expect(playbackIntervalMs(PLAYBACK_SPEED_MIN)).toBe(1200);
-    expect(playbackIntervalMs(0.3)).toBe(400);
-    // Üst sınır yine var: çubuk dışı absürt yavaş girdi donuk ekrana dönmez.
-    expect(playbackIntervalMs(0.05)).toBe(1200);
-  });
-
-  it("çubuk değeri TEK normalizasyondan geçer: 0,1 … 4 aralığı, 0,1 adımı", () => {
-    expect(normalisePlaybackSpeed(1)).toBe(1);
-    expect(normalisePlaybackSpeed("0.3")).toBe(0.3);
-    expect(normalisePlaybackSpeed(1.7000000000000002)).toBe(1.7);
-    expect(normalisePlaybackSpeed(0.04)).toBe(PLAYBACK_SPEED_MIN);
-    expect(normalisePlaybackSpeed(99)).toBe(PLAYBACK_SPEED_MAX);
-    // Okunamayan/0 değer uydurma hız üretmez: verilen yedek (yoksa 1×).
-    expect(normalisePlaybackSpeed("abc")).toBe(1);
-    expect(normalisePlaybackSpeed(0, 0.5)).toBe(0.5);
-    expect(normalisePlaybackSpeed(null, 2)).toBe(2);
-  });
-
-  it("çarpan 1 ms'den küçük aralık üretmez", () => {
-    expect(playbackIntervalMs(1000)).toBe(1);
-  });
-
-  it("hız sözcüğü tek yerden: 1× · 0,5× · 0,1×", () => {
-    expect(playbackSpeedText(1)).toBe("1×");
-    expect(playbackSpeedText(4)).toBe("4×");
-    expect(playbackSpeedText(0.5)).toBe("0,5×");
-    expect(playbackSpeedText(0.1)).toBe("0,1×");
-    expect(playbackSpeedText(1.7000000000000002)).toBe("1,7×");
-    expect(playbackSpeedText(0)).toBe("1×");
-  });
-
-  it("paneldeki hız ÇUBUĞU aralığı JS sabitleriyle birebir (ikinci aralık yok)", () => {
-    const html = readFileSync(new URL("../../../index.html", import.meta.url), "utf8");
-    const input = html.match(/<input[^>]*id="live-replay-speed"[^>]*>/);
-    expect(input).not.toBeNull();
-    const attr = (name) => Number(input[0].match(new RegExp(`${name}="([^"]+)"`))?.[1]);
-    expect(input[0]).toContain("type=\"range\"");
-    expect(attr("min")).toBe(PLAYBACK_SPEED_MIN);
-    expect(attr("max")).toBe(PLAYBACK_SPEED_MAX);
-    expect(attr("step")).toBe(PLAYBACK_SPEED_STEP);
-    expect(attr("value")).toBe(1);
-    // Okunan değer aynı satırda yazılır (ikinci biçim yok).
-    expect(html).toContain('id="live-replay-speed-value"');
-    // Kare kare ilerleme düğmeleri panelde durur.
-    expect(html).toContain('id="btn-live-replay-prev"');
-    expect(html).toContain('id="btn-live-replay-next"');
   });
 });

@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
   bumpVersion,
   syncCargoToml,
@@ -9,6 +12,7 @@ import {
   changelogSection,
   resolveHashGateAction,
   assertReleaseNotes,
+  unescapeShellQuoting,
   verifyChannelRelease,
   channelReadinessPreview,
   publishChannelPlan,
@@ -23,6 +27,12 @@ import {
   CHANNEL_SOURCE_LABELS,
   PLACEHOLDER_TITLE,
   PLACEHOLDER_NOTE,
+  HOOK_GATE_COMMAND,
+  hookGatePlan,
+  runHookGate,
+  baselinePinPlan,
+  publishedExePath,
+  runBaselinePinStep,
 } from "./release.mjs";
 
 describe("release.mjs — sürüm senkronizasyonu", () => {
@@ -129,6 +139,17 @@ describe("release.mjs — ön kapı: başlık + GERÇEK not zorunlu", () => {
     expect(
       assertReleaseNotes({ title: "  Kare birleştirmesi  ", notes: ["  İlk not ", "İkinci"] })
     ).toEqual({ title: "Kare birleştirmesi", notes: ["İlk not", "İkinci"] });
+  });
+
+  it("kabuk kaçış artığı ('\\'' ) nota yazılmaz", () => {
+    // Operatör tırnak geçirmek için '\'' yazar; argv'ya dizi olduğu gibi gelir.
+    const escaped = "Ölçüm sondası '\\''Analiz Et'\\'' yedeğini yazar";
+    expect(unescapeShellQuoting(escaped)).toBe('Ölçüm sondası \'Analiz Et\' yedeğini yazar');
+    expect(unescapeShellQuoting(`a'"'"'b`)).toBe("a'b");
+    const { title, notes } = assertReleaseNotes({ title: escaped, notes: [escaped] });
+    expect(title).not.toContain("\\");
+    expect(notes[0]).not.toContain("\\");
+    expect(notes[0]).toBe("Ölçüm sondası 'Analiz Et' yedeğini yazar");
   });
 
   it("başlık yoksa release başlamaz", () => {
@@ -697,5 +718,117 @@ describe("release.mjs — hash gate tazeleme kararı (resolveHashGateAction)", (
     expect(
       resolveHashGateAction({ exeHash: H1, stagedHash: H2, skipBuild: false, nsisSetupExists: false })
     ).toBe("fail");
+  });
+});
+
+describe("release.mjs — ZORUNLU sıkı hook kapısı (sürüm yazımından/yayından önce)", () => {
+  it("gerçek release ve --publish-only kapıyı koşar; komut tek dizede", () => {
+    expect(HOOK_GATE_COMMAND).toBe("npm run test:hooks:strict");
+    expect(hookGatePlan()).toEqual({
+      run: true,
+      command: HOOK_GATE_COMMAND,
+      label: "Sıkı hook kapısı (H=50, ZORUNLU)",
+    });
+    expect(hookGatePlan({ dryRun: false, channelCheckOnly: false }).run).toBe(true);
+  });
+
+  it("--dry-run ve --channel-check-only dışında istisna yok: skipTests kapıyı atlamaz", () => {
+    // --skip-tests yalnız vitest adımını atlar; zorunlu kapı seçenek almaz.
+    expect(hookGatePlan({ dryRun: true }).run).toBe(false);
+    expect(hookGatePlan({ channelCheckOnly: true }).run).toBe(false);
+    let calls = 0;
+    const ok = runHookGate({ skipTests: true, runFn: () => { calls += 1; } });
+    expect(ok).toBe(true);
+    expect(calls).toBe(1);
+  });
+
+  it("kapı YEŞİLSE devam eder (true)", () => {
+    const seen = [];
+    const ok = runHookGate({ runFn: (label, cmd) => { seen.push([label, cmd]); } });
+    expect(ok).toBe(true);
+    expect(seen).toEqual([["Sıkı hook kapısı (H=50, ZORUNLU)", HOOK_GATE_COMMAND]]);
+  });
+
+  it("kapı KIRMIZIYSA false döner — çağıran exit 1 yapar, sonraki adım koşmaz", () => {
+    const ok = runHookGate({
+      runFn: () => { throw new Error("Command failed: npm run test:hooks:strict"); },
+    });
+    expect(ok).toBe(false);
+  });
+
+  it("atlanan koşumda komut HİÇ çalışmaz (dry-run)", () => {
+    let calls = 0;
+    expect(runHookGate({ dryRun: true, runFn: () => { calls += 1; } })).toBe(true);
+    expect(calls).toBe(0);
+  });
+});
+
+describe("release.mjs — adım 8: kalıcı taban (otomatik pin)", () => {
+  it("yalnız doğrulanmış yayında pin yapılır", () => {
+    expect(baselinePinPlan({ verified: true, published: 2, failed: 0 }).pin).toBe(true);
+  });
+
+  it("dry-run, channel-check-only, kısmi yayın ve doğrulanmamış koşum pin yapmaz", () => {
+    expect(baselinePinPlan({ verified: true, published: 1, dryRun: true }).pin).toBe(false);
+    expect(baselinePinPlan({ verified: true, published: 1, channelCheckOnly: true }).pin).toBe(false);
+    expect(baselinePinPlan({ verified: true, published: 1, failed: 1 }).pin).toBe(false);
+    expect(baselinePinPlan({ verified: false, published: 1 }).pin).toBe(false);
+    expect(baselinePinPlan({ verified: true, published: 0 }).pin).toBe(false);
+  });
+
+  it("publishedExePath: ilk var olan kanalın Votex.exe'sini seçer", () => {
+    const base = mkdtempSync(path.join(tmpdir(), "vxpin-"));
+    try {
+      const a = path.join(base, "a");
+      const b = path.join(base, "b");
+      mkdirSync(a);
+      mkdirSync(b);
+      writeFileSync(path.join(b, "Votex.exe"), Buffer.from("x"));
+      expect(publishedExePath([{ path: a }, { path: b }])).toBe(path.join(b, "Votex.exe"));
+      expect(publishedExePath([{ path: a }])).toBe("");
+      expect(publishedExePath([])).toBe("");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it("runBaselinePinStep: pin başarısız/doğrulanamazsa false döner (release düşer)", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(runBaselinePinStep({ version: "0.4.900", exe: "" })).toBe(false);
+      expect(runBaselinePinStep({
+        version: "0.4.900",
+        exe: "x.exe",
+        pinFn: () => ({ ok: false, problems: ["dosya sürümü 0.4.899 ≠ 0.4.900"] }),
+      })).toBe(false);
+      expect(runBaselinePinStep({
+        version: "0.4.900",
+        exe: "x.exe",
+        pinFn: () => { throw new Error("disk dolu"); },
+      })).toBe(false);
+    } finally {
+      log.mockRestore();
+      err.mockRestore();
+    }
+  });
+
+  it("runBaselinePinStep: pin doğrulanırsa true döner ve taban yolunu basar", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const ok = runBaselinePinStep({
+        version: "0.4.900",
+        exe: "kanal/Votex.exe",
+        pinFn: () => ({
+          ok: true,
+          dir: "KURULUM_PAKETLERI/BASELINE/0.4.900",
+          meta: { sha256: "a".repeat(64), bytes: 123, fileVersion: "0.4.900" },
+        }),
+      });
+      expect(ok).toBe(true);
+      expect(log.mock.calls.flat().join("\n")).toMatch(/BASELINE\/0\.4\.900/);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

@@ -1,0 +1,218 @@
+{
+  "at": "2026-12-09T02:46:18.654Z",
+  "exe": {
+    "path": "target\\release\\votex.exe",
+    "bytes": 12134912,
+    "mtime": "2026-12-09T02:33:22.918Z"
+  },
+  "runtime": {
+    "browser": "Edg/158.0.4370.61",
+    "pageUrl": "http://tauri.localhost/",
+    "native": true
+  },
+  "appdata": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-record-name-fRh7xf\\appdata",
+  "recordFolder": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-record-name-fRh7xf\\appdata\\Votex\\recordings",
+  "segments": 3,
+  "sessionId": "cihaz-ble-20261208-165518-638",
+  "copied": [
+    {
+      "file": "cihaz-ble-20261208-165518-638.bin",
+      "bytes": 7339
+    },
+    {
+      "file": "cihaz-ble-20261208-165518-638.meta.json",
+      "bytes": 3321
+    },
+    {
+      "file": "cihaz-ble-20261208-165528-397.bin",
+      "bytes": 16148
+    },
+    {
+      "file": "cihaz-ble-20261208-165528-397.meta.json",
+      "bytes": 7063
+    },
+    {
+      "file": "cihaz-ble-20261208-165549-640.bin",
+      "bytes": 45490
+    },
+    {
+      "file": "cihaz-ble-20261208-165549-640.meta.json",
+      "bytes": 5426
+    }
+  ],
+  "modalBefore": {
+    "hidden": true,
+    "width": 0,
+    "height": 0
+  },
+  "license": {
+    "opened": true,
+    "method": "fare",
+    "hiddenAfter": true
+  },
+  "modalTop": {
+    "inside": true,
+    "tag": "INPUT",
+    "id": "record-name-input"
+  },
+  "real": {
+    "transport": "serial",
+    "ports": [
+      "COM3",
+      "COM4"
+    ],
+    "scan": "2 port · 5 hız · 9 deneme (24.6 sn) · ✓ veri veren yok · ✕ 5 veri vermedi · ⚠ 4 port açılamadı · ⏭ 1 denenmedi (süre bütçesi)",
+    "port": "COM3",
+    "baud": 115200,
+    "status": "Bağlı: COM3 · seri · 115200",
+    "connected": true,
+    "error": "",
+    "recordBytes": 0,
+    "recordFile": "cihaz-serial-20261209-024613-530.bin"
+  },
+  "segmentsVisible": true,
+  "liveSwitch": "fare",
+  "recordingSwitch": "fare",
+  "connected": {
+    "source": "gerçek COM (panel düğmesi)",
+    "connected": true,
+    "port": "COM3",
+    "baud": 115200
+  },
+  "startInfo": {
+    "disabled": true,
+    "text": "▶ Kaydı başlat"
+  },
+  "modal": {
+    "visible": true,
+    "hidden": false,
+    "width": 1085,
+    "height": 760,
+    "title": "Kayda isim ver",
+    "msg": "Kayıt başladı: cihaz-serial-20261209-024613-530.bin. Bu kayda ad vermek ister misiniz? Hayır derseniz tarih ve saatle kaydedilir (09.12.2026 05:46).",
+    "inputPlaceholder": "kayıt adı (boşsa 09.12.2026 05:46)",
+    "saveText": "Kaydet",
+    "skipText": "Hayır",
+    "inputVisible": true
+  },
+  "fallback": "09.12.2026 05:46",
+  "startClick": {
+    "method": "bağlantı (kendiliğinden)",
+    "info": null
+  },
+  "skipClick": {
+    "method": "fare",
+    "info": {
+      "ok": true,
+      "x": 714.5187759399414,
+      "y": 420.69999504089355,
+      "width": 65.36250305175781,
+      "height": 33.60000228881836,
+      "disabled": false
+    }
+  },
+  "note": "Kayıt açık: ham baytlar anında diske yazılıyor (halka tampon kırpmaz) · ad verilmedi — tarih ve saatle kaydedildi: 09.12.2026 05:46",
+  "liveNote": "Kayıt açık: ham baytlar anında diske yazılıyor (halka tampon kırpmaz)",
+  "diskName": "09.12.2026 05:46",
+  "diskFile": "cihaz-serial-20261209-024613-530.analysis.json",
+  "name": "09.12.2026 05:46",
+  "listBefore": [
+    "08.12.2026 19:56 · bölüt 3/3 · cihaz-ble-20261208-165549-640.bin · 44.4 KB · ⚠ yarım",
+    "08.12.2026 19:55 · bölüt 2/3 · cihaz-ble-20261208-165528-397.bin · 15.8 KB",
+    "08.12.2026 19:55 · bölüt 1/3 · cihaz-ble-20261208-165518-638.bin · 7.2 KB"
+  ],
+  "labels": [
+    {
+      "index": 3,
+      "total": 3,
+      "text": "cihaz-ble-20261208-165549-640.binbölüt 3/3 · 08.12.2026 19:56 · ⚠ yarım"
+    },
+    {
+      "index": 2,
+      "total": 3,
+      "text": "cihaz-ble-20261208-165528-397.binbölüt 2/3 · 08.12.2026 19:55"
+    },
+    {
+      "index": 1,
+      "total": 3,
+      "text": "cihaz-ble-20261208-165518-638.binbölüt 1/3 · 08.12.2026 19:55"
+    }
+  ],
+  "rowsAfter": [
+    "09.12.2026 05:46cihaz-serial-20261209-024613-530.bin · 09.12.2026 05:46 · boş · ⚠ yarım",
+    "cihaz-ble-20261208-165549-640.binbölüt 3/3 · 08.12.2026 19:56 · ⚠ yarım",
+    "cihaz-ble-20261208-165528-397.binbölüt 2/3 · 08.12.2026 19:55",
+    "cihaz-ble-20261208-165518-638.binbölüt 1/3 · 08.12.2026 19:55"
+  ],
+  "screenshots": [
+    "reports/kayit/cihaz-1-liste-bolut.png",
+    "reports/kayit/cihaz-2-isim.png",
+    "reports/kayit/cihaz-3-ad-yazildi.png",
+    "reports/kayit/cihaz-4-liste-ad-bolut.png",
+    "reports/kayit/cihaz-5-bolutler.png"
+  ],
+  "errors": [],
+  "checks": [
+    {
+      "name": "sayfa PAKETLENMİŞ masaüstü kabuğu (Vite değil)",
+      "ok": true,
+      "detail": "http://tauri.localhost/ · native true"
+    },
+    {
+      "name": "izole %APPDATA% yürürlükte (operatörün klasörü değil)",
+      "ok": true,
+      "detail": "klasör: C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-record-name-fRh7xf\\appdata\\Votex\\recordings"
+    },
+    {
+      "name": "gerçek bölütlü oturum listede (bölüt n/n)",
+      "ok": true,
+      "detail": "bölüt 3/3 · bölüt 2/3 · bölüt 1/3"
+    },
+    {
+      "name": "kayıt başlatınca isim penceresi EKRANDA",
+      "ok": true,
+      "detail": "görünür true · 1085×760 px · başlık \"Kayda isim ver\""
+    },
+    {
+      "name": "isim penceresi EN ÜST katmanda (görsel olarak önde)",
+      "ok": true,
+      "detail": "işaret noktası: INPUT#record-name-input"
+    },
+    {
+      "name": "pencere metni Hayır'ın sonucunu yazıyor",
+      "ok": true,
+      "detail": "beklenen ad \"09.12.2026 05:46\""
+    },
+    {
+      "name": "Hayır → tarih-saat adı DİSKE yazıldı",
+      "ok": true,
+      "detail": "diskteki ad \"09.12.2026 05:46\" · beklenen \"09.12.2026 05:46\""
+    },
+    {
+      "name": "ad satırı operatöre yazıldı",
+      "ok": true,
+      "detail": "Kayıt açık: ham baytlar anında diske yazılıyor (halka tampon kırpmaz) · ad verilmedi — tarih ve saatle kaydedildi: 09.12.2026 05:46"
+    },
+    {
+      "name": "KAYIT listesinde AD + bölüt etiketi",
+      "ok": true,
+      "detail": "ad satırı var"
+    },
+    {
+      "name": "bölüt satırları EKRANDA görünür (başlık açıldı)",
+      "ok": true,
+      "detail": "bölüt kutusu açık ve yüksekliği var"
+    },
+    {
+      "name": "GERÇEK CİHAZ: seri bağlantı kuruldu",
+      "ok": true,
+      "detail": "COM3 @ 115200 · durum: Bağlı: COM3 · seri · 115200 · tarama: 2 port · 5 hız · 9 deneme (24.6 sn) · ✓ veri veren yok · ✕ 5 veri vermedi · ⚠ 4 port açılamadı · ⏭ 1 denenmedi (süre bütçesi)"
+    },
+    {
+      "name": "GERÇEK VERİ: yeni kayıt dosyası bayt taşıyor",
+      "ok": false,
+      "detail": "cihaz-serial-20261209-024613-530.bin · 0 bayt"
+    }
+  ],
+  "ok": false
+}

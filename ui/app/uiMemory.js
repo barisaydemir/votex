@@ -1,5 +1,7 @@
 import { normaliseGuidanceBands, normaliseGuidanceSamples } from "../live/targetGuidance.js";
+import { shotMode } from "../live/captureMode.js";
 import { normaliseObjectSizeOrder } from "../hybrid/objectSizeOrder.js";
+import { normaliseMergeClasses } from "../live/metalInVoid.js";
 /**
  * uiMemory.js — arayüz BELLEĞİ: son seçilen sekme + sağ panel bölümlerinin
  * açık/kapalı durumu oturumlar arasında hatırlanır.
@@ -205,10 +207,17 @@ export function normalizeUiMemory(value) {
     guidanceSamples: normaliseGuidanceSamples(source.guidanceSamples),
     // CANLI 3D eş zamanlı analiz aralığı (ms); kayıt yok/bozuksa `null`.
     liveAutoInterval: normaliseLiveAutoInterval(source.liveAutoInterval),
+    // CANLI 3D birleştirme sınıfları (boşluk · tünel · oda · metal): yalnız
+    // açık `false` kapatır, kayıt yok/bozuksa hepsi AÇIK (`metalInVoid`).
+    liveMergeClasses: normaliseMergeClasses(source.liveMergeClasses),
     // CANLI 3D yerleşim TEŞHİS satırı görünürlüğü; kayıt yoksa `true` (AÇIK).
     livePlacementNote: normaliseLivePlacementNote(source.livePlacementNote),
     // CANLI 3D 🎯 OTOMATİK KADRAJ; kayıt yoksa `true` (AÇIK).
     liveAutoRefit: normaliseLiveAutoRefit(source.liveAutoRefit),
+    // CANLI 3D ÇEKİM KİPİ (sabit · hareketli · hedef); kayıt yoksa hareketli.
+    liveShotMode: shotMode(source.liveShotMode),
+    // SABİT çekimin girdiği tarama alanı (en × boy, metre); yoksa `null`.
+    liveShotArea: normaliseHybridFrame(source.liveShotArea),
     // LİTE tablet aktarım klasörü (USB); kayıt yok/bozuksa `null`.
     exportFolder: normaliseExportFolder(source.exportFolder),
   };
@@ -216,6 +225,9 @@ export function normalizeUiMemory(value) {
   // biçimi birebir korunur, boş depo localStorage'a yazılmaz.
   const recordingApprovals = normaliseRecordingApprovals(source.recordingApprovals);
   if (Object.keys(recordingApprovals).length) normalized.recordingApprovals = recordingApprovals;
+  // İsim penceresinden gizlenen adlar: kayıt YOKSA alan da yazılmaz.
+  const hiddenNames = normaliseHiddenRecordNames(source.hiddenRecordNames);
+  if (hiddenNames.length) normalized.hiddenRecordNames = hiddenNames;
   // CANLI 3D kartları (açık/kapalı + son durum): kayıt YOKSA alan da yazılmaz —
   // eski kayıtların biçimi birebir korunur (boş alan uydurulmaz).
   const liveFolds = normaliseLiveFolds(source.liveFolds);
@@ -578,6 +590,18 @@ export function normaliseLiveAutoInterval(value) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/**
+ * Birleştirme sınıfı tercihini hatırla (tek yazma yolu: panel düğmeleri).
+ * Saklama biçimi `normaliseMergeClasses`ten geçer — ikinci bir doğrulama yok.
+ */
+export function rememberLiveMergeClasses(value, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, liveMergeClasses: normaliseMergeClasses(value) },
+    storage
+  );
+}
+
 /** Eş zamanlı analiz aralığı tercihini hatırla (tek yazma yolu: panel seçicisi). */
 export function rememberLiveAutoInterval(ms, storage = globalThis.localStorage) {
   const current = readUiMemory(storage);
@@ -631,6 +655,30 @@ export function rememberLiveAutoRefit(on, storage = globalThis.localStorage) {
 }
 
 /**
+ * Çekim kipini hatırla (`liveShotMode`: sabit · hareketli · hedef).
+ *
+ * Doğrulama TEK yerde (`live/captureMode.shotMode`): tanınmayan kayıt
+ * varsayılana (hareketli) düşer — burada ikinci bir kip listesi yazılmaz.
+ */
+export function rememberLiveShotMode(mode, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory({ ...current, liveShotMode: shotMode(mode) }, storage);
+}
+
+/**
+ * SABİT çekimin tarama alanını hatırla (`liveShotArea`, en × boy metre).
+ *
+ * `null`/bozuk kayıt alanı TEMİZLER: yarım alandan ölçü uydurulmaz.
+ */
+export function rememberLiveShotArea(frame, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  return writeUiMemory(
+    { ...current, liveShotArea: normaliseHybridFrame(frame) },
+    storage
+  );
+}
+
+/**
  * CANLI 3D obje ÇİZİM SIRASI tercihi (`liveSizeOrder`: "size" · "off").
  *
  * Kayıt YOK/BOZUK → "size" (AÇIK): operatörün istediği varsayılan, büyükten
@@ -666,6 +714,66 @@ export function normaliseExportFolder(value) {
 export function rememberExportFolder(dir, storage = globalThis.localStorage) {
   const current = readUiMemory(storage);
   return writeUiMemory({ ...current, exportFolder: normaliseExportFolder(dir) }, storage);
+}
+
+/**
+ * İSİM PENCERESİNDEN GİZLENEN ADLAR (`hiddenRecordNames`).
+ *
+ * Neden: hızlı ad listesi son 8 adı gösterir; saha dışı adlar ("deneme 4" gibi
+ * deneme kayıtları) gerçek saha adlarını listeden düşürüyordu. Operatör bir adı
+ * bir kez gizler, o ad bir daha DÜĞME OLMAZ.
+ *
+ * Bu bir TERCİHTİR, ad değildir: adların tek deposu hâlâ analiz notudur
+ * (`RecordingAnalysisNote.name`); gizleme listesi yalnız "hangileri önerilmesin?"
+ * sorusunu yanıtlar. Ad metni burada normalisedir (`normaliseRecordingName`
+ * sınırıyla aynı: 80 karakter, kırpılmış) ve tekrar küçük/büyük harf farkıyla
+ * iki kayıt olmaz (tr küçük harf anahtarı). Bozuk/boş girdi sessizce düşer —
+ * depodaki çöpten "gizli ad" uydurulmaz.
+ */
+export const HIDDEN_RECORD_NAME_LIMIT = 50;
+export const HIDDEN_RECORD_NAME_MAX_CHARS = 80;
+
+/** Gizli ad listesini doğrular: kırp · sınırla · aynı adı bir kez · en çok 50. */
+export function normaliseHiddenRecordNames(value) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(value) ? value : []) {
+    const name = typeof raw === "string" ? raw.trim().slice(0, HIDDEN_RECORD_NAME_MAX_CHARS) : "";
+    if (!name) continue;
+    const key = name.toLocaleLowerCase("tr");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+    if (out.length >= HIDDEN_RECORD_NAME_LIMIT) break;
+  }
+  return out;
+}
+
+/** Gizli adlar (kayıt yoksa boş liste — hiçbir ad gizli değildir). */
+export function hiddenRecordNames(storage = globalThis.localStorage) {
+  return readUiMemory(storage).hiddenRecordNames || [];
+}
+
+/**
+ * Bir adı listeden gizle (tek yazma yolu: isim penceresindeki ×).
+ *
+ * Zaten gizliyse kayıt değişmez (idempotent); liste sınırı aşılınca EN ESKİ
+ * gizli ad düşer — depo sınırsız büyümez.
+ */
+export function rememberHiddenRecordName(name, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  const list = normaliseHiddenRecordNames([...(current.hiddenRecordNames || []), name]);
+  return writeUiMemory({ ...current, hiddenRecordNames: list }, storage);
+}
+
+/** Gizli ad listesini tümüyle yaz (boş liste kaydı TEMİZLER). */
+export function rememberHiddenRecordNames(names, storage = globalThis.localStorage) {
+  const current = readUiMemory(storage);
+  const list = normaliseHiddenRecordNames(names);
+  const next = { ...current };
+  if (list.length) next.hiddenRecordNames = list;
+  else delete next.hiddenRecordNames;
+  return writeUiMemory(next, storage);
 }
 
 /**

@@ -1,0 +1,187 @@
+{
+  "at": "2026-12-02T08:48:31.133Z",
+  "url": "http://localhost:1420/",
+  "browser": "launched",
+  "mode": "real-network",
+  "geolocation": {
+    "first": {
+      "lat": 41.0082,
+      "lon": 28.9784
+    },
+    "second": {
+      "lat": 41.0182,
+      "lon": 28.9784
+    }
+  },
+  "ipPreflight": {
+    "ok": true,
+    "lat": 40.2140089,
+    "lon": 28.91567,
+    "place": "Nilufer, Bursa, Turkey",
+    "provider": "ipwho.is",
+    "at": 1796201292586
+  },
+  "ipPayloadsServed": null,
+  "checks": [
+    {
+      "name": "uygulama yüklendi (ray hazır)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ray'da SİSTEM düğmesi var",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "#netkonum-fold DOM'da",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Konum (internet) paneli görünür",
+      "ok": true,
+      "detail": "genişlik 109 px"
+    },
+    {
+      "name": "bağlanmadan önce düğme markup'ta KAPALI",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bağlanmadan önce durum satırı 'hazırlanıyor' der",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "panel bağlandı (data-net-konum-bound)",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "bağlanınca '📍 Konumu bul' açılır",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bağlanınca satır 'hazırlanıyor' demez",
+      "ok": true,
+      "detail": "konum yok — 'Konumu bul' ile sorgulayın"
+    },
+    {
+      "name": "gerçek getCurrentPosition ara katmanı kuruldu",
+      "ok": true,
+      "detail": "kayıt: maximumAge · timestamp · teslim anı (gecikme yok)"
+    },
+    {
+      "name": "kaynak tarayıcı/OS, otomatik yenileme kapalı",
+      "ok": true,
+      "detail": "device · 0"
+    },
+    {
+      "name": "kaynak seçimi panele işledi (depo: device)",
+      "ok": true,
+      "detail": "depo=device"
+    },
+    {
+      "name": "tarayıcı konumu izni verilmiş (granted)",
+      "ok": true,
+      "detail": "granted"
+    },
+    {
+      "name": "iki IP düzeltmesi alındı",
+      "ok": true,
+      "detail": "40.2140089 → 40.2140089"
+    },
+    {
+      "name": "iki düzeltme de GERÇEK AĞ yanıtındaki konumda",
+      "ok": true,
+      "detail": "beklenen 40.2140089, 28.91567 · 40.2140089, 28.91567 → 40.2140089, 28.91567"
+    },
+    {
+      "name": "gerçek IP çifti aynı konumda (yer değişimi yok)",
+      "ok": true,
+      "detail": "40.2140089,28.91567 → 40.2140089,28.91567"
+    },
+    {
+      "name": "IP düzeltmeleri ağ kaynağı",
+      "ok": true,
+      "detail": "ip · ip"
+    },
+    {
+      "name": "iki IP düzeltmesinden yön oku ÇİZİLMEZ",
+      "ok": true,
+      "detail": "yön: ölçülmedi — hareket yönü için iki ölçüm de cihaz kaynaklı (aynı sağlayıcı) olmalı"
+    },
+    {
+      "name": "karışık kaynak sebebi yazılır (iki ölçüm de cihaz kaynaklı olmalı)",
+      "ok": true,
+      "detail": "yön: ölçülmedi — hareket yönü için iki ölçüm de cihaz kaynaklı (aynı sağlayıcı) olmalı"
+    },
+    {
+      "name": "ibre gizli",
+      "ok": true,
+      "detail": "display=none"
+    },
+    {
+      "name": "durum satırında 'hareket yönü' yok",
+      "ok": true,
+      "detail": "ağ (IP) · ipwho.is · az önce"
+    },
+    {
+      "name": "gerçek ağ yanıtı ölçümden önce alındı",
+      "ok": true,
+      "detail": "ipwho.is · 40.2140089, 28.91567"
+    },
+    {
+      "name": "gerçek IP çifti 15 m eşiğinin altında (hareket yok)",
+      "ok": true,
+      "detail": "0.0 m < 15 m"
+    }
+  ],
+  "info": {
+    "permission": "granted",
+    "ip": {
+      "mode": "real-network",
+      "expected": {
+        "lat": 40.2140089,
+        "lon": 28.91567,
+        "provider": "ipwho.is"
+      },
+      "first": {
+        "lat": 40.2140089,
+        "lon": 28.91567,
+        "at": 1796201310957
+      },
+      "second": {
+        "lat": 40.2140089,
+        "lon": 28.91567,
+        "at": 1796201311069
+      },
+      "heading": "yön: ölçülmedi — hareket yönü için iki ölçüm de cihaz kaynaklı (aynı sağlayıcı) olmalı",
+      "status": "ağ (IP) · ipwho.is · az önce",
+      "needleDisplay": "none"
+    },
+    "ipReal": {
+      "provider": "ipwho.is",
+      "preflight": {
+        "lat": 40.2140089,
+        "lon": 28.91567,
+        "place": "Nilufer, Bursa, Turkey"
+      },
+      "first": {
+        "lat": 40.2140089,
+        "lon": 28.91567,
+        "at": 1796201310957
+      },
+      "second": {
+        "lat": 40.2140089,
+        "lon": 28.91567,
+        "at": 1796201311069
+      },
+      "distanceM": 0,
+      "minMoveM": 15
+    }
+  },
+  "errors": []
+}

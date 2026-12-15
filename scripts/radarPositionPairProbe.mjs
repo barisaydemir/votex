@@ -206,3 +206,12 @@ fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, "konum-cifti-olcumu.md"), report, "utf8");
 console.log(report);
 console.log(`rapor: ${path.join(outDir, "konum-cifti-olcumu.md")}`);
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/radar/konum-cifti-olcumu.md",
+];

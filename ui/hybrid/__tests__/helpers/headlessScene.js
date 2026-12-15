@@ -164,6 +164,17 @@ export function pendingFrames() {
 }
 
 /**
+ * Bekleyen kareleri AT — taklitleri YENİDEN KURMADAN testler arası izolasyon.
+ * `installDomStubs` her çağrıda kuyruğu sıfırlar; dosya başına bir kez kurulum
+ * yapan testler (objectListScope) bu ucuz sıfırlamayı `afterEach` sonunda
+ * çağırır: `flushFrames` tur sınırına takılıp kalan kareler bir sonraki testte
+ * (sahnesi indirilmişken) koşmaz.
+ */
+export function resetFrames() {
+  rafQueue = [];
+}
+
+/**
  * Kuyruktaki kareleri koş. `tick` kendini yeniden kuyruğa ekler; çizim
  * gerekmiyorsa (needsRender/moved=false) döngü durur — bu yüzden tur sınırı var.
  *
@@ -181,7 +192,7 @@ export function flushFrames(maxRounds = 4, now = 0) {
 }
 
 /** Çizim sayan sahte renderer — "sahne gerçekten çizildi mi" ölçüsü. */
-export function makeCountingRenderer() {
+function makeCountingRenderer() {
   let frames = 0;
   return {
     renderer: {
@@ -219,7 +230,7 @@ export function boxCornerNdc(box, camera) {
 }
 
 /** NDC noktalarının [min, max] aralıkları. */
-export function ndcRange(points) {
+function ndcRange(points) {
   return {
     x: [Math.min(...points.map((p) => p.x)), Math.max(...points.map((p) => p.x))],
     y: [Math.min(...points.map((p) => p.y)), Math.max(...points.map((p) => p.y))],
@@ -300,6 +311,20 @@ export function makeHybridStage({
   state.controls = { target: new THREE.Vector3(), update: () => {} };
   state.renderer = counter.renderer;
   return { scene, camera, controls: state.controls, frames: counter.frames };
+}
+
+/**
+ * HİBRİT panelini ön yükle: DOM taklidini kurar ve `unifiedPanel`i üst düzey
+ * `await` ile COLLECT aşamasında yükler.
+ *
+ * Neden böyle: modül import anında `localStorage`/`#status` ister → taklit önce
+ * kurulmalı. Import hook içinde `await` edilirse süresi `hookTimeout`a sayılır
+ * (ölçüldü, 20 yakıcı: 3,9–8,8 s); COLLECT'e taşınınca hook < 50 ms kalır.
+ * Çağrı dosya düzeyinde olmalı: `const panelModule = await preloadUnifiedPanel();`
+ */
+export async function preloadUnifiedPanel() {
+  installDomStubs();
+  return import("../../unifiedPanel.js");
 }
 
 /** Kurulan sahneyi `state`ten indir (testler arası sızma olmasın). */

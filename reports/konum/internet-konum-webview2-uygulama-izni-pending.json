@@ -1,0 +1,29 @@
+{
+  "at": "2026-12-02T14:34:35.671Z",
+  "url": "http://localhost:1420/",
+  "runtime": {
+    "browser": "Edg/158.0.4370.45",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "mode": "launched"
+  },
+  "origin": "http://localhost:1420",
+  "mode": "pending",
+  "permission": {
+    "before": "prompt",
+    "after": "prompt"
+  },
+  "settled": null,
+  "prompt": {
+    "visibleBefore": false,
+    "visibleDuring": true,
+    "visibleAfter": true,
+    "text": "VOTEX konum izni istiyor"
+  },
+  "pendingMs": 12000,
+  "behavior": {
+    "measured": true,
+    "verdict": "istem gösterildi, istek 12 s yanıtsız askıda kaldı — sessiz izin YOK"
+  },
+  "verdict": "istem gösterildi, istek 12 s yanıtsız askıda kaldı — sessiz izin YOK",
+  "workDir": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-appperm-nSWtf9"
+}

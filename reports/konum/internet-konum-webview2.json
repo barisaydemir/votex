@@ -1,0 +1,436 @@
+{
+  "at": "2026-12-02T12:58:38.300Z",
+  "url": "http://localhost:1420/",
+  "runtime": {
+    "browser": "Edg/158.0.4370.45",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "protocol": "1.3",
+    "mode": "launched",
+    "pageTitle": "about:blank"
+  },
+  "mode": "pinned-ip",
+  "geolocation": {
+    "first": {
+      "lat": 41.0082,
+      "lon": 28.9784
+    },
+    "second": {
+      "lat": 41.0182,
+      "lon": 28.9784
+    }
+  },
+  "ipPreflight": null,
+  "ipPayloadsServed": 2,
+  "promptVerdict": {
+    "ok": true,
+    "shown": false,
+    "decision": "yok",
+    "note": "çağrı sessizce düştü (kod 3, 4001 ms) · izin durumu 'prompt' kaldı — istem gösterilmedi"
+  },
+  "checks": [
+    {
+      "name": "izin durumu başlangıçta 'prompt' (verilmemiş)",
+      "ok": true,
+      "detail": "prompt"
+    },
+    {
+      "name": "uygulama yüklendi (ray hazır)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Konum (internet) paneli görünür",
+      "ok": true,
+      "detail": "genişlik 119 px"
+    },
+    {
+      "name": "panel bağlandı (data-net-konum-bound)",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "getCurrentPosition kaydı kuruldu",
+      "ok": true,
+      "detail": "yalnız kayıt"
+    },
+    {
+      "name": "panel istekte asılı kalmadı (düğme yeniden açık)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "uygulama tarayıcıya HİÇ çağrı yapmadı (masaüstü · prompt)",
+      "ok": true,
+      "detail": "yeni çağrı 0"
+    },
+    {
+      "name": "durum satırı masaüstü izin sınırını yazar",
+      "ok": true,
+      "detail": "tarayıcı konumu izni verilmedi — masaüstü WebView tarayıcı konumu izni isteyemez — IP konumunu kullanın (şehir düzeyi)"
+    },
+    {
+      "name": "not satırı 'isteyemez' der (masaüstü izin sınırı)",
+      "ok": true,
+      "detail": "masaüstü WebView tarayıcı konumu izni isteyemez — IP konumunu kullanın (şehir düzeyi) · tarayıcı/OS konumu izin ister; s"
+    },
+    {
+      "name": "izin durumu başlangıçta 'prompt' (izin verilmemiş)",
+      "ok": true,
+      "detail": "prompt"
+    },
+    {
+      "name": "izin istemi GÖSTERİLMEDİ (karar yazılmadı, çağrı sessizce düştü)",
+      "ok": true,
+      "detail": "çağrı sessizce düştü (kod 3, 4001 ms) · izin durumu 'prompt' kaldı — istem gösterilmedi"
+    },
+    {
+      "name": "izin durumu çağrıdan sonra da 'prompt' kaldı",
+      "ok": true,
+      "detail": "prompt"
+    },
+    {
+      "name": "ölçüm deposu eski düzeltmeden arınmış (koşum temiz başlar)",
+      "ok": true,
+      "detail": "temiz"
+    },
+    {
+      "name": "uygulama yüklendi (ray hazır)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ray'da SİSTEM düğmesi var",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "#netkonum-fold DOM'da",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Konum (internet) paneli görünür",
+      "ok": true,
+      "detail": "genişlik 119 px"
+    },
+    {
+      "name": "bağlanmadan önce düğme markup'ta KAPALI",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bağlanmadan önce durum satırı 'hazırlanıyor' der",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "panel bağlandı (data-net-konum-bound)",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "bağlanınca '📍 Konumu bul' açılır",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "bağlanınca satır 'hazırlanıyor' demez",
+      "ok": true,
+      "detail": "tarayıcı konumu izni verilmedi — masaüstü WebView tarayıcı konumu izni isteyemez — IP konumunu kullanın (şehir düzeyi)"
+    },
+    {
+      "name": "gerçek getCurrentPosition ara katmanı kuruldu",
+      "ok": true,
+      "detail": "kayıt: maximumAge · timestamp · teslim anı (gecikme yok)"
+    },
+    {
+      "name": "kaynak tarayıcı/OS, otomatik yenileme kapalı",
+      "ok": true,
+      "detail": "device · 0"
+    },
+    {
+      "name": "kaynak seçimi panele işledi (depo: device)",
+      "ok": true,
+      "detail": "depo=device"
+    },
+    {
+      "name": "tarayıcı konumu izni verilmiş (granted)",
+      "ok": true,
+      "detail": "granted"
+    },
+    {
+      "name": "📍 Konumu bul düğmesi görünür ve açık",
+      "ok": true,
+      "detail": "disabled=false"
+    },
+    {
+      "name": "panel bağlı (düğme dinleyicisi var)",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "gerçek tarayıcı düzeltmesi alındı",
+      "ok": true,
+      "detail": "41.0082,28.9784"
+    },
+    {
+      "name": "elle aramada maximumAge 0 (önbellek yok)",
+      "ok": true,
+      "detail": "maximumAge=0"
+    },
+    {
+      "name": "yaş gerçek position.timestamp'ten (at = timestamp)",
+      "ok": true,
+      "detail": "at=1796216256828 · timestamp=1796216256828 · fark=0 ms"
+    },
+    {
+      "name": "teslim anı yaşa karışmaz (at, teslimden yeni değil)",
+      "ok": true,
+      "detail": "teslim−damga=548 ms · at=damga"
+    },
+    {
+      "name": "kaynak tarayıcı/OS (device)",
+      "ok": true,
+      "detail": "device"
+    },
+    {
+      "name": "durum satırı kaynak etiketini BİR kez yazar",
+      "ok": true,
+      "detail": "tarayıcı/OS · az önce"
+    },
+    {
+      "name": "hedefsiz cihaz düzeltmesinde yön 'ölçülmedi'",
+      "ok": true,
+      "detail": "yön: ölçülmedi — hedef girin ya da konumu yenileyin"
+    },
+    {
+      "name": "önbellek tohumu alındı (elle, maximumAge 0)",
+      "ok": true,
+      "detail": "maximumAge=0"
+    },
+    {
+      "name": "otomatik tur tetiklendi",
+      "ok": true,
+      "detail": "bekleme 60.7 s"
+    },
+    {
+      "name": "otomatik turda maximumAge 60000",
+      "ok": true,
+      "detail": "maximumAge=60000"
+    },
+    {
+      "name": "önbellekten gelen düzeltmenin yaşı damgadan",
+      "ok": true,
+      "detail": "önbellek · 61 s eski"
+    },
+    {
+      "name": "önbellek düzeltmesi 'az önce' diye YAZILMAZ (yaş > 45 s ise 'dk önce')",
+      "ok": true,
+      "detail": "tarayıcı/OS · 1 dk önce"
+    },
+    {
+      "name": "ikinci elle aramada da maximumAge 0",
+      "ok": true,
+      "detail": "maximumAge=0"
+    },
+    {
+      "name": "elle arama önbelleği kullanmaz (yeni zaman damgası)",
+      "ok": true,
+      "detail": "1796216256828 → 1796216317607"
+    },
+    {
+      "name": "iki IP düzeltmesi alındı",
+      "ok": true,
+      "detail": "41.0082 → 41.0182"
+    },
+    {
+      "name": "iki düzeltme farklı konumda (~1,1 km)",
+      "ok": true,
+      "detail": "41.0082 → 41.0182"
+    },
+    {
+      "name": "IP düzeltmeleri ağ kaynağı",
+      "ok": true,
+      "detail": "ip · ip"
+    },
+    {
+      "name": "iki IP düzeltmesinden yön oku ÇİZİLMEZ",
+      "ok": true,
+      "detail": "yön: ölçülmedi — hareket yönü için iki ölçüm de cihaz kaynaklı (aynı sağlayıcı) olmalı"
+    },
+    {
+      "name": "karışık kaynak sebebi yazılır (iki ölçüm de cihaz kaynaklı olmalı)",
+      "ok": true,
+      "detail": "yön: ölçülmedi — hareket yönü için iki ölçüm de cihaz kaynaklı (aynı sağlayıcı) olmalı"
+    },
+    {
+      "name": "ibre gizli",
+      "ok": true,
+      "detail": "display=none"
+    },
+    {
+      "name": "durum satırında 'hareket yönü' yok",
+      "ok": true,
+      "detail": "ağ (IP) · ipwho.is · az önce"
+    },
+    {
+      "name": "dört sözleşme 'manual' adımı izin VERİLMİŞKEN koştu (izin sırası bağımsız)",
+      "ok": true,
+      "detail": "granted"
+    },
+    {
+      "name": "dört sözleşme 'auto' adımı izin VERİLMİŞKEN koştu (izin sırası bağımsız)",
+      "ok": true,
+      "detail": "granted"
+    },
+    {
+      "name": "dört sözleşme 'manualFresh' adımı izin VERİLMİŞKEN koştu (izin sırası bağımsız)",
+      "ok": true,
+      "detail": "granted"
+    },
+    {
+      "name": "dört sözleşme 'ip' adımı izin VERİLMİŞKEN koştu (izin sırası bağımsız)",
+      "ok": true,
+      "detail": "granted"
+    }
+  ],
+  "info": {
+    "startedAt": 68468,
+    "prompt": {
+      "stateBefore": "prompt",
+      "stateAfter": "prompt",
+      "call": {
+        "settled": "error",
+        "ms": 4001,
+        "code": 3,
+        "message": "Timeout expired"
+      },
+      "status": "tarayıcı konumu izni verilmedi — masaüstü WebView tarayıcı konumu izni isteyemez — IP konumunu kullanın (şehir düzeyi)",
+      "note": "masaüstü WebView tarayıcı konumu izni isteyemez — IP konumunu kullanın (şehir düzeyi) · tarayıcı/OS konumu izin ister; sokak düzeyi olabilir · konum yalnız istendiğinde sorgulanır; IP adresi servise gider · bilgisayarda pusula yok — yön hedeften/hareketten hesaplanır",
+      "heading": "yön: ölçülemedi — konum yok",
+      "calls": 0,
+      "settledOffsetMs": 4830,
+      "transitions": [
+        {
+          "at": 2054,
+          "state": "prompt",
+          "how": "ilk",
+          "offsetMs": 1
+        }
+      ],
+      "changeOffsetMs": null
+    },
+    "promptVerdict": {
+      "ok": true,
+      "shown": false,
+      "decision": "yok",
+      "note": "çağrı sessizce düştü (kod 3, 4001 ms) · izin durumu 'prompt' kaldı — istem gösterilmedi"
+    },
+    "staleStore": null,
+    "permission": "granted",
+    "manual": {
+      "maximumAge": 0,
+      "timestamp": 1796216256828,
+      "deliveredAt": 1796216257376,
+      "deliveredMs": 548,
+      "storedAt": 1796216256828,
+      "lat": 41.0082,
+      "lon": 28.9784
+    },
+    "status": "tarayıcı/OS · az önce",
+    "heading": "yön: ölçülmedi — hedef girin ya da konumu yenileyin",
+    "permissionMs": 1,
+    "callsBeforeSeed": [
+      {
+        "index": 0,
+        "maximumAge": 0,
+        "requestedAt": 1796216257375,
+        "deliveredAt": 1796216257376,
+        "timestamp": 1796216256828
+      }
+    ],
+    "callsAfterSeed": [
+      {
+        "index": 0,
+        "maximumAge": 0,
+        "requestedAt": 1796216257375,
+        "deliveredAt": 1796216257376,
+        "timestamp": 1796216256828
+      },
+      {
+        "index": 1,
+        "maximumAge": 0,
+        "requestedAt": 1796216257534,
+        "deliveredAt": 1796216257537,
+        "timestamp": 1796216256828
+      }
+    ],
+    "callsAfterSettle": [
+      {
+        "index": 0,
+        "maximumAge": 0,
+        "requestedAt": 1796216257375,
+        "deliveredAt": 1796216257376,
+        "timestamp": 1796216256828
+      },
+      {
+        "index": 1,
+        "maximumAge": 0,
+        "requestedAt": 1796216257534,
+        "deliveredAt": 1796216257537,
+        "timestamp": 1796216256828
+      },
+      {
+        "index": 2,
+        "maximumAge": 60000,
+        "requestedAt": 1796216317535,
+        "deliveredAt": 1796216317535,
+        "timestamp": 1796216256828
+      }
+    ],
+    "settledIndex": 2,
+    "auto": {
+      "cached": true,
+      "waitedSec": 60.7,
+      "beforeAt": 1796216256828,
+      "timestamp": 1796216256828,
+      "ageMs": 60777,
+      "storedAt": 1796216256828,
+      "lat": 41.0082,
+      "lon": 28.9784,
+      "status": "tarayıcı/OS · 1 dk önce"
+    },
+    "manualFresh": {
+      "timestamp": 1796216317607,
+      "previousTimestamp": 1796216256828,
+      "storedAt": 1796216317607,
+      "lat": 41.0182,
+      "lon": 28.9784,
+      "source": "device"
+    },
+    "ip": {
+      "mode": "pinned",
+      "expected": null,
+      "first": {
+        "lat": 41.0082,
+        "lon": 28.9784,
+        "at": 1796216317991
+      },
+      "second": {
+        "lat": 41.0182,
+        "lon": 28.9784,
+        "at": 1796216318142
+      },
+      "heading": "yön: ölçülmedi — hareket yönü için iki ölçüm de cihaz kaynaklı (aynı sağlayıcı) olmalı",
+      "status": "ağ (IP) · ipwho.is · az önce",
+      "needleDisplay": "none"
+    },
+    "fourContractsPermission": {
+      "manual": "granted",
+      "auto": "granted",
+      "manualFresh": "granted",
+      "ip": "granted"
+    }
+  },
+  "errors": []
+}

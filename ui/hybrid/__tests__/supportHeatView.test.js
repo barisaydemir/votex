@@ -52,6 +52,7 @@ import {
   flushFrames,
   installDomStubs,
   makeHybridStage,
+  preloadUnifiedPanel,
   restoreDomStubs,
 } from "./helpers/headlessScene.js";
 
@@ -493,6 +494,9 @@ let panel = null;
 let nodes = null;
 let image = null;
 
+// Panel ön yüklemesi — gerekçe/ölçüm: helpers/headlessScene.js → preloadUnifiedPanel.
+const panelModule = await preloadUnifiedPanel();
+
 beforeEach(async () => {
   installDomStubs();
   const base = globalThis.document;
@@ -510,7 +514,7 @@ beforeEach(async () => {
   image = syntheticImage();
   installRecordingCanvases(image);
   makeHybridStage({ width: 960, height: 540 });
-  panel = panel || (await import("../unifiedPanel.js"));
+  panel = panel || panelModule;
   setSupportHeatView(false);
   setSupportHeatOpacity(SUPPORT_HEAT_OPACITY_DEFAULT);
 });

@@ -1,0 +1,180 @@
+{
+  "browser": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "turns": [
+    {
+      "name": "gerçek tarama (372 kayıt)",
+      "boot": {
+        "started": {
+          "ok": true,
+          "text": "Oturum kaydı başladı — ● kayıt · cihaz-ble-20261209-101112-000.bin · 0 B · 00:00",
+          "status": {
+            "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-101112-000.bin",
+            "active": true,
+            "startedMs": 1796806284251,
+            "bytes": 0
+          }
+        }
+      },
+      "before": {
+        "modalHidden": false,
+        "open": "1",
+        "labels": [
+          "deneme",
+          "kaya2",
+          "kaya",
+          "tunel",
+          "ev",
+          "dükkan 1",
+          "su sarnıcı"
+        ],
+        "count": 7,
+        "boxHidden": false,
+        "message": "Kayıt başladı: cihaz-ble-20261209-101112-000.bin. Bu kayda ad vermek ister misiniz? Hayır derseniz tarih ve saatle kaydedilir (09.12.2026 11:51).",
+        "inputValue": ""
+      },
+      "click": {
+        "target": "tunel",
+        "afterClick": {
+          "modalHidden": false,
+          "open": "1",
+          "labels": [
+            "deneme",
+            "kaya2",
+            "kaya",
+            "tunel",
+            "ev",
+            "dükkan 1",
+            "su sarnıcı"
+          ],
+          "count": 7,
+          "boxHidden": false,
+          "message": "Kayıt başladı: cihaz-ble-20261209-101112-000.bin. Bu kayda ad vermek ister misiniz? Hayır derseniz tarih ve saatle kaydedilir (09.12.2026 11:51).",
+          "inputValue": "tunel"
+        },
+        "postClick": {
+          "savedNote": null,
+          "saveCalls": 0
+        }
+      },
+      "outsideDiffAfterClick": [],
+      "save": {
+        "landed": true,
+        "afterSave": {
+          "savedNote": {
+            "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-101112-000.bin",
+            "note": {
+              "version": 1,
+              "file": "cihaz-ble-20261209-101112-000.bin",
+              "name": "tunel",
+              "note": "elle yazılmış not",
+              "tags": [
+                "a"
+              ]
+            }
+          },
+          "open": "",
+          "hidden": true,
+          "choices": 0,
+          "boxHidden": true,
+          "status": ""
+        },
+        "invokeLog": [
+          {
+            "command": "link_record_start",
+            "args": {
+              "transport": "ble",
+              "port": "",
+              "baud": null,
+              "fieldRoles": null,
+              "unit": null,
+              "frame": null,
+              "mappingKey": null
+            }
+          },
+          {
+            "command": "session_recording_library",
+            "args": {}
+          },
+          {
+            "command": "load_recording_analysis",
+            "args": {
+              "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-101112-000.bin"
+            }
+          },
+          {
+            "command": "save_recording_analysis",
+            "args": {
+              "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-101112-000.bin",
+              "note": {
+                "version": 1,
+                "file": "cihaz-ble-20261209-101112-000.bin",
+                "name": "tunel",
+                "note": "elle yazılmış not",
+                "tags": [
+                  "a"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "12 adlı kitaplık (sınır + tarih-saat + tekrar)",
+      "expected": [
+        "ada 1",
+        "ada 2",
+        "ada 3",
+        "ada 4",
+        "ada 5",
+        "ada 6",
+        "ada 7",
+        "ada 8"
+      ],
+      "boot": {
+        "started": {
+          "ok": true,
+          "text": "Oturum kaydı başladı — ● kayıt · cihaz-ble-20261209-111111-000.bin · 0 B · 00:00",
+          "status": {
+            "path": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings\\cihaz-ble-20261209-111111-000.bin",
+            "active": true,
+            "startedMs": 1796806285330,
+            "bytes": 0
+          }
+        }
+      },
+      "before": {
+        "modalHidden": false,
+        "open": "1",
+        "labels": [
+          "ada 1",
+          "ada 2",
+          "ada 3",
+          "ada 4",
+          "ada 5",
+          "ada 6",
+          "ada 7",
+          "ada 8"
+        ],
+        "count": 8,
+        "boxHidden": false,
+        "message": "Kayıt başladı: cihaz-ble-20261209-111111-000.bin. Bu kayda ad vermek ister misiniz? Hayır derseniz tarih ve saatle kaydedilir (09.12.2026 11:51).",
+        "inputValue": ""
+      }
+    }
+  ],
+  "loadErrors": [],
+  "errors": [],
+  "verdict": {
+    "first": "deneme",
+    "atMostEight": true,
+    "noStamp": true,
+    "onlyInputChanged": true,
+    "newestFirst": true,
+    "limitLibrary": true,
+    "savedToNote": true,
+    "choicesCleared": true,
+    "dialogClosedAfterSave": true,
+    "allPass": true
+  }
+}

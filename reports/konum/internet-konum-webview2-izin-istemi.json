@@ -1,0 +1,93 @@
+{
+  "at": "2026-12-02T13:52:41.694Z",
+  "url": "http://localhost:1420/",
+  "runtime": {
+    "browser": "Edg/158.0.4370.45",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "mode": "launched"
+  },
+  "origin": "http://localhost:1420",
+  "mode": "prompt",
+  "permission": {
+    "before": "prompt",
+    "after": "granted"
+  },
+  "settled": {
+    "kind": "position",
+    "ms": 27476,
+    "timestamp": 1796219561679
+  },
+  "baseline": {
+    "ocrLines": [],
+    "windows": [
+      {
+        "pid": 8456,
+        "text": "",
+        "cls": "Tao Thread Event Target",
+        "rect": "0,0,18x18"
+      },
+      {
+        "pid": 8456,
+        "text": "Votex 0.4.758 — Magnetic Anomaly Analysis",
+        "cls": "Tauri Window",
+        "rect": "160,83,1393x997"
+      }
+    ],
+    "visibleChildren": 5
+  },
+  "during": {
+    "first": {
+      "atMs": 2000,
+      "ocrLines": [],
+      "windows": [
+        {
+          "pid": 8456,
+          "text": "",
+          "cls": "Tao Thread Event Target",
+          "rect": "0,0,18x18"
+        },
+        {
+          "pid": 8456,
+          "text": "Votex 0.4.758 — Magnetic Anomaly Analysis",
+          "cls": "Tauri Window",
+          "rect": "160,83,1393x997"
+        }
+      ],
+      "visibleChildren": 5
+    },
+    "second": {
+      "atMs": 3500,
+      "ocrLines": [],
+      "windows": [
+        {
+          "pid": 8456,
+          "text": "",
+          "cls": "Tao Thread Event Target",
+          "rect": "0,0,18x18"
+        },
+        {
+          "pid": 8456,
+          "text": "Votex 0.4.758 — Magnetic Anomaly Analysis",
+          "cls": "Tauri Window",
+          "rect": "160,83,1393x997"
+        }
+      ],
+      "visibleChildren": 5
+    }
+  },
+  "visual": {
+    "contentSeen": false,
+    "shown": false,
+    "promptWords": [],
+    "newWords": []
+  },
+  "windowChange": false,
+  "behavior": {
+    "measured": true,
+    "verdict": "istem gösterilmedi — istek etkileşimsiz konumla döndü (sessiz izin)",
+    "ms": 27476,
+    "permissionAfter": "granted"
+  },
+  "verdict": "istem gösterilmedi — istek etkileşimsiz konumla döndü (sessiz izin)",
+  "workDir": "C:\\Users\\cpbar\\AppData\\Local\\Temp\\votex-prompt-Ozt5LA"
+}

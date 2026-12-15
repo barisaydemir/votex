@@ -34,7 +34,19 @@ export const STRUCTURE_COLORS = Object.freeze({
   // bir ton — iki sınıf yan yana geldiğinde ayırt edilir. Gri-mavi ton
   // boşluğu "soluk/ikincil" gösteriyordu.
   void: 0x1f5eff,     // Doygun mavi (küçük boşluk)
+  // YAPI DEĞİL: doğrulanmamış düşük alan ayak izi. Gri = "manyetik iz";
+  // mavi/mor bir oda/boşluk iddiası olurdu (0.4.862).
+  trace: 0x8a94a6,
+  // BİNA GÖVDESİ: simetrik ayak izli metal bölge. Kırmızı metal gövdesinden
+  // ayrılır (yeşil-sarı ton): hangi gövdenin "bina" okunduğu renkten bellidir.
+  building: 0xd6c45a,
   water: 0x5ec8e0,    // Açık mavi (olası su — ELIC yapı dökümüyle aynı ton)
+  // DİKEY YAPI (kuyu): kendi tonu. Negatif kutupta gövde yine MAVİdir
+  // (`detectionBodyColor` önce işareti okur); bu ton işaretsiz kayıtta kalır.
+  shaft: 0x22c3a6,
+  // DİKEY METAL (donatı/boru): metal ailesiyle aynı kırmızı — sınıf metal,
+  // biçim dikey. İşaret varsa yine kutupluluk rengi önce gelir.
+  column: 0xff4444,
   hint_consensus: 0x9b5cf6, // Mor (konsensüs)
   hint_image: 0xf59e0b,     // Altın (sadece image)
   hint_csv: 0x3b82f6,       // Mavi (sadece CSV)
@@ -66,6 +78,12 @@ export const ANOMALY_SIGN_COLORS = Object.freeze({
  * @returns {number} three.js renk (hex)
  */
 export function detectionBodyColor(det) {
+  // MANYETİK İZ rengi kutup/tür renginden ÖNCE gelir: düşük alan olsa da
+  // "boşluk" mavisiyle çizilmez (çizim yapı iddiası kurmaz).
+  if (det?.trace === true || String(det?.type) === "trace") return STRUCTURE_COLORS.trace;
+  // BİNA: simetrik metal bölge kendi tonuyla çizilir (kırmızı metal gövdesinden
+  // ayrılsın; operatör biçimi renkten de okur).
+  if (String(det?.shape) === "building") return STRUCTURE_COLORS.building;
   const sign = Number(det?.sign);
   if (Number.isFinite(sign)) {
     if (sign < 0) return ANOMALY_SIGN_COLORS.negative;
@@ -107,6 +125,12 @@ export const NOMINAL_HEIGHT_M = {
   chest: 0.45,
   tombRoom: 1.8,
   tunnel: 2,
+  // Kuyu: derinlik ÖLÇÜLMEMİŞSE gösterim yüksekliği (ölçü değil).
+  shaft: 3,
+  // Dikey metal: derinlik ölçülmezse gösterim yüksekliği (ölçü değil).
+  column: 3,
+  // Bina: tek kat yüksekliği (gösterim; ölçü DEĞİL). Kısa kenarla sınırlıdır.
+  building: 3,
   unknown: 0.5,
 };
 
@@ -429,6 +453,177 @@ function buildJar({ widthM, lengthM, heightM, material }) {
  * yapısal bozulma gibi" okunur. Duvar uçları ve dolayısıyla ÖLÇÜLEN ayak izi
  * DEĞİŞMEZ; açıklığın yeri/boyu deterministik gösterim oranıdır.
  */
+/**
+ * DİKEY METAL (donatı/boru): YÜZEYDEN (y=0) aşağı inen ince çubuk.
+ *
+ * Boy ÖLÇÜLEN model derinliğidir; ayak izi ölçüsü DEĞİŞMEZ (çubuk kesiti
+ * ölçülen kompakt alanın içine düşer). Dikey okunsun diye yüzey bileziği +
+ * ölçülen derinlikte taban halkası çizilir. Ölçü yoksa gösterim yüksekliği.
+ *
+ * SINIR: derinlik model derinliğidir; gövdenin yüzeyden oraya KESİNTİSİZ
+ * gittiği varsayımdır (katman verisi yok). Uzunluk iddiası ölçülen derinliktir.
+ */
+function buildColumn({ widthM, lengthM, heightM, depthM, material }) {
+  const w = span(widthM, 0.4);
+  const l = span(lengthM, w);
+  const given = Number(depthM) > 0 ? Number(depthM) : null;
+  const { heightM: nominalH } = nominalHeightFor("column", { heightM, widthM: w, lengthM: l });
+  const depth = Math.max(0.5, given ?? nominalH);
+  // Kesit: ölçülen ayak izinin içinde kalan ince çubuk (yarıçap ≤ kısa kenar/2).
+  const radius = Math.max(0.06, Math.min(w, l) / 2 * 0.55);
+  const color = material?.color ?? STRUCTURE_COLORS.column;
+  const group = new THREE.Group();
+  const rod = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, depth, STRUCTURE_DETAIL.sphereWidthSegments, 1, false),
+    material,
+  );
+  rod.name = "column-rod";
+  rod.position.y = -depth / 2;
+  group.add(rod);
+  // YÜZEY BİLEZİĞİ: çubuğun zeminden çıktığı yer (ağız).
+  const collar = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 1.15, radius * 1.85, STRUCTURE_DETAIL.ringSegments),
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  collar.name = "column-collar";
+  collar.rotation.x = -Math.PI / 2;
+  group.add(collar);
+  // ÖLÇÜLEN DERİNLİK HALKASI: çubuğun bittiği kot (uydurma boy yok).
+  const base = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.9, radius * 1.5, STRUCTURE_DETAIL.ringSegments),
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.6,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  base.name = "column-base";
+  base.rotation.x = -Math.PI / 2;
+  base.position.y = -depth;
+  group.add(base);
+  group.userData = { ...(group.userData || {}), depthM: given, columnDepthM: depth };
+  return group;
+}
+
+/**
+ * BİNA GÖVDESİ — ölçülen SİMETRİK ayak izinin iki kademeli simetrik kütlesi.
+ *
+ * Neden (operatör, 2026-12-12): büyük metal bölgeler küre/oktahedron olarak
+ * çizildiğinde "tünel/boru" gibi okunuyordu. Burada ayak izi ÖLÇÜLENDİR (w × l,
+ * esnetilmez); gövde aynı merkez üzerinde simetrik iki kademe + düz damlardır.
+ * Yükseklik ÖLÇÜLMÜYOR (`heightMeasured:false`, nominal tek kat).
+ */
+function buildBuilding({ widthM, lengthM, heightM, material }) {
+  const w = span(widthM, 4);
+  const l = span(lengthM, w);
+  const { heightM: h } = nominalHeightFor("building", { heightM, widthM: w, lengthM: l });
+  const group = new THREE.Group();
+  const geo = STRUCTURE_DETAIL.boxSegments;
+  // Alt kademe: TAM ayak izi (ölçü).
+  const baseH = h * 0.62;
+  const base = new THREE.Mesh(new RoundedBoxGeometry(w, baseH, l, geo, Math.min(0.06, baseH * 0.3)), material);
+  base.name = "building-base";
+  base.position.y = -baseH / 2;
+  group.add(base);
+  // Üst kademe: aynı merkezde %62 ayak izi, simetri korunur.
+  const topW = w * 0.62;
+  const topL = l * 0.62;
+  const topH = h - baseH;
+  const top = new THREE.Mesh(new RoundedBoxGeometry(topW, topH, topL, geo, Math.min(0.05, topH * 0.3)), material);
+  top.name = "building-top";
+  top.position.y = -baseH - topH / 2;
+  group.add(top);
+  // DÜZ DAM + simetri çizgisi: kütleyi "bina" diye okutur, tünel izlenimi vermez.
+  const roof = new THREE.Mesh(
+    new THREE.BoxGeometry(topW * 1.04, 0.03, topL * 1.04),
+    new THREE.MeshStandardMaterial({ color: material?.color ?? STRUCTURE_COLORS.building, transparent: true, opacity: 0.75 }),
+  );
+  roof.name = "building-roof";
+  roof.position.y = -h;
+  group.add(roof);
+  group.userData = { ...(group.userData || {}), heightM: h, heightMeasured: false, vertical: false, building: true };
+  return group;
+}
+
+function buildShaft({ widthM, lengthM, heightM, depthM, material }) {
+  const w = span(widthM, 1.2);
+  const l = span(lengthM, w);
+  const given = Number(depthM) > 0 ? Number(depthM) : null;
+  const { heightM: nominalH } = nominalHeightFor("shaft", { heightM, widthM: w, lengthM: l });
+  const depth = Math.max(0.35, given ?? nominalH);
+  const radius = Math.max(0.2, Math.min(w, l) / 2);
+  const group = new THREE.Group();
+  // Gövde: açık silindir, ÜSTÜ yüzeyde (y=0), altı `-depth`.
+  const geo = new THREE.CylinderGeometry(
+    radius, radius * 0.92, depth,
+    STRUCTURE_DETAIL.sphereWidthSegments, 1, true,
+  );
+  geo.translate(0, -depth / 2, 0);
+  const shell = new THREE.Mesh(geo, material);
+  shell.name = "shaft-shell";
+  group.add(shell);
+  // Ağız halkası (yüzeyde, parlak): kuyunun ağzı burada.
+  const rim = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.72, radius * 1.06, STRUCTURE_DETAIL.ringSegments),
+    new THREE.MeshBasicMaterial({
+      color: material?.color ?? 0x22c3a6,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  rim.name = "shaft-rim";
+  rim.rotation.x = -Math.PI / 2;
+  group.add(rim);
+  // Dikey kılavuz çizgileri: gövdenin DİKEY olduğu okunsun (dört yan).
+  const edgeMat = new THREE.LineBasicMaterial({
+    color: material?.color ?? 0x22c3a6,
+    transparent: true,
+    opacity: 0.5,
+  });
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const x = Math.cos(a) * radius;
+    const z = Math.sin(a) * radius;
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(x, 0, z),
+        new THREE.Vector3(x * 0.92, -depth, z * 0.92),
+      ]),
+      edgeMat,
+    );
+    line.name = `shaft-guide-${i + 1}`;
+    group.add(line);
+  }
+  // Taban halkası: gövdenin bittiği çizgi (dip "ölçüldü" demek değil).
+  const bottom = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.55, radius * 0.92, STRUCTURE_DETAIL.ringSegments),
+    new THREE.MeshBasicMaterial({
+      color: 0x0b1418,
+      transparent: true,
+      opacity: 0.5,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  bottom.name = "shaft-bottom";
+  bottom.rotation.x = -Math.PI / 2;
+  bottom.position.y = -depth;
+  group.add(bottom);
+  group.userData.shaftDepthM = Number(depth.toFixed(3));
+  group.userData.shaftDepthKnown = given !== null;
+  return group;
+}
+
 function buildTombRoom({ widthM, lengthM, heightM, material }) {
   const w = span(widthM, 3);
   const l = span(lengthM, 3);
@@ -609,6 +804,8 @@ export function buildStructureMesh({
   metalClass = null,
   metalSpread = null,
   independent = false,
+  // DİKEY YAPI: ölçülen model derinliği (gövde boyu). Verilmezse gösterim.
+  depthM = null,
   x0, z0, x1, z1,
 } = {}) {
   const mat = material ?? new THREE.MeshStandardMaterial({ color: 0x8899aa, transparent: true, opacity: 0.6 });
@@ -622,8 +819,14 @@ export function buildStructureMesh({
     object = buildChest({ ...dims, material: mat });
   } else if (shape === "jar") {
     object = buildJar({ ...dims, material: mat });
+  } else if (shape === "shaft") {
+    object = buildShaft({ ...dims, depthM, material: mat });
+  } else if (shape === "column") {
+    object = buildColumn({ ...dims, depthM, material: mat });
   } else if (shape === "tombRoom") {
     object = buildTombRoom({ ...dims, material: mat });
+  } else if (shape === "building") {
+    object = buildBuilding({ ...dims, material: mat });
   } else if (shape === "metal") {
     object = buildMetal({ ...dims, material: mat, metalClass, metalSpread, independent });
   } else {
@@ -645,11 +848,14 @@ export function buildStructureMesh({
     object = group;
   }
   const height = nominalHeightFor(shape === "tunnel" ? "tunnel" : shape, dims);
+  // DİKEY METAL: gövde boyu ÖLÇÜLEN derinliktir (`depthM`) — nominal değil.
+  const measuredVertical = shape === "column" && Number(depthM) > 0 ? Number(depthM) : null;
   object.userData = {
     ...(object.userData || {}),
     shape,
-    heightM: height.heightM,
-    heightMeasured: height.measured,
+    heightM: measuredVertical ?? height.heightM,
+    heightMeasured: measuredVertical !== null ? true : height.measured,
+    vertical: shape === "column",
     independent: independent === true,
   };
   return object;

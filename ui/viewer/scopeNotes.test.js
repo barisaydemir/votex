@@ -12,6 +12,7 @@ import {
   RESIDUAL_NOTE_RAW,
   RESIDUAL_NOTE_SIGMA,
 } from "./scopeNotes.js";
+import * as model from "./legacyDikModel.js";
 
 const ROOT = join(process.cwd());
 const SKIP_DIRS = new Set(["node_modules", "dist", "target", ".git", "__pycache__"]);
@@ -73,7 +74,6 @@ describe("scopeNotes — tek kaynak", () => {
   });
 
   it("kalibrasyon notları üç tüketicide aynı sabitten gelir", async () => {
-    const model = await import("./legacyDikModel.js");
     const sigma = model.residualScaleOf({ gridValues: [0, 2, -2], magSigma: 1 });
     expect(sigma.note).toBe(RESIDUAL_NOTE_SIGMA);
     const raw = model.residualScaleOf({ gridValues: [0, 2, -2] });

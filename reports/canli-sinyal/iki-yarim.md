@@ -1,46 +1,56 @@
 # Harita tek tuvalde iki yarım mı? — ölçüm
 
-- Tarih: 2026-11-11 · tur: 30
+<!-- AUTO:s0 -->
+- Tarih: 2026-12-13 · tur: 30
 - Kayıt klasörü: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
 - Zincir: kayıt → `pointsFromRecordingBase64` / `stepGridPoints` (|B|) → `liveFrameFromBounds` → `planLiveGrid` → `buildDataGrid` → `updateLiveScene` (gerçek sahne)
 - İmza eşikleri (ölçümden ÖNCE yazıldı): boşluk ≥ 2 sütun · her blok ≥ %25 · banttaki dolu sütun payı ≤ %20
+<!-- /AUTO:s0 -->
 
 ## cihaz-ble-20261110-142613-885.bin
+
+<!-- AUTO:s1 -->
 - Kaynak: step-grid
-- **karekok** · 30 tur · iki-yarım turu **0** · en çok blok **24** · en geniş boşluk **4** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
-  - gövdeler: en çok **26** · iki küme turları **24** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
-  - tur 5: ızgara 96 · hücre 2285 · blok 24 · boşluk 4 sütun · yüzey/çerçeve 0.99×0.99 · blok 24 · blok payı küçük
-  - tur 6: ızgara 96 · hücre 2292 · blok 24 · boşluk 4 sütun · yüzey/çerçeve 0.99×0.99 · blok 24 · blok payı küçük
-  - tur 7: ızgara 96 · hücre 2297 · blok 24 · boşluk 4 sütun · yüzey/çerçeve 0.99×0.99 · blok 24 · blok payı küçük
-- **metraj** · 30 tur · iki-yarım turu **0** · en çok blok **1** · en geniş boşluk **0** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
-  - gövdeler: en çok **8** · iki küme turları **14** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
-  - tur 1: ızgara 31 · hücre 557 · blok 1 · boşluk — sütun · yüzey/çerçeve 0.968×0.968 · blok 1 · boşluk bandı yok
-  - tur 2: ızgara 31 · hücre 775 · blok 1 · boşluk — sütun · yüzey/çerçeve 0.968×0.968 · blok 1 · boşluk bandı yok
-  - tur 3: ızgara 32 · hücre 960 · blok 1 · boşluk — sütun · yüzey/çerçeve 0.969×0.969 · blok 1 · boşluk bandı yok
+- **karekok** · 30 tur · iki-yarım turu **0** · en çok blok **4** · en geniş boşluk **30** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
+  - gövdeler: en çok **10** · iki küme turları **29** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
+  - tur 19: ızgara 95 · hücre 380 · blok 4 · boşluk 30 sütun · yüzey/çerçeve 0.989×0.989 · blok 4
+  - tur 20: ızgara 96 · hücre 384 · blok 4 · boşluk 30 sütun · yüzey/çerçeve 0.99×0.99 · blok 4
+  - tur 21: ızgara 96 · hücre 384 · blok 4 · boşluk 30 sütun · yüzey/çerçeve 0.99×0.99 · blok 4
+- **metraj** · 30 tur · iki-yarım turu **0** · en çok blok **4** · en geniş boşluk **2** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
+  - gövdeler: en çok **7** · iki küme turları **23** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
+  - tur 1: ızgara 12 · hücre 16 · blok 4 · boşluk 2 sütun · yüzey/çerçeve 0.917×0.917 · blok 4
+  - tur 2: ızgara 12 · hücre 32 · blok 4 · boşluk 1 sütun · yüzey/çerçeve 0.917×0.917 · blok 4 · boşluk bandı yok
+  - tur 3: ızgara 12 · hücre 60 · blok 3 · boşluk 1 sütun · yüzey/çerçeve 0.917×0.917 · blok 3 · boşluk bandı yok
+<!-- /AUTO:s1 -->
 
 ## cihaz-ble-20261110-125559-269.bin
+
+<!-- AUTO:s2 -->
 - Kaynak: step-grid
-- **karekok** · 30 tur · iki-yarım turu **0** · en çok blok **16** · en geniş boşluk **6** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
-  - gövdeler: en çok **58** · iki küme turları **21** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
-  - tur 6: ızgara 95 · hücre 1506 · blok 16 · boşluk 6 sütun · yüzey/çerçeve 0.989×0.989 · blok 16 · blok payı küçük
-  - tur 7: ızgara 96 · hücre 1534 · blok 16 · boşluk 6 sütun · yüzey/çerçeve 0.99×0.99 · blok 16 · blok payı küçük
-  - tur 8: ızgara 96 · hücre 1530 · blok 16 · boşluk 6 sütun · yüzey/çerçeve 0.99×0.99 · blok 16 · blok payı küçük
-- **metraj** · 30 tur · iki-yarım turu **0** · en çok blok **1** · en geniş boşluk **0** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
-  - gövdeler: en çok **10** · iki küme turları **16** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
-  - tur 1: ızgara 21 · hücre 251 · blok 1 · boşluk — sütun · yüzey/çerçeve 0.952×0.952 · blok 1 · boşluk bandı yok
-  - tur 2: ızgara 22 · hücre 352 · blok 1 · boşluk — sütun · yüzey/çerçeve 0.955×0.954 · blok 1 · boşluk bandı yok
-  - tur 3: ızgara 22 · hücre 462 · blok 1 · boşluk — sütun · yüzey/çerçeve 0.955×0.955 · blok 1 · boşluk bandı yok
+- **karekok** · 30 tur · iki-yarım turu **0** · en çok blok **11** · en geniş boşluk **9** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
+  - gövdeler: en çok **23** · iki küme turları **30** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
+  - tur 9: ızgara 93 · hücre 1017 · blok 11 · boşluk 9 sütun · yüzey/çerçeve 0.989×0.989 · blok 11 · blok payı küçük
+  - tur 10: ızgara 96 · hücre 1054 · blok 11 · boşluk 9 sütun · yüzey/çerçeve 0.99×0.99 · blok 11 · blok payı küçük
+  - tur 11: ızgara 96 · hücre 1056 · blok 11 · boşluk 9 sütun · yüzey/çerçeve 0.99×0.99 · blok 11 · blok payı küçük
+- **metraj** · 30 tur · iki-yarım turu **0** · en çok blok **5** · en geniş boşluk **1** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
+  - gövdeler: en çok **43** · iki küme turları **29** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
+  - tur 1: ızgara 14 · hücre 104 · blok 2 · boşluk 1 sütun · yüzey/çerçeve 0.929×0.929 · boşluk bandı yok
+  - tur 3: ızgara 25 · hücre 324 · blok 3 · boşluk 1 sütun · yüzey/çerçeve 0.96×0.96 · blok 3 · boşluk bandı yok
+  - tur 5: ızgara 32 · hücre 536 · blok 3 · boşluk 1 sütun · yüzey/çerçeve 0.969×0.969 · blok 3 · boşluk bandı yok
+<!-- /AUTO:s2 -->
 
 ## cihaz-ble-20261110-123849-305.bin
-- Kaynak: step-grid
-- **karekok** · 30 tur · iki-yarım turu **0** · en çok blok **12** · en geniş boşluk **8** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
-  - gövdeler: en çok **32** · iki küme turları **21** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
-  - tur 8: ızgara 96 · hücre 1148 · blok 12 · boşluk 8 sütun · yüzey/çerçeve 0.99×0.99 · blok 12 · blok payı küçük
-  - tur 9: ızgara 96 · hücre 1150 · blok 12 · boşluk 8 sütun · yüzey/çerçeve 0.99×0.99 · blok 12 · blok payı küçük
-  - tur 10: ızgara 96 · hücre 1151 · blok 12 · boşluk 8 sütun · yüzey/çerçeve 0.99×0.99 · blok 12 · blok payı küçük
-- **metraj** · 30 tur · iki-yarım turu **0** · en çok blok **2** · en geniş boşluk **1** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
-  - gövdeler: en çok **4** · iki küme turları **14** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
-  - tur 1: ızgara 16 · hücre 135 · blok 2 · boşluk 1 sütun · yüzey/çerçeve 0.938×0.937 · boşluk bandı yok
-  - tur 2: ızgara 18 · hücre 216 · blok 1 · boşluk — sütun · yüzey/çerçeve 0.944×0.944 · blok 1 · boşluk bandı yok
-  - tur 3: ızgara 18 · hücre 288 · blok 1 · boşluk — sütun · yüzey/çerçeve 0.944×0.944 · blok 1 · boşluk bandı yok
 
+<!-- AUTO:s3 -->
+- Kaynak: step-grid
+- **karekok** · 30 tur · iki-yarım turu **0** · en çok blok **4** · en geniş boşluk **30** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
+  - gövdeler: en çok **9** · iki küme turları **27** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
+  - tur 21: ızgara 95 · hücre 378 · blok 4 · boşluk 30 sütun · yüzey/çerçeve 0.989×0.989 · blok 4
+  - tur 22: ızgara 96 · hücre 384 · blok 4 · boşluk 30 sütun · yüzey/çerçeve 0.99×0.99 · blok 4
+  - tur 23: ızgara 96 · hücre 383 · blok 4 · boşluk 30 sütun · yüzey/çerçeve 0.99×0.99 · blok 4
+- **metraj** · 30 tur · iki-yarım turu **0** · en çok blok **5** · en geniş boşluk **2** sütun · sahnedeki yüzey en çok **1** · zemin en çok **1** · okunamayan yüzey **0**
+  - gövdeler: en çok **5** · iki küme turları **22** · çerçeve DIŞI en çok **0** · aynı kimlik çift çizimi en çok **0**
+  - tur 1: ızgara 12 · hücre 15 · blok 5 · boşluk 2 sütun · yüzey/çerçeve 0.917×0.917 · blok 5 · blok payı küçük
+  - tur 2: ızgara 12 · hücre 36 · blok 4 · boşluk 1 sütun · yüzey/çerçeve 0.917×0.917 · blok 4 · boşluk bandı yok · blok payı küçük
+  - tur 3: ızgara 12 · hücre 54 · blok 4 · boşluk 1 sütun · yüzey/çerçeve 0.917×0.917 · blok 4 · boşluk bandı yok · blok payı küçük
+<!-- /AUTO:s3 -->

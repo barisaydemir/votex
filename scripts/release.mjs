@@ -10,6 +10,7 @@
  *   npm run release -- --channel-check-only  ← yalnız "kanal bu sürümü taşıyor mu?"
  *   npm run release -- --publish-only [--dir <kanal>]  ← bump/derleme yok: mevcut
  *                          derlemeyi kanala yaz ve o kanalı doğrula
+ *                          (yayından ÖNCE sıkı hook kapısı yine zorunlu)
  *
  * Adımlar (kural: her işlemde sürüm + setup):
  *   0. Ön kapı: başlık/gerçek not yoksa DURUR (yer tutucu notayla paket üretilmez)
@@ -17,13 +18,20 @@
  *      bölüm de reddedilir — release kendi bölümünü ekleyince çakışırdı)
  *   0b. ÖN UYARI: kanal bu sürümü taşımıyorsa DERLEMEDEN ÖNCE söylenir
  *      (engel değil — kapı 7. adımdadır; sürpriz bir saat sonra öğrenilmesin)
+ *   0c. ZORUNLU SIKI HOOK KAPISI: `npm run test:hooks:strict` (H=50) sürüm
+ *      dosyaları yazılmadan ve yayın başlamadan ÖNCE koşar. Kırmızıysa
+ *      release exit 1 ile durur: package.json/Cargo/CHANGELOG yazılmaz,
+ *      derleme ve yayın başlamaz. Atlamak için bayrak YOKTUR (--skip-tests
+ *      bu kapıyı atlamaz; --dry-run yalnız hiçbir komut çalıştırmadığı için
+ *      atlar). --publish-only de yayından önce aynı kapıyı koşar.
  *   1. Sürümü belirle (patch|minor|major|x.y.z)
  *   2. Sürüm dosyalarını senkronize et: package.json, package-lock.json (yenilenir),
  *      src-tauri/Cargo.toml (+ kök Cargo.lock yenilenir), src-tauri/tauri.conf.json
  *      (sürüm + pencere başlığı), src-tauri/tauri.artemis.conf.json (aynı),
  *      modules/dft_packager/DFT_Suite.iss (sürüm + çıktı adı),
  *      build_single_setup.py, CHANGELOG.md
- *   3. Doğrula: npm run test:js + git diff --check
+ *   3. Doğrula: npm run test:js + tam paket DOSYA-sırası shuffle (tek sabit seed,
+ *      `testShufflePolicy.mjs`) + git diff --check
  *   4. Üret (Votex): npm run build:installer → build_single_setup.py --skip-tauri
  *   6. Hash tazeliğini doğrula ve özeti bas
  *   6a. KURULUM DUMAN TESTİ: iki setup GEÇİCİ klasöre sessizce kurulur,
@@ -47,6 +55,12 @@
  *      (`update_probe` → `updater::probe_dir`): ekran "Güncel (bu sürüm)" ve
  *      önceki sürümü kuran kurulumda "Güncelleme hazır · a → b" demeli. Biri
  *      tutmazsa release BAŞARISIZ sayılır (exit 1)
+ *   8. KALICI TABAN (OTOMATİK): yayın doğrulandıktan SONRA yayınlanan ikili
+ *      `KURULUM_PAKETLERI/BASELINE/<sürüm>/Votex.exe` + `baseline.json` altına
+ *      kendiliğinden yazılır ve diskten geri okunup doğrulanır (hash = kaynak
+ *      ikili, dosya sürümü = sürüm). Yazılamaz/doğrulanamazsa release TAMAM
+ *      sayılmaz (exit 1). Böylece her sürümün yükseltme testi kalır; `--publish-only`
+ *      de aynı adımı koşar (`scripts/updateBaseline.mjs` → `pinAndVerifyBaseline`).
  *
  * --channel-check-only: sürüm artırmadan YALNIZ 7. adımı koşar (mevcut
  * sürüm kanalda mı?) — yayın sonrası kontrol için.
@@ -64,6 +78,7 @@ import {
   DEFAULT_EXE,
   VOTEX_FILE,
   configuredChannelFromSettings,
+  engineVersionFromSchema,
   manifestNotes,
   parseChangelogSection,
   resolveChannelDir,
@@ -78,8 +93,23 @@ import {
 // Sürüm notu tutarlılığı (manifest ↔ CHANGELOG ↔ OKU.txt) TEK yerde:
 // `scripts/versionNotesCheck.mjs`. CLI da aynı kararı okur — ikinci kural yok.
 import { checkVersionNotes, formatLines } from "./versionNotesCheck.mjs";
+// Sıra bağımlılığı kapısı: komut ve seed TEK yerde (`testShufflePolicy.mjs`).
+import { SHIP_SHUFFLE_COMMAND } from "./testShufflePolicy.mjs";
+// 8. adım — kalıcı taban pinleme (0.4.893 dersi: pin edilmeyen sürümün
+// yükseltme testi kaybolur). Kural tek yerde: `scripts/updateBaseline.mjs`.
+import { pinAndVerifyBaseline } from "./updateBaseline.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
+
+/**
+ * Kanalın motor yarısı: 4b adımı derler, 6b kanala yazar.
+ *
+ * Ayrı adım çünkü `tauri build` yalnız uygulama paketini derler; `votex-prob`
+ * `target/release/VotexProb.exe` HER turda tazelenmezse kanal aylar öncesinin
+ * motorunu taşır (0.4.796'da ölçüldü: kanalda motor dosyası hiç yoktu, manifest
+ * `files.vpe` diyordu, sahada sürümsüz `200 OK` yazan eski motor kaldı).
+ */
+export const VPE_REL = "target/release/VotexProb.exe";
 
 /* ── Saf dönüştürücüler (birim testlenirler) ─────────────── */
 
@@ -190,6 +220,23 @@ export const PLACEHOLDER_TITLE = "Sürüm güncellemeleri";
 export const PLACEHOLDER_NOTE = "Bakım sürümü.";
 
 /**
+ * Kabuk kaçış artığını temizler (saf — birim testlenir).
+ *
+ * `-m '… "Analiz Et" …'` gibi bir metni tırnak içinde geçirmek isteyen operatör
+ * `'\''` yazınca argv'ya bu dizi OLDUĞU GİBİ gelir ve not/başlık olarak yayına
+ * girer (0.4.844 notunda görüldü). Yayın metni kabuk sözdizimi taşımaz: kaçış
+ * dizileri tek tırnağa çevrilir.
+ */
+export function unescapeShellQuoting(text) {
+  return String(text ?? "")
+    .split("'\\''")
+    .join("'")
+    .split(`'"'"'`)
+    .join("'")
+    .replace(/\\+"/g, '"');
+}
+
+/**
  * ÖN KAPI (saf — birim testlenir): başlık ve GERÇEK not yoksa hata atar.
  *
  * Geçmişte betiğin varsayılanı `--title` verilmeden "Sürüm güncellemeleri"
@@ -201,14 +248,14 @@ export const PLACEHOLDER_NOTE = "Bakım sürümü.";
  * @returns {{title:string, notes:string[]}} trim'lenmiş değerler
  */
 export function assertReleaseNotes({ title, notes } = {}) {
-  const cleanTitle = String(title ?? "").trim();
+  const cleanTitle = unescapeShellQuoting(title).trim();
   if (!cleanTitle) {
     throw new Error('sürüm başlığı verilmedi — release başlamaz: --title "Ne değişti (kısa başlık)"');
   }
   if (cleanTitle === PLACEHOLDER_TITLE) {
     throw new Error(`yer tutucu başlık ("${PLACEHOLDER_TITLE}") reddedildi — gerçek bir başlık yazın`);
   }
-  const list = (Array.isArray(notes) ? notes : []).map((n) => String(n ?? "").trim());
+  const list = (Array.isArray(notes) ? notes : []).map((n) => unescapeShellQuoting(n).trim());
   if (!list.length) {
     throw new Error('sürüm notu verilmedi — release başlamaz: -m "Ne değişti" (en az bir not)');
   }
@@ -537,6 +584,111 @@ function run(label, cmd) {
   process.stdout.write(` ✅ (${Date.now() - t0}ms)\n`);
 }
 
+/* ── ZORUNLU SIKI HOOK KAPISI ────────────────────────────── */
+
+/** Kapının TEK komutu — testler ve hata mesajı aynı dizeyi okur (ikinci kopya yok). */
+export const HOOK_GATE_COMMAND = "npm run test:hooks:strict";
+
+/**
+ * Kapı koşulacak mı? (saf — birim testlenir)
+ *
+ * Kural: gerçek her release ve `--publish-only` kapıyı koşar; `--dry-run`
+ * hiçbir komut çalıştırmaz, `--channel-check-only` salt-okunurdur (yazmaz,
+ * yayınlamaz). Başka istisna YOK — `--skip-tests` burayı etkilemez.
+ */
+export function hookGatePlan({ dryRun = false, channelCheckOnly = false } = {}) {
+  if (channelCheckOnly) return { run: false, reason: "channel-check-only salt-okunur" };
+  if (dryRun) return { run: false, reason: "dry-run hiçbir komut çalıştırmaz" };
+  return { run: true, command: HOOK_GATE_COMMAND, label: "Sıkı hook kapısı (H=50, ZORUNLU)" };
+}
+
+/**
+ * Kapıyı koşar; kırmızıysa false döner (çağıran exit 1 yapar).
+ * `runFn` enjekte edilebilir: testler gerçek kapıyı/yükü başlatmaz.
+ */
+export function runHookGate({ dryRun = false, channelCheckOnly = false, runFn = run } = {}) {
+  const plan = hookGatePlan({ dryRun, channelCheckOnly });
+  if (!plan.run) {
+    console.log(`\n⏭️  Sıkı hook kapısı atlandı — ${plan.reason}.`);
+    return true;
+  }
+  try {
+    runFn(plan.label, plan.command);
+    return true;
+  } catch (error) {
+    console.error("\n❌ SIKI HOOK KAPISI KIRMIZI — sürüm dosyaları yazılmadı, derleme/yayın BAŞLAMADI.");
+    console.error(`   ${error?.message ?? error}`);
+    console.error(`   Elle: ${HOOK_GATE_COMMAND}`);
+    return false;
+  }
+}
+
+/* ── 8. adım: kalıcı taban (otomatik pin) ───────────────── */
+
+/**
+ * 8. ADIM PLANI (saf — birim testlenir): taban yazılacak mı?
+ *
+ * Kural: yalnız YAYINI DOĞRULANMIŞ bir koşum taban yazar. dry-run ve
+ * channel-check-only yayın yapmaz → taban da yazmaz; kısmi yayın da yazmaz
+ * (eksik sürümü taban diye saklamak, olmayan bir yayını kanıtlamak olurdu).
+ * @returns {{pin:boolean, reason:string}}
+ */
+export function baselinePinPlan({
+  verified = false,
+  published = 0,
+  failed = 0,
+  channelCheckOnly = false,
+  dryRun = false,
+} = {}) {
+  if (channelCheckOnly) return { pin: false, reason: "channel-check-only salt-okunur (yayın yok)" };
+  if (dryRun) return { pin: false, reason: "dry-run hiçbir şey yazmaz" };
+  if (failed > 0) return { pin: false, reason: "yayın kısmen başarısız — taban yazılmaz" };
+  if (!verified) return { pin: false, reason: "yayın doğrulanmadı — taban yazılmaz" };
+  if (Number(published) < 1) return { pin: false, reason: "hiçbir kanala yazılmadı — taban yazılmaz" };
+  return { pin: true, reason: "yayın doğrulandı" };
+}
+
+/** Pinlenecek dosya: YAYINLANAN kanalın ikilisi (ilk var olan). Yoksa "". */
+export function publishedExePath(targets = []) {
+  for (const t of Array.isArray(targets) ? targets : []) {
+    const p = join(t.path, VOTEX_FILE);
+    if (existsSync(p)) return p;
+  }
+  return "";
+}
+
+/**
+ * 8. KALICI TABAN — yayınlanan ikiliyi saklar VE doğrular.
+ *
+ * Karar `updateBaseline.mjs`in (`pinAndVerifyBaseline`): dosya sürümü sürüme
+ * eşit değilse yazmaz; yazdıktan sonra kopyayı diskten geri okuyup hash'i
+ * kaynak ikiliyle, dosya sürümünü kayıtla karşılaştırır. Burada yalnız
+ * basılır; kırmızıysa false döner → release exit 1.
+ */
+export function runBaselinePinStep({ version, exe, source = "", pinFn = pinAndVerifyBaseline } = {}) {
+  console.log(`\n🗄️  Kalıcı taban (otomatik pin) — ${version}`);
+  if (!exe) {
+    console.error("   ❌ yayınlanan ikili bulunamadı — taban yazılmadı, release TAMAM değil.");
+    return false;
+  }
+  let result;
+  try {
+    result = pinFn({ version, exe, source: source || exe, note: "release yayını sonrası otomatik pin" });
+  } catch (e) {
+    console.error(`   ❌ taban yazılamadı: ${String(e?.message ?? e).split("\n")[0]}`);
+    return false;
+  }
+  if (!result?.ok) {
+    console.error(`   ❌ taban yazılmadı/doğrulanmadı — release TAMAM değil.`);
+    for (const p of result?.problems ?? ["bilinmeyen hata"]) console.error(`     ⁃ ${p}`);
+    console.error(`   Elle: node scripts/updateBaseline.mjs pin --version ${version} --exe "${exe}"`);
+    return false;
+  }
+  console.log(`   ✅ ${result.dir}`);
+  console.log(`   ✅ ${result.meta.sha256} · ${result.meta.bytes} B · dosya sürümü ${result.meta.fileVersion} · doğrulandı`);
+  return true;
+}
+
 function edit(rel, transform, dryRun) {
   const abs = join(ROOT, rel);
   const before = readFileSync(abs, "utf-8");
@@ -573,6 +725,9 @@ function printHelp() {
       "    --skip-notes-check atlar.\n" +
       "Başlık ve en az bir GERÇEK not zorunludur — yer tutucu notayla paket üretilmez.\n" +
       "  · --channel-check-only: sürüm artırmadan yalnız kanal doğrulaması (mevcut sürüm kanalda mı?)\n" +
+      "  · Kalıcı taban (adım 8, OTOMATİK): yayın doğrulanınca yayınlanan ikili\n" +
+      "    KURULUM_PAKETLERI/BASELINE/<sürüm>/ altına yazılır ve doğrulanır;\n" +
+      "    yazılamazsa release başarısız sayılır. --publish-only de aynı adımı koşar.\n" +
       "  · --publish-only [--dir <kanal>]: bump/derleme yok — mevcut derlemeyi kanallara yaz ve yazdıklarını doğrula\n" +
       "  · --dir <kanal>: yayını o klasöre daraltır (7. adım aynı klasörü doğrular)\n" +
       "  · --only votex|both: yalnız Votex setup hattı (Artemis setup hattı kapandı)\n" +
@@ -730,11 +885,19 @@ function publishChannelStep({ plan, version }) {
   }
   const published = [];
   const failed = [];
+  const vpePath = join(ROOT, VPE_REL);
+  const engineVersion = engineVersionFromSchema(tryRead(join(ROOT, "votex-prob/src/schema.rs")));
   for (const t of plan.targets) {
     try {
+      if (!existsSync(vpePath) || !engineVersion) {
+        throw new Error(
+          `VPE motoru yok (${VPE_REL}) ya da sürümü okunamadı (0.4.796 dersi: motor kanala girmeli) —`
+          + " derleyin: cargo build --release --manifest-path votex-prob/Cargo.toml"
+        );
+      }
       run(
         `Güncelleme kanalı yayını — ${CHANNEL_SOURCE_LABELS[t.source] ?? t.source}`,
-        `node scripts/publish_update.mjs --dir "${t.path}" --exe ${DEFAULT_EXE}`
+        `node scripts/publish_update.mjs --dir "${t.path}" --exe ${DEFAULT_EXE} --vpe ${VPE_REL} --vpe-version ${engineVersion}`
       );
       published.push({ path: t.path, source: t.source });
     } catch (e) {
@@ -1123,6 +1286,8 @@ function main() {
       console.error(`   Kanal verin: node scripts/release.mjs --publish-only --dir "<UpdatePackage>"`);
       process.exit(1);
     }
+    // 0c. Aynı zorunlu kapı, derlemesiz yayında da yayından ÖNCE.
+    if (!runHookGate({})) process.exit(1);
     const outcome = publishChannelStep({ plan, version: pkgNow.version });
     // CHANGELOG çakışması yayını durdurduysa doğrulanacak bir şey yok;
     // "kanal bulunamadı" gibi yanıltıcı ikinci hata basılmaz.
@@ -1132,7 +1297,14 @@ function main() {
       process.exit(1);
     }
     const ok = verifyChannelStep({ version: pkgNow.version, targets: outcome.published });
-    process.exit(ok && !outcome.failed.length ? 0 : 1);
+    if (!ok || outcome.failed.length) process.exit(1);
+    // 8. Kalıcı taban — doğrulanmış yayının ikilisi kendiliğinden saklanır.
+    const pinned = runBaselinePinStep({
+      version: pkgNow.version,
+      exe: publishedExePath(outcome.published),
+      source: outcome.published.map((t) => t.path).join("; "),
+    });
+    process.exit(pinned ? 0 : 1);
   }
 
   // 0. ÖN KAPI — başlık + gerçek not yoksa HİÇBİR ŞEY yapılmaz: sürüm
@@ -1219,6 +1391,10 @@ function main() {
   // üretildi" satırı düşüyordu (0.4.483'te ölçüldü).
   const lane = resolveArtifactLane({ noSetup, skipBuild, only: onlyArg });
 
+  // 0c. ZORUNLU KAPI — sürüm dosyalarına DOKUNMADAN önce. Kırmızıysa buradan
+  //     çıkılır: aşağıdaki `edit` çağrıları hiç koşmaz, kanal yazılmaz.
+  if (!runHookGate({ dryRun })) process.exit(1);
+
   // 1–2. Senkronizasyon
   process.stdout.write(`\n📝 Sürüm senkronizasyonu (${dryRun ? "dry-run" : "yazılıyor"}):\n`);
   edit("package.json", (c) => c.replace(/("version":\s*")[^"]+(")/, `$1${version}$2`), dryRun);
@@ -1245,6 +1421,9 @@ function main() {
   // 3. Doğrulama
   if (!skipTests) {
     run("JS Testleri (vitest)", "npm run test:js");
+    // Sıra bağımlılığı kapısı: aynı paket DOSYA sırası karıştırılarak yeniden
+    // koşar (tek sabit seed). Kırmızıysa yayın durur — elle tarama unutulmaz.
+    run("JS Testleri (dosya sırası shuffle)", SHIP_SHUFFLE_COMMAND);
     run("git diff --check", "git diff --check");
   }
 
@@ -1262,6 +1441,13 @@ function main() {
     run(
       lane.buildSetup ? "NSIS Installer (tauri build)" : "Votex ikilisi (tauri build --no-bundle)",
       lane.buildSetup ? "npm run build:installer" : "npm run build:binary"
+    );
+  }
+  // 4b. MOTOR — kanalın ikinci yarısı (VPE). Uygulama derlemesi bunu üretmez.
+  if (lane.binaryBuild) {
+    run(
+      "VPE hesap motoru (cargo build --release votex-prob)",
+      "cargo build --release --manifest-path votex-prob/Cargo.toml"
     );
   }
   if (lane.innoSteps) {
@@ -1362,7 +1548,7 @@ function main() {
         `modules/dft_packager/dist/DFT_Suite_Setup_${version}.exe`,
         `target/release/bundle/nsis/Votex_${version}_x64-setup.exe`,
       ]
-    : ["target/release/votex-elic.exe"];
+    : ["target/release/votex-elic.exe", VPE_REL];
   console.log(lane.buildSetup ? "\n📦 Üretilen paketler:" : "\n📦 Üretilen ikililer (setup yok):");
   for (const rel of artifacts) {
     const abs = join(ROOT, rel);
@@ -1422,12 +1608,33 @@ function main() {
   });
   if (!okChannel || publishOutcome.failed.length) process.exit(1);
 
+  // 8. KALICI TABAN — yayın doğrulandı; yayınlanan ikili saklanır ve doğrulanır
+  //    (0.4.893 dersi: pin edilmeyen sürümün yükseltme testi kaybolur).
+  const pinPlan = baselinePinPlan({
+    verified: okChannel,
+    published: publishOutcome.published.length,
+    failed: publishOutcome.failed.length,
+    channelCheckOnly,
+    dryRun,
+  });
+  if (pinPlan.pin) {
+    const pinned = runBaselinePinStep({
+      version,
+      exe: publishedExePath(publishOutcome.published),
+      source: publishOutcome.published.map((t) => t.path).join("; "),
+    });
+    if (!pinned) process.exit(1);
+  } else {
+    console.log(`\n⏭️  Kalıcı taban yazılmadı — ${pinPlan.reason}.`);
+  }
+
   console.log(
     lane.buildSetup
       ? `\n🎉 VOTEX ${version} TAMAM — Votex: KURULUM_PAKETLERI/Votex_${version}_Kurulum.exe`
       : `\n🎉 VOTEX ${version} TAMAM — kanal yayınlandı, setup ÜRETİLMEDİ (--no-setup).` +
           `\n   Güncelleme: uygulama → SİSTEM > Güncelleme (installer çalıştırılmaz).`
   );
+  console.log(`   Kalıcı taban: KURULUM_PAKETLERI/BASELINE/${version}/Votex.exe (doğrulandı)`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -1161,7 +1161,13 @@ function bindHybridDrop() {
 
 // ── CSV Durumu ──
 
+let csvStatusTimer = null;
+
 function checkCsvStatus() {
+  // DOM'suz bağlam (test/worker teardown'ı): poller ateşlenirse çökmemeli.
+  // 20 yakıcı yükü altında kapanmış ortamda bu satır tüm koşumu kırmızıya
+  // çeviriyordu (`ReferenceError: document is not defined` — rapor §18).
+  if (typeof document === 'undefined') return false;
   const panel = document.getElementById('unified-panel');
   const visible = !!panel && panel.offsetParent !== null;
   // Veri kaynağı CANLI izlenir: yeni CSV/DAT (ya da birim yeniden ayrıştırması)
@@ -3806,9 +3812,12 @@ export function bindUnifiedPanel() {
   // Başlat
   document.getElementById('btn-unified-start')?.addEventListener('click', handleStart);
 
-  // CSV durumunu kontrol et
+  // CSV durumunu kontrol et — TEK poller: yeniden bağlama ikinci zamanlayıcı
+  // kurmaz (testler paneli her testte yeniden bağlıyor; biriken poller'lar
+  // teardown sonrası DOM'suz ateşleniyordu).
   checkCsvStatus();
-  setInterval(checkCsvStatus, 2000);
+  clearInterval(csvStatusTimer);
+  csvStatusTimer = setInterval(checkCsvStatus, 2000);
 
   // İlk durum
   renderSourceState();

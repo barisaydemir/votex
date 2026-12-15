@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   TRACK_MODES,
   probeRuns,
+  runTrackProbe,
   summariseContinuity,
   trackingRowText,
 } from "./liveTrackProbe.mjs";
@@ -78,8 +79,8 @@ describe("summariseContinuity — ölçüler", () => {
 });
 
 describe("sonda sözleşmesi", () => {
-  it("üç mod sabittir ve satır metni ÖLÇÜLEMEDİ diyebilir", () => {
-    expect(TRACK_MODES).toEqual(["snapshot", "ledger", "track"]);
+  it("dört mod sabittir ve satır metni ÖLÇÜLEMEDİ diyebilir", () => {
+    expect(TRACK_MODES).toEqual(["snapshot", "ledger", "track", "track-anchor"]);
     expect(trackingRowText({ name: "x.bin", mode: "track", summary: { frames: 0 } })).toContain("ÖLÇÜLEMEDİ");
   });
 });
@@ -88,7 +89,6 @@ const runAudit = process.env.VOTEX_TRACK_AUDIT === "1";
 
 describe.runIf(runAudit)("gerçek kayıt süpürmesi (opt-in)", () => {
   it("üç modda ölçer ve önce/sonra raporunu yazar", async () => {
-    const { runTrackProbe } = await import("./liveTrackProbe.mjs");
     const out = runTrackProbe();
     if (out.error) {
       console.log(`ÖLÇÜLEMEDİ: ${out.error}`);

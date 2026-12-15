@@ -64,6 +64,8 @@ export const OBJECT_COUNT_WORDS = Object.freeze({
   corridor: "koridor adayı",
   metal: "metal",
   void: "boşluk",
+  // DİKEY YAPI (kuyu): dar ağız + kapalı halka + derinlik kanıtı.
+  shaft: "kuyu",
   // YAPI DEĞİL: doğrulanmamış düşük alan ayak izi (0.4.862).
   trace: "manyetik iz",
   water: "su",
@@ -721,7 +723,9 @@ export function objectRow(det = {}, index = 0) {
   // gelir, manyetik genlikten değil. Satırda güven yüzdesi ve "güçlü/orta"
   // sözcüğü yazılmaz; `tier` süzgeç/sıralama için korunur.
   // İZ yapı sınıfı değildir: değer/güven taşımaz ("%… güven" yazılmaz).
-  const valueMeasured = det.valueMeasured !== false && type !== "void" && type !== "trace";
+  // KUYU de değer taşımaz: kanıtı genlik değil ağız halkası + derinlik.
+  const valueMeasured = det.valueMeasured !== false
+    && type !== "void" && type !== "trace" && type !== "shaft";
   // Çok büyük tek parça obje değil anomali ALANIdır: etiketi BÖLGE olur,
   // ölçüsü yine yazılır (operatör 22 m'lik "oda" sanmasın).
   const region = det.region === true;
@@ -782,6 +786,9 @@ export function objectRow(det = {}, index = 0) {
     // Host'u geri çekilen kırmızı: satır/3B ayrı dil kullanır (host'lu metal
     // "bir yapının içinde"dir, bu kayıt bağımsızdır).
     independent: det.independent === true,
+    // DİKEY METAL: kompakt metal + ölçülen derinlik (`structureTiers.vertical`).
+    // Satır/sahne bu bayraktan okur; ikinci bir eşik yok.
+    vertical: det.vertical === true || shapeInfo.shape === "column",
     label: region ? `BÖLGE (${OBJECT_COUNT_WORDS[type] || "anomali"})` : baseLabel,
     // Kanıtı yetmeyen koridor bayrağı: satır TÜNEL sayısına yazılmaz
     // (`formatObjectCounts` bunu okur; tür `tunnel` kalır ki sahne/odak
@@ -1302,17 +1309,29 @@ export function formatObjectCounts(rows = []) {
       counts.set("independent", (counts.get("independent") || 0) + 1);
       continue;
     }
+    // DİKEY METAL ayrı kovadır: metal sayısı düşmez, "3 metal · 2 dikey metal"
+    // iki ayrı olguyu söyler (toplam obje sayısı değişmez).
+    if (row?.vertical === true) {
+      counts.set("vertical", (counts.get("vertical") || 0) + 1);
+      continue;
+    }
     const type = OBJECT_COUNT_WORDS[row?.type] ? row.type : "unknown";
     counts.set(type, (counts.get(type) || 0) + 1);
   }
   // Sabit tür sırası: aynı liste her zaman aynı metni verir (test edilebilir).
   // "bağımsız" metalin HEMEN ardında okunur ("3 metal · 9 bağımsız").
   const order = [...Object.keys(OBJECT_COUNT_WORDS), "region", "unknown"];
-  order.splice(order.indexOf("metal") + 1, 0, "independent");
+  order.splice(order.indexOf("metal") + 1, 0, "vertical", "independent");
   return order
     .filter((type) => counts.has(type))
     .map((type) => {
-      const word = type === "region" ? "bölge" : (type === "independent" ? "bağımsız" : (OBJECT_COUNT_WORDS[type] || "obje"));
+      const word = type === "region"
+        ? "bölge"
+        : type === "independent"
+          ? "bağımsız"
+          : type === "vertical"
+            ? "dikey metal"
+            : (OBJECT_COUNT_WORDS[type] || "obje");
       return `${counts.get(type)} ${word}`;
     })
     .join(" · ");

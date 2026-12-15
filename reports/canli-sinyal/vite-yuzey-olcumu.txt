@@ -1,0 +1,29 @@
+
+> votex@0.4.788 test:e2e:stage-lock-live
+> node scripts/stageTargetLockLiveProbe.mjs --dev-page
+
+🔵 Köprü hazır: http://127.0.0.1:1422/
+🔵 Dev sunucusu hazır: http://localhost:1420/
+🔵 Tarayıcı başlatılıyor: C:\Program Files\Google\Chrome\Application\chrome.exe (headless)
+🔵 Sayfa tazeleniyor: http://localhost:1420/?run=1796387028409
+🔵 FAZ 1 ölçümü: HTTP 200 {"ok":true,"points":1225,"dropped":0,"revision":53}
+🔵 FAZ 2 ölçümü: HTTP 200 {"ok":true,"points":1225,"dropped":0,"revision":54}
+
+✓ uygulama açıldı (gerçek Vite sayfası) — http://localhost:1420/?run=1796387028409
+✓ CANLI 3D sekmesi açıldı (ray) — modül=live
+✗ canlı tur köprü noktalarını okudu (liste doldu) — 0 satır
+✓ HUD canlı yüzeyle KENDİLİĞİNDEN göründü — HUD görünür
+✗ listede seçilebilir satır var — yok
+✗ seçimden sonra rozet 'kilitli' yazar
+✗ cihaz yönü ölçülmedi: ok GİZLİ ve yazı sebebi söyler (canlı hat) — ok gizli · ""
+✗ kilit düştü: rozet 'kilit bırakıldı · …' yazar (canlı hat)
+✓ kilit düşünce ok KAPANIR ve kilit durumu boşalır — ok gizli · data-locked ""
+✗ kilit düşmesi de 'cihaz yönü ölçülmedi' sebebini taşır
+✗ kilit düşünce rozet GÖRÜNÜR kalır (sessizleşmez) — rozet gizli=true
+✗ kilit düştü: rozet 'kilit bırakıldı · …' yazar (canlı hat)
+✓ kilit düşünce ok KAPANIR ve kilit durumu boşalır — ok gizli · data-locked ""
+✗ kilit düşmesi de 'cihaz yönü ölçülmedi' sebebini taşır
+✗ kilit düşünce rozet GÖRÜNÜR kalır (sessizleşmez) — rozet gizli=true
+
+❌ 10 KONTROL BAŞARISIZ
+   bilgi: {"moduleBefore":"(yok)","railBound":"(yok)","before":"görünür","webgl":true,"viewer":true,"viewerRect":"576.90625 × 680.5625","canvasCount":0,"canvasSize":"(yok)","module":"live","setModuleOk":"tamam","canvasAfterSetModule":"var","manualBind":"çağrıldı","canvasAfterBind":"var","rowsAfterBind":0,"livePanelPresent":true,"liveFoldPresent":true,"liveAnalyzeBtn":true,"railCount":1,"railNow":"<div class=\"mod-rail\" id=\"votex-ray\" role=\"tablist\" data-bound=\"1\" data-hints-sync=\"1\">\n          <button type=\"button\" class=\"vr-btn\" data-mod=\"image\" data-i18n-title=\"rail.image\" title=\"rail.image\" role=\"tab\" aria-sele","appModeAttr":"elic","logTail":"","coreLoaded":["/ui/main.js?t=17

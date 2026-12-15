@@ -8,6 +8,19 @@ const GROUP_NAME = "legacyUnifiedObjectMapLayer";
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 
+/**
+ * Birleşik hedef kaynağı TEK yerde: `state.legacyFieldModel`.
+ *
+ * Sahne grubunun `userData.fieldModel`i yalnız ÇİZİLMİŞ anlık görüntüdür; yeni
+ * analizde buton senkronu sahne yeniden kurulmadan koştuğu için oradan
+ * okununca kullanılabilirlik bir ÖNCEKİ taramayı gösteriyordu (ilk taramada
+ * hiç yok → buton kapalı kalıyordu). Grup alanı yalnız yedek: paket geri
+yüklenirken `state` yazılmadan sahne kurulmuş olabilir.
+ */
+function fieldModelOf() {
+  return state.legacyFieldModel || state.legacyDikGroup?.userData?.fieldModel || null;
+}
+
 const STATUS_COLORS = Object.freeze({
   confirmed: 0x3edc8c,
   rejected: 0xe23a3a,
@@ -121,7 +134,7 @@ export function getLegacyUnifiedObjectMapLayer() {
 }
 
 export function isLegacyUnifiedObjectMapAvailable() {
-  return !!state.legacyDikGroup?.userData?.fieldModel?.mergedTargets?.length;
+  return !!fieldModelOf()?.mergedTargets?.length;
 }
 
 function disposeLayer(layer) {
@@ -206,7 +219,7 @@ function addExtrudedPart(targetLayer, shape, top, height, color, metadata, name,
 export function addLegacyUnifiedObjectMap() {
   removeLegacyUnifiedObjectMap();
   const group = state.legacyDikGroup;
-  const targets = group?.userData?.fieldModel?.mergedTargets;
+  const targets = fieldModelOf()?.mergedTargets;
   if (!group || !Array.isArray(targets) || !targets.length) return null;
 
   const layer = new THREE.Group();

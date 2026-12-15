@@ -38,6 +38,7 @@ import { findStepColumn, stepGridPoints } from "../ui/live/stepGrid.js";
 import { pointsFromRecordingBase64 } from "../ui/live/liveStream.js";
 import { buildDataGrid } from "../ui/hybrid/dataGrid.js";
 import { analyzeLiveCells } from "../ui/live/liveAnalysis.js";
+import { dateOf, packageVersion, refreshReport, withSourceData } from "./reportBlocks.mjs";
 import { savedRoles, shuffled } from "./structureMergeThresholdProbe.mjs";
 
 const APPDATA = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
@@ -47,6 +48,40 @@ const OUT_DIR = path.join(ROOT, "reports", "canli-sinyal");
 /** İki aday sinyal: eski yol (tek eksen) ve |B| (üretim büyüklük kuralı). */
 export const SIGNAL_MODES = ["bx", "magnitude"];
 export const SENSITIVITIES = [20, 35, 50, 65, 80];
+
+/** Rapor dosyası — sayılar ölçümden (JSON) üretilir, iki yerde durmaz. */
+export const REPORT_MD = path.join(OUT_DIR, "adim-izgara-sinyali.md");
+export const REPORT_JSON = path.join(OUT_DIR, "adim-izgara-sinyali.json");
+
+/** Rapor blokları (ortak motor: `scripts/reportBlocks.mjs`). */
+export const REPORT_BLOCKS = {
+  header: (d) => [
+    `- Kayıt klasörü: \`${d.recordDir}\``,
+    `- Alan eşlemesi: \`${d.roles ?? "(yok)"}\``,
+    `- Hassasiyet kademeleri: ${(d.sensitivities || []).map((s) => `%${s}`).join(" · ")}`,
+    `- Ölçüm: ${d.at}`,
+    `- Kayıt: ${(d.records || []).length} · sıra ızgarası kurulan: ${(d.records || []).filter((rec) => (rec.runs || []).some((run) => !run.error)).length}`,
+  ].join("\n"),
+  records: (d) => [
+    "| kayıt | sinyal | hassasiyet | hücre | tespit | boşluk | kontrol tespit | değer aralığı |",
+    "|---|---|---|---|---|---|---|---|",
+    ...(d.records || []).flatMap((rec) => {
+      if (rec.skipped || rec.error) {
+        return [`| ${rec.name} | — | — | — | — | — | ${rec.skipped || rec.error} | — |`];
+      }
+      return (rec.runs || []).map((run) => (run.error
+        ? `| ${rec.name} | ${run.mode} | — | — | — | — | ${run.error} | — |`
+        : `| ${rec.name} | ${run.mode} | %${run.sensitivity} | ${run.cells} | ${run.detections}`
+          + ` | ${run.voids} | ${run.controlDetections} | ${run.range ? Math.round(run.range.span) : "—"} |`));
+    }),
+  ].join("\n"),
+  summary: (d) => [
+    "| hassasiyet | sinyal | tespit | boşluk | kontrol tespit | kontrolü geçen kayıt |",
+    "|---|---|---|---|---|---|",
+    ...(d.summary || []).map((row) => `| %${row.sensitivity} | ${row.mode} | ${row.detections}`
+      + ` | ${row.voids} | ${row.controlDetections} | ${row.better}/${row.records} |`),
+  ].join("\n"),
+};
 
 /**
  * Sinyal modunun `stepGridPoints` parametreleri.
@@ -227,66 +262,58 @@ export function runSignalProbe({ limit: limitArg = null, dir: dirArg = null, sen
     );
   }
 
-  const lines = [
-    "# Adım ızgarası sinyali — bx ↔ |B| (gerçek kayıt)",
-    "",
-    `- Kayıt klasörü: \`${dir}\``,
-    `- Alan eşlemesi: \`${roles ? roles.key : "(yok)"}\``,
-    `- Hassasiyet kademeleri: ${sensitivities.map((s) => `%${s}`).join(" · ")}`,
-    `- Ölçüm: ${new Date().toISOString()}`,
-    `- Kayıt: ${files.length} · sıra ızgarası kurulan: ${measured.length}`,
-    "",
-    "## Kayıt başına (sinyal · hassasiyet)",
-    "",
-    "| kayıt | sinyal | hassasiyet | hücre | tespit | boşluk | kontrol tespit | değer aralığı |",
-    "|---|---|---|---|---|---|---|---|",
-  ];
-  for (const rec of records) {
-    if (rec.skipped || rec.error) {
-      lines.push(`| ${rec.name} | — | — | — | — | — | ${rec.skipped || rec.error} | — |`);
-      continue;
-    }
-    for (const run of rec.runs) {
-      if (run.error) {
-        lines.push(`| ${rec.name} | ${run.mode} | — | — | — | — | ${run.error} | — |`);
-        continue;
-      }
-      lines.push(
-        `| ${rec.name} | ${run.mode} | %${run.sensitivity} | ${run.cells} | ${run.detections}`
-        + ` | ${run.voids} | ${run.controlDetections} | ${run.range ? Math.round(run.range.span) : "—"} |`,
-      );
-    }
-  }
-  lines.push(
-    "",
-    "## Sinyal toplamı",
-    "",
-    "| hassasiyet | sinyal | tespit | boşluk | kontrol tespit | kontrolü geçen kayıt |",
-    "|---|---|---|---|---|---|",
-  );
-  for (const row of summary) {
-    lines.push(
-      `| %${row.sensitivity} | ${row.mode} | ${row.detections} | ${row.voids} | ${row.controlDetections} | ${row.better}/${row.records} |`,
-    );
-  }
-  lines.push(
-    "",
-    "## Sınırlar (hüküm değil)",
-    "",
-    "- `step-grid` yolunda hücre TARAMA SIRASIDIR: metre iddiası yoktur, yalnız hücre/hücre karşılaştırılır.",
-    "- Kontrol (karıştırılmış değerler) gerçeği geçiyorsa sayı sinyalden değil ızgara geometrisinden doğuyor demektir; o satır \"ölçülmüş nesne\" diye sunulmaz.",
-    "- Eşik/hassasiyet seçimi bu raporla DEĞİŞTİRİLMEZ; sinyal seçimi (bx ↔ |B|) bu ölçümle karara bağlanır.",
-  );
+  // TEK ölçüm kaynağı: JSON; markdown ondan üretilir.
+  const at = new Date().toISOString();
+  const measurement = {
+    at,
+    version: packageVersion(),
+    recordDir: dir,
+    roles: roles ? roles.key : null,
+    sensitivities,
+    summary,
+    records: records.map((rec) => ({
+      name: rec.name,
+      skipped: rec.skipped || null,
+      error: rec.error || null,
+      runs: (rec.runs || []).map((run) => ({
+        mode: run.mode,
+        sensitivity: run.sensitivity,
+        error: run.error || null,
+        cells: run.cells,
+        detections: run.detections,
+        voids: run.voids,
+        controlDetections: run.controlDetections,
+        range: run.range ? { span: run.range.span } : null,
+      })),
+    })),
+  };
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const reportPath = path.join(OUT_DIR, "adim-izgara-sinyali.md");
-  fs.writeFileSync(reportPath, `${lines.join("\n")}\n`, "utf8");
-  console.log(`\nrapor: ${reportPath}`);
+  fs.writeFileSync(REPORT_JSON, `${JSON.stringify(withSourceData(measurement), null, 2)}\n`, "utf8");
+  const report = refreshReport({
+    reportPath: REPORT_MD,
+    measurement,
+    blocks: REPORT_BLOCKS,
+    meta: { date: dateOf(at), version: measurement.version },
+  });
+  console.log(`\nrapor: ${REPORT_MD} (${report.blocks} blok · ${report.changed ? "tazelendi" : "değişmedi"})`);
+  console.log(`ölçüm: ${REPORT_JSON}`);
   return {
     files: files.length,
     modes: SIGNAL_MODES,
     measured: measured.length,
     summary,
     records,
-    reportPath,
+    reportPath: REPORT_MD,
+    jsonPath: REPORT_JSON,
+    report,
   };
 }
+
+/**
+ * BİLDİRİM — bu betiğin yazdığı rapor yolları (çalışma alanına göre).
+ * Keşif dosya adı tahmini yapmaz: `reportRegistry.discoverProbeReports`
+ * yalnız bu listeyi okur. Yeni bir rapor yazacaksan yolu BURAYA ekle.
+ */
+export const REPORT_PATHS = [
+  "reports/canli-sinyal/adim-izgara-sinyali.md",
+];

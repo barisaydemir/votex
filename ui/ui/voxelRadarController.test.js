@@ -9,6 +9,7 @@ import {
   radarDataPose,
   radarDepthRange,
   radarFitPose,
+  renderRadarObjectTree,
   resetRadarFieldSlice,
   syncVoxelRadarDepth,
   syncVoxelRadarPosition,
@@ -826,5 +827,110 @@ describe("3B RADAR — veri sonradan gelirse ilk kadraj", () => {
     syncVoxelRadarDepth(analysis(cells(40), { widthM: 40, lengthM: 40 }));
     expect(state.camera.position.distanceTo(new THREE.Vector3(3, 7, 11))).toBeLessThan(1e-9);
     expect(state.controls.target.distanceTo(new THREE.Vector3(1, -2, 1))).toBeLessThan(1e-9);
+  });
+});
+
+
+describe("renderRadarObjectTree — birleşik obje ağacı", () => {
+  const makeNode = (tag) => {
+    const classes = new Set();
+    const attrs = new Map();
+    const handlers = new Map();
+    const node = {
+      tagName: tag,
+      children: [],
+      textContent: "",
+      hidden: false,
+      attrs,
+      classList: {
+        add: (...names) => names.forEach((name) => classes.add(name)),
+        remove: (...names) => names.forEach((name) => classes.delete(name)),
+        contains: (name) => classes.has(name),
+      },
+      setAttribute: (key, value) => attrs.set(key, String(value)),
+      getAttribute: (key) => attrs.get(key) ?? null,
+      addEventListener: (type, fn) => {
+        handlers.set(type, [...(handlers.get(type) || []), fn]);
+      },
+      appendChild(child) {
+        this.children.push(child);
+        return child;
+      },
+      insertBefore(child) {
+        this.children.unshift(child);
+        return child;
+      },
+      get firstChild() {
+        return this.children[0] ?? null;
+      },
+      click() {
+        for (const fn of handlers.get("click") || []) fn({ target: this, stopPropagation() {} });
+      },
+    };
+    return node;
+  };
+
+  const host = {
+    children: [],
+    hidden: true,
+    _html: "",
+    get innerHTML() { return this._html; },
+    set innerHTML(value) {
+      this._html = String(value);
+      this.children.length = 0;
+    },
+    appendChild(child) {
+      this.children.push(child);
+      return child;
+    },
+  };
+
+  it("gövdesiz düz listede satırlar 1, 2… diye numaralanır (0 değil)", () => {
+    const previous = globalThis.document;
+    globalThis.document = { ...previous, createElement: makeNode };
+    try {
+      state.voxelRadarAnomalies = [
+        { type: "void", x: 0, z: 0, widthM: 0.5, lengthM: 0.5, area: 0.25, depthKnown: true, depth: 1 },
+        { type: "metal", x: 1, z: 0, widthM: 0.5, lengthM: 0.5, area: 0.25, depthKnown: true, depth: 1 },
+      ];
+      state.voxelRadarBodies = [];
+      renderRadarObjectTree((id) => (id === "radar-object-tree" ? host : null));
+      expect(host.children.length).toBe(2);
+      expect(host.children[0].textContent).toMatch(/^1\b/);
+      expect(host.children[1].textContent).toMatch(/^2\b/);
+    } finally {
+      state.voxelRadarAnomalies = [];
+      state.voxelRadarBodies = [];
+      globalThis.document = previous;
+    }
+  });
+
+  it("varsayılan kapalı; gövde düğmesi üyeleri açar", async () => {
+    const previous = globalThis.document;
+    globalThis.document = { ...previous, createElement: makeNode };
+    try {
+      state.voxelRadarAnomalies = [
+        { type: "void", x: 0, z: 0, widthM: 0.5, lengthM: 0.5, area: 0.25, depthKnown: true, depth: 1 },
+        { type: "void", x: 0.5, z: 0, widthM: 0.5, lengthM: 0.5, area: 0.25, depthKnown: true, depth: 1 },
+      ];
+      state.voxelRadarBodies = [{
+        type: "void", x: 0, z: 0, widthM: 1.5, lengthM: 0.5, area: 0.75,
+        members: [0, 1], memberCount: 2,
+      }];
+      const get = (id) => (id === "radar-object-tree" ? host : null);
+      renderRadarObjectTree(get);
+      expect(host.hidden).toBe(false);
+      expect(host.children.length).toBe(1);
+      const toggle = host.children[0].children.find((child) => child.classList.contains("obj-tree-toggle"));
+      expect(toggle).toBeTruthy();
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      toggle.click();
+      expect(host.children.length).toBe(3);
+      expect(host.children[1].textContent).toContain("1.1");
+    } finally {
+      state.voxelRadarAnomalies = [];
+      state.voxelRadarBodies = [];
+      globalThis.document = previous;
+    }
   });
 });

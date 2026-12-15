@@ -40,7 +40,9 @@ describe('tarama bitince otomatik iliştirme bağlantısı', () => {
 
   it('yeni kayıt / akış sıfırlama tur kimliğini temizler (önceki vakaya yazılmaz)', () => {
     // Kayıt künyesi (0.4.531): imza meta alır, gövde kuralı aynı kalır.
-    const start = fnBody(deviceSrc, 'export async function startSessionRecording(meta = {})', 1200);
+    // Pencere 1800: gövdeye çift-başlatma kapısı + ad penceresi kapısı girdi
+    // (tur kimliği temizliği hâlâ bu yolun içinde — kural aynı).
+    const start = fnBody(deviceSrc, 'export async function startSessionRecording(meta = {})', 1800);
     expect(start).toContain('SESSION.clearRunCase()');
     const reset = fnBody(deviceSrc, '$("btn-bt-reset")?.addEventListener', 900);
     expect(reset).toContain('SESSION.clearRunCase()');

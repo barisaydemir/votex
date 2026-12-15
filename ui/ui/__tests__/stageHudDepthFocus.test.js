@@ -341,12 +341,12 @@ describe("CANLI 3D odak ölçeği çizimi", () => {
     expect(els["stage-foot-precious"].textContent).toBe("—");
     setStageFootTargets({
       targets: "tünel 1 · metal 2 · oda 0 · mezar 1",
-      precious: { text: "yüksek", detail: "#3 metal · yayılım %40", why: "en düşük metal yayılımı %40" },
+      precious: { text: "yüksek", detail: "#3 metal · hale/çekirdek %40", why: "en düşük hale/çekirdek oranı %40" },
     });
     expect(els["stage-foot-targets"].textContent).toBe("tünel 1 · metal 2 · oda 0 · mezar 1");
     // HANGİ OBJE + ORAN değerin YANINDA yazılır; gerekçe `title`da kalır.
-    expect(els["stage-foot-precious"].textContent).toBe("yüksek · #3 metal · yayılım %40");
-    expect(els["stage-foot-precious"].title).toBe("en düşük metal yayılımı %40");
+    expect(els["stage-foot-precious"].textContent).toBe("yüksek · #3 metal · hale/çekirdek %40");
+    expect(els["stage-foot-precious"].title).toBe("en düşük hale/çekirdek oranı %40");
     // Ayrıntı yoksa hücre eski tek sözcüklük metnini korur.
     setStageFootTargets({ precious: { text: "belirsiz" } });
     expect(els["stage-foot-precious"].textContent).toBe("belirsiz");

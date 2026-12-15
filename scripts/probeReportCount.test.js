@@ -26,6 +26,7 @@ const PROBES = [
   "scripts/buildingAssemblyProbe.mjs",
   "scripts/wallFragmentProbe.mjs",
   "scripts/wallSeedThresholdProbe.mjs",
+  "scripts/wallPanelThicknessProbe.mjs",
 ];
 
 /** Üç haneli sayılar: yalnız yüzde çarpanı `100` meşru. */

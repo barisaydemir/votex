@@ -1,45 +1,53 @@
 # Bina / tünel kapısı — gerçek kayıt ölçümü
 
-- Tarih: 2026-12-11T02:23:10.945Z · klasör: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
+<!-- AUTO:s0 -->
+- Tarih: 2026-12-13T14:13:32.573Z · klasör: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
 - Zincir: kayıt → noktalar → ızgara → `analyzeLiveCells` (üretim) · hassasiyet %50
 - Duvar: `tunnelWalls.opposingWalls` — İKİ yan bandın medyanı da `arka plan + MAD gürültüsü` ÜSTÜNDE. Sabit σ çarpanı yok; eşik her turda ölçülür.
 - Derinlik: `tunnelWalls.tunnelDepthGate` — mutlak metre eşiği yok; referans turun TÜM derinlik ızgarasının medyanıdır (`surfaceDepthReference`). Aday kendi referansını üretmez. Derinlik modelin tahminidir (cihaz z göndermiyor).
 
 | kayıt | kaynak | hücre | tespit | düşük | tünel | kontrol tünel | gövde (void kapsam) | gövde (yeni kapsam) |
 |---|---|---|---|---|---|---|---|---|
-| cihaz-ble-20261211-001552-101.bin | step-grid | 900 | 11 | 2 | 0 | 0 | 1 | 1 |
-| cihaz-ble-20261211-001526-297.bin | step-grid | 493 | 6 | 0 | 0 | 0 | 0 | 0 |
-| cihaz-ble-20261211-001506-294.bin | step-grid | 382 | 5 | 1 | 0 | 0 | 0 | 0 |
-| cihaz-ble-20261211-001438-612.bin | step-grid | 522 | 7 | 1 | 0 | 0 | 0 | 0 |
-| cihaz-ble-20261211-001349-441.bin | step-grid | 900 | 12 | 5 | 0 | 0 | 1 | 1 |
-| cihaz-ble-20261210-184628-609.bin | step-grid | 900 | 10 | 1 | 0 | 0 | 0 | 0 |
-| cihaz-ble-20261210-184528-913.bin | step-grid | 900 | 12 | 3 | 0 | 0 | 0 | 0 |
-| cihaz-ble-20261210-184452-936.bin | step-grid | 548 | 8 | 2 | 0 | 0 | 0 | 0 |
-| cihaz-ble-20261210-184429-960.bin | step-grid | 367 | 2 | 1 | 0 | 0 | 0 | 0 |
-| cihaz-ble-20261210-184112-901.bin | step-grid | 900 | 12 | 2 | 0 | 0 | 0 | 0 |
-| cihaz-ble-20261210-184036-414.bin | step-grid | 670 | 5 | 1 | 0 | 0 | 0 | 0 |
-| cihaz-ble-20261210-184001-672.bin | step-grid | 646 | 7 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-113347-960.bin | step-grid | 586 | 11 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-113046-968.bin | step-grid | 900 | 11 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-113017-489.bin | step-grid | 538 | 4 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-113003-037.bin | step-grid | 125 | 1 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-112934-253.bin | step-grid | 540 | 9 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-112913-743.bin | step-grid | 319 | 3 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-112821-968.bin | step-grid | 900 | 5 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-112731-290.bin | step-grid | 900 | 5 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-112521-694.bin | step-grid | 900 | 4 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-112219-043.bin | step-grid | 900 | 1 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-112218-569.bin | points | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
+| cihaz-ble-20261213-112156-093.bin | step-grid | 86 | 1 | 0 | 0 | 0 | 0 | 0 |
+<!-- /AUTO:s0 -->
 
 ## Hüküm (ölçüm)
 
+<!-- AUTO:s1 -->
 - Kayıt: **12** (atlanan 0)
-- Tespit: **97** · düşük (void/tunnel/chamber): **19**
-- Tünel satırı — ESKİ kural (yeniden kuruldu): **9** · YENİ kapı: **0** · kontrol (karıştırılmış): **0**
-- ESKİ tünel adaylarında yan duvar yüksekliği (arka plana göre, yalnız BİLGİ): p50 **-0.142σ** · p90 **1.335σ** · maks **1.335σ** · iki yanı birlikte gürültü üstü: **0/9** · kapıyı geçen **0/9**
-- Ölçülen kapı girdileri: gürültü (MAD) p50 **24** · maks **51** · derinlik referansı (tur derinlik dağılımı medyanı) p50 **14**
-- ESKİ tespit kümesinde birleşik gövde — void kapsamı: **0** · yeni kapsam: **2**
-- YENİ tespit kümesinde birleşik gövde — void kapsamı: **2** · yeni kapsam: **2** · üye: **4**
+- Tespit: **55** · düşük (void/tunnel/chamber): **0**
+- Tünel satırı — ESKİ kural (yeniden kuruldu): **0** · YENİ kapı: **0** · kontrol (karıştırılmış): **0**
+- ESKİ tünel adaylarında yan duvar yüksekliği (arka plana göre, yalnız BİLGİ): p50 **—σ** · p90 **—σ** · maks **—σ** · iki yanı birlikte gürültü üstü: **0/0** · kapıyı geçen **0/0**
+- Ölçülen kapı girdileri: gürültü (MAD) p50 **—** · maks **—** · derinlik referansı (tur derinlik dağılımı medyanı) p50 **—**
+- ESKİ tespit kümesinde birleşik gövde — void kapsamı: **0** · yeni kapsam: **0**
+- YENİ tespit kümesinde birleşik gövde — void kapsamı: **0** · yeni kapsam: **0** · üye: **0**
+<!-- /AUTO:s1 -->
 
 ## Tünel adaylarının ölçüleri
 
+<!-- AUTO:s2 -->
 | kayıt | tünel | yan medyan A | yan medyan B | arka plan | gürültü (MAD) | derinlik (m) | derinlik (hücre) |
 |---|---|---|---|---|---|---|---|
+<!-- /AUTO:s2 -->
 
 ## Eşik durumu (ölçüldü / ölçülmedi)
 
+<!-- AUTO:s3 -->
 | eşik | kaynak | durum |
 |---|---|---|
 | Duvar: yan medyan > arka plan + MAD | Her turda hücrelerden ölçülür (medyan + medyan mutlak sapma) | ÖLÇÜLDÜ — sabit çarpan yok |
 | Duvar: iki yanın birlikte geçmesi (pozitif/negatif ayrımı) | Gerçek kayıtta iki yanı birlikte geçen ESKİ tünel adayı sayısı | ÖLÇÜLMEDİ — pozitif sınıf yok; kapı muhafazakâr |
 | Derinlik: aday ≥ tur derinlik dağılımı medyanı | Turun TÜM derinlik ızgarasının medyanı (`surfaceDepthReference`) | ÖLÇÜLDÜ (göreli, model derinliği) — mutlak metre sınırı yok |
 | Derinlik: sığ/sayısal kesim | Sığ aday ile derin aday ayrımı | ÖLÇÜLMEDİ — ayrışan sınır veride yok |
+<!-- /AUTO:s3 -->
