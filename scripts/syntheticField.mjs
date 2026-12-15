@@ -13,7 +13,14 @@
  * yüzden pusula vektörü ve ivme, yürüme başıyla TUTARLI üretilir.
  *
  * Kusurlar (2026-12-15 ölçümlerinden; her biri açılıp kapatılabilir):
- *   noise   gürültü sd 30
+ *   noise   gürültü: ÖLÇÜLMÜŞ renkli model (varsayılan, noiseModel "olculmus"):
+ *           hızlı AR(1) sd 29, ardışık ρ 0,68 + yavaş OU sd 11, τ 15 s.
+ *           Gerçek durgun kayıtlardan (2026-12-15, 202 blok / ~17 saat):
+ *           √(D/2) ardışık 16,3 · 0,5 s 29 · 1–60 s 30–33; 5 s blok ort. sd 12,
+ *           20 s 7,7. Beyaz sd 30 (eski model) ardışık farkı 42 verir — gerçeğin
+ *           2,6 katı; ardışık farktan σ çıkaran eşikleri olduğundan iyi gösterir.
+ *           noiseModel "beyaz" eski modeli seçer (A/B). noiseSd toplamı ölçekler
+ *           (30 = ölçülen düzey).
  *   drift   yavaş kayma ~10/dk
  *   breaks  büyük metalden sonra kalıcı taban kayması 100–200
  *   turnOff dönüşte yön ofseti: tek eksen prob Dünya alanı izdüşümü (±A·cos(baş))
@@ -99,6 +106,14 @@ export function makeSurvey({
   let heading = (headingDeg * Math.PI) / 180;
   let baseShift = 0;
   const hitMetal = new Set();
+  // renkli gürültü durumu (ölçülmüş model)
+  const noiseScale = (d.noiseSd ?? 30) / 30;
+  const FAST_RHO = 0.68;
+  const SLOW_A = Math.exp(-1 / (RATE_HZ * 15));
+  // ayrı akış: ana akış (ivme/jiro/pusula) eski üretimle satır satır hizalı kalır
+  const nrand = rng((seed * 2654435761) ^ 0x5bd1e995);
+  let fastN = gauss(nrand) * 29 * noiseScale;
+  let slowN = gauss(nrand) * 11 * noiseScale;
   const turnAmp = 300; // tek eksen probun Dünya alanı izdüşümü değişimi (ölçülen dönme ofsetleri 250–1100)
 
   const emit = ({ walking, stepPhase, turning, gyroZ }) => {
@@ -130,7 +145,15 @@ export function makeSurvey({
     }
     if (d.turnOff) probe += turnAmp * Math.cos(heading);
     if (d.drift) probe += (10 / 60) * (i / RATE_HZ);
-    if (d.noise) probe += gauss(rand) * (d.noiseSd ?? 30);
+    if (d.noise) {
+      const white = gauss(rand); // ana akıştan her durumda çekilir (hizalama)
+      if (d.noiseModel === "beyaz") probe += white * (d.noiseSd ?? 30);
+      else {
+        fastN = FAST_RHO * fastN + Math.sqrt(1 - FAST_RHO * FAST_RHO) * 29 * noiseScale * gauss(nrand);
+        slowN = SLOW_A * slowN + Math.sqrt(1 - SLOW_A * SLOW_A) * 11 * noiseScale * gauss(nrand);
+        probe += fastN + slowN;
+      }
+    }
     const row = [...a.map(Math.round), ...gyro.map(Math.round), ...m.map(Math.round), Math.round(probe), 0, 85 + Math.round(gauss(rand))];
     rows.push(row);
     truth.push({ x, y });

@@ -19,10 +19,16 @@
  *     girmez.
  *  2. Hat: maskeyle `DIFF_GAP_ROWS`+ satır ayrılan, yürüyen satır koşusu.
  *     Hat boyu konum `s` izden (satır başı konum) birikir.
- *  3. Gürültü: art arda iki okumanın farkının MAD'ı / √2 (σ satır). Boşluk
- *     yavaş değişir, bu farkı etkilemez; ölçek sahadan değil cihazdan gelir.
- *  4. Fark: d(s) = ort(v, [s, s+L]) − ort(v, [s−L, s]); gürültüsü
- *     σ·√(1/n₁+1/n₂). Kenar: |d| ≥ `DIFF_EDGE_K` × bu gürültü.
+ *  3. Gürültü: `DIFF_DECOR_ROWS` satır aralıklı farkların MAD'ı / √2 (σ) ve
+ *     ardışık ilinti ρ = 1 − (σ₁/σ)² (σ₁ ardışık farktan). Gerçek #10
+ *     gürültüsü örnekten örneğe İLİŞKİLİ (2026-12-15, 202 durgun blok: ardışık
+ *     √(D/2) 16, 0,5 s'de 29'a doyar → ρ≈0,7): yalnız ardışık farktan σ almak
+ *     gürültüyü yarıya indiriyor, pencere ortalamasını da bağımsız sayınca
+ *     5σ eşik gerçekte ~1,6σ kalıyordu (ölçülmüş gürültülü yapay boş sahada
+ *     tarama başına 0,6–0,8 sahte boşluk).
+ *  4. Fark: d(s) = ort(v, [s, s+L]) − ort(v, [s−L, s]); n okumalık ortalamanın
+ *     varyansı σ²·min(1, g/n), g = (1+ρ)/(1−ρ). Kenar: |d| ≥ `DIFF_EDGE_K` ×
+ *     √(bu iki varyansın toplamı). Seyrek noktada ρ≈0 → eski σ·√(1/n₁+1/n₂).
  *  5. Metal: hat medyanından `DIFF_METAL_JUMP`'tan fazla sapan okuma metaldir;
  *     ±`DIFF_METAL_PAD_M` çevresi kenar aramaz (çift kutup kanatları).
  *  6. Çift: düşen kenar + ilerisinde `DIFF_MIN_WIDTH_M`–`DIFF_MAX_WIDTH_M`
@@ -50,8 +56,13 @@ export const DIFF_MOTION_MIN = 100;
 export const DIFF_GAP_ROWS = 9;
 /** Fark yarı penceresi (m). */
 export const DIFF_HALF_M = 1;
-/** Kenar eşiği: farkın kendi gürültüsünün katı. */
-export const DIFF_EDGE_K = 5;
+/**
+ * Kenar eşiği: farkın kendi gürültüsünün katı (ilintili gürültü modeliyle).
+ * 2026-12-15 ölçülmüş gürültülü yapay saha, 20 tohum: K 2 → boş/metal sahada
+ * 2 sahte, belirgin boşluk 19/20; 2,5 → 0 sahte, 14/20 (tüm kusurlarla 5/20);
+ * 3 → 0 sahte, 8/20. Eski 5 (bağımsız örnek varsayımı) gerçekte ~1,6–2σ idi.
+ */
+export const DIFF_EDGE_K = 2.5;
 /** Metal: hat medyanından sapma eşiği ve çevre payı (m). */
 export const DIFF_METAL_JUMP = 400;
 export const DIFF_METAL_PAD_M = 1.5;
@@ -76,6 +87,10 @@ export const DIFF_MIN_LEG_M = 3;
  * çıkar ve her şeyi bölerdi. Taban sahadan değil kanaldan gelir.
  */
 export const DIFF_SIGMA_MIN = 2;
+/** İlişkisiz sayılan satır aralığı (18 Hz'de 0,5 s; gürültü ~0,3 s'de çözülür). */
+export const DIFF_DECOR_ROWS = 9;
+/** ρ üst sınırı: g en çok 19 — kısa/sabit seride ρ tahmini 1'e kaçmasın. */
+const DIFF_RHO_MAX = 0.9;
 /** Konumu bu kadardan az ilerleyen satır duruştur (m / satır). */
 const STILL_M = 1e-4;
 
@@ -111,6 +126,24 @@ export function rowNoiseSigma(values) {
   if (prev !== null && diffs.length === 0) return DIFF_SIGMA_MIN;
   const m = mad(diffs);
   return m === null ? null : Math.max(DIFF_SIGMA_MIN, (1.4826 * m) / Math.SQRT2);
+}
+
+/**
+ * Gürültü modeli: ilişkisiz σ + ardışık ilinti ρ (bkz. kural 3).
+ * Yinelenen okumalar `rowNoiseSigma`daki gibi teke indirilir.
+ * @returns {{sigma:number, rho:number}|null}
+ */
+export function rowNoiseModel(values) {
+  const seq = [];
+  for (const v of values) if (Number.isFinite(v) && v !== seq[seq.length - 1]) seq.push(v);
+  const sigma1 = rowNoiseSigma(values);
+  if (sigma1 === null) return null;
+  const lagDiffs = [];
+  for (let k = DIFF_DECOR_ROWS; k < seq.length; k += 1) lagDiffs.push(seq[k] - seq[k - DIFF_DECOR_ROWS]);
+  const m = lagDiffs.length >= 20 ? mad(lagDiffs) : null;
+  const sigmaL = m === null ? sigma1 : Math.max(sigma1, (1.4826 * m) / Math.SQRT2);
+  const rho = Math.min(DIFF_RHO_MAX, Math.max(0, 1 - (sigma1 / sigmaL) ** 2));
+  return { sigma: sigmaL, rho };
 }
 
 /**
@@ -180,7 +213,11 @@ export function splitLegs(rows) {
  * Tek hattın kenar çiftleri.
  * @returns {{segments:Array<{s0:number,s1:number,a:{x,y},b:{x,y},depth:number}>, sigma:number|null}}
  */
-export function legSegments(rows, leg, sigma) {
+export function legSegments(rows, leg, noiseModel) {
+  // Sayı da kabul edilir (ilişkisiz gürültü, ρ 0).
+  const sigma = typeof noiseModel === "number" ? noiseModel : noiseModel?.sigma;
+  const rho = typeof noiseModel === "number" ? 0 : (noiseModel?.rho ?? 0);
+  const g = (1 + rho) / (1 - rho);
   const pts = [];
   let s = 0;
   for (let k = 0; k < leg.length; k += 1) {
@@ -214,7 +251,7 @@ export function legSegments(rows, leg, sigma) {
     }
     if (nA < DIFF_MIN_SIDE || nB < DIFF_MIN_SIDE) continue;
     const d = sumB / nB - sumA / nA;
-    const noise = sigma * Math.sqrt(1 / nA + 1 / nB);
+    const noise = sigma * Math.sqrt(Math.min(1, g / nA) + Math.min(1, g / nB));
     prof.push({ at, d, z: d / noise, metal: nearMetal(at) });
   }
   // Kenar tepeleri: |z| ≥ K, yerel uç, metal çevresi değil.
@@ -270,11 +307,12 @@ function segmentDistance(p, q) {
  */
 export function diffVoids(rows = []) {
   const list = Array.isArray(rows) ? rows : [];
-  const sigma = rowNoiseSigma(list.filter((r) => Number.isFinite(r.value)).map((r) => r.value));
+  const model = rowNoiseModel(list.filter((r) => Number.isFinite(r.value)).map((r) => r.value));
+  const sigma = model?.sigma ?? null;
   const legs = splitLegs(list);
   const parts = [];
   legs.forEach((leg, legIndex) => {
-    for (const seg of legSegments(list, leg, sigma).segments) parts.push({ ...seg, leg: legIndex });
+    for (const seg of legSegments(list, leg, model).segments) parts.push({ ...seg, leg: legIndex });
   });
   // Birleşim: farklı hatlardaki yakın parçalar tek grup (birleşim-bul).
   const parent = parts.map((_, i) => i);
@@ -319,9 +357,10 @@ export function diffVoids(rows = []) {
   return {
     voids,
     sigma,
+    rho: model?.rho ?? null,
     legs: legs.length,
     segments: parts.length,
-    note: `fark kenarı: σ ${sigma === null ? "—" : sigma.toFixed(1)} · ${legs.length} hat · ${parts.length} parça · ${voids.filter((v) => v.claimed).length} boşluk`,
+    note: `fark kenarı: σ ${sigma === null ? "—" : sigma.toFixed(1)} · ρ ${model ? model.rho.toFixed(2) : "—"} · ${legs.length} hat · ${parts.length} parça · ${voids.filter((v) => v.claimed).length} boşluk`,
   };
 }
 

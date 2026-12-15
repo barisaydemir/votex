@@ -67,6 +67,7 @@ const only = (list, extra = {}) => ({ ...Object.fromEntries(DEFECTS.map((d) => [
 export const DEFECT_SETS = Object.freeze({
   temiz: only([]),
   gürültü: only(["noise"]),
+  "gürültüBeyaz": only(["noise"], { noiseModel: "beyaz" }),
   "+kayma": only(["noise", "drift"]),
   "+kırılma": only(["noise", "breaks"]),
   "+dönüşOfseti": only(["noise", "turnOff"]),
