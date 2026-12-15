@@ -16,29 +16,48 @@
  *    konum rolüne bağlar; konum kapısı çifti reddeder ve harita tarama
  *    ızgarasından kurulur. Bu modül eğimi "konum" diye adlandırmaz.
  *  - Konum Z ve tek kanal |B| bu akışta ÖLÇÜLMEDİ; rol bağlanırsa uyarı yazılır.
+ *
+ * ÖLÇÜLEN KANAL HARİTASI (2026-12-15, operatörün kimlik testi pencereleri,
+ * `%APPDATA%\Votex\identity\kimlik-pencereleri-*.json`, 11 koşum; rapor
+ * `reports/cihaz-kimlik/kanal-haritasi-olcum.md`). Cihaz PROTON ELIC RB-I M-2 IF
+ * (tek eksen manyetik prob + LIDAR V3 + THERMAL↔MAGNETIC anahtarı). #1–#9 bir
+ * 9 eksenli hareket sensörü (IMU) desenidir:
+ *   #1–#3  İVMEÖLÇER   — duruşta bileşke ≈ 1030–1050 (1 g, mg); çevirince
+ *                        bileşenler yer değiştirir, bileşke sabit kalır.
+ *   #4–#6  JİROSKOP    — duruşta ≈ 0; dönünce yüzlerce birim; cihaz kıpırdamadan
+ *                        mıknatıs yaklaşınca tepki YOK (z ≈ 2). Manyetik DEĞİL.
+ *   #7–#9  PUSULA      — Dünya alanı manyetometresi; bileşke ≈ 190–250 sabit.
+ *   #10    MANYETİK PROB — cihaz sabitken mıknatısla Δ 13 000–15 000.
+ *   #11    sabit 0.
+ *   #12    LİDAR ADAYI — masada 1–92, elde ~10 000'e çıkar, yürüyüşte 9–194;
+ *                        mesafe (cm) gibi davranır ama KANITLANMADI (duvar testi).
+ * Termal kanal bu kayıtlarda görülmedi (anahtar MAGNETIC konumundaydı).
  */
 
 /** Kanal imzaları — monitör ve eşleme aynı listeyi kullanır. */
 export const CHANNEL_SEMANTICS = Object.freeze([
-  // #1'in sensör anlamı ÖLÇÜLMEDİ (sayaç da değil). Sensör adı uydurmak yerine
-  // ham/genel kanal denir; operatör serbest etiketle kendi adını verebilir.
-  { id: 1, hint: "Ham / Genel kanal · sensör anlamı ölçülmedi", shortHint: "Ham/Genel", kind: "raw" },
-  { id: 2, hint: "Eğim X · Yerçekimi 1g", shortHint: "Eğim X", kind: "tilt_x" },
-  { id: 3, hint: "Eğim Y · Yerçekimi 1g", shortHint: "Eğim Y", kind: "tilt_y" },
-  { id: 4, hint: "Manyetik Bx (Anomali)", shortHint: "Manyetik Bx", kind: "bx" },
-  { id: 5, hint: "Manyetik By (Anomali)", shortHint: "Manyetik By", kind: "by" },
-  { id: 6, hint: "Manyetik Bz (Anomali)", shortHint: "Manyetik Bz", kind: "bz" },
-  { id: 7, hint: "Yön X · Sabit Pusula", shortHint: "Yön X", kind: "heading_x" },
-  { id: 8, hint: "Yön Y · Sabit Pusula", shortHint: "Yön Y", kind: "heading_y" },
-  { id: 9, hint: "Yön Z · Sabit Pusula", shortHint: "Yön Z", kind: "heading_z" },
-  // #10 = MANYETİK SENSÖR (|B| tek kanal). 0.4.601: operatör sahada test etti
-  // ("10 manyetik sensör verisi testini yaptım"); kayıtlarda da #4–#6 sıçramaları
-  // ile birlikte büyük salınım gösteriyor (p1…p99 ≈ −5 400…+6 000). Boşluk ve
+  // #1–#3 ivmeölçer üçlüsü (ölçüldü: bileşke ≈ 1 g). #2/#3 hazır profilde
+  // eğim/konum rolüne bağlı olduğu için kısa adları "Eğim" kalır.
+  { id: 1, hint: "İvme 1 · ivmeölçer (#1–#3 bileşkesi ≈ 1 g)", shortHint: "İvme 1", kind: "accel_1" },
+  { id: 2, hint: "İvme 2 · Eğim X (yerçekimi bileşeni)", shortHint: "Eğim X", kind: "tilt_x" },
+  { id: 3, hint: "İvme 3 · Eğim Y (yerçekimi bileşeni)", shortHint: "Eğim Y", kind: "tilt_y" },
+  // #4–#6 JİROSKOP (ölçüldü: duruşta 0, dönüşte sıçrar, mıknatısa tepkisiz).
+  // Hazır profil onları `bx/by/bz` rol anahtarına bağlar; veri hattı bu üçlüyü
+  // yalnız DÖNÜŞ SÜZGECİ için okur (`trackGrid` hareket eşiği) — |B| `#10`'dandır.
+  { id: 4, hint: "Jiroskop X · dönüş hızı (durağanken ≈ 0, manyetik değil)", shortHint: "Jiroskop X", kind: "gyro_x" },
+  { id: 5, hint: "Jiroskop Y · dönüş hızı (durağanken ≈ 0, manyetik değil)", shortHint: "Jiroskop Y", kind: "gyro_y" },
+  { id: 6, hint: "Jiroskop Z · dönüş hızı (durağanken ≈ 0, manyetik değil)", shortHint: "Jiroskop Z", kind: "gyro_z" },
+  { id: 7, hint: "Yön X · Pusula manyetometresi (Dünya alanı)", shortHint: "Yön X", kind: "heading_x" },
+  { id: 8, hint: "Yön Y · Pusula manyetometresi (Dünya alanı)", shortHint: "Yön Y", kind: "heading_y" },
+  { id: 9, hint: "Yön Z · Pusula manyetometresi (Dünya alanı)", shortHint: "Yön Z", kind: "heading_z" },
+  // #10 = MANYETİK PROB (|B| tek kanal) — cihazın asıl dedektörü. Mıknatıs
+  // testinde (cihaz sabit) tek tepki veren kanal: Δ 13 000–15 000. Boşluk ve
   // adım ızgarası |B| değerini bu kanaldan okur.
-  { id: 10, hint: "Manyetik sensör |B| (tek kanal · operatör testi)", shortHint: "Manyetik |B|", kind: "b_mag" },
+  { id: 10, hint: "Manyetik prob |B| · ana dedektör (mıknatıs testiyle ölçüldü)", shortHint: "Manyetik |B|", kind: "b_mag" },
   { id: 11, hint: "Sabit 0 / Rezerve", shortHint: "Sabit 0", kind: "constant" },
-  // #12: 9…194 arası, artıp azalıyor — sayaç DEĞİL, anlamı belgelenmedi.
-  { id: 12, hint: "Ham / Genel kanal · anlamı belgelenmedi (sayaç değil)", shortHint: "Ham #12", kind: "raw" },
+  // #12: LİDAR ADAYI — mesafe gibi davranıyor, kanıtlanmadı. Veri hattına
+  // bağlanmaz; duvar testi (0,5 / 1 / 2 m) sonucu gelince rol yazılır.
+  { id: 12, hint: "Lidar adayı · mesafe olabilir (duvar testiyle kanıtlanmadı)", shortHint: "Lidar?", kind: "lidar_candidate" },
 ]);
 
 const BY_ID = new Map(CHANNEL_SEMANTICS.map((channel) => [channel.id, channel]));
@@ -46,10 +65,12 @@ const BY_ID = new Map(CHANNEL_SEMANTICS.map((channel) => [channel.id, channel]))
 /**
  * 12 kanalın MONİTÖRLE uyumlu rol eşlemesi.
  *
- * - B üçlüsü `#4–#6` (eksen) — `#7–#9` yön vektörü DEĞİL.
- * - |B| `#10` (tek kanal manyetik sensör, operatör testi). Eksenler ayrıca
- *   eşli kalır (vektör kenarları); büyüklük `#10`'dan okunur.
- * - `#12` ölçüm değeri DEĞİL (anlamı belgelenmedi) — veri hattına bağlanmaz.
+ * - `bx/by/bz` rol anahtarları `#4–#6`ya bağlıdır, ama bu üçlü JİROSKOPTUR
+ *   (ölçüldü). Anahtar adı kayıtlı ayarlar ve kayıt dosyaları için korunur;
+ *   veri hattı üçlüyü yalnız dönüş süzgecinde okur (`MONITOR_GYRO_NOTE`).
+ * - |B| `#10` (tek kanal manyetik prob, mıknatıs testiyle ölçüldü); büyüklük
+ *   yalnız `#10`'dan okunur, `#4–#6`dan hypot ile hesaplanmaz.
+ * - `#12` lidar ADAYI — kanıtlanmadı, veri hattına bağlanmaz.
  * - X/Y `#2/#3`: monitörde eğim; konum kapısı reddeder, harita tarama
  *   ızgarasından kurulur. Mutlak konum iddiası yoktur.
  */
@@ -75,32 +96,41 @@ export const MONITOR_ROLE_PRESET = Object.freeze({
 export const MONITOR_POSITION_NOTE =
   "#2/#3 monitörde Eğim; konum çifti değil — harita tarama ızgarasından kurulur";
 
+/**
+ * Kart/durum satırında yazılan jiroskop gerçeği: B üçlüsü rolü bu cihazda
+ * manyetik vektör DEĞİLDİR, yalnız dönüş süzgecini besler.
+ */
+export const MONITOR_GYRO_NOTE =
+  "#4–#6 jiroskop (dönüş hızı) — B üçlüsü rolü yalnız dönüş süzgecini besler; |B| #10 manyetik probdan";
+
 /** Rol başına monitörde beklenen kanal türü. Boş dizi = ölçülmüş kanal yok. */
 const EXPECTED_KINDS = Object.freeze({
   x_pos: Object.freeze(["tilt_x"]),
   y_pos: Object.freeze(["tilt_y"]),
-  bx: Object.freeze(["bx"]),
-  by: Object.freeze(["by"]),
-  bz: Object.freeze(["bz"]),
+  // 12 kanallı akışta B üçlüsü rol anahtarı jiroskopu taşır (dönüş süzgeci).
+  bx: Object.freeze(["gyro_x"]),
+  by: Object.freeze(["gyro_y"]),
+  bz: Object.freeze(["gyro_z"]),
   b_mag: Object.freeze(["b_mag"]),
-  value: Object.freeze(["value", "lidar"]),
+  value: Object.freeze(["value"]),
   z_pos: Object.freeze([]),
   tilt_x: Object.freeze(["tilt_x"]),
   tilt_y: Object.freeze(["tilt_y"]),
   heading_x: Object.freeze(["heading_x"]),
   heading_y: Object.freeze(["heading_y"]),
   heading_z: Object.freeze(["heading_z"]),
-  lidar: Object.freeze(["lidar"]),
+  lidar: Object.freeze(["lidar_candidate"]),
   constant: Object.freeze(["constant"]),
-  raw: Object.freeze(["raw"]),
+  // `raw` hazır profilde #1'e bağlı TANIM rolüdür; #1 ölçümle ivme ekseni.
+  raw: Object.freeze(["raw", "accel_1"]),
 });
 
 const ROLE_WORDS = Object.freeze({
   x_pos: "Konum X",
   y_pos: "Konum Y",
-  bx: "Manyetik Bx",
-  by: "Manyetik By",
-  bz: "Manyetik Bz",
+  bx: "B üçlüsü X (bu cihazda jiroskop)",
+  by: "B üçlüsü Y (bu cihazda jiroskop)",
+  bz: "B üçlüsü Z (bu cihazda jiroskop)",
   b_mag: "Manyetik |B|",
   value: "Ölçüm değeri",
   z_pos: "Konum Z",
@@ -109,7 +139,7 @@ const ROLE_WORDS = Object.freeze({
   heading_x: "Yön X",
   heading_y: "Yön Y",
   heading_z: "Yön Z",
-  lidar: "Lidar / Ham sensör",
+  lidar: "Lidar (aday)",
   constant: "Sabit / Rezerve",
   raw: "Ham / Genel kanal",
 });
@@ -128,7 +158,7 @@ export function channelSemanticOf(field) {
   return id === null ? null : BY_ID.get(id);
 }
 
-/** Seçenek yazısı: `#4 · Manyetik Bx`; adlı sütunda dokunulmaz. */
+/** Seçenek yazısı: `#4 · Jiroskop X`; adlı sütunda dokunulmaz. */
 export function channelOptionText(field) {
   const name = String(field ?? "").trim();
   const channel = channelSemanticOf(name);

@@ -58,14 +58,14 @@ export const BUILTIN_DEVICE_PROFILES = Object.freeze([
     label: 'Votex 12 kanallı BLE',
     /** Eşleşme kanıtı: başlıksız akışın alan sayısı. */
     match: Object.freeze({ arity: 12 }),
-    // 12 kanalın TAMAMI tanımlı gelir: veri hattı rolleri + eğim/yön/lidar/sabit
+    // 12 kanalın TAMAMI tanımlı gelir: veri hattı rolleri + ivme/eğim/yön/sabit
     // tanım rolleri. Tanım rolleri sütun adını değiştirmez; eşleme ekranında
     // #7–#11 "tanımsız" kalmasın diye hazır profilden gelir.
     roles: Object.freeze({ ...MONITOR_ROLE_PRESET }),
     // Tanım rollerinin varsayılan serbest etiketleri. Operatör bunları
     // değiştirebilir; değişiklik profilde `roleLabels` olarak korunur.
     roleLabels: Object.freeze({
-      raw: 'Ham / Genel',
+      raw: 'İvme 1',
       tilt_x: 'Eğim X',
       tilt_y: 'Eğim Y',
       heading_x: 'Yön X',

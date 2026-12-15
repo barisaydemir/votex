@@ -627,7 +627,13 @@ export function legacyRowsToMagSeries(columns, rows, options = {}) {
 }
 
 /**
- * CİHAZ EKSENLERİ: #10 (anlamı kanıtlanmamış) + sayaç/tarama (#12) — ÖLÇÜLEN ham dizi.
+ * CİHAZ EKSENLERİ: #10 + #12 — ÖLÇÜLEN ham dizi.
+ *
+ * ANAHTAR ADLARI TARİHSELDİR: dönen `lidar` dizisi #10'u taşır — ölçüme göre
+ * #10 MANYETİK PROBDUR (mıknatıs testi), lidar değil. `scan` dizisi #12'yi
+ * taşır — #12 lidar ADAYIDIR (kanıtlanmadı). Anahtarlar kayıt dosyalarına
+ * (`liveRecording` axes) yazıldığı için adları değiştirilmez; anlam
+ * `channelRoles.CHANNEL_SEMANTICS`tedir.
  *
  * Konum kapısı reddettiğinde (#2/#3 = eğim) harita çizilmez ama bu iki kanal
  * hâlâ ölçüdür: aday havuzun eksenleri buradan kurulur. Sütun adı `#N`
@@ -637,7 +643,9 @@ export function legacyRowsToMagSeries(columns, rows, options = {}) {
  *
  * @returns {{lidar:number[], scan:number[]}}
  */
+/** Tarihsel ad: #10 manyetik probdur (`lidar` anahtarına yazılır). */
 export const DEVICE_LIDAR_COLUMN = "#10";
+/** #12 lidar adayı (`scan` anahtarına yazılır). */
 export const DEVICE_SCAN_COLUMN = "#12";
 export function legacyRowsToDeviceAxes(columns, rows) {
   const names = Array.isArray(columns) ? columns.map((c) => String(c)) : [];

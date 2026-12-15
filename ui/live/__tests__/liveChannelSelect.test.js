@@ -85,9 +85,9 @@ describe('canlı kanal seçicisi', () => {
     const sel = rowSelect(rows, 'bx');
     expect(sel.children.map((o) => o.textContent)).toEqual([
       LIVE_CHANNEL_NONE,
-      '#4 · Manyetik Bx',
+      '#4 · Jiroskop X',
       '#7 · Yön X',
-      '#12 · Ham #12',
+      '#12 · Lidar?',
     ]);
     expect(doc.getElementById(LIVE_CHANNEL_IDS.status).textContent).toContain('Yön X');
   });

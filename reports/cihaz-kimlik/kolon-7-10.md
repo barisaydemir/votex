@@ -1,5 +1,7 @@
 # #7–#10 grubunun kimliği — ölçülen kanıt, ölçülemeyen adımlar (29.10.2026)
 
+> **GÜNCELLEME 2026-12-15:** Operatörün kimlik testi pencereleri (11 koşum, `%APPDATA%\Votex\identity`) ölçüldü — bkz. [kanal-haritasi-olcum.md](kanal-haritasi-olcum.md). Temiz mıknatıs adımlarında (cihaz kıpırdamadan) yalnız #10 tepki verdi; #1–#3 ivme (bileşke ≈ 1 g), #4–#6 jiroskop, #7–#9 pusula, #12 lidar adayı. Aşağıdaki metin 29.10.2026 durumudur.
+
 > **DURUM: FİZİKSEL KANAL EŞLEMESİ KANITLANMADI.** Bu raporda hiçbir kolonun (#7–#10 dahil, `#10` özellikle) hangi fiziksel sensörden geldiği kesinleşmiş değildir. Aşağıdaki ölçümler yalnızca sayısal davranışı tanımlar; sensör türü hakkında bir hüküm değildir. Mıknatıs ve 90° çevirme koşuları bu makinede yapılmadı. Kesin eşleme için bkz. bölüm 4.
 
 Soru: "#7–#10 grubunun ne olduğunu mıknatıs, 90° çevirme ve duruşla deneysel olarak

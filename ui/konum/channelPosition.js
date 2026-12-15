@@ -9,7 +9,8 @@
  * Girdi sözleşmesi (hepsi ÖLÇÜLEN kanallardan):
  *   #1–#3  ivme üçlüsü        → adım darbesi (yerçekimi tabanına göre tepe)
  *   #2/#3  eğim (ayrıca)      → ivme üçlüsünün parçası; mutlak konum değil
- *   #4–#6  Bx/By/Bz anomali   → |B| kalite/sinyal kanıtı (baş DEĞİL)
+ *   #4–#6  jiroskop (rol anahtarı bx/by/bz) → dönüş/sinyal kanıtı (baş DEĞİL;
+ *          ölçüldü: manyetik değil — `channelRoles` ölçülen kanal haritası)
  *   #7–#9  yön/pusula üçlüsü  → eğim telafili baş (bearing)
  *   #12    sayaç/ölçüm        → sinyal kaybı ve örnek ilerlemesi
  *
@@ -46,13 +47,13 @@ export const CHANNEL_POSITION_LOSS_ROWS = 60;
 export const CHANNEL_POSITION_NOISE_ALPHA = 0.1;
 
 const REQUIRED_ROLES = Object.freeze([
-  ["bx", "Bx (manyetik anomali)"],
-  ["by", "By (manyetik anomali)"],
-  ["bz", "Bz (manyetik anomali)"],
+  ["bx", "B üçlüsü X (#4 jiroskop)"],
+  ["by", "B üçlüsü Y (#5 jiroskop)"],
+  ["bz", "B üçlüsü Z (#6 jiroskop)"],
 ]);
 
 const REQUIRED_SEMANTICS = Object.freeze([
-  ["unknown", "#1", "ivme #1"],
+  ["accel_1", "#1", "ivme #1"],
   ["tilt_x", "#2", "eğim #2"],
   ["tilt_y", "#3", "eğim #3"],
   ["heading_x", "#7", "yön #7"],
@@ -121,8 +122,8 @@ export function resolveChannelPositionInputs({ fields = [], roles = {} } = {}) {
   for (const [kind, channel, label] of REQUIRED_SEMANTICS) {
     const index = semanticIndex.get(kind);
     if (index === undefined) {
-      // #1 sözlükte "bilinmeyen"; yine de ivme üçlüsünün ölçülen eksenidir.
-      if (kind === "unknown") {
+      // #1 ivme üçlüsünün ölçülen eksenidir; sözlükte yoksa numarasından bulunur.
+      if (kind === "accel_1") {
         const legacy = names.findIndex((name) => channelNumber(name) === 1);
         if (legacy >= 0) {
           channels.ax = legacy;
@@ -134,9 +135,9 @@ export function resolveChannelPositionInputs({ fields = [], roles = {} } = {}) {
     }
     channels[kind] = index;
     channels[`${kind}Field`] = names[index] || channel;
-    // #1 sözlükte "bilinmeyen" olarak geçer ama ivme üçlüsünün ölçülen
-    // eksenidir; kanonik satırın ilk bileşeni buradan okunur.
-    if (kind === "unknown") channels.ax = index;
+    // #1 ivme üçlüsünün ölçülen eksenidir; kanonik satırın ilk bileşeni
+    // buradan okunur.
+    if (kind === "accel_1") channels.ax = index;
   }
 
   // 3) İsteğe bağlı ölçüm/sayaç kanalı: yoksa konum üretimi sürer, sinyal
@@ -170,7 +171,7 @@ export function resolveChannelPositionInputs({ fields = [], roles = {} } = {}) {
     channels: { ...channels },
     notes: [
       "#2/#3 eğimdir; konum çifti değil — iz göreli",
-      "B üçlüsü #4–#6 anomali; baş #7–#9 yön üçlüsünden",
+      "B üçlüsü #4–#6 jiroskop; baş #7–#9 pusula üçlüsünden",
     ],
   };
 }

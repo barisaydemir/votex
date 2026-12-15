@@ -80,10 +80,10 @@ describe('alan eşleme görünümü', () => {
       roles: { bx: '#7' },
       inventoryNames: ['#4', '#7'],
     });
-    const select = slots[ROLES_VIEW_IDS.rows].children[2].children[1]; // Manyetik Bx
+    const select = slots[ROLES_VIEW_IDS.rows].children[2].children[1]; // B üçlüsü X (#4 jiroskop)
     expect(select.children.map((o) => o.textContent)).toEqual([
       NO_ROLE_OPTION,
-      '#4 · Manyetik Bx',
+      '#4 · Jiroskop X',
       '#7 · Yön X',
     ]);
     // Monitörde Yön X olan kanal Bx seçili: durum satırı çelişkiyi söyler.
@@ -113,7 +113,7 @@ describe('alan eşleme görünümü', () => {
       roles: { bx: 'eski_alan' },
       inventoryNames: ['x', 'y'],
     });
-    const select = slots[ROLES_VIEW_IDS.rows].children[2].children[1]; // Manyetik Bx
+    const select = slots[ROLES_VIEW_IDS.rows].children[2].children[1]; // B üçlüsü X (#4 jiroskop)
     expect(select.value).toBe('eski_alan');
     const marked = select.children.find((o) => o.value === 'eski_alan');
     expect(marked.textContent).toBe('eski_alan (akışta yok)');

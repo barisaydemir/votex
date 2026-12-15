@@ -22,7 +22,7 @@ describe("channelMonitor", () => {
     expect(state.channels[0].name).toBe("#1");
     expect(state.channels[1].name).toBe("#2");
     expect(state.channels[1].hint).toContain("Eğim X");
-    expect(state.channels[3].hint).toContain("Manyetik Bx");
+    expect(state.channels[3].hint).toContain("Jiroskop X");
     expect(state.channels[6].hint).toContain("Yön X");
     expect(state.isPaused).toBe(false);
     expect(state.frameCount).toBe(0);

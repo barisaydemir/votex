@@ -27,6 +27,7 @@ import {
   roleLabel,
 } from './fieldRoles.js';
 import {
+  MONITOR_GYRO_NOTE,
   MONITOR_POSITION_NOTE,
   channelOptionText,
   repairRolesToMonitor,
@@ -222,7 +223,8 @@ export function suggestFieldRoles({ fields = [], roles = {}, header = null } = {
   }
   // ── 0) 12 KANALLI BAŞLIKSIZ AKIŞ: kanal sözlüğü ÖLÇÜLMÜŞ imzadır.
   // Davranıştan tahmin burada susar: gerçek dökümde #7–#9 sabit yön vektörü,
-  // #4–#6 manyetik anomalidir. Yanlış eşleme radarı |B| yerine yön vektörünü
+  // |B| #10 manyetik probdan okunur; #4–#6 jiroskoptur (ölçüldü) ve yalnız
+  // dönüş süzgecini besler. Yanlış eşleme radarı |B| yerine yön vektörünü
   // okutuyor, metal anomalisi/derinlik üretmiyordu. Yalnız ÇELİŞEN roller
   // düzeltilir; operatörün öteki seçimleri korunur.
   const monitorRepair = repairRolesToMonitor(
@@ -242,7 +244,8 @@ export function suggestFieldRoles({ fields = [], roles = {}, header = null } = {
     const noteBits = [
       changedRoles > 0 ? `${changedRoles} rol monitör imzasıyla düzeltilecek` : 'eşleme monitör imzasıyla uyumlu',
       MONITOR_POSITION_NOTE,
-      'B üçlüsü #4–#6 manyetik anomali; #7–#9 sabit yön vektörü (|B| için kullanılmaz)',
+      MONITOR_GYRO_NOTE,
+      '#7–#9 pusula (Dünya alanı, |B| için kullanılmaz)',
     ];
     for (const item of monitorRepair.removed) {
       noteBits.push(`${roleLabel(item.role)} kaldırılacak (${channelOptionText(item.field)} — bu akışta ölçülmedi)`);

@@ -22,7 +22,7 @@ describe('hazır 12 kanallı profil (ölçülen akış)', () => {
     expect(p).not.toBeNull();
     expect(p.roles).toEqual({ ...MONITOR_ROLE_PRESET });
     expect(p.roles.raw).toBe('#1');
-    expect(p.roleLabels.raw).toBe('Ham / Genel');
+    expect(p.roleLabels.raw).toBe('İvme 1');
     expect(p.unit).toBe('cm');
     expect(p.fieldWidthM).toBe(4);
     expect(p.fieldLengthM).toBe(3);
@@ -165,7 +165,7 @@ describe('profil doğrulama', () => {
     expect(repaired.profile.roles.raw).toBe('#1');
     expect(repaired.profile.roles.x_pos).toBe('#2');
     expect(repaired.profile.roles.bx).toBe('#4');
-    expect(repaired.profile.roleLabels.raw).toBe('Ham / Genel');
+    expect(repaired.profile.roleLabels.raw).toBe('İvme 1');
     // Başlıklı akışta sıra iddiası yok: hiçbir tanım eklenmez.
     const noEvidence = repairDefinitionRoles(old, { arity: 12, columns: ['a','b','c','d','e','f','g','h','i','j','k','l'] });
     expect(noEvidence.added).toEqual([]);

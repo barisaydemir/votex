@@ -104,7 +104,7 @@ describe("channelPosition — kanal sözlüğüne bağlı ayrı konum modülü",
     expect(out.ok).toBe(false);
     expect(out.position).toBeNull();
     expect(out.reason).toContain("konum hesaplanamıyor");
-    expect(out.missing.join(" ")).toContain("Bx");
+    expect(out.missing.join(" ")).toContain("B üçlüsü X");
     expect(channelPositionNote(out)).toContain("konum hesaplanamıyor");
     expect(channelPositionSignalsText(out)).toContain("eksik girdi");
   });
