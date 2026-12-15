@@ -1,3 +1,10 @@
+## 0.4.897 — 15 Aralık 2026
+
+### Dipol eşleştirme
+
+- Metalin yanındaki zayıf negatif kanat artık ayrı boşluk/iz olarak çizilmiyor; metale dipol kanadı olarak bağlanıyor (bitişik ≤ 1 hücre, kanat genliği ≤ metal, alan ≤ 3×).
+- Ölçüm (739 kayıt): gerçek veride 1253 negatif tespitin 72'si kanat olarak ayrıldı (%5,7), karıştırılmış kontrolde %2,0. Ayrılanların tamamı doğrulanmamış manyetik izdi; boşluk/oda/tünel iddiası silinmedi. Rapor reports/canli-bina/dipol-eslestirme.md.
+
 ## 0.4.896 — 15 Aralık 2026
 
 ### Kanal sözlüğü ölçüme göre düzeltildi

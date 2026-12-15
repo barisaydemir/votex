@@ -1,22 +1,21 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.896",
-  "votexVersion": "0.4.896",
+  "version": "0.4.897",
+  "votexVersion": "0.4.897",
   "vpeVersion": "0.1.1-D",
   "releasedAt": "2026-12-15",
   "notes": [
-    "Kanal sözlüğü ölçüme göre düzeltildi",
-    "Kimlik testi pencereleri ölçüldü: #1–#3 ivmeölçer, #4–#6 jiroskop (eskiden yanlışlıkla Manyetik Bx/By/Bz), #7–#9 pusula, #10 manyetik prob, #12 lidar adayı.",
-    "Ölçüm: temiz mıknatıs adımlarında yalnız #10 tepki verdi (Δ13 000–30 000), jiroskop sakin (z ≤ 8); duruşta ivme bileşkesi 1034–1060 (1 g). Rapor reports/cihaz-kimlik/kanal-haritasi-olcum.md.",
-    "Veri hattı değişmedi: |B| #10'dan, dönüş süzgeci #4–#6'dan okunmaya devam ediyor; yalnız adlar, açıklamalar ve uyarılar düzeltildi."
+    "Dipol eşleştirme",
+    "Metalin yanındaki zayıf negatif kanat artık ayrı boşluk/iz olarak çizilmiyor; metale dipol kanadı olarak bağlanıyor (bitişik ≤ 1 hücre, kanat genliği ≤ metal, alan ≤ 3×).",
+    "Ölçüm (739 kayıt): gerçek veride 1253 negatif tespitin 72'si kanat olarak ayrıldı (%5,7), karıştırılmış kontrolde %2,0. Ayrılanların tamamı doğrulanmamış manyetik izdi; boşluk/oda/tünel iddiası silinmedi. Rapor reports/canli-bina/dipol-eslestirme.md."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "ec7ff5317bff87c3ab3039a613a22112b9ea3b6d",
+    "gitSha": "8912afc5c86a5798cade284da631cbd0cddb14b5",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 56,
@@ -44,9 +43,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.896",
+  "dtaVersion": "0.4.897",
   "dtaUi": {
-    "version": "0.4.896",
+    "version": "0.4.897",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
