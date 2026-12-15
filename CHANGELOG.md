@@ -1,3 +1,13 @@
+## 0.4.904 — 15 Aralık 2026
+
+### Artı yapı (örgü/tonoz izi) ve daha doğru gürültü eşiği
+
+- Yeni: tuğla/taş örgü duvar ya da kemerli tonoz gibi yapıların bıraktığı ARTI iz (önce yükseliş, en az 1,5 m ileride düşüş) en az iki komşu hatta görülürse haritada TURUNCU kutuyla çizilir. Boşluklar mavi kalır; iki tür birbirine karışmaz.
+- Boşluk ve artı yapı eşiği gerçek cihaz gürültüsüne göre yeniden ayarlandı: #10 gürültüsü örnekten örneğe ilişkili olduğu için eski eşik gerçekte gevşekti; boş sahada sahte boşluk çizebiliyordu.
+- Gürültü artık yalnız yürüyüş hatlarından ölçülür; dönüş anları ve metal çevresi (±1,5 m) dışarıda kalır. Hat sonunda dönmek ya da yakında metal olması eşiği gereksiz yükseltmez.
+- Ölçüm (yapay saha, 20 deneme): belirgin tonoz izi 16/20, belirgin boşluk 13/20 bulundu (önce 5/20); boş ve metalli sahada 0 sahte. 779 gerçek kayıtta 0 sahte boşluk/artı yapı.
+- VOTEX 0.4.904 Windows setup üretildi.
+
 ## 0.4.903 — 15 Aralık 2026
 
 ### Boşluk: ölçümler arası farktan çizim
