@@ -143,8 +143,8 @@ describe("ölçülen kanal haritası (kimlik testi pencereleri, 2026-12-15)", ()
       expect(CHANNEL_SEMANTICS[id - 1].shortHint).not.toMatch(/manyetik/i);
       expect(CHANNEL_SEMANTICS[id - 1].hint).toContain("manyetik değil");
     }
-    // #12 duvar testiyle ölçüldü; ölçek kalibre edilmediği için hazır profil onu bağlamaz.
-    expect(CHANNEL_SEMANTICS[11].hint).toContain("kalibre edilmedi");
+    // #12 duvar testiyle kalibre edildi; derinliğe bağlanmadığı için hazır profil onu bağlamaz.
+    expect(CHANNEL_SEMANTICS[11].hint).toContain("derinliğe bağlı değil");
     expect(Object.values(MONITOR_ROLE_PRESET)).not.toContain("#12");
   });
 

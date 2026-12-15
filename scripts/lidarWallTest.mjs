@@ -35,6 +35,8 @@ const OUT = path.join(ROOT, ...REPORT_PATHS[0].split("/"));
 export const CALM_GYRO = 60;
 /** Plato toleransı (#12 birimi; duruş gürültüsü ≈ 1). */
 export const PLATEAU_TOL = 8;
+/** Kalibre sayılmak için en büyük artık (#12 birimi ≈ cm). */
+export const CALIBRATED_RESIDUAL = 3;
 /** En kısa plato (satır; ≈ 18 satır/s). */
 export const MIN_PLATEAU_ROWS = 15;
 
@@ -179,9 +181,12 @@ export function reportLines(result, { source = "", window = "" } = {}) {
   lines.push(`- Plato gürültüsü (sd): ${result.levels.map((l) => f(l.sd, 2)).join(" · ")} birim.`);
   lines.push(`- El kapatma: ${c ? `${c.rows} satır, #12 ${f(c.min, 0)}–${f(c.max, 0)} (medyan ${f(c.median, 0)})` : "görülmedi"}.`);
   lines.push("", "## Sınırlar", "");
-  lines.push("- Mesafeler operatörün şeritle koyduğu değerlerdir; ölçüm noktası (lidar penceresi mi gövde ucu mu) kayıtta yok.");
-  lines.push("- Artıklar ±15–25 birimse ölçek (eğim) ve sıfır noktası KALİBRE edilmiş sayılmaz; #12 bu yüzden derinlik/yükseklik hesabına henüz bağlanmaz.");
-  lines.push("- Kimlik testi kartının adım pencereleri dosyaya yazılmadı (💾 Adım kayıtları basılmadı); adımlar ham kayıttan plato olarak bulundu.");
+  lines.push("- Mesafeler operatörün koyduğu değerlerdir (lidar camından); kayıtta ayrıca doğrulanmaz.");
+  const worst = Math.max(...result.fit.residuals.map((r) => Math.abs(r)));
+  lines.push(worst <= CALIBRATED_RESIDUAL
+    ? `- En büyük artık ${f(worst)} birim (≤ ${CALIBRATED_RESIDUAL}): ölçek KALİBRE — mesafe(cm) ≈ (#12 − ${f(result.fit.intercept)}) / ${f(result.fit.slope, 3)}.`
+    : `- En büyük artık ${f(worst)} birim (> ${CALIBRATED_RESIDUAL}): ölçek ve sıfır noktası KALİBRE edilmiş sayılmaz.`);
+  lines.push("- Adımlar ham oturum kaydından plato olarak bulunur (kimlik kartı gerekmez).");
   lines.push("");
   return lines;
 }

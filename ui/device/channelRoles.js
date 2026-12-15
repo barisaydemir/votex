@@ -31,9 +31,12 @@
  *   #11    sabit 0.
  *   #12    LİDAR MESAFESİ — duvar testi 2026-12-15 (cihaz sabit, duvara dik):
  *                        0,5 m → 61 · 1 m → 148 · 2 m → 234 · 3 m → 376,
- *                        el kapatınca ≈ 5–30. Düzenli artar (R² 0,987), gürültü
- *                        ≈ 1 birim. Birim ≈ cm; ölçek ≈ 1,2 KALİBRE EDİLMEDİ
- *                        (artık ±15–23) — derinliğe/yüksekliğe henüz bağlanmaz.
+ *                        el kapatınca ≈ 5–30 (uzak mesafeler tahminiydi).
+ *                        KALİBRASYON (A4 ile 29,7 / 59,4 / 89,1 cm, lidar
+ *                        camından): #12 = 1,027 × cm + 9,0, R² 0,9992, artık
+ *                        ≤ 1; şeritle 0,5 m → 61 bağımsız doğrular. Yani
+ *                        mesafe(cm) ≈ #12 − 9. Derinliğe/yüksekliğe henüz
+ *                        bağlanmaz (ayrı iş).
  *                        Rapor `reports/cihaz-kimlik/lidar-duvar-testi.md`.
  * Termal kanal bu kayıtlarda görülmedi (anahtar MAGNETIC konumundaydı).
  */
@@ -59,9 +62,10 @@ export const CHANNEL_SEMANTICS = Object.freeze([
   // adım ızgarası |B| değerini bu kanaldan okur.
   { id: 10, hint: "Manyetik prob |B| · ana dedektör (mıknatıs testiyle ölçüldü)", shortHint: "Manyetik |B|", kind: "b_mag" },
   { id: 11, hint: "Sabit 0 / Rezerve", shortHint: "Sabit 0", kind: "constant" },
-  // #12: LİDAR MESAFESİ — duvar testiyle ölçüldü (2026-12-15). Ölçek
-  // kalibre edilmedi; veri hattına (derinlik/yükseklik) henüz bağlanmaz.
-  { id: 12, hint: "Lidar mesafesi · ≈ cm (duvar testiyle ölçüldü, ölçek kalibre edilmedi)", shortHint: "Lidar", kind: "lidar" },
+  // #12: LİDAR MESAFESİ — duvar testiyle ölçüldü ve kalibre edildi
+  // (2026-12-15): mesafe(cm) ≈ #12 − 9. Veri hattına (derinlik/yükseklik)
+  // henüz bağlanmaz.
+  { id: 12, hint: "Lidar mesafesi · cm ≈ değer − 9 (duvar testiyle kalibre edildi, derinliğe bağlı değil)", shortHint: "Lidar", kind: "lidar" },
 ]);
 
 const BY_ID = new Map(CHANNEL_SEMANTICS.map((channel) => [channel.id, channel]));
@@ -74,8 +78,8 @@ const BY_ID = new Map(CHANNEL_SEMANTICS.map((channel) => [channel.id, channel]))
  *   veri hattı üçlüyü yalnız dönüş süzgecinde okur (`MONITOR_GYRO_NOTE`).
  * - |B| `#10` (tek kanal manyetik prob, mıknatıs testiyle ölçüldü); büyüklük
  *   yalnız `#10`'dan okunur, `#4–#6`dan hypot ile hesaplanmaz.
- * - `#12` lidar mesafesi — duvar testiyle ölçüldü; ölçek kalibre edilmediği
- *   için veri hattına (derinlik/yükseklik) henüz bağlanmaz.
+ * - `#12` lidar mesafesi — duvar testiyle kalibre edildi (cm ≈ değer − 9);
+ *   veri hattına (derinlik/yükseklik) henüz bağlanmaz.
  * - X/Y `#2/#3`: monitörde eğim; konum kapısı reddeder, harita tarama
  *   ızgarasından kurulur. Mutlak konum iddiası yoktur.
  */
