@@ -60,6 +60,8 @@
  *                   bant + gövde çentikleri, çizim `ui/ui/stageHud.js`te)
  */
 
+// SENSÖR YÜKSEKLİĞİ: lidar (#12) + eğim; kural ve kapılar `device/sensorHeight.js`.
+import { createSensorHeightTracker, sensorHeightText } from "../device/sensorHeight.js";
 import { $, state } from "../app/state.js";
 import { ensureViewer, invalidate, onPreRender } from "../viewer/scene.js";
 import {
@@ -677,6 +679,8 @@ const panel = {
   expandedVersion: 0,
   /** 12 Kanal Gerçek Zamanlı Teşhis Monitörü durumu (`channelMonitor.js`). */
   channelMonitor: createChannelMonitorState(),
+  /** Lidar + eğimden sensör yüksekliği (kayan pencere; yalnız gösterilir). */
+  sensorHeight: createSensorHeightTracker(),
   /** Köprüden uygulanan son teşhis satırının zamanı (aynı satır iki kez yazılmaz). */
   relayRowAt: null,
   /** Köprü kayıt künyesinin son yazılan hâli (DOM her turda yeniden yazılmaz). */
@@ -1589,6 +1593,9 @@ function renderStatus() {
   const signalEl = $("live-mag-signal");
   if (signalEl) {
     signalEl.textContent = magSignalText(magSignalFeed().state(), { replaying });
+    // SENSÖR YÜKSEKLİĞİ yalnız canlı akışta (oynatmada lidar satırı akmaz).
+    const heightText = replaying ? "" : sensorHeightText(panel.sensorHeight.state());
+    if (heightText) signalEl.textContent += ` · ${heightText}`;
   }
   const modeEl = $("live-mode-note");
   if (modeEl) modeEl.textContent = replayModeNoteText(recordingMode(panel.recording));
@@ -6988,6 +6995,7 @@ function applyRelayRow(values, atMs) {
   panel.lastRawParsed = values.slice();
   feedDevicePosition(values);
   updateChannelMonitor(panel.channelMonitor, values, atMs);
+  panel.sensorHeight.push(values);
   renderRawFrame();
   renderChannelMonitors();
   // Köprü satırının KENDİ zaman damgası: animasyon köprünün temposuna bağlanır.
@@ -7774,6 +7782,7 @@ export function bindLivePanel({
     feedDevicePosition(values);
     collectChannel10Sample(values);
     updateChannelMonitor(panel.channelMonitor, values, Date.now());
+    panel.sensorHeight.push(values);
       renderRawFrame();
     renderChannelMonitors();
     // PROB & RADAR MODU: Her yeni satırda sanal probu/radar diskini tazeler.
