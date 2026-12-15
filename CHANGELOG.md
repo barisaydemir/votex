@@ -1,3 +1,10 @@
+## 0.4.900 — 15 Aralık 2026
+
+### Sensör yüksekliği
+
+- CANLI sinyal satırında artık sensörün yerden yüksekliği görünüyor: lidar (#12) ve cihaz eğiminden hesaplanır (örn. 'yükseklik 72 cm (lidar)').
+- Cihaz yeterince eğik değilse ya da lidar 20 cm'den yakın bir yüzey görüyorsa 'yükseklik bilinmiyor' ve sebebi yazılır. Derinlik hesabına henüz bağlı değil.
+
 ## 0.4.899 — 15 Aralık 2026
 
 ### Lidar kalibre edildi
