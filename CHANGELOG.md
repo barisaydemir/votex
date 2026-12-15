@@ -1,3 +1,14 @@
+## 0.4.903 — 15 Aralık 2026
+
+### Boşluk: ölçümler arası farktan çizim
+
+- Eski 'boşluk kenarı' çizimi kapatıldı: jiroskop kanallarından (#4–6) üretiliyordu ve cihaz kıpırdamadan bile sahte boşluk grupları çiziyordu.
+- Yeni yol: #10 hat boyunca ±1 m pencere farkıyla düşüş+yükseliş çifti aranır; en az iki komşu hatta tutarsa mavi boşluk kutusu çizilir. Metal yakınında (±1,5 m) kenar aranmaz, jiroskop yalnız dönme ayıklar.
+- Boşluk yalnız konumu ölçülmüş (yürüyerek adım izi kurulan) taramada çizilir; durarak/zamana göre dizilen taramada çizilmez, çünkü yavaş dalgalanma sahte boşluk üretiyordu.
+- Canlı harita artık adım iziyle kuruluyor: yürürken iz ızgarası ve boşluk kutusu canlı görünür; iz kurulamazsa son iz korunur ve not düşülür.
+- Ölçüm: yapay sahada belirgin boşluk 3/3 bulundu (konum hatası 0,3–1,2 m), boş/metalli sahada 0 sahte; 148 gerçek kayıtta 0 sahte boşluk.
+- VOTEX 0.4.903 Windows setup üretildi.
+
 ## 0.4.902 — 15 Aralık 2026
 
 ### Canlı haritada taban seviyelemesi

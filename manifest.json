@@ -1,26 +1,28 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.902",
-  "votexVersion": "0.4.902",
+  "version": "0.4.903",
+  "votexVersion": "0.4.903",
   "vpeVersion": "0.1.1-D",
   "releasedAt": "2026-12-15",
   "notes": [
-    "Canlı haritada taban seviyelemesi",
-    "Metal geçişinden ya da dönüşten sonra #10 tabanı kalıcı kayarsa artık CANLI haritada da seviyelenir. Kırılma kesinleşince (~10 s sonra) uygulanır, çizilmiş her nokta kırılma başına en çok bir kez kayar.",
-    "Düzeltme: yavaş gelişen gerçek bir anomalinin bitişi (eski tabana dönüş) artık kayma sanılmaz; bir kayıtta haritanın geri kalanı 734 birim kaydırılıyordu. Kayıt oynatma da düzeldi.",
-    "Ölçüm: 81 kayıtta canlı yolda 85 kırılma seviyelendi; kaşık kaydında yayılım 267 → 141.",
-    "VOTEX 0.4.902 Windows setup üretildi."
+    "Boşluk: ölçümler arası farktan çizim",
+    "Eski 'boşluk kenarı' çizimi kapatıldı: jiroskop kanallarından (#4–6) üretiliyordu ve cihaz kıpırdamadan bile sahte boşluk grupları çiziyordu.",
+    "Yeni yol: #10 hat boyunca ±1 m pencere farkıyla düşüş+yükseliş çifti aranır; en az iki komşu hatta tutarsa mavi boşluk kutusu çizilir. Metal yakınında (±1,5 m) kenar aranmaz, jiroskop yalnız dönme ayıklar.",
+    "Boşluk yalnız konumu ölçülmüş (yürüyerek adım izi kurulan) taramada çizilir; durarak/zamana göre dizilen taramada çizilmez, çünkü yavaş dalgalanma sahte boşluk üretiyordu.",
+    "Canlı harita artık adım iziyle kuruluyor: yürürken iz ızgarası ve boşluk kutusu canlı görünür; iz kurulamazsa son iz korunur ve not düşülür.",
+    "Ölçüm: yapay sahada belirgin boşluk 3/3 bulundu (konum hatası 0,3–1,2 m), boş/metalli sahada 0 sahte; 148 gerçek kayıtta 0 sahte boşluk.",
+    "VOTEX 0.4.903 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "9a365f0f4d74aebf09e24b593df360fd0bad07b4",
+    "gitSha": "eec5c40e86e11c1fb7997c2b5c0092089402428f",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 57,
+    "dirtyCount": 56,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
@@ -30,7 +32,6 @@
       "M package.json",
       "M reports/canli-bina/bina-dogrulama.json",
       "M reports/canli-bina/bina-dogrulama.md",
-      "M reports/canli-bina/plan.svg",
       "M src-tauri/Cargo.toml",
       "M src-tauri/tauri.artemis.conf.json",
       "M src-tauri/tauri.conf.json",
@@ -41,13 +42,14 @@
       "?? screenshots/audit/once/1280-goruntu.png",
       "?? screenshots/audit/once/1280-hibrit.png",
       "?? screenshots/audit/once/1280-kayit-analizi.png",
-      "?? screenshots/audit/once/1280-radar.png"
+      "?? screenshots/audit/once/1280-radar.png",
+      "?? screenshots/audit/once/1280-sistem.png"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.902",
+  "dtaVersion": "0.4.903",
   "dtaUi": {
-    "version": "0.4.902",
+    "version": "0.4.903",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
