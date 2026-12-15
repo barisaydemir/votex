@@ -1,23 +1,21 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.905",
-  "votexVersion": "0.4.905",
+  "version": "0.4.906",
+  "votexVersion": "0.4.906",
   "vpeVersion": "0.1.1-D",
-  "releasedAt": "2026-12-15",
+  "releasedAt": "2026-12-16",
   "notes": [
-    "Metal yakınında daha iyi boşluk ve yapı tespiti",
-    "Boşluk/artı yapı eşiği için gürültü artık eğimi yok sayan yöntemle (ikinci fark) ölçülür: büyük bir metalin birkaç metre uzanan yavaş kanadı gürültü sayılıp eşiği gereksiz yükseltmez.",
-    "Ölçüm (yapay saha, 20 deneme): metal + boşluk sahasında boşluk 6/20 → 11/20, yalnız boşlukta 12/20 → 17/20 bulundu; boş ve metalli sahada 0 sahte. 789 gerçek kayıtta 0 sahte.",
-    "Sınır: büyük metal, boşluğun geçtiği hattın tam üstündeyse o hattın kenar bilgisi bozulur; metalin yanından ek bir hat çekin.",
-    "VOTEX 0.4.905 Windows setup üretildi."
+    "Termal kipte satır onarımı",
+    "THERMAL anahtarında cihaz satırı üç bluetooth paketine bölüyor; kaybolan paketler sonraki satırı bozuyordu. Satırlar artık paket sınırıyla kuruluyor: canlı akışta ve BLE kayıt oynatmada okunan satır 291 → 624 (gerçek kayıt). Manyetik kipte değişiklik yok.",
+    "VOTEX 0.4.906 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "05924317ec48a5b4f683778a04377c36251b42fd",
+    "gitSha": "9a4f1086b4cc2ae4c6589f1e8bd9ebf70001be41",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 57,
@@ -45,9 +43,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.905",
+  "dtaVersion": "0.4.906",
   "dtaUi": {
-    "version": "0.4.905",
+    "version": "0.4.906",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

@@ -1,3 +1,10 @@
+## 0.4.906 — 16 Aralık 2026
+
+### Termal kipte satır onarımı
+
+- THERMAL anahtarında cihaz satırı üç bluetooth paketine bölüyor; kaybolan paketler sonraki satırı bozuyordu. Satırlar artık paket sınırıyla kuruluyor: canlı akışta ve BLE kayıt oynatmada okunan satır 291 → 624 (gerçek kayıt). Manyetik kipte değişiklik yok.
+- VOTEX 0.4.906 Windows setup üretildi.
+
 ## 0.4.905 — 15 Aralık 2026
 
 ### Metal yakınında daha iyi boşluk ve yapı tespiti
