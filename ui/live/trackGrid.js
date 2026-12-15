@@ -20,7 +20,12 @@
  * Dürüstlük sınırları (notta YAZILIR):
  *  - konum adım sayımıdır (varsayılan adım boyu), belirsizlik ±m yazılır;
  *  - referans duruşu yoksa fark kaydın medyanına göredir ve bu söylenir.
+ *  - metal geçişinden / dönüşten sonra #10 tabanı kalıcı kayabiliyor (kaşık
+ *    testi 2026-12-15): kırılmanın iki yanı süreklilikle seviyelenir
+ *    (`breakLeveling`); kapatılırsa (`breakLeveling:false`) eski davranış.
  */
+
+import { breakLevelOffsets } from "./breakLeveling.js";
 
 /** Hücre boyu (m): aynı hücreye düşen okumaların medyanı tek nokta olur. */
 export const TRACK_GRID_CELL_M = 0.5;
@@ -143,6 +148,7 @@ export function trackGridPoints({
   marginM = TRACK_GRID_MARGIN_M,
   corridorM = TRACK_GRID_CORRIDOR_M,
   lineLengthM = null,
+  breakLeveling = true,
 } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   const empty = (reason) => ({ ok: false, points: [], metalPoints: [], reason, note: "", shortNote: "", stats: null });
@@ -196,6 +202,12 @@ export function trackGridPoints({
       && Math.abs(s.heading - headingRef) / headingRef > TRACK_GRID_METAL_RATIO;
     if (metal) metalCount += 1;
     kept.push({ ...s, metal });
+  }
+
+  // 3b) Kırılma seviyelemesi: metal/dönüş sonrası kalıcı taban kayması geri alınır.
+  const leveling = breakLeveling === false ? null : breakLevelOffsets(kept);
+  if (leveling?.applied) {
+    for (const s of kept) s.value -= leveling.offsetAt(s.row);
   }
 
   // 4) Referans: ilk adımdan önceki ve son adımdan sonraki duruşlar.
@@ -353,6 +365,8 @@ export function trackGridPoints({
     motionDropped,
     motionLimit: Number.isFinite(motionLimit) ? Number(motionLimit.toFixed(1)) : null,
     metalCount,
+    breaks: leveling ? leveling.breaks.length : null,
+    breaksLeveled: leveling ? leveling.applied : null,
     referenceSource,
     refStart,
     refEnd,
@@ -377,6 +391,7 @@ export function trackGridPoints({
     + (corridor.length ? ` + ${corridor.length} koridor hücresi (±${(reach * cell).toFixed(1)} m ayak izi varsayımı)` : "")
     + ` · ${refWord}`
     + (motionDropped ? ` · ${motionDropped} dönme okuması atıldı` : "")
+    + (leveling?.applied ? ` · ${leveling.applied} taban kırılması seviyelendi (metal/dönüş sonrası)` : "")
     + (metalCount ? ` · ${metalCount} metal okuması (${metalPoints.length} hücre boşluk dışı)` : "");
   return {
     ok: true,

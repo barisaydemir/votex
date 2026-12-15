@@ -91,6 +91,28 @@ describe("trackGrid — |B| ölçümlerini yürüyüş izine bağlar", () => {
     expect(out.note).toContain("metal");
   });
 
+  it("metal geçişinden sonra kalıcı taban kayması sahte boşluk üretmez (kırılma seviyelemesi)", () => {
+    // 200–210 kaşık geçişi; ardından taban kalıcı −300 (sondaki duruş dahil):
+    // baş+son doğrusal kayma bunu YAYAR, kırılma seviyelemesi geri alır.
+    const atRow = (i) => {
+      if (i >= 200 && i <= 210) return row(i % 2 ? -1500 : 2500);
+      return i > 210 ? row(200) : null;
+    };
+    const rows = recording({ atRow });
+    const on = trackGridPoints({ rows, track: straightTrack(), signalOf, vectorOf, headingOf, corridorM: 0 });
+    expect(on.ok).toBe(true);
+    expect(on.stats.breaksLeveled).toBe(1);
+    expect(on.note).toContain("taban kırılması seviyelendi");
+    const calm = on.points.filter((p) => p.row < 195 || p.row > 230);
+    for (const p of calm) expect(Math.abs(p.magnetic)).toBeLessThan(60);
+    // A/B: kapalıyken eski davranış — kaymanın bir kısmı haritada kalır.
+    const off = trackGridPoints({
+      rows, track: straightTrack(), signalOf, vectorOf, headingOf, corridorM: 0, breakLeveling: false,
+    });
+    expect(off.stats.breaksLeveled).toBe(null);
+    expect(off.points.some((p) => Math.abs(p.magnetic) > 100)).toBe(true);
+  });
+
   it("referans duruşu yoksa kayıt medyanına düşer ve bunu yazar", () => {
     const rows = recording().slice(100, 300);
     const track = straightTrack({ firstRow: 0 });
