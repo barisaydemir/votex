@@ -71,6 +71,7 @@ import {
   loadPositionCalibration,
 } from "../device/positionTrack.js";
 import { findStepColumn, stepGridPoints, fitStepGridToBox } from "../live/stepGrid.js";
+import { compassHeadingOf } from "../live/breakLeveling.js";
 // Canlı sinyal hattı (Rust ölçümü) — süzme/eşik/metin o modülde; panel okur.
 import { magSignalFeed } from "../device/magSignal.js";
 // Bağlantı sonucu yorumu (iki taşıma biçimi) — TEK kural orada; panel okur.
@@ -1504,6 +1505,10 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
       // `deviceUnits.convertRowsForAnalysis` yalnız konum sütunlarını ölçekler.
       signalOf: cols ? (row) => legacyRowMagnitude(row, cols) : null,
       vectorOf: cols ? (row) => legacyRowVector(row, cols) : null,
+      // Pusula (#7–#9): kırılma seviyelemesinin metal bayrağı (kayıt yoluyla aynı).
+      headingOf: compassHeadingOf(columns, roles),
+      // Canlı tur: yalnız KESİNLEŞMİŞ kırılma seviyelenir (nokta en çok bir kez kayar).
+      breakLeveling: "settled",
       valueIndex: -1,
       // Operatör metrajı verilmişse ızgara o EN/BOY içine kurulur.
       frame,

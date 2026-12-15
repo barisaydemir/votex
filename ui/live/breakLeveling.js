@@ -60,17 +60,25 @@ function median(values) {
 /**
  * Kırılmaları bul ve birikimli ofseti hesapla.
  *
+ * KESİNLEŞME (`settledOnly`, canlı yol): bir kırılmanın kararı, arama penceresi
+ * (`BREAK_SEARCH` okuma) dolmadan sonraki okumalarla değişebilir — canlı turda
+ * çizilmiş noktalar böylece 25 s'ye kadar birkaç kez renk değiştiriyordu
+ * (ölçüldü 2026-12-15: 29 kayıt, 488 nokta birden çok kez). `settledOnly`
+ * açıkken penceresi dolmamış son kırılma BEKLER (`pending`); karar yalnız
+ * kesinleşince uygulanır, yani her kırılma noktaları EN ÇOK BİR kez kaydırır.
+ *
  * @param {Array<{row:number, value:number, metal?:boolean}>} samples satır sırasında
+ * @param {{settledOnly?:boolean}} [options]
  * @returns {{offsetAt:(row:number)=>number, breaks:Array<{fromRow:number,
  *   toRow:number, kind:string, shift:number|null, applied:boolean, reason:string}>,
- *   applied:number}}
+ *   applied:number, pending:number}}
  */
-export function breakLevelOffsets(samples = []) {
+export function breakLevelOffsets(samples = [], { settledOnly = false } = {}) {
   const list = (Array.isArray(samples) ? samples : [])
     .filter((s) => Number.isFinite(s?.row) && Number.isFinite(s?.value))
     .sort((a, b) => a.row - b.row);
   const n = list.length;
-  const none = { offsetAt: () => 0, breaks: [], applied: 0 };
+  const none = { offsetAt: () => 0, breaks: [], applied: 0, pending: 0 };
   if (n < 2 * BREAK_MIN_SIDE) return none;
 
   // 1) Olay okumaları: metal bayrağı ya da yürüyen medyandan büyük sapma.
@@ -127,9 +135,16 @@ export function breakLevelOffsets(samples = []) {
   let offset = 0;
   let leftLimit = 0; // önceki kırılmanın basamağı (okuma indeksi)
   const steps = []; // { row, offset } — bu satırdan itibaren geçerli ofset
+  let pending = 0;
   for (let k = 0; k < spans.length; k += 1) {
     const span = spans[k];
     const nextStart = k + 1 < spans.length ? spans[k + 1].a : n;
+    // Kesinleşmemiş: arama penceresi listenin sonunu aşıyor ve onu kesen bir
+    // sonraki kırılma yok → karar gelecek okumalarla değişebilir.
+    if (settledOnly && k + 1 === spans.length && span.b + 1 + BREAK_SEARCH > n) {
+      pending = 1;
+      break;
+    }
     const kind = span.kinds.join("+");
     const fromRow = list[span.a].row;
     const toRow = list[span.b].row;
@@ -153,7 +168,10 @@ export function breakLevelOffsets(samples = []) {
       // YER ortalama farkıyla (basamakta keskin tepe verir — medyan farkı yarım
       // pencere boyunca düz kalır ve basamağı erken koyar); BOY medyanla.
       const score = Math.abs(mean(right) - mean(left));
-      if (!best || score > best.score) best = { score, shift: median(right) - median(left), at: calmIdx[c] };
+      if (!best || score > best.score) {
+        const rightLevel = median(right);
+        best = { score, shift: rightLevel - median(left), rightLevel, at: calmIdx[c] };
+      }
     }
     if (!best) {
       breaks.push({ fromRow, toRow, kind, shift: null, applied: false, reason: "yanında yeterli sakin okuma yok" });
@@ -161,6 +179,18 @@ export function breakLevelOffsets(samples = []) {
     }
     if (Math.abs(best.shift) < BREAK_MIN_SHIFT) {
       breaks.push({ fromRow, toRow, kind, shift: best.shift, applied: false, reason: "fark küçük" });
+      continue;
+    }
+    // ESKİ TABANA DÖNÜŞ: yavaş gelişen gerçek bir anomali olay sayılmaz, içi
+    // "sakin" görünür; kırılmadan sonraki seviye arama bölgesinden ÖNCEKİ
+    // tabana dönüyorsa basamak anomalinin bitişidir, cihaz kayması değil.
+    // Ölçüldü (`…20261213-234656-838`): taban −32, anomali −754'e indi ve
+    // döndü; kural dönüşü +734 kayma sanıp kaydın geri kalanını bozuyordu.
+    const preTo = lowerBound(from);
+    const preFrom = Math.max(lowerBound(leftLimit), preTo - BREAK_WINDOW);
+    const pre = calmIdx.slice(preFrom, preTo).map((i) => list[i].value);
+    if (pre.length >= BREAK_MIN_SIDE && Math.abs(best.rightLevel - median(pre)) < BREAK_MIN_SHIFT) {
+      breaks.push({ fromRow, toRow, kind, shift: best.shift, applied: false, reason: "eski tabana döndü" });
       continue;
     }
     offset += best.shift;
@@ -176,5 +206,23 @@ export function breakLevelOffsets(samples = []) {
     }
     return value;
   };
-  return { offsetAt, breaks, applied: steps.length };
+  return { offsetAt, breaks, applied: steps.length, pending };
+}
+
+/**
+ * Pusula (#7–#9) vektörünün satırdan okuyucusu — metal bayrağı için TEK kaynak
+ * (kayıt yolu `liveStream` ve canlı yol `deviceLink` aynısını kullanır).
+ * Rol eşlemesi yoksa sütun adları `#7`–`#9`. Sütunlardan biri yoksa `null`.
+ *
+ * @param {string[]} columns sütun adları
+ * @param {Record<string,string>|null} roles alan rolleri
+ * @returns {((row:Array<unknown>) => unknown[])|null}
+ */
+export function compassHeadingOf(columns, roles) {
+  const names = Array.isArray(columns) ? columns : [];
+  const idx = ["heading_x", "heading_y", "heading_z"].map((role, i) => {
+    const name = roles?.[role] || `#${7 + i}`;
+    return names.indexOf(name);
+  });
+  return idx.every((i) => i >= 0) ? (row) => idx.map((i) => row?.[i]) : null;
 }

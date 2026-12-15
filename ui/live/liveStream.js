@@ -30,6 +30,7 @@ import { positionSourceShortText, positionSourceText } from "../device/positionS
 import { localizeRows } from "../konum/localizer.js";
 import { findStepColumn, stepGridPoints } from "./stepGrid.js";
 import { trackGridPoints } from "./trackGrid.js";
+import { compassHeadingOf } from "./breakLeveling.js";
 import { resolveAreaFrame } from "./positionFrame.js";
 import { magSeries } from "./liveSeries.js";
 import { shotSummary } from "./shotCard.js";
@@ -196,17 +197,14 @@ export function pointsFromRecordingBase64(base64, {
     // satır numarasıyla oturur; dönme anları ve pusula sapması (metal) ayıklanır,
     // fark sağlam zemin referansına göredir. İz yoksa (duruş kaydı) eski sıra
     // ızgarasına düşülür.
-    const headingIdx = ["heading_x", "heading_y", "heading_z"].map((role, i) => {
-      const name = roles?.[role] || `#${7 + i}`;
-      return columns.indexOf(name);
-    });
+    const headingOf = compassHeadingOf(columns, roles);
     trackGrid = cols && magneticTrack?.ok === true
       ? trackGridPoints({
         rows,
         track: magneticTrack,
         signalOf: (row) => legacyRowMagnitude(row, cols),
         vectorOf: (row) => legacyRowVector(row, cols),
-        headingOf: headingIdx.every((i) => i >= 0) ? (row) => headingIdx.map((i) => row[i]) : null,
+        headingOf,
         lineLengthM,
       })
       : null;
@@ -222,6 +220,7 @@ export function pointsFromRecordingBase64(base64, {
       stepIndex: findStepColumn(rows),
       signalOf: cols ? (row) => legacyRowMagnitude(row, cols) : null,
       vectorOf: cols ? (row) => legacyRowVector(row, cols) : null,
+      headingOf: compassHeadingOf(columns, roles),
       valueIndex: -1,
       frame: area.frame,
       frameSource: area.source,

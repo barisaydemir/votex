@@ -23,6 +23,8 @@
 import { buildLegacyGridTemplate } from "../viewer/legacyGridTemplate.js";
 import { cellNumber } from "../device/deviceUnits.js";
 import { DATA_GRID_MAX_RES } from "../hybrid/dataGrid.js";
+import { breakLevelOffsets } from "./breakLeveling.js";
+import { TRACK_GRID_METAL_RATIO, TRACK_GRID_MOTION_K, TRACK_GRID_MOTION_MIN } from "./trackGrid.js";
 
 /** Sahne birimi: bir hücre = 1 birim (metre iddiası DEĞİL). */
 export const STEP_GRID_CELL_M = 1;
@@ -250,6 +252,72 @@ export function pickSignalIndex(rows, stepIndex = null) {
 }
 
 /**
+ * Canlı seviyelemenin eşik referansı penceresi (satır, ≈30 s @ 18 satır/s):
+ * dönme ve metal eşikleri bu ilk satırlardan bir kez ölçülür, sonra sabittir.
+ */
+export const STEP_LEVEL_REF_ROWS = 540;
+
+function vectorNorm(vector) {
+  if (!Array.isArray(vector) || vector.length < 3) return null;
+  const v = vector.slice(0, 3).map(Number);
+  return v.every(Number.isFinite) ? Math.hypot(v[0], v[1], v[2]) : null;
+}
+
+function medianOf(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Sıra ızgarasının ölçümlerini kırılma seviyelemesinden geçir (yerinde).
+ *
+ * Eleme iz ızgarasıyla AYNI: jiroskop büyüklüğü durağan medyanın
+ * `TRACK_GRID_MOTION_K` katını (en az `TRACK_GRID_MOTION_MIN`) aşan satır
+ * dönmedir ve seviye ölçümüne girmez (ardışık dönme = kırılma); pusula
+ * büyüklüğü kayıt medyanından `TRACK_GRID_METAL_RATIO` sapan satır metaldir.
+ * Dönme satırları da çizilir — ofset onlara da uygulanır, ölçüme girmezler.
+ *
+ * @param {Array<{value:number|null, mag:number[]|null, heading:number|null}>} measured
+ * @param {{settledOnly?:boolean}} [options]
+ * @returns {ReturnType<typeof breakLevelOffsets>}
+ */
+function levelMeasured(measured, { settledOnly = false } = {}) {
+  const motions = measured.map((m) => vectorNorm(m.mag));
+  // Eşik referansları: kayıt yolunda tüm listeden; canlı (`settledOnly`) yolda
+  // İLK `STEP_LEVEL_REF_ROWS` satırdan, sonra SABİT. Tüm listenin medyanı veri
+  // geldikçe kayıyor, dönme/metal kararlarını geriye dönük değiştiriyordu
+  // (ölçüldü: kesinleşme kipinde bile 553 nokta birden çok kez kaydı).
+  if (settledOnly && measured.length < STEP_LEVEL_REF_ROWS) {
+    return { offsetAt: () => 0, breaks: [], applied: 0, pending: 0 };
+  }
+  const refCount = settledOnly ? STEP_LEVEL_REF_ROWS : measured.length;
+  const motionMedian = medianOf(motions.slice(0, refCount).filter((m) => m !== null));
+  const motionLimit = motionMedian === null
+    ? Infinity
+    : Math.max(TRACK_GRID_MOTION_MIN, TRACK_GRID_MOTION_K * motionMedian);
+  const headingRef = medianOf(
+    measured.slice(0, refCount).map((m) => m.heading).filter((h) => h !== null && h > 0),
+  );
+  const samples = [];
+  measured.forEach((m, row) => {
+    if (m.value === null || !Number.isFinite(m.value)) return;
+    if (motions[row] !== null && motions[row] > motionLimit) return;
+    const metal = headingRef !== null && m.heading !== null
+      && Math.abs(m.heading - headingRef) / headingRef > TRACK_GRID_METAL_RATIO;
+    samples.push({ row, value: m.value, metal });
+  });
+  const leveling = breakLevelOffsets(samples, { settledOnly });
+  if (leveling.applied) {
+    measured.forEach((m, row) => {
+      if (m.value !== null && Number.isFinite(m.value)) m.value -= leveling.offsetAt(row);
+    });
+  }
+  return leveling;
+}
+
+/**
  * Ölçümleri tarama sırası ızgarasına yerleştirir.
  *
  * @param {{rows?:Array<Array<unknown>>, stepIndex?:number|null, valueIndex?:number,
@@ -260,6 +328,10 @@ export function pickSignalIndex(rows, stepIndex = null) {
  *   `signalOf` verilirse hücre değeri ONDAN okunur (|B| = üç eksen → hypot tek
  *   kaynaktan, `device/btStream.legacyRowMagnitude`); `valueIndex` yedeği tek
  *   sütundur ve yalnız çağıran açıkça isterse kullanılır.
+ *   `headingOf`: pusula (#7–#9) vektörü — metal bayrağı için; yoksa metal
+ *   yalnız sıçramadan anlaşılır. `breakLeveling:false` kırılma seviyelemesini
+ *   kapatır (A/B; varsayılan açık); `"settled"` yalnız kesinleşmiş kırılmaları
+ *   uygular (canlı tur — çizilmiş nokta kırılma başına en çok bir kez kayar).
  * @returns {{ok:boolean, points:Array<{x:number,y:number,z:null,magnetic:number|null,step:number}>,
  *   rowCount:number, colCount:number, steps:number, skipped:number,
  *   note:string, shortNote:string}}
@@ -276,6 +348,8 @@ export function stepGridPoints({
   frameSource = "operator",
   frozen = null,
   freeze = STEP_GRID_FREEZE,
+  headingOf = null,
+  breakLeveling = true,
 } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   const detected = Number.isInteger(stepIndex) && stepIndex >= 0 ? stepIndex : findStepColumn(list);
@@ -323,9 +397,19 @@ export function stepGridPoints({
       && vector.slice(0, 3).every((v) => Number.isFinite(Number(v)))
       ? vector.slice(0, 3).map(Number)
       : null;
-    measured.push({ step, value, mag });
+    const heading = typeof headingOf === "function" ? vectorNorm(headingOf(row)) : null;
+    measured.push({ step, value, mag, heading });
   }
   if (measured.length < STEP_GRID_MIN_STEPS) return empty;
+
+  // KIRILMA SEVİYELEMESİ (0.4.902): metal geçişi/dönüş sonrası kalıcı taban
+  // kayması canlı haritada da geri alınır — kural TEK yerde (`breakLeveling`),
+  // eleme iz ızgarasıyla aynı eşiklerden (`trackGrid`). `breakLeveling:false` = A/B.
+  // `"settled"` (canlı tur): yalnız kesinleşmiş kırılmalar — çizilmiş nokta
+  // her kırılmada en çok bir kez kayar.
+  const leveling = breakLeveling === false
+    ? null
+    : levelMeasured(measured, { settledOnly: breakLeveling === "settled" });
 
   const cell = Number.isFinite(Number(cellM)) && Number(cellM) > 0 ? Number(cellM) : STEP_GRID_CELL_M;
   // OPERATÖR METRAJI: EN/BOY verilmişse ızgara oranı ONA uyar (kare kök kuralı
@@ -418,7 +502,13 @@ export function stepGridPoints({
     cellLengthM: template.cells[0]?.heightM ?? null,
     note: `${head}${sequence} · ${points.length} nokta · ${size}${freezeNote}${
       windowed ? ` · son ${ordered.length} adım gösteriliyor (${droppedSteps} eski adım pencerede değil)` : ""
-    }${skipped ? ` · ${skipped} adım ızgara dışında` : ""}`,
+    }${skipped ? ` · ${skipped} adım ızgara dışında` : ""}${
+      leveling?.applied ? ` · ${leveling.applied} taban kırılması seviyelendi (metal/dönüş sonrası)` : ""
+    }`,
+    breaks: leveling ? leveling.breaks.length : null,
+    breaksLeveled: leveling ? leveling.applied : null,
+    // Kırılma ayrıntısı (ölçüm/test okur; panel basmaz). `stepRow` = ölçüm sırası.
+    breakList: leveling ? leveling.breaks.map((b) => ({ ...b })) : [],
     frozen: shape.frozen,
     windowed,
     droppedSteps,

@@ -35,6 +35,33 @@ describe("breakLeveling — kırılmanın iki yanı süreklilikle seviyelenir", 
     expect(Math.abs(out.offsetAt(600) - 200)).toBeLessThan(30);
   });
 
+  it("YAVAŞ gelişen anomali (olay sayılmaz) bitince eski tabana dönüş kayma sanılmaz", () => {
+    // Ölçülen kusur (…20261213-234656-838): taban −32, anomali −754'e yavaşça
+    // iniyor, sonra hızla dönüyor; kural dönüşü +734 kayma sanıyordu.
+    const levelAt = (r) => {
+      if (r < 300) return 0;
+      if (r < 500) return -700 * ((r - 300) / 200);
+      return 0;
+    };
+    const list = samples(1000, levelAt, { extra: (r) => (r >= 505 && r <= 515 ? 1500 : 0) });
+    const out = breakLevelOffsets(list);
+    expect(out.applied).toBe(0);
+    expect(out.breaks.some((b) => b.reason === "eski tabana döndü")).toBe(true);
+    expect(out.offsetAt(900)).toBe(0);
+  });
+
+  it("kesinleşme kipi: arama penceresi dolmamış son kırılma bekler, dolunca uygulanır", () => {
+    const make = (count) => samples(count, (r) => (r > 320 ? 200 : 0), {
+      extra: (r) => (r >= 300 && r <= 320 ? (r % 2 ? -1500 : 500) : 0),
+    });
+    const early = breakLevelOffsets(make(420), { settledOnly: true });
+    expect(early.pending).toBe(1);
+    expect(early.applied).toBe(0);
+    const late = breakLevelOffsets(make(700), { settledOnly: true });
+    expect(late.pending).toBe(0);
+    expect(late.applied).toBe(1);
+  });
+
   it("geri dönen yerel anomali seviyelenmez (iki yan aynı)", () => {
     const list = samples(700, () => 0, { extra: (r) => (r >= 300 && r < 330 ? -900 : 0) });
     const out = breakLevelOffsets(list);
