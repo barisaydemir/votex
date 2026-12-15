@@ -56,6 +56,8 @@ import {
   normaliseMergeClasses,
 } from "./metalInVoid.js";
 import { assembleStructures } from "./liveAssembly.js";
+// DİPOL: metale bağlanan negatif kanat sayısı (kural `hybrid/dipolePairing`).
+import { dipoleNoteText } from "../hybrid/dipolePairing.js";
 import { updateDetectionLedger } from "./liveDetectionLedger.js";
 import { linkFreshness, linkFreshnessText } from "./linkFreshness.js";
 import { stampVisibility, visibilityCounts, visibilitySummaryText } from "./trackVisibility.js";
@@ -637,6 +639,9 @@ export function analyzeLiveCells({
     // METAL KATMANI (boş tur): alanlar boş — uydurma etiket yok.
     metalBodies: [],
     metalNote: "",
+    // DİPOL (boş tur): metale bağlanan kanat yok.
+    dipolePairs: 0,
+    dipoleNote: "",
     metalVoidStatus: "",
     metalsInVoids: 0,
     metalsInVoidsByShape: {},
@@ -907,8 +912,13 @@ export function analyzeLiveCells({
       depthConflicts,
       nearestGapM: nearestMetalVoidGapM(metalsNow, containers),
     });
+  // DİPOL: bu turun ölçümünde metale bağlanan negatif kanatlar (eşleştirme
+  // `buildStructureDetections`te yapıldı; burada yalnız sayılır).
+  const dipolePairs = detections.filter((det) => det?.dipole).length;
+  const dipoleNote = dipoleNoteText(Array.from({ length: dipolePairs }));
   const metalNote = [
     gates.metal === false ? "" : metalMergeNoteText(metalMerge),
+    dipoleNote,
     containment.note,
     metalVoidStatus,
   ].filter(Boolean).join(" · ");
@@ -983,6 +993,8 @@ export function analyzeLiveCells({
     // sayısı (sahne/liste aynı diziden okur; ikinci hesap yok).
     metalBodies,
     metalNote,
+    dipolePairs,
+    dipoleNote,
     // Operatöre DÜRÜST durum: "boşluk ayak izi ölçülmedi — metal için yuva yok".
     metalVoidStatus,
     metalsInVoids: containment.inside,

@@ -16,6 +16,8 @@
 import { opposingWalls, surfaceDepthReference, tunnelDepthGate } from "./tunnelWalls.js";
 // DİKEY YAPI KAPISI: ağız halkası + derinlik (`ui/hybrid/shaftGate.js`).
 import { ringCoverage, shaftGate } from "./shaftGate.js";
+// DİPOL EŞLEŞTİRME: metalin negatif kanadı boşluk sayılmaz (`ui/hybrid/dipolePairing.js`).
+import { pairDipoles } from "./dipolePairing.js";
 
 const CONF_FLOOR = 0.05;
 const CONF_CEIL = 0.99;
@@ -572,6 +574,10 @@ export function buildStructureDetections({
   frameLengthM = null,
   gridRes = 64,
   sensitivityParams = {},
+  // DİPOL EŞLEŞTİRME (varsayılan AÇIK): metale bitişik zayıf negatif kanat
+  // boşluk listesinden çıkar ve metale `dipole` olarak bağlanır. `false`
+  // yalnız A/B ölçümü içindir (`scripts/dipolePairingProbe`).
+  dipolePairing = true,
 } = {}) {
   const stats = computeGridStats(fusionGrid);
   // Düşük bölgeler (boşluk) SAĞLAM ölçekle tohumlanır: metal tepeleri
@@ -917,7 +923,11 @@ export function buildStructureDetections({
   });
   // DİKEY METAL KAPISI: aynı derinlikte kompakt metal komşu YOKSA dikey iddia
   // düşer (tespit silinmez). Ölçüm/gerekçe `verticalColumn.js`te.
-  return applyVerticalPeers(detections);
+  const peered = applyVerticalPeers(detections);
+  if (dipolePairing === false) return peered;
+  // Hücre boyu (m): çerçevenin ortalama kenarı / ızgara çözünürlüğü.
+  const cellM = ((spanW + spanL) / 2) / Math.max(1, Number(gridRes) || 1);
+  return pairDipoles(peered, { cells: fusionGrid, cellM }).detections;
 }
 
 /**

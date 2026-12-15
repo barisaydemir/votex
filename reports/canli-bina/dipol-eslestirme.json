@@ -1,0 +1,79 @@
+{
+  "root": "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings",
+  "sourceData": {
+    "roots": [
+      "C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings"
+    ],
+    "files": 3233,
+    "bytes": 205123642,
+    "newestAt": "2026-12-15T07:12:11.575Z"
+  },
+  "at": "2026-12-15T07:12:11.431Z",
+  "version": "0.4.896",
+  "preamble": [
+    "Kaynak: `C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings` · 739/740 kayıt · hassasiyet %50 · üretici: `scripts/dipolePairingProbe.mjs`"
+  ],
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "## Operatörün gördüğü negatif tespitler",
+      "body": [
+        "| | gerçek | kontrol (karıştırılmış) |",
+        "|---|---|---|",
+        "| metal | 2814 | 2208 |",
+        "| negatif tespit — eşleştirme KAPALI | 1253 | 1787 |",
+        "| negatif tespit — eşleştirme AÇIK | 1199 | 1752 |",
+        "| metale bağlanan kanat | 72 | 35 |",
+        "| kanadı olan kayıt | 69 | 31 |"
+      ]
+    },
+    {
+      "id": "s2",
+      "heading": "## Kanat türü (eşleştirme olmasa ne çizilirdi)",
+      "body": [
+        "| tür | gerçek | kontrol |",
+        "|---|---|---|",
+        "| trace | 72 | 35 |"
+      ]
+    },
+    {
+      "id": "s3",
+      "heading": "## Kanat genlik oranı (kanat düşüşü / metal yükselişi)",
+      "body": [
+        "| | p10 | p50 | p90 |",
+        "|---|---|---|---|",
+        "| gerçek | 0,40 | 0,62 | 0,86 |",
+        "| kontrol | 0,21 | 0,65 | 0,88 |"
+      ]
+    },
+    {
+      "id": "s4",
+      "heading": "## Kanat yönü (metal → kanat; 0° = çerçeve +z)",
+      "body": [
+        "| | n | R (0 dağınık · 1 tek yön) | ortalama yön | 0° | 45° | 90° | 135° | 180° | 225° | 270° | 315° |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| gerçek | 72 | 0,10 | 207° | 8 | 8 | 7 | 9 | 12 | 11 | 8 | 9 |",
+        "| kontrol | 35 | 0,01 | 166° | 5 | 1 | 5 | 6 | 6 | 2 | 2 | 8 |"
+      ]
+    },
+    {
+      "id": "s5",
+      "heading": "## Tanı — her metalin en yakın negatif komşusu",
+      "body": [
+        "| | metal (komşulu) | boşluk ≤ 1 hücre | ≤ 3 hücre | oran ≤ 1 (≤1 hücrede) | alan ≤ 3× (≤1 hücrede) | boşluk p50 (hücre) | oran p50 |",
+        "|---|---|---|---|---|---|---|---|",
+        "| gerçek | 3473 | 186 | 534 | 101 | 120 | 9,4 | 0,93 |",
+        "| kontrol | 956 | 109 | 237 | 62 | 56 | 7,9 | 0,89 |"
+      ]
+    },
+    {
+      "id": "s6",
+      "heading": "## Sınırlar",
+      "body": [
+        "- Yer gerçeği yok: kanadın gerçekten metalin dipol kanadı olduğu bu ölçümle KANITLANMAZ; ölçülen, kuralın kaç negatif tespiti ayırdığı ve bunun karıştırılmış kontrolden farkıdır.",
+        "- Çerçeve her kayıtta kuzeye hizalı değil (pusula montaj işareti kalibre edilmedi); yön toplanması bu yüzden zayıflayabilir.",
+        "- Kural yön koşulu kullanmaz; yalnız bitişiklik, genlik oranı ve alan oranı."
+      ]
+    }
+  ]
+}
