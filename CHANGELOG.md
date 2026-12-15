@@ -1,3 +1,11 @@
+## 0.4.901 — 15 Aralık 2026
+
+### Taban kırılması seviyelemesi
+
+- Metal geçişinden ya da dönüşten sonra #10 tabanı kalıcı kayarsa, kayıt oynatmada kırılmanın iki yanı süreklilikle seviyelenir; sahte boşluk/yapı üretmez. Notta 'taban kırılması seviyelendi' yazar.
+- Ölçüm: kaşık testinde kaşık gidince taban −35 → +160 kalıyordu; düzeltmeyle −15…+24. Tek satırlık jiroskop sıçraması (±255) dönme sayılmaz. Canlı tarama yolu değişmedi.
+- VOTEX 0.4.901 Windows setup üretildi.
+
 ## 0.4.900 — 15 Aralık 2026
 
 ### Sensör yüksekliği

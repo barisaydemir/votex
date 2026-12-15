@@ -1,21 +1,22 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.900",
-  "votexVersion": "0.4.900",
+  "version": "0.4.901",
+  "votexVersion": "0.4.901",
   "vpeVersion": "0.1.1-D",
   "releasedAt": "2026-12-15",
   "notes": [
-    "Sensör yüksekliği",
-    "CANLI sinyal satırında artık sensörün yerden yüksekliği görünüyor: lidar (#12) ve cihaz eğiminden hesaplanır (örn. 'yükseklik 72 cm (lidar)').",
-    "Cihaz yeterince eğik değilse ya da lidar 20 cm'den yakın bir yüzey görüyorsa 'yükseklik bilinmiyor' ve sebebi yazılır. Derinlik hesabına henüz bağlı değil."
+    "Taban kırılması seviyelemesi",
+    "Metal geçişinden ya da dönüşten sonra #10 tabanı kalıcı kayarsa, kayıt oynatmada kırılmanın iki yanı süreklilikle seviyelenir; sahte boşluk/yapı üretmez. Notta 'taban kırılması seviyelendi' yazar.",
+    "Ölçüm: kaşık testinde kaşık gidince taban −35 → +160 kalıyordu; düzeltmeyle −15…+24. Tek satırlık jiroskop sıçraması (±255) dönme sayılmaz. Canlı tarama yolu değişmedi.",
+    "VOTEX 0.4.901 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "89e131c0cca2522934d60e57fc08c4414db4c442",
+    "gitSha": "550a58989f9c144284993f0d8589989bad57b742",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 56,
@@ -43,9 +44,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.900",
+  "dtaVersion": "0.4.901",
   "dtaUi": {
-    "version": "0.4.900",
+    "version": "0.4.901",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
