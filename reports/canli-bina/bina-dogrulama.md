@@ -1,9 +1,9 @@
 # Bina çizimi — bilinen yapıya karşı doğrulama (gerçek kayıt ölçümü)
 
 <!-- AUTO:s0 -->
-Koşum: 2026-12-15T08:34:41.117Z · klasör: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
+Koşum: 2026-12-15T08:39:10.555Z · klasör: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
 Zincir: kayıt → `pointsOf` → `planRecording` → `buildDataGrid` → `analyzeLiveCells` (üretim) · hassasiyet %50
-Örneklem: **791 kayıt** (atlanan 1) · her kayıtta **tüm tarama** (son tur = bitmiş çizim)
+Örneklem: **794 kayıt** (atlanan 1) · her kayıtta **tüm tarama** (son tur = bitmiş çizim)
 <!-- /AUTO:s0 -->
 
 ## 0) Yer gerçeği (operatörün verdiği)
@@ -23,15 +23,15 @@ Düz, **simetrik**, **5 katlı** bina: dikdörtgen prizma — taban, yan duvarla
 <!-- AUTO:s2 -->
 | sınıf | iddia | kayıt başına p50 | kayıt başına maks |
 |---|---:|---:|---:|
-| metal (beklenen) | **3079** | 3 | 16 |
+| metal (beklenen) | **3106** | 3 | 16 |
 | **doğrulanmış yapı iddiası** (tünel+boşluk+oda) | **0** | 0 | 0 |
 | — tünel | 0 | 0 | 0 |
 | — boşluk | 0 | 0 | 0 |
 | — oda | 0 | 0 | 0 |
 | manyetik iz (yapı değil) | **1267** | 1 | 17 |
 
-- Yapısal iddia içeren kayıt: **0 / 791** (0.0%).
-- Manyetik iz içeren kayıt: **566 / 791** (71.6%).
+- Yapısal iddia içeren kayıt: **0 / 794** (0.0%).
+- Manyetik iz içeren kayıt: **566 / 794** (71.3%).
 <!-- /AUTO:s2 -->
 
 ## 1b) Manyetik iz (yapı değil) — biçim
@@ -64,7 +64,7 @@ Gerçek ve karıştırılmış veri AYNI üretim zincirinden geçti. Karışık 
 |---|---:|---:|
 | yapısal iddia (tünel+boşluk+oda) | **0** | **0** |
 | manyetik iz | 1267 | 1795 |
-| metal | 3079 | 2412 |
+| metal | 3106 | 2423 |
 
 - Kayıt başına manyetik iz: gerçek **1.6** · kontrol **2.3**.
 - **Yapısal iddia kuralı: GEÇTİ** — karışık veri (0) gerçek veriden (0) fazla yapısal iddia üretmemeli.
@@ -81,8 +81,8 @@ Gerçek ve karıştırılmış veri AYNI üretim zincirinden geçti. Karışık 
 
 <!-- AUTO:s7 -->
 - **Yapısal iddia YOK.** Çizim bu binada tünel/boşluk/oda olarak hiçbir şey göstermiyor.
-- **Manyetik iz 1267** (566/791 kayıt): düşük alan ayak izi gösterilir, YAPI olarak etiketlenmez; birleşik gövde/oda/tünel üretmez.
-- **Metal 3079** (636/791 kayıt): donatı beklenir; çizim metal iddiasını korur.
+- **Manyetik iz 1267** (566/794 kayıt): düşük alan ayak izi gösterilir, YAPI olarak etiketlenmez; birleşik gövde/oda/tünel üretmez.
+- **Metal 3106** (639/794 kayıt): donatı beklenir; çizim metal iddiasını korur.
 - **Karıştırılmış kontrol:** yapısal iddia gerçek **0** ↔ karışık **0**; iz gerçek **1267** ↔ karışık **1795**.
 <!-- /AUTO:s7 -->
 

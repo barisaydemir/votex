@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.898",
-  "votexVersion": "0.4.898",
+  "version": "0.4.899",
+  "votexVersion": "0.4.899",
   "vpeVersion": "0.1.1-D",
   "releasedAt": "2026-12-15",
   "notes": [
-    "#12 lidar ölçüldü",
-    "Kanal #12 duvar testiyle lidar mesafesi olarak doğrulandı (0,5 m → 61, 1 m → 148, 2 m → 234, 3 m → 377; R² 0,987). Kanal listesinde artık 'Lidar' yazıyor.",
-    "Ölçek henüz kalibre edilmedi; lidar derinlik/yükseklik hesabına bağlanmadı. Rapor reports/cihaz-kimlik/lidar-duvar-testi.md."
+    "Lidar kalibre edildi",
+    "Kanal #12 lidar ölçeği A4 kâğıt testiyle kalibre edildi: mesafe (cm) ≈ değer − 9 (R² 0,9992, sapma ≤ 1 cm).",
+    "Lidar henüz derinlik hesabına bağlanmadı."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "b74681936643ee5a3c526dac0a45b254a80b6dda",
+    "gitSha": "e110e4d866fd8a3ab4d6e3f4eff3c070e4bee4bb",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 56,
@@ -43,9 +43,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.898",
+  "dtaVersion": "0.4.899",
   "dtaUi": {
-    "version": "0.4.898",
+    "version": "0.4.899",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

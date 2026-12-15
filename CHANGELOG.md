@@ -1,3 +1,10 @@
+## 0.4.899 — 15 Aralık 2026
+
+### Lidar kalibre edildi
+
+- Kanal #12 lidar ölçeği A4 kâğıt testiyle kalibre edildi: mesafe (cm) ≈ değer − 9 (R² 0,9992, sapma ≤ 1 cm).
+- Lidar henüz derinlik hesabına bağlanmadı.
+
 ## 0.4.898 — 15 Aralık 2026
 
 ### #12 lidar ölçüldü
