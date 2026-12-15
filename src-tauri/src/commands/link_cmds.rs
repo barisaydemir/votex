@@ -756,6 +756,29 @@ fn integrity_report(info: &MetaInfo, path: &std::path::Path, total_bytes: u64) -
     })
 }
 
+/// Kaydın `.arrivals.csv` yan dosyasındaki parça BAŞLANGIÇ ofsetleri.
+///
+/// Dosya yoksa/okunamıyorsa boş liste (onarım yapılmaz, ham bayt geçer).
+fn arrival_offsets(data: &std::path::Path) -> Vec<u64> {
+    std::fs::read_to_string(crate::session_record::arrivals_path_for(data))
+        .map(|text| {
+            text.lines()
+                .filter_map(|line| line.split(',').nth(1)?.trim().parse::<u64>().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// BLE kaydını CANLI AKIŞLA AYNI onarıcıdan geçirir (`line_rejoin`): oynatma,
+/// canlıda görülen satırların aynısını görür. Seri kayıtta parça sınırı satırla
+/// ilgisizdir → ham bayt olduğu gibi döner. Ofset yoksa da dokunulmaz.
+fn rejoin_for_replay(transport: Option<&str>, data: &[u8], bounds: &[u64]) -> Option<Vec<u8>> {
+    if transport != Some("ble") || bounds.is_empty() {
+        return None;
+    }
+    Some(crate::line_rejoin::rejoin_recorded(data, bounds).0)
+}
+
 /// Kayıt dosyasının ilk `max_bytes` baytını okur (oynatma girdisi).
 ///
 /// TEK okuma yolu: hem "son kayıt" hem diskten seçilen dosya buradan geçer;
@@ -791,6 +814,7 @@ pub fn read_recording_capped(
         stopped_at,
         ..
     } = info;
+    let replay = rejoin_for_replay(transport.as_deref(), &data, &arrival_offsets(path));
     // BİTİŞ SIRASI ÖLÇÜMLE: son alım → künye → dosya mtime.
     //
     // Künye `stoppedAt` "durdur düğmesine basıldı" anıdır, verinin sonu değil:
@@ -815,7 +839,7 @@ pub fn read_recording_capped(
         file_name,
         bytes: data.len() as u64,
         total_bytes: meta.len(),
-        base64: B64.encode(&data),
+        base64: B64.encode(replay.as_deref().unwrap_or(&data)),
         truncated: (data.len() as u64) < meta.len(),
         transport,
         port,
@@ -859,6 +883,8 @@ pub fn read_recording_chain(
     let limit = max_bytes.clamp(1, RECORDING_READ_MAX_BYTES);
     let mut data: Vec<u8> = Vec::new();
     let mut segments: Vec<ChainSegment> = Vec::new();
+    // Parça sınırları ZİNCİR ofsetinde (bölüt başı da bir sınırdır).
+    let mut bounds: Vec<u64> = Vec::new();
     let mut total_bytes = 0u64;
     for segment in &chain {
         let meta = std::fs::metadata(segment)
@@ -882,6 +908,9 @@ pub fn read_recording_chain(
         if remain == 0 {
             continue;
         }
+        let base = data.len() as u64;
+        bounds.push(base);
+        bounds.extend(arrival_offsets(segment).into_iter().map(|o| base + o));
         let file = std::fs::File::open(segment)
             .map_err(|e| format!("Bölüt dosyası açılamadı: {e}"))?;
         file.take(remain as u64)
@@ -919,12 +948,13 @@ pub fn read_recording_chain(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let replay = rejoin_for_replay(transport.as_deref(), &data, &bounds);
     Ok(RecordingBytes {
         path: first.display().to_string(),
         file_name,
         bytes: data.len() as u64,
         total_bytes,
-        base64: B64.encode(&data),
+        base64: B64.encode(replay.as_deref().unwrap_or(&data)),
         truncated: (data.len() as u64) < total_bytes,
         transport,
         port,
@@ -1364,6 +1394,59 @@ mod tests {
         std::fs::write(&meta, "{bozuk").unwrap();
         let bozuk = read_recording_capped(&path, 4096).expect("kayıt okunmalı");
         assert_eq!(bozuk.transport, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ble_termal_kaydi_oynatmada_canli_gibi_onarilir() {
+        use base64::{engine::general_purpose::STANDARD as B64, Engine};
+        let dir = std::env::temp_dir().join(format!("votex-rejoin-read-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cihaz-ble-termal.bin");
+        let mut data = Vec::new();
+        let mut arrivals = String::from("arrived_ms,offset,bytes\n");
+        for i in 0..150i64 {
+            let head = format!(
+                "{},{},{},{},{},{},{},{},{},{},0,{}",
+                -30 - i % 7, 1005 + i % 11, 280 + i % 9, i % 5 - 2, 10 + i % 7, -3 + i % 3,
+                130 + i % 6, -190 + i % 4, -69 + i % 5, 30 + i, 80 + i % 8
+            );
+            let pixels: Vec<String> = (0..64).map(|k| (230 + (k + i) % 40).to_string()).collect();
+            let line = format!("{head},{}\r\n", pixels.join(","));
+            let mut parts: Vec<&[u8]> = line.as_bytes().chunks(104).collect();
+            if i % 3 == 0 {
+                parts.truncate(1); // devam paketleri radyoda kayboldu
+            }
+            for part in parts {
+                arrivals.push_str(&format!("{},{},{}\n", 1000 + i, data.len(), part.len()));
+                data.extend_from_slice(part);
+            }
+        }
+        std::fs::write(&path, &data).unwrap();
+        std::fs::write(crate::session_record::arrivals_path_for(&path), arrivals).unwrap();
+        let meta = crate::session_record::meta_path_for(&path);
+        std::fs::write(&meta, r#"{"transport":"ble","port":null}"#).unwrap();
+
+        let read = read_recording_capped(&path, 1 << 20).expect("kayıt okunmalı");
+        let text = String::from_utf8(B64.decode(&read.base64).unwrap()).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        // Çapa öğrenildikten sonra her satır başı 12 sütunla ve sırayla gelir
+        // (#10 sütunu 30 + i): yarım kalan satır sonrakine yapışmaz.
+        let tail: Vec<i64> = lines[lines.len() - 40..]
+            .iter()
+            .map(|l| {
+                let f: Vec<&str> = l.split(',').collect();
+                assert_eq!(f.len(), 12, "{l}");
+                f[9].parse().unwrap()
+            })
+            .collect();
+        assert_eq!(tail, (140..180).collect::<Vec<i64>>());
+        assert_eq!(read.bytes, data.len() as u64, "bayt sayısı dosyanındır");
+
+        // Seri kayıtta parça sınırı satırla ilgisiz: ham bayt aynen döner.
+        std::fs::write(&meta, r#"{"transport":"serial","port":"COM5"}"#).unwrap();
+        let serial = read_recording_capped(&path, 1 << 20).expect("kayıt okunmalı");
+        assert_eq!(B64.decode(&serial.base64).unwrap(), data);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

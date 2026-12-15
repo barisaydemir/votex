@@ -682,6 +682,10 @@ pub async fn connect(app: AppHandle, device_id: &str) -> ConnectOutcome {
     let rx_started = Instant::now();
     let stream_device_id = device_id.to_string();
     let task = tauri::async_runtime::spawn(async move {
+        // SATIR ONARIMI bildirim sınırıyla (`line_rejoin`): THERMAL kipte satır
+        // üç bildirime bölünür ve ara paketler kaybolabilir. Arşive HAM bayt
+        // yazılır; UI'a onarılmış 12 sütunlu satırlar gider.
+        let mut rejoin = crate::line_rejoin::LineRejoiner::new();
         while let Some(n) = notifications.next().await {
             task_counter.fetch_add(1, Ordering::Relaxed);
             // Radyo damgası YALNIZ yükte taşınır: `rx_at_ms` bildirimin
@@ -690,12 +694,15 @@ pub async fn connect(app: AppHandle, device_id: &str) -> ConnectOutcome {
             // (platformda radyo damgası yok) — arşiv yalnız yazma anını yazar.
             let rx_at_ms = rx_started.elapsed().as_millis() as u64;
             crate::session_record::append(&app.state::<AppState>(), &n.value);
+            let fixed = rejoin.push(&n.value);
             let _ = app.emit(
                 "bt-data",
                 serde_json::json!({
                     "deviceId": stream_device_id,
                     "uuid": n.uuid.to_string(),
-                    "b64": B64.encode(&n.value),
+                    // Onarılmış baytlar: satır tamamlanmadıysa BOŞ olabilir
+                    // (yarım satır onarıcıda bekler); `len` radyonun ham boyudur.
+                    "b64": B64.encode(&fixed),
                     "len": n.value.len(),
                     // UI duvar saatinden BAĞIMSIZ taşıma damgası (ms).
                     "rx_at_ms": rx_at_ms,

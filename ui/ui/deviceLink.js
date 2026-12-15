@@ -1795,10 +1795,12 @@ function feedDevicePayload(payload) {
     noteRawFrame({ b64: payload.b64, len: payload.len });
     profile().pushBase64(payload.b64);
     scheduleProfile();
-    // Sayaç + son veri + hız TEK yerde (oturum): panel ikinci kez saymaz.
-    noteHealthData(payload.len, payload.rx_at_ms);
     scheduleRawDump();
   }
+  // Sayaç + son veri + hız TEK yerde (oturum): panel ikinci kez saymaz.
+  // Rust satır onarıcısı yarım satırı bekletirken `b64` BOŞ gelir; bildirim
+  // yine de radyodan geldi (`len` ham boy), sağlık sayacı onu da sayar.
+  if (payload.b64 || Number(payload.len) > 0) noteHealthData(payload.len, payload.rx_at_ms);
   updateStreamStatus();
   updateDumpStatus();
   scheduleLiveHeat();

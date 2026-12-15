@@ -19,6 +19,7 @@ mod geo_permission;
 #[cfg(test)]
 mod green_line_audit;
 mod license;
+mod line_rejoin;
 mod legacy_mag_json;
 mod mag_signal;
 mod magnetic;
