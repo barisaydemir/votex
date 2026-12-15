@@ -19,6 +19,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Auto blok motoruna geçmiş raporlar (sayı yalnız bloktan). */
 export const MANAGED = [
+  "reports/yapay-saha/puanlama.md",
   "reports/cihaz-kimlik/lidar-duvar-testi.md",
   "reports/canli-bina/dipol-eslestirme.md",
   "reports/cihaz-kimlik/kanal-haritasi-olcum.md",
@@ -140,6 +141,7 @@ export const SECTION_REPORTS = [
   { md: "reports/cihaz-kimlik/kanal-haritasi-olcum.md", json: "reports/cihaz-kimlik/kanal-haritasi-olcum.json" },
   { md: "reports/canli-bina/dipol-eslestirme.md", json: "reports/canli-bina/dipol-eslestirme.json" },
   { md: "reports/cihaz-kimlik/lidar-duvar-testi.md", json: "reports/cihaz-kimlik/lidar-duvar-testi.json" },
+  { md: "reports/yapay-saha/puanlama.md", json: "reports/yapay-saha/puanlama.json" },
 ];
 
 /**

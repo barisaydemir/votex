@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { STEP_M, makeSurvey, toFiles } from "./syntheticField.mjs";
-import { centerScore, runOne, runSyntheticFieldProbe } from "./syntheticFieldProbe.mjs";
+import { DEFECT_SETS, centerScore, runDiffVoidOne, runOne, runSyntheticFieldProbe } from "./syntheticFieldProbe.mjs";
 import { estimateMagneticTrack } from "../ui/device/magneticPosition.js";
 
 const AUDIT = process.env.VOTEX_SYNTHETIC_FIELD_AUDIT === "1";
@@ -70,4 +70,17 @@ describe.skipIf(!AUDIT)("syntheticFieldProbe — tam koşum (opt-in)", () => {
     expect(out.summary.length).toBeGreaterThan(0);
     expect(out.markdown).toContain("Yapay saha puanlaması");
   }, 1800000);
+});
+
+describe("syntheticFieldProbe — fark kenarı yolu", () => {
+  it("belirgin boşluğu bulur, boş sahada hiçbir şey çizmez", () => {
+    const hit = runDiffVoidOne({ scenario: "bosluk", set: "tümü", defects: DEFECT_SETS["tümü"], seed: 1 });
+    expect(hit.ok).toBe(true);
+    expect(hit.hits).toBe(1);
+    expect(hit.falseVoid).toBe(0);
+    const empty = runDiffVoidOne({ scenario: "bos", set: "tümü", defects: DEFECT_SETS["tümü"], seed: 1 });
+    expect(empty.ok).toBe(true);
+    expect(empty.falseVoid).toBe(0);
+    expect(empty.candidates).toBe(0);
+  }, 120000);
 });

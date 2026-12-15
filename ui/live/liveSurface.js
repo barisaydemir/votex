@@ -50,7 +50,7 @@ import { directionForViewAngle } from "./liveViewAngle.js";
 // eksen hesabı YOK; burada yalnız kanıt → kamera yönü çevrimi var.
 import { scanUpAzimuth } from "./scanUp.js";
 import { headingIndicator } from "./heading.js";
-import { vectorEdgeSegments } from "../hybrid/vectorEdges.js";
+import { disabledVectorEdges } from "../hybrid/vectorEdges.js";
 
 /** Eşitlik payı: pencere ancak GERÇEKTEN büyüdüğünde kadraj tazelenir. */
 const FRAME_GROWTH_EPS_M = 1e-6;
@@ -463,9 +463,10 @@ export function drawSurface({
   });
   surface.cells = grid.cells;
   surface.stats = grid.stats;
-  // BOŞLUK KENARI = bx/by/bz vektörünün komşu hücreler arası değişimi.
-  // Düşük |B| değeri boşluk sayılmaz; vektör yoksa kenar üretilmez.
-  const vectorEdges = vectorEdgeSegments(grid.cells, { gridRes: grid.gridRes, frame: drawnFrame });
+  // BOŞLUK KENARI KAPALI (2026-12-15): bx/by/bz = #4–#6 JİROSKOP; komşu hücre
+  // farkı dönüş/sarsıntı izini "boşluk" diye çiziyordu (bkz. `vectorEdges`).
+  // Kenar #10'un hat boyu farkından kurulacak (yapay sahada puanlanarak).
+  const vectorEdges = disabledVectorEdges();
   // Bağlı kenar grupları (`vectorEdges.gaps`) = boşluk adayları; metre boyutu çerçeveden.
   surface.vectorEdges = vectorEdges;
   // ÖLÇÜLEN DÜŞÜK ALAN: eşik tek kaynaktan (`lowField`, düşük tohumlamasının

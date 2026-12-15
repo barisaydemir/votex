@@ -1546,9 +1546,8 @@ function renderStatus() {
   // Defter özeti DURUM SATIRINDA: korunan tespit sayısı kısa yazılır ("2 tespit
   // önceki turdan"). Sayı `analyzeLiveCells.keptCount`tan, sözcük tek kaynaktan.
   const ledgerSummary = liveLedgerSummaryText({ kept: panel.analysis?.keptCount });
-  // BOŞLUK KENARI SAYISI: düşük |B| sınıflandırması kaldırıldı; kenarlar
-  // bx/by/bz vektör değişiminden gelir. Sayı `drawSurface`ın yazdığı tek
-  // kaynaktan okunur — "0 boşluk" satırı kenarın yokluğu sanılmasın.
+  // BOŞLUK KENARI: bx/by/bz (#4–#6) jiroskop olduğu için kapalı; satır
+  // "kapalı (sebep)" yazar. Sayı/sebep `drawSurface`ın yazdığı tek kaynaktan.
   const edgeSummary = vectorEdgeSummaryText(panel.scene?.vectorEdges);
   if (streamEl) {
     const progress = replaying

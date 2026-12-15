@@ -31,8 +31,13 @@ import os from "node:os";
 import path from "node:path";
 import { radarDepthFromRecording } from "../ui/radar/radarReplay.js";
 import { makeSurvey, toFiles } from "./syntheticField.mjs";
+import { diffVoids } from "../ui/hybrid/diffVoid.js";
+import { writeSectionsReport } from "./reportBlocks.mjs";
+import { estimateMagneticTrack } from "../ui/device/magneticPosition.js";
 
 export const REPORT_PATH = path.join(process.cwd(), "reports", "yapay-saha", "puanlama.md");
+/** Rapor yolu bildirimi (`reportGuard`): bu betiğin yazdığı tek rapor. */
+export const REPORT_PATHS = ["reports/yapay-saha/puanlama.md"];
 /** Tür eşleşmesi: zincirin düşük alan sınıfları boşluk sayılır. */
 export const VOID_TYPES = new Set(["void", "tunnel", "chamber", "cavity"]);
 /** İsabet yarıçapı (m). */
@@ -179,6 +184,70 @@ export async function runOne({ scenario, set, defects, seed, dir = null }) {
   return { ...base, ok: true, steps: track.steps, ...centerScore(targets, map, detections) };
 }
 
+/**
+ * Satır başına İZ konumu: zincirin adım izi (`estimateMagneticTrack`) düğümleri
+ * arasında satır numarasıyla doğrusal ara değer. İlk adımdan önce başlangıç.
+ */
+export function rowPositions(rows) {
+  const track = estimateMagneticTrack({ rows });
+  if (track?.ok !== true) return null;
+  const knots = (track.points || []).map((p, i) => ({ x: p.x, y: p.y, row: Number.isInteger(p.row) ? p.row : (i === 0 ? 0 : null) }))
+    .filter((k) => k.row !== null);
+  const out = new Array(rows.length);
+  let k = 0;
+  for (let r = 0; r < rows.length; r += 1) {
+    while (k + 1 < knots.length && knots[k + 1].row <= r) k += 1;
+    const a = knots[k];
+    const b = knots[k + 1];
+    if (!b || r <= a.row) {
+      out[r] = { x: a.x, y: a.y };
+      continue;
+    }
+    const t = (r - a.row) / (b.row - a.row);
+    out[r] = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  }
+  return out;
+}
+
+/**
+ * FARK KENARI yolu (`diffVoid`) — kayıt zincirinden bağımsız, iz çerçevesinde
+ * puanlanır (baş 0° yürüyüş → iz tx = y, ty = −x; başlangıç ortak).
+ */
+export function runDiffVoidOne({ scenario, set, defects, seed }) {
+  const targets = SCENARIOS[scenario];
+  const { rows } = makeSurvey({ ...SURVEY, targets, defects, seed: seed * 101 });
+  const pos = rowPositions(rows);
+  const base = { scenario, set, seed };
+  if (!pos) return { ...base, ok: false, reason: "adım izi yok" };
+  const input = rows.map((r, i) => ({ value: r[9], gyro: Math.hypot(r[3], r[4], r[5]), x: pos[i].x, y: pos[i].y }));
+  const result = diffVoids(input);
+  const voidTargets = targets.filter((t) => t.type === "void").map((t) => ({ ...t, tx: t.y, ty: -t.x }));
+  const claimed = result.voids.filter((v) => v.claimed);
+  let hits = 0;
+  const distances = [];
+  for (const t of voidTargets) {
+    const ds = claimed.map((v) => Math.hypot(v.x - t.tx, v.y - t.ty));
+    const best = ds.length ? Math.min(...ds) : null;
+    if (best !== null && best <= HIT_RADIUS.void) {
+      hits += 1;
+      distances.push(best);
+    }
+  }
+  const falseVoid = claimed.filter((v) => !voidTargets.some((t) => Math.hypot(v.x - t.tx, v.y - t.ty) <= NEAR_RADIUS.void)).length;
+  return {
+    ...base,
+    ok: true,
+    hits,
+    targets: voidTargets.length,
+    distances,
+    falseVoid,
+    candidates: result.voids.length - claimed.length,
+    sigma: result.sigma,
+    legs: result.legs,
+    segments: result.segments,
+  };
+}
+
 /** Koşuları senaryo × set başına topla. */
 export function summarize(results) {
   const groups = new Map();
@@ -222,6 +291,8 @@ export function reportMarkdown(summary, { generatedAt = new Date(), seeds = 0, f
       + `uzak (metal > ${NEAR_RADIUS.metal} m, boşluk > ${NEAR_RADIUS.void} m) metal/boşluk tespiti; `
       + "`trace` ayrı sayılır. Sahte/iz/tespit sütunları koşu başına ortalamadır.",
     "",
+    "## Kayıt zinciri (`radarDepthFromRecording`)",
+    "",
     "| senaryo | kusur seti | isabet | ort. merkez hatası (m) | sahte metal | sahte boşluk | iz | tespit |",
     "| --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
@@ -231,6 +302,52 @@ export function reportMarkdown(summary, { generatedAt = new Date(), seeds = 0, f
   }
   if (failures.length) {
     lines.push("", `Çözülemeyen koşu: ${failures.length} — ${failures.map((f) => `${f.scenario}/${f.set}/${f.seed}: ${f.reason}`).join("; ")}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** Fark kenarı koşularını senaryo × set başına topla. */
+export function summarizeDiff(results) {
+  const groups = new Map();
+  for (const r of results.filter((x) => x.ok)) {
+    const key = `${r.scenario}|${r.set}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  return [...groups.values()].map((list) => {
+    const d = list.flatMap((r) => r.distances);
+    const mean = (f) => list.reduce((a, r) => a + f(r), 0) / list.length;
+    return {
+      scenario: list[0].scenario,
+      set: list[0].set,
+      hits: list.reduce((a, r) => a + r.hits, 0),
+      targets: list.reduce((a, r) => a + r.targets, 0),
+      meanDistM: d.length ? d.reduce((a, b) => a + b, 0) / d.length : null,
+      falseVoid: mean((r) => r.falseVoid),
+      candidates: mean((r) => r.candidates),
+      sigma: mean((r) => r.sigma ?? 0),
+    };
+  });
+}
+
+/** Fark kenarı tablosu (rapora ikinci bölüm). */
+export function diffReportMarkdown(summary) {
+  const lines = [
+    "",
+    "## Fark kenarı yolu (`ui/hybrid/diffVoid.js`)",
+    "",
+    "#10'un hat boyu farkı (±1 m pencere ortalaması), jiroskop yalnız maske; eşik cihaz gürültüsünün "
+      + "katı (ardışık fark MAD'ı). Düşen + ilerisinde yükselen kenar = hat üstünde boşluk parçası; "
+      + "en az 2 komşu hatta görülen boşluk sayılır, tek hatlık parça ADAY (puana girmez). "
+      + `İsabet ≤ ${HIT_RADIUS.void} m, sahte > ${NEAR_RADIUS.void} m. Puan iz çerçevesinde.`,
+    "",
+    "| senaryo | kusur seti | boşluk isabet | ort. merkez hatası (m) | sahte boşluk | aday (tek hat) | σ |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+  ];
+  for (const s of summary) {
+    lines.push(`| ${s.scenario} | ${s.set} | ${s.hits}/${s.targets} | ${fmt(s.meanDistM, 2)} | `
+      + `${fmt(s.falseVoid)} | ${fmt(s.candidates)} | ${fmt(s.sigma, 0)} |`);
   }
   lines.push("");
   return lines.join("\n");
@@ -248,20 +365,30 @@ export async function runSyntheticFieldProbe({
   keepDir = null,
 } = {}) {
   const results = [];
+  const diffResults = [];
   for (const scenario of scenarios) {
     for (const [set, defects] of Object.entries(sets)) {
       for (let seed = 1; seed <= seeds; seed += 1) {
         results.push(await runOne({ scenario, set, defects, seed, dir: keepDir }));
+        diffResults.push(runDiffVoidOne({ scenario, set, defects, seed }));
       }
     }
   }
   const summary = summarize(results);
-  const markdown = reportMarkdown(summary, { seeds, failures: results.filter((r) => !r.ok) });
+  const diffSummary = summarizeDiff(diffResults);
+  const markdown = reportMarkdown(summary, { seeds, failures: results.filter((r) => !r.ok) })
+    + diffReportMarkdown(diffSummary);
   if (write) {
+    // Sayılar elle yazılmaz: JSON'a gider, markdown şablonun AUTO bloklarından
+    // tazelenir (`reportGuard`, `SECTION_REPORTS`).
     fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
-    fs.writeFileSync(REPORT_PATH, markdown);
+    writeSectionsReport({
+      reportPath: REPORT_PATH,
+      jsonPath: REPORT_PATH.replace(/\.md$/, ".json"),
+      lines: markdown.split("\n"),
+    });
   }
-  return { results, summary, markdown };
+  return { results, summary, diffResults, diffSummary, markdown };
 }
 
 /** Elle bakmak için kayıtların bırakılacağı geçici klasör. */

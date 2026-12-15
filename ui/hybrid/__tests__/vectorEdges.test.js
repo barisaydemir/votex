@@ -1,7 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buildDataGrid } from "../dataGrid.js";
 import {
+  VECTOR_EDGE_GYRO_NOTE,
+  disabledVectorEdges,
   vectorEdgeGaps,
   vectorEdgeSegments,
   vectorEdgeStrengths,
@@ -104,5 +108,23 @@ describe("vectorEdges — boşluk kenarı bx/by/bz değişiminden", () => {
     expect(vectorEdgeSummaryText({ vectorCells: 10, edgeCells: 0, segments: [] })).toBe("boşluk kenarı: 0");
     expect(vectorEdgeSummaryText({ vectorCells: 10, edgeCells: 4, segments: [1, 2, 3] }))
       .toBe("boşluk kenarı: 4 hücre · 3 çizgi");
+  });
+});
+
+/**
+ * PROTON'da bx/by/bz = #4–#6 JİROSKOP (2026-12-15 ölçüldü): canlı yüzey kenarı
+ * bu vektörden KURMAZ; durum satırı "kapalı (sebep)" yazar.
+ */
+describe("vectorEdges — jiroskop kapısı (canlı yüzey)", () => {
+  it("kapalı sonuç aynı biçimde, sebebi satıra yazılır", () => {
+    const off = disabledVectorEdges();
+    expect(off).toMatchObject({ segments: [], edgeCells: 0, vectorCells: 0, gaps: [] });
+    expect(vectorEdgeSummaryText(off)).toBe(`boşluk kenarı: kapalı (${VECTOR_EDGE_GYRO_NOTE})`);
+  });
+
+  it("canlı yüzey vectorEdgeSegments'i çağırmaz", () => {
+    const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "live", "liveSurface.js"), "utf8");
+    expect(src).not.toContain("vectorEdgeSegments(");
+    expect(src).toContain("disabledVectorEdges()");
   });
 });

@@ -20,6 +20,24 @@
  *    olmayan komşusuna bakan kenarı.
  */
 
+/**
+ * PROTON'DA KAPALI (2026-12-15): bx/by/bz rolü #4–#6'ya bağlı ve bu üç kanal
+ * JİROSKOPTUR (cihaz dururken 0, dönünce sıçrar, mıknatısa tepkisiz). Ölçüldü
+ * (3 gerçek kayıt): kenar gücü jiroskop büyüklüğüyle r 0,50–0,75, #10 farkıyla
+ * r −0,05–0,20; kaşık kaydında cihaz kıpırdamadan 11 "boşluk grubu". Yani
+ * kenarlar dönüş/sarsıntı izidir. Canlı yüzey bu modülü ÇAĞIRMAZ
+ * (`disabledVectorEdges`); modül gerçek üç eksenli manyetometre için durur.
+ */
+export const VECTOR_EDGE_GYRO_NOTE = "#4–#6 jiroskop, manyetik vektör değil";
+
+/**
+ * Kapalı kenar sonucu — `vectorEdgeSegments` ile AYNI biçim, sebep taşır.
+ * @param {string} reason
+ */
+export function disabledVectorEdges(reason = VECTOR_EDGE_GYRO_NOTE) {
+  return { segments: [], edgeCells: 0, vectorCells: 0, gaps: [], disabled: reason };
+}
+
 /** Robust eşik çarpanı (medyan + k·σ_robust). */
 export const VECTOR_EDGE_K = 2.5;
 
@@ -39,6 +57,7 @@ export const VECTOR_EDGE_MIN_CELLS = 3;
  */
 export function vectorEdgeSummaryText(edges) {
   if (!edges || typeof edges !== "object") return "";
+  if (edges.disabled) return `boşluk kenarı: kapalı (${edges.disabled})`;
   const vectorCells = Number(edges.vectorCells);
   const edgeCells = Number(edges.edgeCells);
   const lines = Array.isArray(edges.segments) ? edges.segments.length : 0;
