@@ -7,10 +7,10 @@
     "bytes": 204287779,
     "newestAt": "2026-12-15T06:28:38.809Z"
   },
-  "at": "2026-12-15T06:37:00.423Z",
-  "version": "0.4.895",
+  "at": "2026-12-15T06:45:34.752Z",
+  "version": "0.4.896",
   "preamble": [
-    "Koşum: 2026-12-15T06:37:00.419Z · klasör: `C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings`",
+    "Koşum: 2026-12-15T06:45:34.746Z · klasör: `C:\\Users\\cpbar\\AppData\\Roaming\\Votex\\recordings`",
     "Zincir: kayıt → `pointsOf` → `planRecording` → `buildDataGrid` → `analyzeLiveCells` (üretim) · hassasiyet %50",
     "Örneklem: **734 kayıt** (atlanan 1) · her kayıtta **tüm tarama** (son tur = bitmiş çizim)"
   ],

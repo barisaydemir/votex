@@ -1,7 +1,7 @@
 # Bina çizimi — bilinen yapıya karşı doğrulama (gerçek kayıt ölçümü)
 
 <!-- AUTO:s0 -->
-Koşum: 2026-12-15T06:37:00.419Z · klasör: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
+Koşum: 2026-12-15T06:45:34.746Z · klasör: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
 Zincir: kayıt → `pointsOf` → `planRecording` → `buildDataGrid` → `analyzeLiveCells` (üretim) · hassasiyet %50
 Örneklem: **734 kayıt** (atlanan 1) · her kayıtta **tüm tarama** (son tur = bitmiş çizim)
 <!-- /AUTO:s0 -->

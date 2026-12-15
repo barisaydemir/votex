@@ -1,3 +1,11 @@
+## 0.4.896 — 15 Aralık 2026
+
+### Kanal sözlüğü ölçüme göre düzeltildi
+
+- Kimlik testi pencereleri ölçüldü: #1–#3 ivmeölçer, #4–#6 jiroskop (eskiden yanlışlıkla Manyetik Bx/By/Bz), #7–#9 pusula, #10 manyetik prob, #12 lidar adayı.
+- Ölçüm: temiz mıknatıs adımlarında yalnız #10 tepki verdi (Δ13 000–30 000), jiroskop sakin (z ≤ 8); duruşta ivme bileşkesi 1034–1060 (1 g). Rapor reports/cihaz-kimlik/kanal-haritasi-olcum.md.
+- Veri hattı değişmedi: |B| #10'dan, dönüş süzgeci #4–#6'dan okunmaya devam ediyor; yalnız adlar, açıklamalar ve uyarılar düzeltildi.
+
 ## 0.4.895 — 14 Aralık 2026
 
 ### Güncelleme zinciri uçtan uca sınandı — arayüz paketi kapısı
