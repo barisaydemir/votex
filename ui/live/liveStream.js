@@ -30,6 +30,7 @@ import { positionSourceShortText, positionSourceText } from "../device/positionS
 import { localizeRows } from "../konum/localizer.js";
 import { findStepColumn, stepGridPoints } from "./stepGrid.js";
 import { trackGridPoints } from "./trackGrid.js";
+import { diffVoidsFromKnots, diffVoidsFromPoints } from "../hybrid/diffVoid.js";
 import { compassHeadingOf } from "./breakLeveling.js";
 import { resolveAreaFrame } from "./positionFrame.js";
 import { magSeries } from "./liveSeries.js";
@@ -209,10 +210,27 @@ export function pointsFromRecordingBase64(base64, {
       })
       : null;
   }
+  // BOŞLUK (fark kenarı, `diffVoid`): #10'un hat boyu farkı. İz ızgarası
+  // varsa HAM satırlar okunur, konum ölçülmüş iz noktalarından satır
+  // numarasıyla ara değerdir (yapay sahada nokta listesinden belirgin
+  // biçimde iyi: belirgin boşluk 6/6 ↔ 3/6). Sıra ızgarasında noktalar
+  // doğrudan girer. Sonuç radarPoints UZAYINDADIR (oynatma aynı uzayı çizer).
+  let diffVoid = null;
   if (trackGrid?.ok) {
     radarPoints = trackGrid.points;
     radarNote = trackGrid.note;
     if (!frame) area = { frame: trackGrid.frame, source: "position" };
+    const cols = resolveLegacyFieldColumns(shown);
+    diffVoid = diffVoidsFromKnots({
+      values: rows.map((row) => legacyRowMagnitude(row, cols)),
+      gyros: rows.map((row) => {
+        const vector = legacyRowVector(row, cols);
+        return vector ? Math.hypot(...vector) : null;
+      }),
+      knots: trackGrid.points
+        .filter((p) => p.filled !== true && Number.isInteger(p.row))
+        .map((p) => ({ row: p.row, x: p.x, y: p.y })),
+    });
   } else if (evidence?.ok === false && rows.length >= 4) {
     const cols = resolveLegacyFieldColumns(shown);
     const grid = stepGridPoints({
@@ -228,6 +246,9 @@ export function pointsFromRecordingBase64(base64, {
     if (grid.ok) {
       radarPoints = grid.points;
       radarNote = grid.note;
+      // Sıra ızgarası konum DEĞİLDİR: boşluk çizilmez, sebep taşınır
+      // (557 gerçek kayıtta 280 sahte boşluk — `diffVoid` dosya başı).
+      diffVoid = diffVoidsFromPoints(grid.points);
     }
   }
   let shot = null;
@@ -273,6 +294,8 @@ export function pointsFromRecordingBase64(base64, {
     // "eşleme var ama tutmadı" ile "eşleme yok"u ayırt eder (ikisi aynı cümleyi
     // yazsaydı sebep kaybolurdu).
     rolesApplied: !!mapped?.ok,
+    // Fark kenarı boşlukları (radarPoints uzayı) — `diffVoid.diffVoids` çıktısı.
+    diffVoid,
   };
 }
 

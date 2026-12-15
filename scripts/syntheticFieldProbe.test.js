@@ -73,14 +73,14 @@ describe.skipIf(!AUDIT)("syntheticFieldProbe — tam koşum (opt-in)", () => {
 });
 
 describe("syntheticFieldProbe — fark kenarı yolu", () => {
-  it("belirgin boşluğu bulur, boş sahada hiçbir şey çizmez", () => {
-    const hit = runDiffVoidOne({ scenario: "bosluk", set: "tümü", defects: DEFECT_SETS["tümü"], seed: 1 });
+  it("kayıt analizi belirgin boşluğu bulur, boş sahada hiçbir şey çizmez", async () => {
+    const hit = await runDiffVoidOne({ scenario: "bosluk", set: "tümü", defects: DEFECT_SETS["tümü"], seed: 1 });
     expect(hit.ok).toBe(true);
     expect(hit.hits).toBe(1);
     expect(hit.falseVoid).toBe(0);
-    const empty = runDiffVoidOne({ scenario: "bos", set: "tümü", defects: DEFECT_SETS["tümü"], seed: 1 });
+    const empty = await runDiffVoidOne({ scenario: "bos", set: "tümü", defects: DEFECT_SETS["tümü"], seed: 1 });
     expect(empty.ok).toBe(true);
     expect(empty.falseVoid).toBe(0);
     expect(empty.candidates).toBe(0);
-  }, 120000);
+  }, 300000);
 });

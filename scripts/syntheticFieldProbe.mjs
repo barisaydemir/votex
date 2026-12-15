@@ -31,9 +31,7 @@ import os from "node:os";
 import path from "node:path";
 import { radarDepthFromRecording } from "../ui/radar/radarReplay.js";
 import { makeSurvey, toFiles } from "./syntheticField.mjs";
-import { diffVoids } from "../ui/hybrid/diffVoid.js";
 import { writeSectionsReport } from "./reportBlocks.mjs";
-import { estimateMagneticTrack } from "../ui/device/magneticPosition.js";
 
 export const REPORT_PATH = path.join(process.cwd(), "reports", "yapay-saha", "puanlama.md");
 /** Rapor yolu bildirimi (`reportGuard`): bu betiğin yazdığı tek rapor. */
@@ -181,71 +179,33 @@ export async function runOne({ scenario, set, defects, seed, dir = null }) {
   const map = frameMapper(decoded, truth);
   if (!map) return { ...base, ok: false, reason: "iz ızgarasında ölçülmüş nokta yok" };
   const detections = Array.isArray(decoded.analysis?.detections) ? decoded.analysis.detections : [];
-  return { ...base, ok: true, steps: track.steps, ...centerScore(targets, map, detections) };
-}
-
-/**
- * Satır başına İZ konumu: zincirin adım izi (`estimateMagneticTrack`) düğümleri
- * arasında satır numarasıyla doğrusal ara değer. İlk adımdan önce başlangıç.
- */
-export function rowPositions(rows) {
-  const track = estimateMagneticTrack({ rows });
-  if (track?.ok !== true) return null;
-  const knots = (track.points || []).map((p, i) => ({ x: p.x, y: p.y, row: Number.isInteger(p.row) ? p.row : (i === 0 ? 0 : null) }))
-    .filter((k) => k.row !== null);
-  const out = new Array(rows.length);
-  let k = 0;
-  for (let r = 0; r < rows.length; r += 1) {
-    while (k + 1 < knots.length && knots[k + 1].row <= r) k += 1;
-    const a = knots[k];
-    const b = knots[k + 1];
-    if (!b || r <= a.row) {
-      out[r] = { x: a.x, y: a.y };
-      continue;
-    }
-    const t = (r - a.row) / (b.row - a.row);
-    out[r] = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-  }
-  return out;
-}
-
-/**
- * FARK KENARI yolu (`diffVoid`) — kayıt zincirinden bağımsız, iz çerçevesinde
- * puanlanır (baş 0° yürüyüş → iz tx = y, ty = −x; başlangıç ortak).
- */
-export function runDiffVoidOne({ scenario, set, defects, seed }) {
-  const targets = SCENARIOS[scenario];
-  const { rows } = makeSurvey({ ...SURVEY, targets, defects, seed: seed * 101 });
-  const pos = rowPositions(rows);
-  const base = { scenario, set, seed };
-  if (!pos) return { ...base, ok: false, reason: "adım izi yok" };
-  const input = rows.map((r, i) => ({ value: r[9], gyro: Math.hypot(r[3], r[4], r[5]), x: pos[i].x, y: pos[i].y }));
-  const result = diffVoids(input);
-  const voidTargets = targets.filter((t) => t.type === "void").map((t) => ({ ...t, tx: t.y, ty: -t.x }));
-  const claimed = result.voids.filter((v) => v.claimed);
-  let hits = 0;
-  const distances = [];
-  for (const t of voidTargets) {
-    const ds = claimed.map((v) => Math.hypot(v.x - t.tx, v.y - t.ty));
-    const best = ds.length ? Math.min(...ds) : null;
-    if (best !== null && best <= HIT_RADIUS.void) {
-      hits += 1;
-      distances.push(best);
-    }
-  }
-  const falseVoid = claimed.filter((v) => !voidTargets.some((t) => Math.hypot(v.x - t.tx, v.y - t.ty) <= NEAR_RADIUS.void)).length;
+  // FARK KENARI: kayıt analizinin kendi çıktısı (`analysis.diffVoids`,
+  // tespitlerle aynı çerçeve) — çevrim de bu puanla sınanır. Yalnız boşluk
+  // hedefleri sayılır; metalin üstündeki boşluk sahtedir.
+  const voidTargets = targets.filter((t) => t.type === "void");
+  const diffList = Array.isArray(decoded.analysis?.diffVoids) ? decoded.analysis.diffVoids : [];
+  const diffScore = centerScore(voidTargets, map, diffList);
+  const candidates = (decoded.diffVoid?.voids || []).filter((v) => !v.claimed).length;
   return {
     ...base,
     ok: true,
-    hits,
-    targets: voidTargets.length,
-    distances,
-    falseVoid,
-    candidates: result.voids.length - claimed.length,
-    sigma: result.sigma,
-    legs: result.legs,
-    segments: result.segments,
+    steps: track.steps,
+    ...centerScore(targets, map, detections),
+    diff: {
+      hits: diffScore.hits,
+      targets: diffScore.targets,
+      distances: diffScore.distances,
+      falseVoid: diffScore.falseVoid,
+      candidates,
+      sigma: decoded.diffVoid?.sigma ?? null,
+    },
   };
+}
+
+/** Tek koşunun fark kenarı puanı (kayıt zinciri üstünden; `runOne`). */
+export async function runDiffVoidOne(options) {
+  const r = await runOne(options);
+  return r.ok ? { ...r, ...r.diff, ok: true } : r;
 }
 
 /** Koşuları senaryo × set başına topla. */
@@ -310,10 +270,10 @@ export function reportMarkdown(summary, { generatedAt = new Date(), seeds = 0, f
 /** Fark kenarı koşularını senaryo × set başına topla. */
 export function summarizeDiff(results) {
   const groups = new Map();
-  for (const r of results.filter((x) => x.ok)) {
+  for (const r of results.filter((x) => x.ok && x.diff)) {
     const key = `${r.scenario}|${r.set}`;
     if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(r);
+    groups.get(key).push({ scenario: r.scenario, set: r.set, ...r.diff });
   }
   return [...groups.values()].map((list) => {
     const d = list.flatMap((r) => r.distances);
@@ -340,7 +300,8 @@ export function diffReportMarkdown(summary) {
     "#10'un hat boyu farkı (±1 m pencere ortalaması), jiroskop yalnız maske; eşik cihaz gürültüsünün "
       + "katı (ardışık fark MAD'ı). Düşen + ilerisinde yükselen kenar = hat üstünde boşluk parçası; "
       + "en az 2 komşu hatta görülen boşluk sayılır, tek hatlık parça ADAY (puana girmez). "
-      + `İsabet ≤ ${HIT_RADIUS.void} m, sahte > ${NEAR_RADIUS.void} m. Puan iz çerçevesinde.`,
+      + `İsabet ≤ ${HIT_RADIUS.void} m, sahte > ${NEAR_RADIUS.void} m. Puan kayıt analizinin kendi çıktısından `
+      + "(`analysis.diffVoids`, tespitlerle aynı çerçeve).",
     "",
     "| senaryo | kusur seti | boşluk isabet | ort. merkez hatası (m) | sahte boşluk | aday (tek hat) | σ |",
     "| --- | --- | --- | --- | --- | --- | --- |",
@@ -365,17 +326,15 @@ export async function runSyntheticFieldProbe({
   keepDir = null,
 } = {}) {
   const results = [];
-  const diffResults = [];
   for (const scenario of scenarios) {
     for (const [set, defects] of Object.entries(sets)) {
       for (let seed = 1; seed <= seeds; seed += 1) {
         results.push(await runOne({ scenario, set, defects, seed, dir: keepDir }));
-        diffResults.push(runDiffVoidOne({ scenario, set, defects, seed }));
       }
     }
   }
   const summary = summarize(results);
-  const diffSummary = summarizeDiff(diffResults);
+  const diffSummary = summarizeDiff(results);
   const markdown = reportMarkdown(summary, { seeds, failures: results.filter((r) => !r.ok) })
     + diffReportMarkdown(diffSummary);
   if (write) {
@@ -388,7 +347,7 @@ export async function runSyntheticFieldProbe({
       lines: markdown.split("\n"),
     });
   }
-  return { results, summary, diffResults, diffSummary, markdown };
+  return { results, summary, diffSummary, markdown };
 }
 
 /** Elle bakmak için kayıtların bırakılacağı geçici klasör. */

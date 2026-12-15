@@ -13,8 +13,14 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  DIFF_NEEDS_POSITION,
   DIFF_SIGMA_MIN,
+  diffVoidSceneGaps,
+  diffVoidSummaryText,
   diffVoids,
+  diffVoidsFromKnots,
+  diffVoidsFromPoints,
+  diffVoidsUpTo,
   legSegments,
   rowNoiseSigma,
   splitLegs,
@@ -123,5 +129,71 @@ describe("diffVoid — fark kenarından boşluk", () => {
   it("kısa hat kenar aramaz", () => {
     const rows = survey({ lines: 1, L: 2, field: prism(0, 1, 1, 0.8, -200) });
     expect(legSegments(rows, splitLegs(rows)[0], 20).segments).toHaveLength(0);
+  });
+});
+
+describe("diffVoid — uygulama girişleri", () => {
+  const field = prism(1.5, 6, 2.2, 3, -120);
+
+  it("jiroskop olmadan da serpantin dönüşü hattı böler (yön 60°+)", () => {
+    const rows = survey({ lines: 3 }).filter((r) => r.gyro < 100).map((r) => ({ ...r, gyro: null }));
+    // Hatlar arası 1 m yan adım kendi kısa parçasıdır (kenar araması 3 m altını atlar).
+    const long = splitLegs(rows).filter((leg) => leg.length > 100);
+    expect(long).toHaveLength(3);
+    for (const leg of long) expect(new Set(leg.map((i) => rows[i].x)).size).toBe(1);
+  });
+
+  it("kayıt yolu: ham satır + ölçülmüş düğümlerden ara değer, düğüm dışı konumsuz", () => {
+    const rows = survey({ field });
+    const knots = rows
+      .map((r, row) => ({ row, x: r.x, y: r.y }))
+      .filter((k, i) => i % 18 === 0 && rows[k.row].gyro < 100);
+    const out = diffVoidsFromKnots({ values: rows.map((r) => r.value), gyros: rows.map((r) => r.gyro), knots });
+    const claimed = out.voids.filter((v) => v.claimed);
+    expect(claimed).toHaveLength(1);
+    expect(Math.hypot(claimed[0].x - 1.5, claimed[0].y - 6)).toBeLessThan(1);
+    expect(Number.isInteger(claimed[0].lastOrder)).toBe(true);
+  });
+
+  it("nokta yolu: yalnız satır damgalı ölçülmüş nokta; filled girmez; sıra row'dan", () => {
+    const rows = survey({ field });
+    const points = rows.map((r, i) => ({ x: r.x, y: r.y, magnetic: r.value, mag: [r.gyro, 0, 0], row: i }));
+    const a = diffVoidsFromPoints(points);
+    const b = diffVoidsFromPoints([...points].reverse());
+    expect(a.voids.filter((v) => v.claimed)).toHaveLength(1);
+    expect(b.voids.filter((v) => v.claimed)).toHaveLength(1);
+    expect(diffVoidsFromPoints(points.map((p) => ({ ...p, filled: true }))).legs).toBe(0);
+  });
+
+  it("sıra ızgarası (adım sırası, satır damgası yok) boşluk ÜRETMEZ, sebebi yazar", () => {
+    const rows = survey({ field });
+    const steps = rows.map((r, i) => ({ x: r.x, y: r.y, magnetic: r.value, step: i }));
+    const out = diffVoidsFromPoints(steps);
+    expect(out.voids).toEqual([]);
+    expect(out.blocked).toBe(DIFF_NEEDS_POSITION);
+    expect(diffVoidSummaryText(out)).toBe(`boşluk (fark kenarı): çizilmez — ${DIFF_NEEDS_POSITION}`);
+  });
+
+  it("oynatma süzgeci: kutu iddia sırasına varınca görünür", () => {
+    const out = diffVoids(survey({ field }));
+    const v = out.voids.find((x) => x.claimed);
+    expect(diffVoidsUpTo(out, v.lastOrder - 1).voids.some((x) => x.claimed)).toBe(false);
+    expect(diffVoidsUpTo(out, v.lastOrder).voids.some((x) => x.claimed)).toBe(true);
+    expect(diffVoidsUpTo(out, null)).toBe(out);
+  });
+
+  it("sahne kutusu ızgara tabanından metre; aday çizilmez; satır metni", () => {
+    const result = {
+      sigma: 29.6,
+      voids: [
+        { x: 3, y: 7, widthM: 2, lengthM: 3, legs: 2, claimed: true },
+        { x: 9, y: 9, widthM: 1, lengthM: 1, legs: 1, claimed: false },
+      ],
+    };
+    expect(diffVoidSceneGaps(result, { x: 1, y: 2 })).toEqual([
+      { x: 2, z: 5, widthM: 2, lengthM: 3, legs: 2, source: "diffVoid" },
+    ]);
+    expect(diffVoidSceneGaps(result, null)).toEqual([]);
+    expect(diffVoidSummaryText(result)).toBe("boşluk (fark kenarı): 1 · 1 tek hat adayı · σ 30");
   });
 });

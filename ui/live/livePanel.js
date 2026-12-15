@@ -164,6 +164,7 @@ import {
 } from "./liveRecording.js";
 import { shotCardText, shotSummary } from "./shotCard.js";
 import { vectorEdgeSummaryText } from "../hybrid/vectorEdges.js";
+import { diffVoidSummaryText } from "../hybrid/diffVoid.js";
 import { hybridExportPlan } from "./acquisitionExport.js";
 // YAKALANAN OBJELER: liste → CSV/JSON. Kapı ve biçim tek yerde (`captureExport`).
 import { captureExportPlan } from "./captureExport.js";
@@ -1546,9 +1547,11 @@ function renderStatus() {
   // Defter özeti DURUM SATIRINDA: korunan tespit sayısı kısa yazılır ("2 tespit
   // önceki turdan"). Sayı `analyzeLiveCells.keptCount`tan, sözcük tek kaynaktan.
   const ledgerSummary = liveLedgerSummaryText({ kept: panel.analysis?.keptCount });
-  // BOŞLUK KENARI: bx/by/bz (#4–#6) jiroskop olduğu için kapalı; satır
-  // "kapalı (sebep)" yazar. Sayı/sebep `drawSurface`ın yazdığı tek kaynaktan.
-  const edgeSummary = vectorEdgeSummaryText(panel.scene?.vectorEdges);
+  // BOŞLUK: #10'un hat boyu farkından (`diffVoid`); bx/by/bz (#4–#6)
+  // jiroskop kenarı kapalı. Sayı `drawSurface`ın yazdığı tek kaynaktan.
+  const edgeSummary = panel.scene?.diffVoid
+    ? diffVoidSummaryText(panel.scene.diffVoid)
+    : vectorEdgeSummaryText(panel.scene?.vectorEdges);
   if (streamEl) {
     const progress = replaying
       ? playbackProgressText({
@@ -5397,6 +5400,8 @@ function draw(points, spec = null) {
     : null;
   const out = drawSurface({
     surface: panel.scene,
+    // Oynatma: kaydın ham satırlarından çözülmüş boşluklar (yoksa canlı hesap).
+    diffVoid: spec?.diffVoid ?? null,
     stage: stage(),
     points,
     frame: spec?.frame ?? null,
@@ -5864,6 +5869,9 @@ export async function loadLiveRecording(path, { file: suppliedFile = null } = {}
         || (decoded.areaSource === "declared" ? decoded.areaFrame : null)
         || livePreferenceFrame(),
     });
+    // Fark kenarı boşlukları (ham satırlardan, radarPoints uzayı) — oynatma
+    // kutuları buradan çizer (`drawSurface({diffVoid})`).
+    panel.recording.diffVoid = decoded.diffVoid ?? null;
     // İKİNCİ ÇIKTI (adım ızgarası yolu): aynı satırlardan ÜRETİM zinciriyle
     // kurulur. Oynatma başlayınca 3B'de turuncu çizilir; iki plan birlikte
     // görünür (fark ekranda okunur). Hata kaydı düşürmez, sebep yazılır.
@@ -5945,7 +5953,7 @@ function runReplayFrame(recording) {
   updateReplayMagnetic(recording);
   const points = recordingRadarSlice(recording);
   if (points.length === 0) return;
-  draw(points, recording.plan);
+  draw(points, { ...(recording.plan || {}), diffVoid: recording.diffVoid ?? null });
   // `draw` yalnız yüzeyi kurar; analiz aynı hücrelerden (canlı yolun kendisi).
   runLiveAnalysis({ refit: false });
   // İKİNCİ PLAN: adım ızgarası yolu (turuncu) aynı sahneye, aynı kadraja çizilir.

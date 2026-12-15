@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  recordingDiffVoids,
   RECORDING_PASS_CHOICES,
   liveSessionSimulation,
   liveTickPoints,
@@ -220,5 +221,19 @@ describe("tur hedefi — canlı benzetiminin son listesi", () => {
     expect(liveTickPoints({ points: new Array(3), seconds: 10 })).toBe(null);
     // Süre okunamazsa benzetim yok — hedef uydurulmaz.
     expect(liveSessionSimulation({ points: new Array(10), seconds: null })).toBe(null);
+  });
+});
+
+describe("recordingDiffVoids — fark kenarı tespitlerle aynı çerçevede", () => {
+  it("x/z = nokta − taban − çerçeve yarısı; aday dışarıda", () => {
+    const built = { frame: { widthM: 10, lengthM: 6 }, stats: { origin: { x: 1, y: 2 } } };
+    const out = recordingDiffVoids({
+      voids: [
+        { x: 6, y: 5, widthM: 2, lengthM: 3, legs: 3, claimed: true },
+        { x: 0, y: 0, widthM: 1, lengthM: 1, legs: 1, claimed: false },
+      ],
+    }, built);
+    expect(out).toEqual([{ type: "void", source: "diffVoid", x: 0, z: 0, widthM: 2, lengthM: 3, legs: 3, depthKnown: false }]);
+    expect(recordingDiffVoids(null, built)).toEqual([]);
   });
 });

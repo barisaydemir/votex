@@ -126,5 +126,14 @@ describe("vectorEdges — jiroskop kapısı (canlı yüzey)", () => {
     const src = fs.readFileSync(path.resolve(__dirname, "..", "..", "live", "liveSurface.js"), "utf8");
     expect(src).not.toContain("vectorEdgeSegments(");
     expect(src).toContain("disabledVectorEdges()");
+    // Boşluk kutuları fark kenarından (`diffVoid`) gelir.
+    expect(src).toContain("diffVoidSceneGaps(surface.diffVoid");
+  });
+
+  it("oynatma kaydın ham satır boşluklarını yüzeye geçirir", () => {
+    const panel = fs.readFileSync(path.resolve(__dirname, "..", "..", "live", "livePanel.js"), "utf8");
+    expect(panel).toContain("panel.recording.diffVoid = decoded.diffVoid");
+    expect(panel).toContain("diffVoid: recording.diffVoid");
+    expect(panel).toContain("diffVoid: spec?.diffVoid");
   });
 });

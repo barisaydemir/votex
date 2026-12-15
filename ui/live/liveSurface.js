@@ -51,6 +51,7 @@ import { directionForViewAngle } from "./liveViewAngle.js";
 import { scanUpAzimuth } from "./scanUp.js";
 import { headingIndicator } from "./heading.js";
 import { disabledVectorEdges } from "../hybrid/vectorEdges.js";
+import { diffVoidSceneGaps, diffVoidsFromPoints, diffVoidsUpTo } from "../hybrid/diffVoid.js";
 
 /** Eşitlik payı: pencere ancak GERÇEKTEN büyüdüğünde kadraj tazelenir. */
 const FRAME_GROWTH_EPS_M = 1e-6;
@@ -352,6 +353,10 @@ function windowGrew(frame, framedFrame) {
  */
 export function drawSurface({
   surface,
+  // FARK KENARI (oynatma): kaydın HAM satırlarından çözülmüş boşluklar
+  // (`liveStream` → `recording.diffVoid`, radarPoints uzayı). Verilmezse
+  // (canlı akış) çizilen noktalardan hesaplanır.
+  diffVoid = null,
   stage = null,
   points = [],
   frame = null,
@@ -467,6 +472,17 @@ export function drawSurface({
   // farkı dönüş/sarsıntı izini "boşluk" diye çiziyordu (bkz. `vectorEdges`).
   // Kenar #10'un hat boyu farkından kurulacak (yapay sahada puanlanarak).
   const vectorEdges = disabledVectorEdges();
+  // BOŞLUK = #10'un hat boyu FARKI (`diffVoid`); jiroskop yalnız maske.
+  // Oynatmada kutu, kaydın o boşluğu iddia ettiği okumaya varınca görünür.
+  let maxOrder = -Infinity;
+  for (const p of list) {
+    const order = Number.isFinite(p?.row) ? p.row : (Number.isFinite(p?.step) ? p.step : null);
+    if (order !== null && order > maxOrder) maxOrder = order;
+  }
+  surface.diffVoid = diffVoid
+    ? diffVoidsUpTo(diffVoid, Number.isFinite(maxOrder) ? maxOrder : null)
+    : diffVoidsFromPoints(list);
+  vectorEdges.gaps = diffVoidSceneGaps(surface.diffVoid, grid.stats?.origin);
   // Bağlı kenar grupları (`vectorEdges.gaps`) = boşluk adayları; metre boyutu çerçeveden.
   surface.vectorEdges = vectorEdges;
   // ÖLÇÜLEN DÜŞÜK ALAN: eşik tek kaynaktan (`lowField`, düşük tohumlamasının

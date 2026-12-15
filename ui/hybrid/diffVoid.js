@@ -31,6 +31,13 @@
  *  7. Birleşim: komşu hatlardaki (≤ `DIFF_JOIN_M`) parçalar izdüşümü örtüşüyorsa
  *     tek boşluk; en az `DIFF_MIN_LEGS` hatta görülmeyen parça yalnız ADAY.
  *
+ * KONUM ÖLÇÜLMÜŞ OLMALI (2026-12-15, 779 gerçek kayıt): iz ızgarasında (adım
+ * izi, satır damgalı) 222 kayıt → 0 boşluk; sıra ızgarasında (konum DEĞİL,
+ * adım sırası) 557 kayıt → 101 kayıtta 280 sahte boşluk. Sıra ızgarasında
+ * "ileride" zamandır, mekân değil: cihazın yavaş dalgalanması (el, eğim,
+ * ısınma) kenar çifti gibi görünür. Bu yüzden `diffVoidsFromPoints` yalnız
+ * satır damgalı (`row`) ölçülmüş noktada koşar; adım sırası reddedilir.
+ *
  * Sınır: konum hatası (yapay sahada 0,5–0,6 m, hat yönüne göre ters) kenarı
  * kaydırır; ters yürünen komşu hatların kenarları bu kadar kayık birleşir.
  * Hatlar arası DEĞER karşılaştırılmaz (yön ofseti) — yalnız kenar KONUMU.
@@ -54,6 +61,14 @@ export const DIFF_MAX_WIDTH_M = 8;
 /** Komşu hat birleşim mesafesi (m) ve iddia için en az hat. */
 export const DIFF_JOIN_M = 2;
 export const DIFF_MIN_LEGS = 2;
+/** Hattı bölen yön değişimi (derece) ve konum sıçraması (m). */
+export const DIFF_TURN_DEG = 60;
+export const DIFF_JUMP_M = 2.5;
+/** Yön ölçmek için en az yer değiştirme (m) — satır gürültüsü yön sayılmaz. */
+const DIR_MIN_M = 0.3;
+/** Pencerede yarı başına en az okuma; seyrek noktada pencere 3 aralığa genişler. */
+export const DIFF_MIN_SIDE = 2;
+export const DIFF_WINDOW_SPACINGS = 3;
 /** Hat en az bu kadar uzun olmalı (m). */
 export const DIFF_MIN_LEG_M = 3;
 /**
@@ -110,9 +125,17 @@ export function splitLegs(rows) {
   const legs = [];
   let current = [];
   let masked = 0;
+  // Yön: son "yön çapası"ndan DIR_MIN_M uzaklaşınca ölçülür. Serpantin
+  // dönüşü jiroskopta görünmese de (sıra ızgarası dönüş satırlarını zaten
+  // atmış olabilir) yön 60°+ döner → yeni hat. Farkı dönüşün iki yanından
+  // almak iki ayrı hattı karıştırırdı.
+  let anchor = null; // satır numarası
+  let heading = null;
   const close = () => {
     if (current.length) legs.push(current);
     current = [];
+    anchor = null;
+    heading = null;
   };
   for (let i = 0; i < rows.length; i += 1) {
     const r = rows[i];
@@ -126,8 +149,27 @@ export function splitLegs(rows) {
     masked = 0;
     const prev = current.length ? rows[current[current.length - 1]] : null;
     const moved = prev ? Math.hypot(r.x - prev.x, r.y - prev.y) : 1;
+    if (prev && moved > DIFF_JUMP_M) close();
     // Duruş (konum ilerlemiyor) hatta girmez ama hattı bölmez.
-    if (prev && moved < STILL_M && current.length > 1) continue;
+    else if (prev && moved < STILL_M && current.length > 1) continue;
+    if (anchor === null) anchor = i;
+    const base = rows[anchor];
+    if (Math.hypot(r.x - base.x, r.y - base.y) >= DIR_MIN_M) {
+      const h = Math.atan2(r.y - base.y, r.x - base.x);
+      if (heading !== null) {
+        let turn = Math.abs(h - heading) % (2 * Math.PI);
+        if (turn > Math.PI) turn = 2 * Math.PI - turn;
+        if ((turn * 180) / Math.PI > DIFF_TURN_DEG) {
+          // Dönüş noktası (çapa) yeni hattın başıdır.
+          const keep = current.filter((idx) => idx >= anchor);
+          current = current.filter((idx) => idx < anchor);
+          close();
+          current = keep;
+        }
+      }
+      heading = h;
+      anchor = i;
+    }
     current.push(i);
   }
   close();
@@ -147,7 +189,7 @@ export function legSegments(rows, leg, sigma) {
       const p = rows[leg[k - 1]];
       s += Math.hypot(r.x - p.x, r.y - p.y);
     }
-    pts.push({ s, v: r.value, x: r.x, y: r.y });
+    pts.push({ s, v: r.value, x: r.x, y: r.y, order: Number.isFinite(r.order) ? r.order : leg[k] });
   }
   const out = { segments: [], lengthM: s };
   if (s < DIFF_MIN_LEG_M || !(sigma > 0)) return out;
@@ -155,16 +197,22 @@ export function legSegments(rows, leg, sigma) {
   const metalS = pts.filter((p) => Math.abs(p.v - legMed) > DIFF_METAL_JUMP).map((p) => p.s);
   const nearMetal = (at) => metalS.some((m) => Math.abs(m - at) <= DIFF_METAL_PAD_M);
 
+  // Yarı pencere: en az DIFF_HALF_M; seyrek noktada (adım ızgarası ~0,65 m)
+  // DIFF_WINDOW_SPACINGS aralığa genişler ki her yanda okuma olsun.
+  const gaps = [];
+  for (let k = 1; k < pts.length; k += 1) if (pts[k].s > pts[k - 1].s) gaps.push(pts[k].s - pts[k - 1].s);
+  const half = Math.max(DIFF_HALF_M, DIFF_WINDOW_SPACINGS * (median(gaps) ?? 0));
+  if (s < 2 * half + DIFF_MIN_WIDTH_M) return out;
   // Fark profili (0,25 m adımla), iki yarı pencere ortalaması.
   const prof = [];
   let lo = 0;
-  for (let at = DIFF_HALF_M; at <= s - DIFF_HALF_M; at += 0.25) {
-    while (lo < pts.length && pts[lo].s < at - DIFF_HALF_M) lo += 1;
+  for (let at = half; at <= s - half; at += 0.25) {
+    while (lo < pts.length && pts[lo].s < at - half) lo += 1;
     let sumA = 0; let nA = 0; let sumB = 0; let nB = 0;
-    for (let k = lo; k < pts.length && pts[k].s <= at + DIFF_HALF_M; k += 1) {
+    for (let k = lo; k < pts.length && pts[k].s <= at + half; k += 1) {
       if (pts[k].s < at) { sumA += pts[k].v; nA += 1; } else { sumB += pts[k].v; nB += 1; }
     }
-    if (nA < 3 || nB < 3) continue;
+    if (nA < DIFF_MIN_SIDE || nB < DIFF_MIN_SIDE) continue;
     const d = sumB / nB - sumA / nA;
     const noise = sigma * Math.sqrt(1 / nA + 1 / nB);
     prof.push({ at, d, z: d / noise, metal: nearMetal(at) });
@@ -180,9 +228,13 @@ export function legSegments(rows, leg, sigma) {
     edges.push(p);
   }
   // Çift: düşen (d<0) → ilerisinde yükselen (d>0).
-  const at = (target) => {
+  const nearest = (target) => {
     let best = pts[0];
     for (const q of pts) if (Math.abs(q.s - target) < Math.abs(best.s - target)) best = q;
+    return best;
+  };
+  const at = (target) => {
+    const best = nearest(target);
     return { x: best.x, y: best.y };
   };
   for (let k = 0; k < edges.length; k += 1) {
@@ -192,7 +244,10 @@ export function legSegments(rows, leg, sigma) {
     if (!rise) continue;
     const width = rise.at - fall.at;
     if (width < DIFF_MIN_WIDTH_M || width > DIFF_MAX_WIDTH_M) continue;
-    out.segments.push({ s0: fall.at, s1: rise.at, a: at(fall.at), b: at(rise.at), depth: Math.min(-fall.d, rise.d) });
+    // Sıra: parçanın ölçümü bitirdiği okuma (yükselen kenarın penceresi
+    // dolduğunda) — oynatma bu sıraya varınca kutuyu gösterir.
+    const done = nearest(Math.min(s, rise.at + half)).order;
+    out.segments.push({ s0: fall.at, s1: rise.at, a: at(fall.at), b: at(rise.at), depth: Math.min(-fall.d, rise.d), order: done });
   }
   return out;
 }
@@ -242,7 +297,20 @@ export function diffVoids(rows = []) {
     const x0 = Math.min(...xs); const x1 = Math.max(...xs);
     const y0 = Math.min(...ys); const y1 = Math.max(...ys);
     const legCount = new Set(group.map((g) => g.leg)).size;
+    // Boşluk İKİNCİ hattın parçası ölçülünce iddia olur: sıra = parçaların
+    // sıralı listesinde DIFF_MIN_LEGS'inci hattın sırası.
+    const orders = [...group].sort((p, q) => p.order - q.order);
+    const legsSeen = new Set();
+    let lastOrder = orders.at(-1)?.order ?? null;
+    for (const part of orders) {
+      legsSeen.add(part.leg);
+      if (legsSeen.size >= DIFF_MIN_LEGS) {
+        lastOrder = part.order;
+        break;
+      }
+    }
     return {
+      lastOrder,
       x: (x0 + x1) / 2, y: (y0 + y1) / 2, x0, x1, y0, y1,
       widthM: Math.max(0.5, x1 - x0), lengthM: Math.max(0.5, y1 - y0),
       legs: legCount, claimed: legCount >= DIFF_MIN_LEGS,
@@ -255,4 +323,101 @@ export function diffVoids(rows = []) {
     segments: parts.length,
     note: `fark kenarı: σ ${sigma === null ? "—" : sigma.toFixed(1)} · ${legs.length} hat · ${parts.length} parça · ${voids.filter((v) => v.claimed).length} boşluk`,
   };
+}
+
+/** Konumu ölçülmemiş noktada boşluk çizilmez — durum satırı bu sebebi yazar. */
+export const DIFF_NEEDS_POSITION = "konum ölçülmedi (sıra ızgarası adım sırasıdır, mekân değil)";
+
+/**
+ * KAYIT yolu: ham satırlar (#10 değeri + jiroskop) + ölçülmüş konum düğümleri
+ * (`{row, x, y}`, iz ızgarasının ara değersiz noktaları). Satır konumu iki
+ * düğüm arasında satır numarasıyla doğrusal ara değerdir; ilk düğümden önce
+ * ve son düğümden sonra konum YOKTUR (uydurulmaz). İki düğüm arası
+ * `DIFF_JUMP_M`'den uzaksa o aralık da konumsuz kalır.
+ *
+ * @param {{values:number[], gyros?:Array<number|null>, knots:Array<{row:number,x:number,y:number}>}} input
+ */
+export function diffVoidsFromKnots({ values = [], gyros = [], knots = [] } = {}) {
+  const list = (Array.isArray(knots) ? knots : [])
+    .filter((k) => Number.isInteger(k?.row) && Number.isFinite(k?.x) && Number.isFinite(k?.y))
+    .sort((a, b) => a.row - b.row);
+  const rows = values.map((value, row) => ({ value, gyro: gyros[row] ?? null, x: null, y: null, order: row }));
+  for (let k = 0; k + 1 < list.length; k += 1) {
+    const a = list[k];
+    const b = list[k + 1];
+    if (b.row <= a.row || Math.hypot(b.x - a.x, b.y - a.y) > DIFF_JUMP_M) continue;
+    for (let row = a.row; row <= b.row && row < rows.length; row += 1) {
+      const t = (row - a.row) / (b.row - a.row);
+      rows[row].x = a.x + (b.x - a.x) * t;
+      rows[row].y = a.y + (b.y - a.y) * t;
+    }
+  }
+  return diffVoids(rows);
+}
+
+/**
+ * NOKTA yolu (canlı yüzey / oynatma): çizilen noktalar satır sırasıyla
+ * (`row`) satır yerine geçer. Yalnız satır damgalı nokta (iz ızgarası) girer;
+ * ara değerle doldurulmuş nokta (`filled`) girmez — ölçülmemiş değer kenar
+ * üretmesin. Satır damgası yoksa (sıra ızgarası, canlı akış) sonuç boştur ve
+ * `blocked` sebebi taşır. Jiroskop noktanın `mag`ından (rolü bx/by/bz =
+ * #4–#6) yalnız maske olarak okunur.
+ *
+ * @param {Array<{x:number,y:number,magnetic:number,mag?:number[],row?:number,filled?:boolean}>} points
+ */
+
+export function diffVoidsFromPoints(points = []) {
+  const list = (Array.isArray(points) ? points : [])
+    .map((p, index) => ({ p, index }))
+    .filter(({ p }) => p && p.filled !== true && Number.isFinite(Number(p.magnetic)));
+  // Yalnız SATIR DAMGALI nokta (iz ızgarası) konum taşır; adım sırasıyla
+  // dizilmiş sıra ızgarası noktası boşluk üretmez (bkz. dosya başı).
+  const measured = list.filter(({ p }) => Number.isInteger(p.row));
+  if (measured.length === 0) {
+    return { voids: [], sigma: null, legs: 0, segments: 0, blocked: DIFF_NEEDS_POSITION, note: `fark kenarı: ${DIFF_NEEDS_POSITION}` };
+  }
+  measured.sort((a, b) => a.p.row - b.p.row || a.index - b.index);
+  return diffVoids(measured.map(({ p }) => ({
+    value: Number(p.magnetic),
+    gyro: Array.isArray(p.mag) && p.mag.length >= 3 ? Math.hypot(...p.mag.slice(0, 3).map(Number)) : null,
+    x: Number(p.x),
+    y: Number(p.y),
+    order: p.row,
+  })));
+}
+
+/**
+ * Oynatma süzgeci: yalnız sırası (`lastOrder`) çizilen son okumaya varmış
+ * boşluklar. `maxOrder` null ise hepsi.
+ */
+export function diffVoidsUpTo(result, maxOrder = null) {
+  if (!result || !Array.isArray(result.voids)) return result;
+  if (!Number.isFinite(maxOrder)) return result;
+  const voids = result.voids.filter((v) => !Number.isFinite(v.lastOrder) || v.lastOrder <= maxOrder);
+  return { ...result, voids };
+}
+
+/**
+ * Sahne kutuları (`liveScene` `vectorGaps` biçimi): x/z = ızgara tabanından
+ * metre (`buildDataGrid` `stats.origin` ile AYNI çevrim; hücre gx ← x, gy ← y).
+ * Yalnız İDDİA edilen (≥ DIFF_MIN_LEGS hat) boşluk çizilir; aday çizilmez.
+ */
+export function diffVoidSceneGaps(result, origin = null) {
+  const ox = Number(origin?.x);
+  const oy = Number(origin?.y);
+  if (!Number.isFinite(ox) || !Number.isFinite(oy) || !Array.isArray(result?.voids)) return [];
+  return result.voids
+    .filter((v) => v.claimed)
+    .map((v) => ({ x: v.x - ox, z: v.y - oy, widthM: v.widthM, lengthM: v.lengthM, legs: v.legs, source: "diffVoid" }));
+}
+
+/** Durum satırı: sayı ve gürültü tek kaynaktan (`diffVoids`). */
+export function diffVoidSummaryText(result) {
+  if (!result || !Array.isArray(result.voids)) return "";
+  if (result.blocked) return `boşluk (fark kenarı): çizilmez — ${result.blocked}`;
+  const claimed = result.voids.filter((v) => v.claimed).length;
+  const candidates = result.voids.length - claimed;
+  const sigma = Number.isFinite(result.sigma) ? ` · σ ${Math.round(result.sigma)}` : "";
+  const cand = candidates > 0 ? ` · ${candidates} tek hat adayı` : "";
+  return `boşluk (fark kenarı): ${claimed}${cand}${sigma}`;
 }
