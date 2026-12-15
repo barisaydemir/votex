@@ -1,9 +1,9 @@
 # Bina çizimi — bilinen yapıya karşı doğrulama (gerçek kayıt ölçümü)
 
 <!-- AUTO:s0 -->
-Koşum: 2026-12-15T07:49:03.246Z · klasör: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
+Koşum: 2026-12-15T07:53:52.660Z · klasör: `C:\Users\cpbar\AppData\Roaming\Votex\recordings`
 Zincir: kayıt → `pointsOf` → `planRecording` → `buildDataGrid` → `analyzeLiveCells` (üretim) · hassasiyet %50
-Örneklem: **773 kayıt** (atlanan 1) · her kayıtta **tüm tarama** (son tur = bitmiş çizim)
+Örneklem: **775 kayıt** (atlanan 1) · her kayıtta **tüm tarama** (son tur = bitmiş çizim)
 <!-- /AUTO:s0 -->
 
 ## 0) Yer gerçeği (operatörün verdiği)
@@ -23,21 +23,21 @@ Düz, **simetrik**, **5 katlı** bina: dikdörtgen prizma — taban, yan duvarla
 <!-- AUTO:s2 -->
 | sınıf | iddia | kayıt başına p50 | kayıt başına maks |
 |---|---:|---:|---:|
-| metal (beklenen) | **2934** | 3 | 16 |
+| metal (beklenen) | **2952** | 3 | 16 |
 | **doğrulanmış yapı iddiası** (tünel+boşluk+oda) | **0** | 0 | 0 |
 | — tünel | 0 | 0 | 0 |
 | — boşluk | 0 | 0 | 0 |
 | — oda | 0 | 0 | 0 |
-| manyetik iz (yapı değil) | **1243** | 1 | 17 |
+| manyetik iz (yapı değil) | **1251** | 1 | 17 |
 
-- Yapısal iddia içeren kayıt: **0 / 773** (0.0%).
-- Manyetik iz içeren kayıt: **556 / 773** (71.9%).
+- Yapısal iddia içeren kayıt: **0 / 775** (0.0%).
+- Manyetik iz içeren kayıt: **558 / 775** (72.0%).
 <!-- /AUTO:s2 -->
 
 ## 1b) Manyetik iz (yapı değil) — biçim
 
 <!-- AUTO:s3 -->
-- Ölçü (en büyük kenar): p50 **5 m** · p90 **26 m** (n=1243).
+- Ölçü (en büyük kenar): p50 **5 m** · p90 **26 m** (n=1251).
 - Küme komşuluğu (kapı eşiği ≥0,5): p50 **2.53** · p10 **1.14**.
 <!-- /AUTO:s3 -->
 
@@ -63,8 +63,8 @@ Gerçek ve karıştırılmış veri AYNI üretim zincirinden geçti. Karışık 
 | ölçüm | gerçek | karıştırılmış |
 |---|---:|---:|
 | yapısal iddia (tünel+boşluk+oda) | **0** | **0** |
-| manyetik iz | 1243 | 1785 |
-| metal | 2934 | 2312 |
+| manyetik iz | 1251 | 1788 |
+| metal | 2952 | 2329 |
 
 - Kayıt başına manyetik iz: gerçek **1.6** · kontrol **2.3**.
 - **Yapısal iddia kuralı: GEÇTİ** — karışık veri (0) gerçek veriden (0) fazla yapısal iddia üretmemeli.
@@ -73,17 +73,17 @@ Gerçek ve karıştırılmış veri AYNI üretim zincirinden geçti. Karışık 
 ## 3) İzler nerede (kenar denetimi)
 
 <!-- AUTO:s6 -->
-- İzlerin tarama çerçevesinin en yakın kenarına uzaklığı: p10 **1.25 m** · p50 **5.17 m** · p90 **10.5 m** (n=1243).
-- Bir hücre adımı içinde (kenar bandı): **91 / 1243** (7.3%).
+- İzlerin tarama çerçevesinin en yakın kenarına uzaklığı: p10 **1.25 m** · p50 **5.17 m** · p90 **10.5 m** (n=1251).
+- Bir hücre adımı içinde (kenar bandı): **91 / 1251** (7.3%).
 <!-- /AUTO:s6 -->
 
 ## Hüküm (ölçümden)
 
 <!-- AUTO:s7 -->
 - **Yapısal iddia YOK.** Çizim bu binada tünel/boşluk/oda olarak hiçbir şey göstermiyor.
-- **Manyetik iz 1243** (556/773 kayıt): düşük alan ayak izi gösterilir, YAPI olarak etiketlenmez; birleşik gövde/oda/tünel üretmez.
-- **Metal 2934** (618/773 kayıt): donatı beklenir; çizim metal iddiasını korur.
-- **Karıştırılmış kontrol:** yapısal iddia gerçek **0** ↔ karışık **0**; iz gerçek **1243** ↔ karışık **1785**.
+- **Manyetik iz 1251** (558/775 kayıt): düşük alan ayak izi gösterilir, YAPI olarak etiketlenmez; birleşik gövde/oda/tünel üretmez.
+- **Metal 2952** (620/775 kayıt): donatı beklenir; çizim metal iddiasını korur.
+- **Karıştırılmış kontrol:** yapısal iddia gerçek **0** ↔ karışık **0**; iz gerçek **1251** ↔ karışık **1788**.
 <!-- /AUTO:s7 -->
 
 ## Sınırlar

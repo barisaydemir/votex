@@ -1,3 +1,10 @@
+## 0.4.898 — 15 Aralık 2026
+
+### #12 lidar ölçüldü
+
+- Kanal #12 duvar testiyle lidar mesafesi olarak doğrulandı (0,5 m → 61, 1 m → 148, 2 m → 234, 3 m → 377; R² 0,987). Kanal listesinde artık 'Lidar' yazıyor.
+- Ölçek henüz kalibre edilmedi; lidar derinlik/yükseklik hesabına bağlanmadı. Rapor reports/cihaz-kimlik/lidar-duvar-testi.md.
+
 ## 0.4.897 — 15 Aralık 2026
 
 ### Dipol eşleştirme
