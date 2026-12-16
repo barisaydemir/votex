@@ -1,3 +1,9 @@
+## 0.4.914 — 17 Aralık 2026
+
+### Sabit çekim ve montaj kontrolü düzeltmeleri
+
+- Montaj pozitif kontrolü temiz arka planla güvenilir; sensör izi sözlüğü tamamlandı.
+
 ## 0.4.913 — 17 Aralık 2026
 
 ### Sabit çekim varsayılan: sensör hareketi cihaz konumu sayılmaz

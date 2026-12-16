@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.913",
-  "votexVersion": "0.4.913",
+  "version": "0.4.914",
+  "votexVersion": "0.4.914",
   "vpeVersion": "0.1.1-D",
   "releasedAt": "2026-12-17",
   "notes": [
-    "Sabit çekim varsayılan: sensör hareketi cihaz konumu sayılmaz",
-    "Sabit çekim varsayılan kip oldu (uiMemory'de saklanır); sabit kipte adım izi atlanır, alan girilen metrajda kalır, noktalar sıra ızgarasından gelir, 2B harita sensör iziyle değişmez, boşluk kenarı çizilmez; metinler 'cihaz: sabit — konumu ölçülmedi' ve 'sensör izi' olur; hareketli kip korunur."
+    "Sabit çekim ve montaj kontrolü düzeltmeleri",
+    "Montaj pozitif kontrolü temiz arka planla güvenilir; sensör izi sözlüğü tamamlandı."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "3876af23dfcf5a2f13b7563facef3672eb2d8afe",
+    "gitSha": "537173c79f477dff451efad3b1a9b5cddf30cd62",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
-    "dirtyCount": 49,
+    "dirtyCount": 52,
     "dirtyFiles": [
       "M CHANGELOG.md",
       "M Cargo.lock",
@@ -25,6 +25,9 @@
       "M modules/dft_packager/build_single_setup.py",
       "M package-lock.json",
       "M package.json",
+      "M reports/canli-bina/bina-dogrulama.json",
+      "M reports/canli-bina/bina-dogrulama.md",
+      "M reports/canli-bina/plan.svg",
       "M src-tauri/Cargo.toml",
       "M src-tauri/tauri.artemis.conf.json",
       "M src-tauri/tauri.conf.json",
@@ -35,16 +38,13 @@
       "?? screenshots/audit/once/1280-hibrit.png",
       "?? screenshots/audit/once/1280-kayit-analizi.png",
       "?? screenshots/audit/once/1280-radar.png",
-      "?? screenshots/audit/once/1280-sistem.png",
-      "?? screenshots/audit/once/1440-araclar.png",
-      "?? screenshots/audit/once/1440-canli3d.png",
-      "?? screenshots/audit/once/1440-csv.png"
+      "?? screenshots/audit/once/1280-sistem.png"
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.913",
+  "dtaVersion": "0.4.914",
   "dtaUi": {
-    "version": "0.4.913",
+    "version": "0.4.914",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
