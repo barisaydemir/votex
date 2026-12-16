@@ -141,7 +141,7 @@ export function stageClockModel({
     : `${formatClockTime(start)} · süre bilinmiyor`;
   // EKSEN GİZLENMEZ: satır sırası YALNIZ ölçülen x/y yokken kullanılır. O zaman
   // iz göreli yürüyüş izidir ya da tarama sırası ızgarasıdır — "konum yok"
-  // DENMEZ (göreli iz vardır ve panel onu "manyetik konum (2B)" diye gösterir).
+  // DENMEZ (göreli iz vardır ve panel onu "sensör izi (2B)" diye gösterir).
   const rows = progressSource === "index";
   const axis = rows
     ? "satır sırasından ölçeklendi (ölçülen x/y yok)"

@@ -309,7 +309,7 @@ export function positionNote(result) {
   }
   const note = magneticPositionNote(result);
   // ÇIPA DÜŞÜMÜ: manyetik iz kullanıldığında sebep KAYBOLMAZ. `anchorFallback`
-  // yalnız `missingSignals`ta kalırsa oynatma künyesi "manyetik konum" der ve
+  // yalnız `missingSignals`ta kalırsa oynatma künyesi "sensör izi" der ve
   // operatör çıpaların neden kullanılmadığını göremez.
   const reason = String(result?.anchorFallback?.reason || "").trim();
   return reason ? `${note} · çıpa konumu yok — ${reason}` : note;

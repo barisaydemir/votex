@@ -9,7 +9,8 @@
  *    `runLiveTurn`e çerçeve olarak verilir.
  *  - Tercih oturumlar arası taşınır (arayüz belleği).
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { liveFrameNoteText } from "../liveStream.js";
 
@@ -76,5 +77,26 @@ describe("panel bağlantısı — tek alan kuralı", () => {
     expect(memorySrc).toContain("liveShotArea: normaliseHybridFrame(source.liveShotArea)");
     expect(panelSrc).toContain("rememberLiveShotMode(panel.shotMode)");
     expect(panelSrc).toContain("rememberLiveShotArea(panel.shotArea)");
+  });
+});
+
+describe("sözlük — eski ifadeler üretim kaynağında tamamen yok", () => {
+  it("ui/**/*.js (test hariç) ve index.html yasaklı ifadeleri içermez", () => {
+    const root = fileURLToPath(new URL("../../..", import.meta.url));
+    const uiDir = `${root}/ui`;
+    const files = readdirSync(uiDir, { recursive: true })
+      .map((rel) => String(rel).replace(/\\/g, "/"))
+      .filter((rel) => rel.endsWith(".js") && !rel.endsWith(".test.js") && !rel.includes("/__tests__/"))
+      .map((rel) => `${uiDir}/${rel}`);
+    files.push(`${root}/index.html`);
+    const banned = ["konum: ölçüldü", "cihaz izi", "manyetik konum"];
+    const hits = [];
+    for (const file of files) {
+      const src = readFileSync(file, "utf8");
+      for (const word of banned) {
+        if (src.includes(word)) hits.push(`${file}: ${word}`);
+      }
+    }
+    expect(hits).toEqual([]);
   });
 });

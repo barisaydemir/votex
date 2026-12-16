@@ -138,7 +138,7 @@ export function pointsFromRecordingBase64(base64, {
   // "konum reddedildi" ile "satır okunamadı"yı ayırt etmek zorundadır.
   const probe = points.length ? null : legacyPositionEvidence(shown, rows, { unit });
   const evidence = probe?.evidence || null;
-  // Yalnız REDDEDİLEN kaynak notu yazılır; "konum: ölçüldü" gibi durum satırı
+  // Yalnız REDDEDİLEN kaynak notu yazılır; "konum çifti: ölçüldü" gibi durum satırı
   // buraya düşmez (nokta yoksa sebep başkadır, onu `replayRolesNote` söyler).
   const positionNote = evidence?.ok === false ? positionSourceText(evidence) : "";
   // Kısa biçim DURUM SATIRI için (dosya adı · boyut · sebep): künyedeki uzun

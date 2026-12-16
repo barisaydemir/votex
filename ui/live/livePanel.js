@@ -700,7 +700,7 @@ const panel = {
   live: emptyFeed(),
   /** Manyetik baş + adım izleyicisi — localizer sarmalayıcısı (kalibrasyon istemez). */
   magneticTracker: createLocalizer(),
-  /** Son manyetik konum anlık görüntüsü (harita bunu okur). */
+  /** Son sensör izi anlık görüntüsü (harita bunu okur). */
   magneticPosition: null,
   /** AYRI KONUM MODÜLÜ: kanal sözlüğüne bağlı izleyici + son rapor. */
   channelPositionTracker: null,
@@ -708,7 +708,7 @@ const panel = {
   channelPositionRows: 0,
   channelPositionKey: "",
   /**
-   * OYNATMANIN manyetik konumu — canlı alandan AYRI. Oynatma bitince mod
+   * OYNATMANIN sensör izi — canlı alandan AYRI. Oynatma bitince mod
    * canlıya döner; kaydın izi canlı ızgaraya karışmasın diye bu alan okunmaz.
    */
   replayMagneticPosition: null,
@@ -1451,7 +1451,7 @@ function legacyPositionMeasuredNow() {
 }
 
 /**
- * KÜNYENİN manyetik konumu — kipin kendi kaynağı.
+ * KÜNYENİN sensör izi — kipin kendi kaynağı.
  *
  * Oynatmada kaydın dilimi, canlıda cihazın izleyicisi okunur. Alanlar ayrı
  * tutulur: oynatma bittiğinde kaydın izi canlı ızgara sayısıyla karışmaz.
@@ -1596,7 +1596,7 @@ function renderStatus() {
         fillRatio: panel.scene.stats?.fillRatio,
         last: lastMeasurementPoint(panel.live.points),
       });
-    // OYNATMADA manyetik konum: üst satır adım/baş bilgisini yazar; konum
+    // OYNATMADA sensör izi: üst satır adım/baş bilgisini yazar; konum
     // kapısı reddi cümlesi manyetik iz varken BASILMAZ ("konum bulunamadı"
     // iz çizerken yanlış olurdu). Ölçülmüş X/Y varsa manyetik devre dışı.
     streamEl.textContent = replaying && magneticNow
@@ -5961,14 +5961,14 @@ function stopReplay() {
   renderStatus();
 }
 
-/** Oynatmanın manyetik konumunu bırak — canlı künye kaydın izini okumaz. */
+/** Oynatmanın sensör izini bırak — canlı künye kaydın izini okumaz. */
 function clearReplayMagnetic() {
   panel.replayMagneticPosition = null;
   panel.planKey = "";
 }
 
 /**
- * Oynatmanın manyetik konum dilimi: kayıt satır indeksiyle kesilir.
+ * Oynatmanın sensör izi dilimi: kayıt satır indeksiyle kesilir.
  *
  * Ölçülmüş X/Y varsa `null` döner (`recordingMagneticAt` kuralı) — manyetik iz
  * gerçek konumu EZMEZ. Durum satırı ve 2B harita bu tek alanı okur.
@@ -6815,7 +6815,7 @@ function positionCalibrationText() {
       { distanceM: POSITION_SLIDE_DISTANCE_M },
     );
   }
-  // Ölçüm çalışma zamanına bağlanır: kalibrasyon geçtiyse cihaz izi metre
+  // Ölçüm çalışma zamanına bağlanır: kalibrasyon geçtiyse sensör izi metre
   // olarak üretilir; geçmediyse eski ölçüm TEMİZLENİR (uydurma konum yok).
   const measuredContract = calibrationFromMeasurement(panel.positionCalibration);
   // KALİBRASYON KAYMASI: referans + artık. İlk kabul edilen ölçüm referans

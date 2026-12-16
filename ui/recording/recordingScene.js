@@ -27,7 +27,7 @@ import {
   transportDurationS,
 } from "./sessionPlayback.js";
 
-/** Kayıt analizinin TEK sahne kökü (yüzey + gövdeler + cihaz izi). */
+/** Kayıt analizinin TEK sahne kökü (yüzey + gövdeler + sensör izi). */
 export const RECORDING_ROOT_NAME = "recordingAnalysis";
 /** Gövdelerin grup adı (temizlik ve test aynı adı okur). */
 export const RECORDING_GROUP_NAME = "recordingStructures";
@@ -344,7 +344,7 @@ export function drawRecordingStructures(groups = {}, {
   if (!scene || typeof scene.add !== "function") {
     return { drawn: 0, objects: 0, draw: draw.length, candidate: candidate.length, strongest: strongest.length, reason: "sahne yok" };
   }
-  // Yalnız GÖVDELER yenilenir: yüzey ve cihaz izi aynı kökte kalır.
+  // Yalnız GÖVDELER yenilenir: yüzey ve sensör izi aynı kökte kalır.
   removeRecordingChild(recordingRootOf(scene), RECORDING_GROUP_NAME);
   // SEÇİM İŞARETİ gövdelere bağlıdır: bayat kutu yeniden çizimde KALMAZ
   // (panel seçimi korursa işareti yeniden kurar).
@@ -544,7 +544,7 @@ export function hoverRecordingStructure(detection, { scene = state.scene } = {})
 /**
  * Yüzeyi göster/gizle (gösterim tercihi) — mevcut yüzeye hemen uygulanır.
  *
- * Kapatınca yalnız ölçülen manyetik yüzey gizlenir; gövdeler/cihaz izi kalır.
+ * Kapatınca yalnız ölçülen manyetik yüzey gizlenir; gövdeler/sensör izi kalır.
  * Tercih modülde tutulur ki sonraki analizde yüzey aynı durumda doğsun.
  *
  * @param {boolean} visible
@@ -1019,7 +1019,7 @@ function revealedCountOf(stateOf, travelled = 0) {
 
 /**
  * Taşıma durumunun panel için salt-okunur kopyası.
- * `ready:false` → çizilmiş cihaz izi yok (taşıma düğmeleri kapalı).
+ * `ready:false` → çizilmiş sensör izi yok (taşıma düğmeleri kapalı).
  */
 export function recordingDeviceState() {
   const stateOf = _devicePlay;
@@ -1245,7 +1245,7 @@ export function drawRecordingDevice(track = [], {
   stopRecordingDevice();
   removeRecordingChild(recordingRootOf(scene), RECORDING_DEVICE_NAME);
   if (points.length < 2) {
-    return { drawn: false, points: points.length, lengthM: 0, durationS: 0, reason: "cihaz izi yok" };
+    return { drawn: false, points: points.length, lengthM: 0, durationS: 0, reason: "sensör izi yok" };
   }
 
   // Yol yüzeyin KABARTMA TAVANININ (`gridRender.SURFACE_RISE_M` = 0,8 m)
@@ -1382,7 +1382,7 @@ export function structureFrame3D(structures = [], { track = [] } = {}) {
  *
  * @param {Array} structures — çizilen tespitler (ölçülen kutu)
  * @param {{autoFrame?:boolean, track?:Array<{x:number,z:number}>}} [options]
- *   `false` → kadraj kurulmaz; `track` → cihaz izi de kadraja girer (cihaz ve
+ *   `false` → kadraj kurulmaz; `track` → sensör izi de kadraja girer (cihaz ve
  *   objeler AYNI sahnede, gerçek yerlerinde görünür)
  * @returns {{cx:number, cy:number, cz:number, radiusM:number}|null}
  */

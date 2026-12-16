@@ -390,7 +390,7 @@ export async function setModule(name) {
     }
   }
 
-  // KAYIT ANALİZİ kendi 3B çıktısını (ölçülen yüzey + gövdeler + cihaz izi)
+  // KAYIT ANALİZİ kendi 3B çıktısını (ölçülen yüzey + gövdeler + sensör izi)
   // ortak sahnede tutar; sekmeden çıkınca kaldırılır — canlı/hibrit sahnesine
   // karışmaz. Geri dönüşte panel ELDEKİ sonuçtan yeniden çizer (analiz
   // tekrar koşmaz) — bu yüzden temizlik güvenlidir.

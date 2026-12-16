@@ -101,8 +101,53 @@ function recordingFiles(recordDir, limit = null) {
       // okunamayan dosya atlanır
     }
   }
-  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs || a.file.localeCompare(b.file));
   return files.slice(0, limit ? Math.max(1, Number(limit)) : undefined).map((entry) => entry.file);
+}
+
+/** Pozitif kontrolün deneyeceği en yeni kayıt sayısı (deterministik sıra). */
+export const POSITIVE_CONTROL_CANDIDATES = 12;
+
+/** Oda ayak izi çevresinde arka plan tespitine izin verilmeyen hücre payı. */
+export const POSITIVE_ROOM_MARGIN_CELLS = 1;
+
+/** Oda penceresinin metre cinsinden ayak izi (dedektör `x/z` uzayıyla aynı). */
+export function roomMetricBox(grid, room) {
+  const res = Math.max(1, Math.floor(Number(grid?.gridRes) || 0));
+  const widthM = Number(grid?.frame?.widthM) || 0;
+  const lengthM = Number(grid?.frame?.lengthM) || 0;
+  if (!room || !widthM || !lengthM) return null;
+  return {
+    xMin: (room.gx0 / res - 0.5) * widthM,
+    xMax: ((room.gx1 + 1) / res - 0.5) * widthM,
+    zMin: (room.gy0 / res - 0.5) * lengthM,
+    zMax: ((room.gy1 + 1) / res - 0.5) * lengthM,
+  };
+}
+
+/**
+ * Arka plan tespiti oda penceresini (kenar payıyla) kesiyor mu?
+ *
+ * Pozitif kontrolün "bilinen doğru" odası ancak temiz bir arka plana
+ * gömülürse kanıt olur: gerçek veride oda penceresine değen bir yüksek şerit
+ * / metal varsa duvarlar onunla birleşir ve oda haklı olarak kapanmaz. Bu
+ * ölçüm verinin değil ENJEKSİYON YERİNİN kirliliğini ayırır.
+ */
+export function detectionTouchesRoom(det, grid, room, marginCells = POSITIVE_ROOM_MARGIN_CELLS) {
+  const box = roomMetricBox(grid, room);
+  if (!box) return false;
+  const x = Number(det?.x);
+  const z = Number(det?.z);
+  const w = Number(det?.widthM);
+  const l = Number(det?.lengthM);
+  if (![x, z, w, l].every(Number.isFinite)) return false;
+  const res = Math.max(1, Math.floor(Number(grid?.gridRes) || 0));
+  const cellM = Math.max(Number(grid?.frame?.widthM) || 0, Number(grid?.frame?.lengthM) || 0) / res;
+  const margin = Math.max(0, Number(marginCells) || 0) * cellM;
+  return x + Math.abs(w) / 2 >= box.xMin - margin
+    && x - Math.abs(w) / 2 <= box.xMax + margin
+    && z + Math.abs(l) / 2 >= box.zMin - margin
+    && z - Math.abs(l) / 2 <= box.zMax + margin;
 }
 
 /**
@@ -181,49 +226,85 @@ export function injectRoom(cells, { gridRes, frame, stats } = {}) {
  * Gerçek kayıt + gömülü oda: ÜRETİM yolundan (`analyzeLiveCells`) geçirir.
  * Pozitif kontrol tam **1** kapalı bileşen vermeli; negatif kontrol (bir duvarı
  * yok) **0** vermeli.
+ *
+ * ADAY SEÇİMİ VERİYE BAĞLI: en yeni kayıtlar arka planında oda penceresine
+ * değen bir tespit taşıyabilir (gerçek şerit/metal); o kayda enjekte edilen
+ * oda duvarları onunla birleşir ve kontrol "yol bozuk" sanılır. Bu yüzden
+ * en yeni kayıtlardan İLK TEMİZ ARKA PLANLI olan seçilir; atlananlar gerekçesiyle
+ * `skipped` alanında raporlanır. Seçim yalnız ARKA PLANA bakar — pozitif/
+ * negatif sonucu bilmez, yani bozuk montaj yolunu gizleyemez.
  */
 export function runPositiveControl({ dir = null, sensitivity = 50 } = {}) {
   const recordDir = recordDirOf(dir);
-  const target = recordingFiles(recordDir, 1)[0];
-  if (!target) return { error: "kayıt bulunamadı", dir: recordDir };
-  const { source, points } = pointsOf(target, savedRoles());
-  if (!points.length) return { error: "nokta yok", file: path.basename(target) };
-  const framePlan = source === "points" ? planRecording({ points }) : null;
-  const grid = buildDataGrid({ points, frame: framePlan?.frame ?? null, gridRes: framePlan?.gridRes });
-  const stats = computeGridStats(grid.cells);
-  const injected = injectRoom(grid.cells, { gridRes: grid.gridRes, frame: grid.frame, stats });
-  const positive = analyzeLiveCells({
-    cells: injected.cells,
-    frame: grid.frame,
-    gridRes: grid.gridRes,
-    sensitivity,
-  });
-  // NEGATİF KONTROL: odanın bir kenarı düşük değere çevrilir (açık halka).
-  const openCells = injected.cells.map((cell) => {
-    const onBottom = cell.gy === injected.room.gy0
-      && cell.gx >= injected.room.gx0 && cell.gx <= injected.room.gx1;
-    return onBottom ? { ...cell, magnetic: stats.mean, nT: stats.mean } : cell;
-  });
-  const negative = analyzeLiveCells({
-    cells: openCells,
-    frame: grid.frame,
-    gridRes: grid.gridRes,
-    sensitivity,
-  });
-  return {
-    file: path.basename(target),
-    points: points.length,
-    gridRes: grid.gridRes,
-    frame: grid.frame,
-    room: injected.room,
-    positive: {
-      closed: Number(positive.assembly?.counts?.closed) || 0,
-      rooms: (positive.assembly?.specs || []).filter((spec) => spec.componentKind === "room").length,
-    },
-    negative: {
-      closed: Number(negative.assembly?.counts?.closed) || 0,
-    },
-  };
+  const candidates = recordingFiles(recordDir, POSITIVE_CONTROL_CANDIDATES);
+  if (!candidates.length) return { error: "kayıt bulunamadı", dir: recordDir };
+  const skipped = [];
+  for (const target of candidates) {
+    const { source, points } = pointsOf(target, savedRoles());
+    if (!points.length) {
+      skipped.push({ file: path.basename(target), reason: "nokta yok" });
+      continue;
+    }
+    const framePlan = source === "points" ? planRecording({ points }) : null;
+    const grid = buildDataGrid({ points, frame: framePlan?.frame ?? null, gridRes: framePlan?.gridRes });
+    const stats = computeGridStats(grid.cells);
+    const injected = injectRoom(grid.cells, { gridRes: grid.gridRes, frame: grid.frame, stats });
+    if (!injected.room) {
+      skipped.push({ file: path.basename(target), reason: "oda gömülemedi" });
+      continue;
+    }
+    // ARKA PLAN KAPISI: enjeksiyondan ÖNCEki gerçek tespitler oda penceresine
+    // değiyorsa bu kayıt "bilinen doğru" için temiz zemin değildir.
+    const baseline = analyzeLiveCells({
+      cells: grid.cells,
+      frame: grid.frame,
+      gridRes: grid.gridRes,
+      sensitivity,
+    });
+    const clash = (baseline.detections || []).find((det) => detectionTouchesRoom(det, grid, injected.room));
+    if (clash) {
+      skipped.push({
+        file: path.basename(target),
+        reason: `arka plan tespiti oda penceresine değiyor (${clash.type} ${clash.widthM}×${clash.lengthM} m)`,
+      });
+      continue;
+    }
+    const positive = analyzeLiveCells({
+      cells: injected.cells,
+      frame: grid.frame,
+      gridRes: grid.gridRes,
+      sensitivity,
+    });
+    // NEGATİF KONTROL: odanın bir kenarı düşük değere çevrilir (açık halka).
+    const openCells = injected.cells.map((cell) => {
+      const onBottom = cell.gy === injected.room.gy0
+        && cell.gx >= injected.room.gx0 && cell.gx <= injected.room.gx1;
+      return onBottom ? { ...cell, magnetic: stats.mean, nT: stats.mean } : cell;
+    });
+    const negative = analyzeLiveCells({
+      cells: openCells,
+      frame: grid.frame,
+      gridRes: grid.gridRes,
+      sensitivity,
+    });
+    return {
+      file: path.basename(target),
+      candidatesTried: skipped.length + 1,
+      skipped,
+      points: points.length,
+      gridRes: grid.gridRes,
+      frame: grid.frame,
+      room: injected.room,
+      positive: {
+        closed: Number(positive.assembly?.counts?.closed) || 0,
+        rooms: (positive.assembly?.specs || []).filter((spec) => spec.componentKind === "room").length,
+      },
+      negative: {
+        closed: Number(negative.assembly?.counts?.closed) || 0,
+      },
+    };
+  }
+  return { error: "temiz arka planlı kayıt bulunamadı", dir: recordDir, skipped };
 }
 
 /**

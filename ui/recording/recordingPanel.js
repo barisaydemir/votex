@@ -299,7 +299,7 @@ function renderStatus(text) {
     replay: {
       state: _lastTrack.length > 0 ? "ok" : "idle",
       text: _lastTrack.length > 0 ? "hazır" : "yok",
-      title: _lastTrack.length > 0 ? "3B cihaz izi çizildi" : "cihaz izi yok",
+      title: _lastTrack.length > 0 ? "3B sensör izi çizildi" : "sensör izi yok",
     },
     analysis: {
       state: _lastResult ? (_lastResult.ok === false ? "error" : "ok") : "idle",
@@ -1322,7 +1322,7 @@ function render(result) {
     console.warn("[recording] 3B görüntüleyici kurulamadı:", e);
   }
   // YÜZEY → GÖVDELER → CİHAZ: ölçülen manyetik yüzey gövdelerin altında,
-  // cihaz izi en üstte; üçü de `result.built`in AYNI çerçevesini okur.
+  // sensör izi en üstte; üçü de `result.built`in AYNI çerçevesini okur.
   const surface = drawRecordingSurface(result.built?.cells || [], {
     frame: poolFrame,
     gridRes: result.built?.gridRes || 0,
@@ -1335,7 +1335,7 @@ function render(result) {
   _lastTrack = track;
   // KADRAJ: çizim görünür alana oturur. Kamera ÖNCEKİ görünümde kalırsa
   // operatör "dar bir alan" görür (0.4.658 geri bildirimi). Çerçeve ölçülen
-  // ayak izlerinden + cihaz izinden gelir — uydurma genişlik yok.
+  // ayak izlerinden + sensör izinden gelir — uydurma genişlik yok.
   // `⛶ Tümünü sığdır` bu listeyi yeniden analiz koşmadan kadrajlar.
   _lastStructures = [...groups.draw, ...groups.candidate, ...groups.strongest];
   frameRecordingScene(_lastStructures, { track });
@@ -1394,7 +1394,7 @@ function render(result) {
       dropped: verdict.counts.drop,
     })
     + (surface.drawn ? ` · yüzey ${surface.cells} hücre` : "")
-    + (device.drawn ? ` · cihaz izi ${device.points} nokta` : "")
+    + (device.drawn ? ` · sensör izi ${device.points} nokta` : "")
     + (scene.reason ? ` · ${scene.reason}` : "");
   renderStatus(analysisStatusText());
   if (referenceEl) {
@@ -1467,7 +1467,7 @@ function render(result) {
  * 3B çıktıyı ELDEKİ sonuçtan yeniden kur — analiz TEKRAR KOŞMAZ.
  *
  * Sekme çıkışında sahne temizlenir (başka sekmenin 3B'sine karışmasın); geri
- * dönüşte yüzey/gövdeler/cihaz izi buradan yeniden çizilir. Tablo ve not aynı
+ * dönüşte yüzey/gövdeler/sensör izi buradan yeniden çizilir. Tablo ve not aynı
  * sonuçtan yeniden basılır; yeni ölçüm/analiz yapılmaz.
  *
  * @returns {boolean} çizilecek bir sonuç var mıydı

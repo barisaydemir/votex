@@ -3,7 +3,7 @@
  *
  * Neden ayrı: `hybrid/targetRange` iki nokta arasındaki menzil/kerterizi
  * hesaplar, ama canlı kartta bu satırın CİHAZ ayağı yoktu — yalnız tarama
- * sırasındaki son nokta yazılıyordu. Bu modül, ölçülmüş cihaz izi
+ * sırasındaki son nokta yazılıyordu. Bu modül, ölçülmüş sensör izi
  * (`device/positionTrack`) ile tespitin konumunu AYNI uzayda birleştirir ve
  * tek cümle üretir:
  *

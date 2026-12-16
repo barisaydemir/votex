@@ -1359,7 +1359,7 @@ export function devicePositionCalibrationState() {
 }
 
 /**
- * KALİBRASYONLU cihaz izi — "cihaz nerede" sorusunun tek cevabı.
+ * KALİBRASYONLU sensör izi — "cihaz nerede" sorusunun tek cevabı.
  *
  * Kalibrasyon yoksa HİÇ satır çözülmez (pahalı yol kapalı) ve 0 nokta döner.
  * Kalibrasyon varsa satırlar `devicePositionTrack`e verilir: kapı `measured`

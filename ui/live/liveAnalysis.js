@@ -66,7 +66,7 @@ import { updateDetectionTracker } from "./liveDetectionTrack.js";
 // KONUM KESTİRİMİ: iz kimliği/yaşı + ölçülen x/z geçmişi. Takip katmanını
 // DEĞİŞTİRMEZ; yalnız onun çıktısını tüketir (ayrı, saf modül).
 import { updatePositionEstimates } from "./livePositionEstimate.js";
-// CİHAZ → OBJE: ölçülmüş cihaz izi ile tespit konumunu aynı uzayda birleştiren
+// CİHAZ → OBJE: ölçülmüş sensör izi ile tespit konumunu aynı uzayda birleştiren
 // satır (tek kaynak; menzil/kerteriz yine `targetRange`ten gelir).
 import { deviceTargetNote } from "./deviceTargetLink.js";
 
