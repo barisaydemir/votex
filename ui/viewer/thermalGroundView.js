@@ -22,9 +22,14 @@ import {
   createThermalGroundMap,
   projectThermalFrame,
 } from "../device/thermalGround.js";
+import { createThermalFlatField, thermalFlatText } from "../device/thermalFlatField.js";
 import { thermalColor, thermalScale } from "../device/thermalView.js";
 
 const STORE_KEY = "votex.thermalGround.v1";
+/** Piksel sapmaları sensöre aittir: oturumlar arası saklanır. */
+const FLAT_KEY = "votex.thermalFlat.v1";
+/** Kaç güncellemede bir piksel sapmaları saklanır. */
+const FLAT_SAVE_EVERY = 200;
 /** Bu kadar saniyedir okunmayan hücre soluk çizilir. */
 export const CELL_STALE_S = 15;
 /** Pusula ayarı kaç örnekte bir yeniden denenir / en çok kaç örnek tutulur. */
@@ -53,6 +58,39 @@ function saveSettings(settings) {
   } catch (_) {
     /* depolama yoksa yalnız oturumluk */
   }
+}
+
+function loadFlat() {
+  try {
+    return JSON.parse(globalThis.localStorage?.getItem(FLAT_KEY) || "null");
+  } catch (_) {
+    return null;
+  }
+}
+
+const FLAT = { field: createThermalFlatField(loadFlat()), seen: 0 };
+
+/**
+ * Ham termal güncellemeyi PİKSEL AYARINDAN geçirir (öğren + düzelt) — 8×8
+ * kutu ve TERMAL 3D aynı düzeltilmiş kareyi kullanır (tek kaynak).
+ * @returns {object} düzeltilmiş güncelleme (girdi değişmez)
+ */
+export function prepareThermalFrame(payload) {
+  FLAT.field.learn(payload);
+  FLAT.seen += 1;
+  if (FLAT.seen % FLAT_SAVE_EVERY === 0) {
+    try {
+      globalThis.localStorage?.setItem(FLAT_KEY, JSON.stringify({ offsets: FLAT.field.snapshot().offsets }));
+    } catch (_) {
+      /* depolama yoksa yalnız oturumluk */
+    }
+  }
+  return FLAT.field.apply(payload);
+}
+
+/** Piksel ayarı durum metni (kutu ve sekme aynı cümleyi basar). */
+export function thermalFlatStatusText() {
+  return thermalFlatText(FLAT.field.status());
 }
 
 const S = {
@@ -115,7 +153,7 @@ function nowMs() {
 }
 
 /** Durum satırı (saf; test edilir). */
-export function thermalGroundStatus({ frames, last, magCal, stats, note }) {
+export function thermalGroundStatus({ frames, last, magCal, stats, note, flat }) {
   if (!frames) return "Termal veri yok — cihazın anahtarını THERMAL konumuna alın.";
   const bits = [];
   if (last?.heightCm != null) {
@@ -123,6 +161,7 @@ export function thermalGroundStatus({ frames, last, magCal, stats, note }) {
   }
   if (last?.tiltDeg != null) bits.push(`eğim ${Math.round(last.tiltDeg)}°`);
   bits.push(magCal?.ok ? "pusula ayarlı" : "pusula AYARSIZ: yerinde durup cihazı yavaşça her yöne çevirin");
+  if (flat) bits.push(flat);
   if (stats?.count) {
     const f = (c) => c.toFixed(1).replace(".", ",");
     bits.push(`${stats.count} hücre · ${f(stats.minC)}–${f(stats.maxC)} °C`);
@@ -300,6 +339,7 @@ function renderStatus() {
       magCal: S.magCal,
       stats: S.map.stats(),
       note: S.note,
+      flat: thermalFlatStatusText(),
     });
   }
 }
@@ -384,6 +424,16 @@ export function bindThermalGroundView() {
     S.magSamples = [];
     S.magTried = 0;
     restartMap("pusula ayarı yeniden başladı — cihazı yavaşça her yöne çevirin");
+    VIEW.dirty = true;
+  });
+  $("thermal3d-flat-reset")?.addEventListener("click", () => {
+    FLAT.field.reset();
+    try {
+      globalThis.localStorage?.removeItem(FLAT_KEY);
+    } catch (_) {
+      /* yok */
+    }
+    restartMap("piksel ayarı sıfırlandı — cihazı gezdirin");
     VIEW.dirty = true;
   });
   syncControls();

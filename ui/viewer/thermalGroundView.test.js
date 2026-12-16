@@ -50,6 +50,7 @@ describe("thermalGroundStatus", () => {
     expect(text).toContain("pusula AYARSIZ");
     expect(text).toContain("120 hücre · 23,1–29,4 °C");
     expect(thermalGroundStatus({ frames: 1, magCal: { ok: true } })).toContain("pusula ayarlı");
+    expect(thermalGroundStatus({ frames: 1, flat: "piksel ayarı tamam" })).toContain("piksel ayarı tamam");
   });
 });
 
@@ -60,13 +61,14 @@ describe("TERMAL 3D kablolaması", () => {
   it("sekme düğmesi ve örtü (başta gizli) markup'ta", () => {
     expect(html).toContain('id="view-thermal3d"');
     expect(html).toMatch(/id="thermal3d"[^>]*hidden/);
-    for (const id of ["thermal3d-canvas", "thermal3d-status", "thermal3d-fov", "thermal3d-rotation", "thermal3d-mirror", "thermal3d-heading-flip", "thermal3d-height", "thermal3d-clear", "thermal3d-recal", "thermal3d-close"]) {
+    for (const id of ["thermal3d-canvas", "thermal3d-status", "thermal3d-fov", "thermal3d-rotation", "thermal3d-mirror", "thermal3d-heading-flip", "thermal3d-height", "thermal3d-clear", "thermal3d-recal", "thermal3d-flat-reset", "thermal3d-close"]) {
       expect(html).toContain(`id="${id}"`);
     }
   });
 
   it("bt-thermal karesi zemine de verilir, düğmeler bağlanır", () => {
-    expect(device).toContain("feedThermalGround(payload);");
+    expect(device).toContain("const fixed = prepareThermalFrame(payload);");
+    expect(device).toContain("feedThermalGround(fixed);");
     expect(device).toContain("bindThermalGroundView();");
   });
 });

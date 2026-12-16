@@ -38,7 +38,7 @@ import { resolveRecordCues } from "../device/recordCues.js";
 import { applyRecordRow, bindUnboundRecordClicks } from "../device/recordRow.js";
 import { markRecordedHeading } from "../device/recordMark.js";
 import { drawThermal, thermalText } from "../device/thermalView.js";
-import { bindThermalGroundView, feedThermalGround } from "../viewer/thermalGroundView.js";
+import { bindThermalGroundView, feedThermalGround, prepareThermalFrame, thermalFlatStatusText } from "../viewer/thermalGroundView.js";
 // KAYDA İSİM VER: canlı bağlantı başlayınca (kayıt otomatik açılır) veri giriş
 // penceresi açılır; ad TEK depoya yazılır (`saveDeckRecordingName` → analiz notu).
 import {
@@ -1822,14 +1822,17 @@ function renderThermal() {
   box.hidden = false;
   const summary = drawThermal($("bt-thermal-canvas"), _thermalLast);
   const text = $("bt-thermal-text");
-  if (text) text.textContent = thermalText(summary);
+  if (text) text.textContent = `${thermalText(summary)} · ${thermalFlatStatusText()}`;
 }
 
 function feedThermalPayload(payload) {
   if (!Array.isArray(payload?.pixels)) return;
-  _thermalLast = payload;
+  // Piksel başına sabit sapma (ölçülen: 10. piksel +4,6 °C) önce düzeltilir;
+  // kutu ve TERMAL 3D aynı düzeltilmiş kareyi kullanır.
+  const fixed = prepareThermalFrame(payload);
+  _thermalLast = fixed;
   // Aynı kare TERMAL 3D sekmesinde zemine düşürülür (sekme kapalıyken de birikir).
-  feedThermalGround(payload);
+  feedThermalGround(fixed);
   if (_thermalFrame) return;
   _thermalFrame = typeof requestAnimationFrame === "function"
     ? requestAnimationFrame(renderThermal)
