@@ -1,22 +1,21 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.908",
-  "votexVersion": "0.4.908",
+  "version": "0.4.909",
+  "votexVersion": "0.4.909",
   "vpeVersion": "0.1.1-D",
   "releasedAt": "2026-12-16",
   "notes": [
-    "Termal 3D sekmesi + termal düzeltmeleri",
-    "Yeni '🌡 Termal 3D' sekmesi (3B sahne araç çubuğunda): cihazın 8×8 termal dizisi zemine düşürülmüş sıcaklık haritası olarak birikir. Operatör yerinde durup cihazı aşağı eğik gezdirir; yükseklik lidar ve eğimden, yön pusuladan alınır. Görüş açısı, dizi yönü, ayna ve yön ters ayarları cihaz testiyle kesinleşecek.",
-    "Düzeltme: 0.4.907'de termal kutu veri gelse de açılmıyordu (olay biçimi hatası). Ayrıca termal kipte bluetooth paket sınırında bozulan pikseller artık yazılmıyor (gerçek kayıtta 106 bozuk değer → 0).",
-    "VOTEX 0.4.908 Windows setup üretildi."
+    "Termal piksel ayarı",
+    "Termal dizinin bazı pikselleri sürekli birkaç derece sıcak/soğuk okuyor (cihaz testinde 10. piksel +4,6 °C); haritada cihazı izleyen yalancı sıcak iz oluşuyordu. Uygulama artık her pikselin sabit sapmasını cihaz gezdirilirken kendiliğinden öğrenip çıkarıyor (8×8 kutu ve Termal 3D); sonuç saklanır, 'Piksel ayarı' düğmesi sıfırlar.",
+    "VOTEX 0.4.909 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "6a824d72d203f3ff101f9ccf5f0b377cd98755fd",
+    "gitSha": "04e8b622bacc97e98966cf681e7085abc2926212",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 57,
@@ -44,9 +43,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.908",
+  "dtaVersion": "0.4.909",
   "dtaUi": {
-    "version": "0.4.908",
+    "version": "0.4.909",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

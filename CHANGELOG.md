@@ -1,3 +1,10 @@
+## 0.4.909 — 16 Aralık 2026
+
+### Termal piksel ayarı
+
+- Termal dizinin bazı pikselleri sürekli birkaç derece sıcak/soğuk okuyor (cihaz testinde 10. piksel +4,6 °C); haritada cihazı izleyen yalancı sıcak iz oluşuyordu. Uygulama artık her pikselin sabit sapmasını cihaz gezdirilirken kendiliğinden öğrenip çıkarıyor (8×8 kutu ve Termal 3D); sonuç saklanır, 'Piksel ayarı' düğmesi sıfırlar.
+- VOTEX 0.4.909 Windows setup üretildi.
+
 ## 0.4.908 — 16 Aralık 2026
 
 ### Termal 3D sekmesi + termal düzeltmeleri
