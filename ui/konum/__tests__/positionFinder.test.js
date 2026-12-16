@@ -177,7 +177,7 @@ describe("findPositionFromRows — konum bulma modülü", () => {
     expect(track.anchorFallback.missingAnchors).toBe(1);
     expect(track.missingSignals.join(" ")).toContain("çıpa konumu yok");
     // Düşme sebebi KÜNYEDE de görünür (operatör yalnız notu okur).
-    expect(positionNote(track)).toContain("manyetik konum (2B)");
+    expect(positionNote(track)).toContain("sensör izi: son adım");
     expect(positionNote(track)).toContain("çıpa konumu yok —");
     expect(positionNote(track)).toContain("en az 3 geçerli çıpa");
     expect(track.position).not.toBeNull();

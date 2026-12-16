@@ -229,7 +229,7 @@ describe("applyMagneticTrackToMap + künye", () => {
 
   it("künye sayıları ve göreli/varsayım sınırını yazar", () => {
     const text = magneticPositionNote(track);
-    expect(text).toContain("manyetik konum");
+    expect(text).toContain("sensör izi");
     expect(text).toContain("son adım 4");
     expect(text).toContain("adım");
     expect(text).toContain("m varsayım");
@@ -311,7 +311,7 @@ describe("konum kalibrasyonu + belirsizlik (ayrı modül sözleşmesi)", () => {
     const text = magneticPositionNote(track);
     expect(text).toContain("kalibre");
     expect(text).not.toContain("göreli");
-    expect(text).toContain("2B");
+    expect(text).toContain("sensör izi");
     expect(text).toContain("adım kalibrasyonu ±%1");
     expect(text).toContain("baş drifti ±0,5°");
 

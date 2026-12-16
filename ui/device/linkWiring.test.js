@@ -282,7 +282,7 @@ describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
     // 3B çerçeve satırı ve 2B harita künyesi AYNI notu okur.
     const frame = fnBody(liveSrc, "frameEl.textContent = liveFrameNoteText(", 1600);
     // Kart içi satırlar KISA biçimi okur (uzun cümle 3B görünümü sıkıştırıyordu).
-    expect(frame).toContain("positionNote: magneticNow || devicePositionShortNote()");
+    expect(frame).toContain("positionNote: magneticNow || devicePositionShortNote(),");
     const plan = fnBody(liveSrc, "function renderPlanMap()", 12000);
     // Manyetik konum varsa künye onu yazar; yoksa konum kapısının kısa sebebi.
     // Kaynak kipin kendi alanından seçilir (oynatma ↔ canlı ayrı; künye karışmaz).
@@ -290,7 +290,7 @@ describe("cihaz koordinat birimi + dönüşüm raporu bağlantısı", () => {
     // okunur — 2B ile 3B farklı kanıta dönmesin).
     const drawList = fnBody(liveSrc, "function planDrawPoints()", 1400);
     expect(drawList).toContain("const magneticPosition = magneticPositionNow()");
-    expect(drawList).toContain("mapNote: magneticActive ? positionNote(magneticPosition) : devicePositionShortNote(),");
+    expect(drawList).toContain("magneticActive ? positionNote(magneticPosition) : devicePositionShortNote()");
     expect(plan).toContain("planDrawPoints()");
     // Manyetik iz künyesi ayrı taşınır: `planMapText` onu başa alır ve ızgarayı
     // sona atar (son nokta/hücre cümlesi magnetic modda yazılmaz).
@@ -389,7 +389,7 @@ describe('harita modu bağlantısı (canlı)', () => {
     // (2800 → 3400 → 4000 → 5000; her seferinde ölçüldü — pencereyi daraltma).
     // 5000: canlı adım izi dalı (`liveTrackPoints`) sıra ızgarasından önce
     // geldi; yedek yol 4 600 civarına itildi (ölçüldü).
-    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null } = {})', 5000);
+    const meterBody = fnBody(deviceSrc, 'export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null, fixedDevice = false } = {})', 6500);
     expect(meterBody).toContain('legacyRowsToMeterPoints(shown, rows');
     expect(meterBody).toContain('...LIVE_MAP_MODE');
     // Alan kaynağı ızgaraya TAŞINIR: konum izi çerçevesi "operatör metrajı"

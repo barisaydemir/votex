@@ -25,10 +25,14 @@ describe("ÇEKİM KİPİ markup — üstte üç düğme", () => {
     expect(html).toContain('id="live-shot-width"');
     expect(html).toContain('id="live-shot-length"');
     expect(html).toContain('id="live-shot-mode-note"');
-    // Sabit çekim varsayılan değil: alan kutuları kapalı başlar.
+    // Sabit çekim VARSAYILAN: alan kutuları görünür başlar, sabit düğmesi basılı.
     const start = html.indexOf('id="live-shot-area"');
     expect(start).toBeGreaterThan(-1);
-    expect(html.slice(start, start + 200)).toContain("hidden");
+    expect(html.slice(start, start + 200)).not.toContain("hidden");
+    const fixedButton = html.slice(html.indexOf('id="btn-live-shot-fixed"'), html.indexOf('id="btn-live-shot-fixed"') + 120);
+    expect(fixedButton).toContain('aria-pressed="true"');
+    const movingButton = html.slice(html.indexOf('id="btn-live-shot-moving"'), html.indexOf('id="btn-live-shot-moving"') + 120);
+    expect(movingButton).toContain('aria-pressed="false"');
   });
 
   it("çubuk CANLI 3D moduna bağlı ve kayıt destesinin ÜSTÜNDE", () => {
@@ -46,6 +50,12 @@ describe("panel bağlantısı — tek alan kuralı", () => {
     expect(panelSrc).toContain("resolveShotArea({");
     // Panel kendi çerçeve kuralını yazmaz: eski `preferTrack` yolu kalktı.
     expect(panelSrc).not.toContain("preferTrack: true");
+  });
+
+  it("sabit kipte nokta yolu izi atlar (fixedDevice), tercih uiMemory'de saklanır", () => {
+    expect(panelSrc).toContain("fixedDevice: fixedScanNow()");
+    expect(memorySrc).toContain("export function rememberLiveShotMode(");
+    expect(panelSrc).toContain("rememberLiveShotMode(panel.shotMode)");
   });
 
   it("varsayılan dışındaki alan tur çerçevesi olarak geçer", () => {

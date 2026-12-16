@@ -38,7 +38,7 @@ describe("trackGrid — |B| ölçümlerini yürüyüş izine bağlar", () => {
   });
 
   it("iz yoksa ya da çok kısaysa ızgara kurmaz, sebebi söyler", () => {
-    expect(trackGridPoints({ rows: recording(), track: null, signalOf }).reason).toContain("adım izi yok");
+    expect(trackGridPoints({ rows: recording(), track: null, signalOf }).reason).toContain("sensör izi yok");
     const out = trackGridPoints({ rows: recording(), track: straightTrack({ steps: 1 }), signalOf });
     expect(out.ok).toBe(false);
     expect(out.reason).toContain("kısa");

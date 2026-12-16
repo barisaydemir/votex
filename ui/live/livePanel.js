@@ -136,6 +136,8 @@ import { createSurvey, markCorner, surveyBarText, surveyBox, surveyCardView, sur
 // ÇEKİM KİPİ: sabit · hareketli · hedef — alan kuralı TEK yerde. Panel burada
 // ikinci bir çerçeve/alan kuralı yazmaz, yalnız seçimi bağlar.
 import {
+  FIXED_DEVICE_NOTE,
+  FIXED_SCAN_GRID_NOTE,
   SHOT_MODE_LIST,
   SHOT_MODES,
   resolveShotArea,
@@ -974,7 +976,7 @@ const panel = {
    * sabit → operatörün girdiği tarama alanı; hareketli → ulaşılan en uzak
    * nokta; hedef → kilitli hedefe kadar. Kural tek yerde (`resolveShotArea`).
    */
-  shotMode: SHOT_MODES.MOVING,
+  shotMode: SHOT_MODES.FIXED,
   /** SABİT çekimin girdiği tarama alanı (en × boy m); girilmemişse `null`. */
   shotArea: null,
   /** Son basılan çekim-kipi cümlesi (aynı metin yeniden yazılmaz). */
@@ -1037,6 +1039,17 @@ function livePreferenceFrame() {
 }
 
 /**
+ * SABİT ÇEKİM KİPİ (varsayılan): cihaz sabit, sensör el ile taranıyor.
+ * Bu kipte sensör hareketi cihazın konumu diye okunmaz: adım izi atlanır,
+ * 2B harita sensör iziyle değiştirilmez, alan yalnız operatör metrajıdır.
+ */
+function fixedScanNow() {
+  // Oynatma kaydın kendi planını oynatır: çekim kipi orada uygulanmaz.
+  if (recordingMode(panel.recording) === LIVE_MODE_REPLAY) return false;
+  return normaliseShotMode(panel.shotMode) === SHOT_MODES.FIXED;
+}
+
+/**
  * CANLI ALAN ÇERÇEVESİ — ölçü gelse de alan örnek sayısıyla büyümesin.
  *
  * Konum kanalı reddedildiğinde noktalar tarama sırası ızgarasına düşer; ızgara
@@ -1082,6 +1095,8 @@ function liveMeterPoints() {
     frame: fit.frame,
     frameSource: fit.source,
     box: surveyBox(panel.scanSurvey),
+    // SABİT kipte adım izi (`liveTrackPoints`) atlanır → sıra ızgarası.
+    fixedDevice: fixedScanNow(),
   });
 }
 
@@ -1121,7 +1136,9 @@ function planDrawPoints() {
   });
   const magneticPoints = magneticMap?.ok ? magneticMap.points : null;
   const legacyRejected = !legacyPositionMeasuredNow();
+  // SABİT kipte harita sensör iziyle DEĞİŞTİRİLMEZ: noktalar sıra ızgarasıdır.
   const magneticActive = legacyRejected
+    && !fixedScanNow()
     && Array.isArray(magneticPoints)
     && magneticPoints.length > 0;
   const mapPoints = magneticActive ? magneticPoints : points;
@@ -1130,7 +1147,9 @@ function planDrawPoints() {
     mapPoints,
     magneticActive,
     magneticPosition,
-    mapNote: magneticActive ? positionNote(magneticPosition) : devicePositionShortNote(),
+    mapNote: fixedScanNow()
+      ? [FIXED_DEVICE_NOTE, positionNote(magneticPosition)].filter(Boolean).join(" · ")
+      : (magneticActive ? positionNote(magneticPosition) : devicePositionShortNote()),
     last: mapPoints[mapPoints.length - 1] || null,
   };
 }
@@ -1428,7 +1447,7 @@ function renderDtaGuide() {
 function legacyPositionMeasuredNow() {
   return recordingMode(panel.recording) === LIVE_MODE_REPLAY
     ? (panel.recording?.points?.length || 0) > 0
-    : String(positionNoteNow() || "").startsWith("konum: ölçüldü");
+    : String(positionNoteNow() || "").startsWith("konum çifti: ölçüldü");
 }
 
 /**
@@ -1541,9 +1560,12 @@ function renderStatus() {
   const magneticNow = magneticPosition && !legacyPositionMeasured
     ? positionNote(magneticPosition)
     : "";
+  // SABİT kipte cihaz konumu ÖLÇÜLMEDİ: sensör izi cihaz yeri diye yazılmaz.
+  const fixedNow = fixedScanNow();
+  const fixedNowNote = fixedNow && !replaying ? FIXED_DEVICE_NOTE : "";
   // AYNI İZ → 3B RADAR: durum satırı ile sahne tek kaynağı okur. Ölçülmüş X/Y
-  // varsa manyetik iz zaten `null` kalır; konum yoksa katman temizlenir.
-  publishVoxelRadarPosition(magneticPosition);
+  // varsa iz zaten `null` kalır; sabit kipte sensör izi konum olarak yayınlanmaz.
+  publishVoxelRadarPosition(fixedNow ? null : magneticPosition);
   const streamEl = $("live-stream-status");
   // Defter özeti DURUM SATIRINDA: korunan tespit sayısı kısa yazılır ("2 tespit
   // önceki turdan"). Sayı `analyzeLiveCells.keptCount`tan, sözcük tek kaynaktan.
@@ -1583,6 +1605,14 @@ function renderStatus() {
     // Özet HER İKİ kipte (canlı/oynatma) satırın sonuna eklenir.
     if (ledgerSummary) streamEl.textContent += ` · ${ledgerSummary}`;
     if (edgeSummary) streamEl.textContent += ` · ${edgeSummary}`;
+    // SABİT kipte durum satırı cihazın SABİT olduğunu söyler; sensör izi ayrı
+    // etiketle yazılır — cihazın yeri diye okunmaz.
+    if (fixedNowNote) {
+      streamEl.textContent += ` · ${fixedNowNote}`;
+      if (magneticNow && !streamEl.textContent.includes(magneticNow)) {
+        streamEl.textContent += ` · ${magneticNow}`;
+      }
+    }
     // İSTİKAMET: iğne çizilemediyse SEBEBİ satırda — sarı top yalnız KONUM
     // işaretidir ("son ölçüm noktası"), "baktığı yer" sanılmasın. Karar
     // `liveScene.liveFacingState`te, metin tek kaynaktan (`facingStatusText`).
@@ -2028,6 +2058,8 @@ function renderPlanMap() {
     panel.selectedIndices.join(","),
     // Konum kaynağı reddi künyeyi değiştirir; anahtarda olmazsa satır bayat kalır.
     devicePositionShortNote(),
+    // ÇEKİM KİPİ: sabit ↔ hareketli geçişi haritayı aynı noktalarla tazeler.
+    fixedScanNow() ? "sabit" : "serbest",
     // HARİTA YÖNÜ: seçenek açılınca harita beklemeden döner (aynı noktalarda).
     scanUpOn() ? "up" : "duz",
     // BİNDİRME: iz büyüdükçe ve belirsizlik değiştikçe harita tazelenir
@@ -4362,6 +4394,8 @@ function runLiveAnalysisBody({ refit = true } = {}, timing = null) {
     sizeOrder: objectSizeOrderEnabled(sizeOrderMode()),
     // TAŞIMA-DUYARLI TAZELİK: analiz sonucu da link tazeliği damgası taşır.
     link: deviceSession.health(),
+    // SABİT kipte tespit künyesi sıra ızgarasını söyler (panel cümle kurmaz).
+    gridNote: fixedScanNow() ? FIXED_SCAN_GRID_NOTE : "",
   });
   // LİSTE: öncelik (onaylı → ayak izi → tazelik) + görünür satır sınırı.
   // Analiz/3B gövdeler DEĞİŞMEZ; yalnız liste kırpılır (`hidden` sayısı taşınır).
@@ -7362,11 +7396,11 @@ export function bindLivePanel({
   applySizeOrder(readUiMemory().liveSizeOrder, { persist: false });
   // Yerleşim TEŞHİS satırı tercihi: VARSAYILAN AÇIK — operatör kapatmadıkça görünür.
   panel.placementNote = readUiMemory().livePlacementNote !== false;
-  // ÇEKİM KİPİ tercihi: kayıt yok/bozuksa hareketli (bugünkü davranış).
-  // Girilen tarama alanı yoksa mevcut metraj kutuları önceden doldurulur —
-  // operatör sıfırdan yazmaz, yazdığı sayı (kayıt) aksi hâlde korunur.
+  // ÇEKİM KİPİ tercihi: kayıt yok/bozuksa SABİT (cihaz sabit, sensör taranıyor).
+  // Girilen tarama alanı YALNIZ operatörün yazdığı sayıdır (`liveShotArea`);
+  // yoksa alan girilmemiş sayılır (varsayılan çerçeve çizilir, metin söyler).
   panel.shotMode = normaliseShotMode(readUiMemory().liveShotMode);
-  panel.shotArea = shotAreaFrame(readUiMemory().liveShotArea) || livePreferenceFrame();
+  panel.shotArea = shotAreaFrame(readUiMemory().liveShotArea);
   panel.shotNoteText = "";
   renderShotMode();
   // 🎯 OTOMATİK KADRAJ tercihi: VARSAYILAN AÇIK — yalnız gerçek `false` kapatır.

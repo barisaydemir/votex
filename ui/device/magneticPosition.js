@@ -454,7 +454,7 @@ export function createMagneticPositionTracker(options = {}) {
       anchor: calibration.originM,
       reason:
         rows < MAG_MIN_ROWS
-          ? `manyetik konum için yeterli satır yok (${rows} < ${MAG_MIN_ROWS})`
+          ? `sensör izi için yeterli satır yok (${rows} < ${MAG_MIN_ROWS})`
           : steps < 2
             ? `adım algılanmadı (${steps}) — manyetik baş var ama yer değiştirme yok`
             : "",
@@ -480,7 +480,7 @@ export function estimateMagneticTrack({ rows = [], names = [], ...options } = {}
       rows: list.length,
       steps: 0,
       points: [],
-      reason: `manyetik konum için en az 9 alan gerekir (${names.length} geldi)`,
+      reason: `sensör izi için en az 9 alan gerekir (${names.length} geldi)`,
       relative: true,
       assumedStepLength: true,
     };
@@ -530,12 +530,12 @@ export function applyMagneticTrackToMap(result, { frame = null, origin = null } 
 
 /** Tek satır künye — panel kendi cümlesini kurmaz. */
 export function magneticPositionNote(result) {
-  if (!result || typeof result !== "object") return "manyetik konum ölçülmedi";
+  if (!result || typeof result !== "object") return "sensör izi ölçülmedi";
   if (result.ok !== true) {
     // CANLI rapor `localization.unknownReason` taşır; panel kendi cümlesini
     // kurmaz, gerekçeyi oradan (yoksa eski alandan) okur.
     const reason = result.localization?.unknownReason || result.reason || "ölçüm yetersiz";
-    return `manyetik konum yok — veri yetersiz: ${reason}`;
+    return `sensör izi yok — veri yetersiz: ${reason}`;
   }
   const distance = Number(result.pathM);
   const heading = Number(result.headingDeg);
@@ -544,7 +544,7 @@ export function magneticPositionNote(result) {
   // kendi `uncertainty` nesnesini üretir; künye yalnız onu biçimler.
   const uncertainty = result.uncertainty;
   // "Son adım" = izin son ölçülen adım numarası; yön aynı satırda `baş`tır.
-  const bits = [`manyetik konum (2B): son adım ${result.steps}`];
+  const bits = [`sensör izi: son adım ${result.steps}`];
   // KOORDİNAT: radar sahnesinin sabit merkezine göre (x doğu, y kuzey).
   // Harita çizimi bu noktayı çerçeve merkezine oturtur; künye aynı sayıyı
   // yazar, böylece "hangi konum" sorusu yalnız adım sayısıyla cevapsız kalmaz.

@@ -1516,7 +1516,11 @@ export function liveTrackPoints({ rows = [], cols = null, headingOf = null, last
   return last ? { ...last, count: rows.length, stale: true } : null;
 }
 
-export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null } = {}) {
+export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null, fixedDevice = false } = {}) {
+  // SABİT CİHAZ (`fixedDevice`): sensör el ile taranıyor, cihazın yeri sabit.
+  // Sensörün adım izi (accel + pusula) cihaz konumu diye KULLANILMAZ:
+  // `liveTrackPoints` atlanır, ölçülmüş konum çifti yolu da kullanılmaz; noktalar
+  // yalnız sıra ızgarasından gelir. Varsayılan `false` eski davranışı korur.
   const count = assembler().length();
   // Operatör metrajı önbellek ANAHTARINA girer: EN/BOY değişince sıra ızgarası
   // yeniden kurulur (yoksa ızgara eski metrajda kalırdı).
@@ -1529,7 +1533,7 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
   const boxKey = box
     ? `|box:${box.minX},${box.minY},${box.maxX},${box.maxY}`
     : "";
-  const fullKey = frameKey + boxKey;
+  const fullKey = frameKey + boxKey + (fixedDevice ? "|fixed" : "");
   if (count === _meterPoints.count && fullKey === (_meterPoints.frameKey || "")) {
     return _meterPoints.points;
   }
@@ -1555,8 +1559,8 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
   // ÖNCE ADIM İZİ (kayıt yoluyla aynı kural): iz varsa her okuma izin X/Y'sine
   // oturur — boşluk (fark kenarı) ancak ölçülmüş konumda çizilir. İz yoksa
   // (duruş, adım algılanmadı) sıra ızgarasına düşülür.
-  let liveTrack = _meterPoints.track || null;
-  if (policy.drawPoints && evidence?.ok === false) {
+  let liveTrack = fixedDevice ? null : (_meterPoints.track || null);
+  if (!fixedDevice && policy.drawPoints && evidence?.ok === false) {
     liveTrack = liveTrackPoints({
       rows,
       cols: resolveLegacyFieldColumns(shown),
@@ -1568,7 +1572,7 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
     points = liveTrack.points;
     positionNote = [positionNote, liveTrack.note, liveTrack.stale ? LIVE_TRACK_STALE_NOTE : ""].filter(Boolean).join(" · ");
     positionShortNote = [positionShortNote, liveTrack.shortNote].filter(Boolean).join(" · ");
-  } else if (policy.drawPoints && evidence?.ok === false) {
+  } else if (policy.drawPoints && (fixedDevice || evidence?.ok === false)) {
     const stepIndex = findStepColumn(rows);
     const cols = resolveLegacyFieldColumns(shown);
     const grid = stepGridPoints({
@@ -1604,7 +1608,7 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
   // `LIVE_MAP_MODE`: dönüşüm katmanı kapıyı TEKRAR uygulamasın — eskiden
   // `policy.drawPoints` doğruydu ama alt katman boş dizi döndürdüğü için canlı
   // harita/3B yine boş kalıyordu (kapı iki yerde, tek karar değil).
-  if (!points.length && policy.drawPoints) {
+  if (!points.length && policy.drawPoints && !fixedDevice) {
     points = legacyRowsToMeterPoints(shown, rows, { unit: coordUnitValue(), ...LIVE_MAP_MODE });
     // Anket kutusu konum izine doğrudan uygulanır; adım ızgarası yukarıda
     // kutuya yerleştirildiği için bu filtre ızgara noktalarını etkilemez.

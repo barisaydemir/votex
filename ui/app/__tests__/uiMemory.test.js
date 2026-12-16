@@ -86,7 +86,7 @@ const EMPTY_MEMORY = Object.freeze({
   livePlanAzimuth: null,
   liveScanUp: false,
   liveShotArea: null,
-  liveShotMode: "moving",
+  liveShotMode: "fixed",
   liveMiniTurnSeconds: null,
   // CANLI 3D 3B önizleme kipi (`side` · `orbit` · `target`); kayıt yoksa `null`.
   liveMiniMode: null,

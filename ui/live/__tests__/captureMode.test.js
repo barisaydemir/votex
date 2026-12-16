@@ -10,7 +10,11 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  FIXED_DEVICE_NOTE,
+  FIXED_SCAN_GRID_NOTE,
+  SHOT_MODE_DEFAULT,
   SHOT_MODES,
+  isFixedCapture,
   resolveShotArea,
   shotAreaFrame,
   shotMode,
@@ -20,12 +24,12 @@ import {
 const track = (points) => ({ ok: true, points });
 
 describe("shotMode — tanınmayan değer varsayılana düşer", () => {
-  it("üç kipi tanır, diğerini hareketliye indirir", () => {
+  it("üç kipi tanır, diğerini SABİT kipe (varsayılan) indirir", () => {
     expect(shotMode("fixed")).toBe(SHOT_MODES.FIXED);
     expect(shotMode("TARGET")).toBe(SHOT_MODES.TARGET);
     expect(shotMode("moving")).toBe(SHOT_MODES.MOVING);
-    expect(shotMode("sabit")).toBe(SHOT_MODES.MOVING);
-    expect(shotMode(null)).toBe(SHOT_MODES.MOVING);
+    expect(shotMode("sabit")).toBe(SHOT_MODES.FIXED);
+    expect(shotMode(null)).toBe(SHOT_MODES.FIXED);
   });
 });
 
@@ -76,7 +80,7 @@ describe("resolveShotArea — hareketli çekim en uzak noktaya büyür", () => {
   it("tek nokta alan taşımaz (iz yok sayılır)", () => {
     const area = resolveShotArea({ mode: SHOT_MODES.MOVING, track: track([{ x: 3, y: 4 }]) });
     expect(area.source).toBe("fallback");
-    expect(shotModeNoteText(area)).toContain("konum izi yok");
+    expect(shotModeNoteText(area)).toContain("sensör izi yok");
   });
 });
 
@@ -111,5 +115,48 @@ describe("resolveShotArea — hedef çekimi", () => {
     const area = resolveShotArea({ mode: SHOT_MODES.TARGET });
     expect(area.source).toBe("fallback");
     expect(shotModeNoteText(area)).toContain("varsayılan alan");
+  });
+});
+
+describe("SABİT ÇEKİM varsayılanı ve sözlük", () => {
+  it("varsayılan kip SABİT; isFixedCapture kipi tek yerden doğrular", () => {
+    expect(SHOT_MODE_DEFAULT).toBe(SHOT_MODES.FIXED);
+    expect(shotMode(undefined)).toBe(SHOT_MODES.FIXED);
+    expect(isFixedCapture("fixed")).toBe(true);
+    expect(isFixedCapture(null)).toBe(true);
+    expect(isFixedCapture("moving")).toBe(false);
+    expect(isFixedCapture("target")).toBe(false);
+  });
+
+  it("sabit kipte 'cihaz: sabit — konumu ölçülmedi' yazılır; eski ifadeler kullanılmaz", () => {
+    const area = resolveShotArea({
+      mode: SHOT_MODES.FIXED,
+      declared: { widthM: 6, lengthM: 4 },
+      track: track([{ x: 0, y: 0 }, { x: 50, y: 40 }]),
+    });
+    // Alan iz büyüse bile girilen metrajda kalır.
+    expect(area.frame).toMatchObject({ widthM: 6, lengthM: 4 });
+    const text = shotModeNoteText(area);
+    expect(text).toContain(FIXED_DEVICE_NOTE);
+    expect(text).toContain("Sabit çekim");
+    for (const banned of ["konum: ölçüldü", "cihaz izi", "manyetik konum"]) {
+      expect(text).not.toContain(banned);
+    }
+    expect(FIXED_DEVICE_NOTE).toBe("cihaz: sabit — konumu ölçülmedi");
+    expect(FIXED_SCAN_GRID_NOTE).toBe("konum ölçülmedi, sıra ızgarası");
+  });
+
+  it("hareketli kipte sensör izi kullanılır, sabit notu yoktur", () => {
+    const area = resolveShotArea({
+      mode: SHOT_MODES.MOVING,
+      track: track([{ x: 0, y: 0 }, { x: 3, y: 2 }]),
+    });
+    expect(area.source).toBe("position");
+    const text = shotModeNoteText(area);
+    expect(text).toContain("Hareketli çekim");
+    expect(text).toContain("sensör izi");
+    expect(text).not.toContain(FIXED_DEVICE_NOTE);
+    expect(text).not.toContain("cihaz izi");
+    expect(text).not.toContain("manyetik konum");
   });
 });

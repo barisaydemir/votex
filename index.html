@@ -559,14 +559,14 @@
                    girdiği tarama alanı; hareketli → ulaşılan en uzak nokta; hedef →
                    kilitli hedefe kadar. Panel ikinci bir alan kuralı yazmaz. -->
               <div id="live-shot-bar" class="live-shot-bar" data-mod-show="live" role="group" aria-label="Çekim kipi">
-                <button type="button" id="btn-live-shot-fixed" class="mil compact" aria-pressed="false"
-                        title="Cihaz sabit: analiz yalnız girdiğiniz tarama alanında koşar">📌 Sabit çekim</button>
-                <button type="button" id="btn-live-shot-moving" class="mil compact" aria-pressed="true"
-                        title="Cihaz hareketli: alan ulaşılan en uzak noktaya kadar büyür">🚶 Hareketli çekim</button>
+                <button type="button" id="btn-live-shot-fixed" class="mil compact" aria-pressed="true"
+                        title="Cihaz sabit, sensör el ile taranıyor: cihazın konumu ölçülmedi; analiz yalnız girdiğiniz tarama alanında koşar">📌 Sabit çekim</button>
+                <button type="button" id="btn-live-shot-moving" class="mil compact" aria-pressed="false"
+                        title="Sensör hareketli: alan sensör izinin ulaştığı en uzak noktaya kadar büyür">🚶 Hareketli çekim</button>
                 <button type="button" id="btn-live-shot-target" class="mil compact" aria-pressed="false"
                         title="Hedef kilidi açıkken: alan kilitli hedefe kadar büyür">🎯 Hedef çekimi</button>
               </div>
-              <div id="live-shot-area" class="live-shot-area" data-mod-show="live" hidden>
+              <div id="live-shot-area" class="live-shot-area" data-mod-show="live">
                 <label>en (m) <input id="live-shot-width" type="number" min="0.5" max="1000" step="0.1"
                                     inputmode="decimal" placeholder="en" style="width:4.6rem;font-size:0.62rem;" /></label>
                 <label>boy (m) <input id="live-shot-length" type="number" min="0.5" max="1000" step="0.1"

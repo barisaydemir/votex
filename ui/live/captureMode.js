@@ -2,11 +2,13 @@
  * captureMode.js — ÇEKİM KİPİ: sabit · hareketli · hedef (saf, DOM'suz).
  *
  * Neden ayrı: analiz alanı üç ayrı niyetle kurulur ve kural TEK yerde durmalı.
- *  1. SABİT çekim: cihaz aynı yerdedir; analiz yalnız OPERATÖRÜN girdiği
- *     tarama alanında koşar. Alan veriden büyümez — girilen en/boy geçerlidir.
- *  2. HAREKETLİ çekim: cihaz yürür; alan ölçülen konum izinin ulaştığı EN UZAK
- *     noktaya kadar büyür (`positionFrame.positionTrackFrame`).
- *  3. HEDEF çekimi: hedef kilidi açıkken kullanılır; alan cihaz izini ve
+ *  1. SABİT çekim (VARSAYILAN): cihaz aynı yerdedir, sensör el ile taranır;
+ *     cihazın konumu ölçülmedi olarak yazılır. Analiz yalnız OPERATÖRÜN
+ *     girdiği tarama alanında koşar. Alan veriden büyümez — girilen en/boy
+ *     geçerlidir.
+ *  2. HAREKETLİ çekim: sensörün adım izi ulaştığı en uzak noktaya kadar
+ *     alanı büyür (`positionFrame.positionTrackFrame`).
+ *  3. HEDEF çekimi: hedef kilidi açıkken kullanılır; alan sensör izini ve
  *     KİLİTLİ HEDEFİ birlikte kapsar — yani hedefe kadar büyür.
  *
  * Dürüstlük kapıları:
@@ -29,8 +31,22 @@ export const SHOT_MODES = Object.freeze({
   TARGET: "target",
 });
 
-/** Kayıt yok/bozuksa kullanılan kip: bugünkü davranış (izden büyüyen alan). */
-export const SHOT_MODE_DEFAULT = SHOT_MODES.MOVING;
+/** Kayıt yok/bozuksa kullanılan kip: SABİT (cihaz sabit, sensör taranıyor). */
+export const SHOT_MODE_DEFAULT = SHOT_MODES.FIXED;
+
+/**
+ * SABİT kipte cihazın yeri ölçülmedi — TEK metin kaynağı (panel kendi cümlesini
+ * yazmaz). Sensör hareketi cihazın konumu diye okunmaz.
+ */
+export const FIXED_DEVICE_NOTE = "cihaz: sabit — konumu ölçülmedi";
+
+/** SABİT kipte harita noktaları tarama sırası ızgarasındandır (metre iddiası yok). */
+export const FIXED_SCAN_GRID_NOTE = "konum ölçülmedi, sıra ızgarası";
+
+/** Kip SABİT mi? (`shotMode` normalize eder; tanınmayan değer varsayılana düşer.) */
+export function isFixedCapture(value) {
+  return shotMode(value) === SHOT_MODES.FIXED;
+}
 
 /** Düğme sırası/etiketleri — panel kendi sözlüğünü yazmaz. */
 export const SHOT_MODE_LIST = Object.freeze([
@@ -183,20 +199,20 @@ export function shotModeNoteText(area) {
   const basis = area?.basis || "";
   if (mode === SHOT_MODES.FIXED) {
     return basis === "declared"
-      ? `Sabit çekim · tarama alanı ${size} (girilen alan) — analiz bu alanda`
-      : `Sabit çekim · tarama alanı girilmedi — ${size} varsayılan alan çiziliyor`;
+      ? `Sabit çekim · ${FIXED_DEVICE_NOTE} · tarama alanı ${size} (girilen alan) — analiz bu alanda`
+      : `Sabit çekim · ${FIXED_DEVICE_NOTE} · tarama alanı girilmedi — ${size} varsayılan alan çiziliyor`;
   }
   if (mode === SHOT_MODES.TARGET) {
     if (basis === "target") {
-      return `Hedef çekimi · alan kilitli hedefe kadar ${size} (cihaz izi + hedef)`;
+      return `Hedef çekimi · alan kilitli hedefe kadar ${size} (sensör izi + hedef)`;
     }
     if (area?.source === AREA_SOURCE.POSITION) {
-      return `Hedef çekimi · hedef kilidi yok — alan hareketli gibi ${size} (cihaz izi)`;
+      return `Hedef çekimi · hedef kilidi yok — alan hareketli gibi ${size} (sensör izi)`;
     }
-    return `Hedef çekimi · hedef kilidi yok, konum izi de yok — ${size} varsayılan alan çiziliyor`;
+    return `Hedef çekimi · hedef kilidi yok, sensör izi de yok — ${size} varsayılan alan çiziliyor`;
   }
   if (area?.source === AREA_SOURCE.POSITION) {
-    return `Hareketli çekim · alan ulaşılan en uzak noktaya kadar ${size} (cihaz izi)`;
+    return `Hareketli çekim · alan ulaşılan en uzak noktaya kadar ${size} (sensör izi)`;
   }
-  return `Hareketli çekim · konum izi yok — ${size} varsayılan alan çiziliyor`;
+  return `Hareketli çekim · sensör izi yok — ${size} varsayılan alan çiziliyor`;
 }

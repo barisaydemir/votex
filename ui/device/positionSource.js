@@ -252,7 +252,7 @@ export function positionPairEvidence(pair) {
  */
 export function positionSourceShortText(evidence) {
   if (!evidence || typeof evidence !== "object") return "konum kaynağı ölçülmedi";
-  if (evidence.ok) return evidence.kind === "unverified" ? "konum doğrulanamadı" : "konum: ölçüldü";
+  if (evidence.ok) return evidence.kind === "unverified" ? "konum doğrulanamadı" : "konum çifti: ölçüldü";
   if (evidence.kind === "static" || evidence.kind === "stuck") {
     return `konum yok — çift hareket etmiyor (X ${numText(evidence.spanX)} m · Y ${numText(
       evidence.spanY,
@@ -303,7 +303,7 @@ export function positionSourceText(evidence) {
   if (!evidence || typeof evidence !== "object") return "konum kaynağı ölçülmedi";
   if (!evidence.ok) return `konum yok — ${evidence.reason}`;
   if (evidence.kind === "unverified") return evidence.reason;
-  return "konum: ölçüldü";
+  return "konum çifti: ölçüldü";
 }
 
 /**

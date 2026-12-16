@@ -168,7 +168,7 @@ export function trackGridPoints({
   const list = Array.isArray(rows) ? rows : [];
   const empty = (reason) => ({ ok: false, points: [], metalPoints: [], reason, note: "", shortNote: "", stats: null });
   if (typeof signalOf !== "function") return empty("|B| kanalı yok");
-  if (track?.ok !== true) return empty("adım izi yok");
+  if (track?.ok !== true) return empty("sensör izi yok");
   const rawKnots = trackKnots(track);
   const line = lineScaleFor(rawKnots, lineLengthM);
   const origin = rawKnots[0];
@@ -178,7 +178,7 @@ export function trackGridPoints({
     y: origin.y + (k.y - origin.y) * line.scale,
   }));
   const stepKnots = knots.filter((k) => k.step > 0);
-  if (stepKnots.length < TRACK_GRID_MIN_STEPS) return empty("adım izi çok kısa (duruş kaydı)");
+  if (stepKnots.length < TRACK_GRID_MIN_STEPS) return empty("sensör izi çok kısa (duruş kaydı)");
   const firstStepRow = stepKnots[0].row;
   const lastStepRow = stepKnots[stepKnots.length - 1].row;
 
@@ -403,7 +403,7 @@ export function trackGridPoints({
     widthM: Number(widthM.toFixed(2)),
     lengthM: Number(lengthM.toFixed(2)),
   };
-  const note = `iz ızgarası — konum adım izinden (${stepKnots.length} adım · ${pathM.toFixed(1)} m · ±${uncertaintyM.toFixed(1)} m)`
+  const note = `iz ızgarası — sensör izinden (${stepKnots.length} adım · ${pathM.toFixed(1)} m · ±${uncertaintyM.toFixed(1)} m)`
     + lineWord
     + ` · ${measuredCount} ölçülen hücre`
     + (corridor.length ? ` + ${corridor.length} koridor hücresi (±${(reach * cell).toFixed(1)} m ayak izi varsayımı)` : "")

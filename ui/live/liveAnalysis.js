@@ -268,6 +268,9 @@ export function liveAnalysisText({
   ledgerNote = "",
   assemblyNote = "",
   depthUnit = "m",
+  // SABİT ÇEKİM: tespitler sıra ızgarasındadır (`FIXED_SCAN_GRID_NOTE`).
+  // Verilmezse metin DEĞİŞMEZ.
+  gridNote = "",
 } = {}) {
   const total = Math.max(0, Math.floor(Number(cells) || 0));
   if (total === 0) {
@@ -284,7 +287,8 @@ export function liveAnalysisText({
   // söyler, ikinci bir toplam panelde hesaplanmaz (`claimsAreaCells`).
   const mass = Math.max(0, Math.floor(Number(claimedArea) || 0));
   const massText = mass >= 1 ? ` · kanıt ${mass} hücre` : "";
-  if (!counts) return `${head} — eşiği geçen yapı yok (ölçülen alan)`;
+  const grid = typeof gridNote === "string" && gridNote.trim() ? ` · ${gridNote.trim()}` : "";
+  if (!counts) return `${head} — eşiği geçen yapı yok (ölçülen alan)${grid}`;
   const span = depthSpanM(list);
   const unitWord = depthUnitWord(depthUnit);
   // BİRİM İDDİASI: adım ızgarasında hücre tarama sırasıdır; "m" yazmak ölçü
@@ -303,7 +307,7 @@ export function liveAnalysisText({
   const deck = typeof ledgerNote === "string" && ledgerNote.trim() ? ` · ${ledgerNote.trim()}` : "";
   // MONTAJ satırı: kaç kapalı bileşen çizildi (kaynak `structureAssembly`).
   const build = typeof assemblyNote === "string" && assemblyNote.trim() ? ` · ${assemblyNote.trim()}` : "";
-  return `${head} · ${counts}${massText}${range}${merged}${deck}${build}`;
+  return `${head} · ${counts}${massText}${range}${merged}${deck}${build}${grid}`;
 }
 
 /**
@@ -568,6 +572,9 @@ export function analyzeLiveCells({
   // GECİKME BÜTÇESİ (0.4.777, isteğe bağlı): `timing` verilirse defter ·
   // tespit · analiz notu aşamaları damgalanır; verilmezse davranış DEĞİŞMEZ.
   timing = null,
+  // SABİT ÇEKİM künyesi (`FIXED_SCAN_GRID_NOTE`): verilirse analiz metnine
+  // eklenir; verilmezse metin DEĞİŞMEZ.
+  gridNote = "",
 } = {}) {
   const resolvedFrame = normaliseFrame(frame, { fallbackM: 30 });
   // Aşama damgaları: toplam süreden defter ve not çıkarılarak tespit bulunur.
@@ -601,7 +608,7 @@ export function analyzeLiveCells({
   const res = Math.max(0, Math.floor(Number(gridRes) || 0));
   // ANALİZ NOTU: boş turdaki durum metni de ayrı damgalanır (`liveAnalysisText`).
   const emptyNoteStarted = timing ? nowMs() : 0;
-  const emptyText = liveAnalysisText({ cells: list.length, parameters, sensitivity: percent });
+  const emptyText = liveAnalysisText({ cells: list.length, parameters, sensitivity: percent, gridNote });
   if (timing) {
     const spent = nowMs() - emptyNoteStarted;
     noteMs += spent;
@@ -947,6 +954,7 @@ export function analyzeLiveCells({
     ledgerNote: trackingUpdate?.note || ledgerUpdate?.note || "",
     assemblyNote: assembly?.note || "",
     depthUnit,
+    gridNote,
   });
   if (timing) {
     const spent = nowMs() - noteStarted;

@@ -181,7 +181,7 @@ describe("positionSourceShortText — kart içi dar satır", () => {
   });
 
   it("ölçülen konumda/ölçümsüzde kısa ve dürüst", () => {
-    expect(positionSourceShortText(positionPairEvidence(walkPair()))).toBe("konum: ölçüldü");
+    expect(positionSourceShortText(positionPairEvidence(walkPair()))).toBe("konum çifti: ölçüldü");
     expect(positionSourceShortText(null)).toBe("konum kaynağı ölçülmedi");
   });
 
@@ -232,7 +232,7 @@ describe("positionSourceText", () => {
   });
 
   it("ölçülen konumda tek satır", () => {
-    expect(positionSourceText(positionPairEvidence(walkPair()))).toBe("konum: ölçüldü");
+    expect(positionSourceText(positionPairEvidence(walkPair()))).toBe("konum çifti: ölçüldü");
   });
 
   it("ölçüm yoksa \"ölçülmedi\" der", () => {

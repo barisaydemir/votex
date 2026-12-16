@@ -477,6 +477,40 @@ describe("eş zamanlı analiz aralığı (operatör seçimi)", () => {
     ).toBe(true);
   });
 
+  it("sabit çekim künyesi 'konum ölçülmedi, sıra ızgarası' der; eşik değişmez", () => {
+    const { cells, gridRes } = gridOf({ hot: { x: 0.5, y: 0.4, peak: 900, sigma: 0.5 } });
+    const plain = analyzeLiveCells({ cells, frame: FRAME, gridRes });
+    const fixed = analyzeLiveCells({
+      cells,
+      frame: FRAME,
+      gridRes,
+      gridNote: "konum ölçülmedi, sıra ızgarası",
+    });
+    // Eşik ve tespitler AYNI: yalnız künye cümlesi eklenir.
+    expect(fixed.parameters).toEqual(plain.parameters);
+    expect(fixed.detections).toEqual(plain.detections);
+    expect(fixed.text).toContain("konum ölçülmedi, sıra ızgarası");
+    expect(plain.text).not.toContain("sıra ızgarası");
+    // Boş listede de künye aynı cümleyi taşır.
+    const empty = liveAnalysisText({
+      cells: 10,
+      rows: [],
+      parameters: { seedZ: 1.75 },
+      sensitivity: 50,
+      gridNote: "konum ölçülmedi, sıra ızgarası",
+    });
+    expect(empty).toContain("eşiği geçen yapı yok");
+    expect(empty).toContain("konum ölçülmedi, sıra ızgarası");
+    const filled = liveAnalysisText({
+      cells: 400,
+      rows: [{ depthM: 2 }],
+      parameters: { seedZ: 1.75 },
+      sensitivity: 50,
+      gridNote: "konum ölçülmedi, sıra ızgarası",
+    });
+    expect(filled).toContain("konum ölçülmedi, sıra ızgarası");
+  });
+
   it("manyetik iz YUVA DEĞİLDİR: içindeki metal kapsayıcı etiketi almaz", () => {
     // Güçlü metal tepesi GENİŞ düşük alanın merkezinde: motor burada bir tünel
     // tespiti + metal tespiti üretir (ölçüldü). Etiket ÖLÇÜLEN ayak izinden gelir.

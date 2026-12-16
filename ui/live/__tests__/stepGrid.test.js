@@ -374,6 +374,26 @@ describe("CANLI hat bağlantısı", () => {
     );
   });
 
+  it("SABİT CİHAZ kipi adım izini ATLAR, noktaları sıra ızgarasından kurar", () => {
+    const body = src.slice(src.indexOf("export function deviceMeterPoints("));
+    // Yeni seçenek varsayılan `false`: hareketli kipin eski yolu korunur.
+    expect(body).toContain(
+      'export function deviceMeterPoints({ frame = null, frameSource = "operator", box = null, fixedDevice = false } = {})',
+    );
+    // 1) İz yolu sabit kipte çağrılmaz: çağrı ve eski iz bloğu `!fixedDevice` koşullu.
+    expect(body).toContain("let liveTrack = fixedDevice ? null : (_meterPoints.track || null);");
+    expect(body).toContain("if (!fixedDevice && policy.drawPoints && evidence?.ok === false) {");
+    // 2) Sıra ızgarası sabit kipte de kurulur (konum çifti ölçülmüş olsa bile).
+    expect(body).toContain("} else if (policy.drawPoints && (fixedDevice || evidence?.ok === false)) {");
+    // 3) Ölçüm çifti yedeği sabit kipte KAPALI (sensör hareketi cihaz yeri sayılmaz).
+    expect(body).toContain("if (!points.length && policy.drawPoints && !fixedDevice) {");
+    // 4) Önbellek anahtarı kipi ayırır: sabit ↔ hareketli nokta listesi karışmaz.
+    expect(body).toContain('(fixedDevice ? "|fixed" : "")');
+    // 5) Izgara çağrısı iz çağrısından sonra, else dalındadır.
+    expect(body.indexOf("liveTrackPoints({")).toBeGreaterThan(-1);
+    expect(body.indexOf("stepGridPoints({")).toBeGreaterThan(body.indexOf("liveTrackPoints({"));
+  });
+
   it("bx/by/bz vektörünü noktaya taşır (kenar tespiti girdisi)", () => {
     const rows = Array.from({ length: 12 }, (_, i) => [i + 1, 10 + i, 4, 5, 6]);
     const grid = stepGridPoints({

@@ -1565,6 +1565,79 @@ describe("CANLI 3D paneli", () => {
     expect(released.frame.widthM).not.toBe(locked.frame.widthM);
   });
 
+  it("SABİT ÇEKİM varsayılan: alan girilen metrajı aşmaz, cihaz sabit yazılır, tespit künyesi sıra ızgarası der", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    // Varsayılan kip SABİT (cihaz sabit, sensör taranıyor).
+    expect(readUiMemory().liveShotMode).toBe("fixed");
+    // Operatör tarama alanı: 4 × 3 m.
+    els["live-shot-width"].value = "4";
+    els["live-shot-length"].value = "3";
+    els["live-shot-width"].dispatch("change");
+    els["live-shot-length"].dispatch("change");
+    expect(readUiMemory().liveShotArea).toEqual({ widthM: 4, lengthM: 3 });
+    // Operatörün 4 × 3 m alanı tarandı (sabit kipte alan girilen metrajdır).
+    points = [];
+    for (let gx = 0; gx <= 4; gx += 0.5) {
+      for (let gy = 0; gy <= 3; gy += 0.5) {
+        points.push(point(gx, gy, 300 + gx * 10 + gy));
+      }
+    }
+    tickLivePanel();
+    flushFrames(2);
+    // Durum satırı + kip satırı cihazın SABİT olduğunu söyler.
+    const status = els["live-stream-status"].textContent;
+    expect(status).toContain("cihaz: sabit — konumu ölçülmedi");
+    expect(status).not.toContain("konum: ölçüldü");
+    expect(status).not.toContain("cihaz izi");
+    expect(status).not.toContain("manyetik konum");
+    expect(els["live-shot-mode-note"].textContent).toBe(
+      "Sabit çekim · cihaz: sabit — konumu ölçülmedi · tarama alanı 4 × 3 m (girilen alan) — analiz bu alanda",
+    );
+    // Alan GİRİLEN metrajda kalır; nokta yayılımı alanı büyütmez.
+    const diag = globalThis.__votexSurfaceDiag();
+    expect(diag.frame.widthM).toBe(4);
+    expect(diag.frame.lengthM).toBe(3);
+    expect(els["live-frame-note"].textContent).toContain("girilen tarama alanı");
+    // 2B ve 3B AYNI nokta dilimini kullanır: 2B harita sensör iziyle DEĞİŞMEZ.
+    expect(diag.scenePoints).toBeGreaterThan(0);
+    const planText = els["live-plan-note"].textContent;
+    expect(planText).toContain("son nokta:");
+    expect(planText).not.toContain("sensör izi: son adım");
+    // Sabit kipte boşluk (fark kenarı) kenarı çizilmez: iz yolu yok → açık sebep.
+    expect(status).toContain("boşluk (fark kenarı): çizilmez — konum ölçülmedi");
+    expect(status).not.toMatch(/boşluk \(fark kenarı\): \d/);
+    // Tespit künyesi sabit kipte 'konum ölçülmedi, sıra ızgarası' der.
+    els["btn-live-analyze"].click();
+    expect(els["live-analysis-note"].textContent).toContain("konum ölçülmedi, sıra ızgarası");
+  });
+
+  it("HAREKETLİ ÇEKİM eski davranışı korur: alan ölçülen sınırdan kurulur, tercih uiMemory'ye yazılır", async () => {
+    const { tickLivePanel } = await loadPanel();
+    globalThis.document.body.dataset.module = "live";
+    // Girilen alan kayıtlı olsa da HAREKETLİ kipte alan ölçülen sınırdan gelir.
+    els["live-shot-width"].value = "4";
+    els["live-shot-length"].value = "3";
+    els["live-shot-width"].dispatch("change");
+    els["live-shot-length"].dispatch("change");
+    points = [point(0, 0, 300), point(6, 0, 320), point(0, 4, 310), point(6, 4, 330)];
+    els["btn-live-shot-moving"].click();
+    flushFrames(2);
+    expect(readUiMemory().liveShotMode).toBe("moving");
+    const status = els["live-stream-status"].textContent;
+    expect(status).not.toContain("cihaz: sabit");
+    expect(els["live-shot-mode-note"].textContent).toContain("Hareketli çekim");
+    expect(els["live-shot-mode-note"].textContent).toContain("sensör izi");
+    expect(els["live-frame-note"].textContent).toContain("ölçülen");
+    expect(globalThis.__votexSurfaceDiag().frame.widthM).toBeGreaterThan(4);
+    // Sabit kipe dönüş: tercih yine uiMemory'ye yazılır, girilen alan geçerli olur.
+    els["btn-live-shot-fixed"].click();
+    flushFrames(2);
+    expect(readUiMemory().liveShotMode).toBe("fixed");
+    expect(els["live-shot-mode-note"].textContent).toContain("tarama alanı 4 × 3 m (girilen alan)");
+    expect(els["live-stream-status"].textContent).toContain("cihaz: sabit — konumu ölçülmedi");
+  });
+
   it("2B HARİTA: kare ve hücre SAYISI aynı kalırken hücre DEĞERLERİ değişince yeniden çizilir", async () => {
     const { tickLivePanel } = await loadPanel();
     globalThis.document.body.dataset.module = "live";
@@ -2355,12 +2428,12 @@ describe("CANLI 3D paneli", () => {
     };
     await loadLiveRecording("C:/kayit/manyetik-iz.bin");
     // Yükleme künyesi de manyetik izi yazar (oynatma başlamadan).
-    expect(els["live-replay-status"].textContent).toContain("manyetik konum (2B): son adım");
+    expect(els["live-replay-status"].textContent).toContain("sensör izi: son adım");
     vi.useFakeTimers();
     els["btn-live-replay-start"].click();
     vi.advanceTimersByTime(120 * 30);
     const note = els["live-plan-note"].textContent;
-    expect(note).toContain("manyetik konum (2B): son adım");
+    expect(note).toContain("sensör izi: son adım");
     expect(note).toContain("baş 90°");
     expect(note).toContain("tarama:");
     // Sıra: manyetik son adım/baş ÖNCE, tarama ızgarası SONDA.
@@ -2368,7 +2441,7 @@ describe("CANLI 3D paneli", () => {
     expect(note.indexOf("baş 90°")).toBeLessThan(note.indexOf("tarama:"));
     expect(note).not.toContain("son nokta");
     // Durum satırı da aynı manyetik künyeyi taşır (ikinci metin yok).
-    expect(els["live-stream-status"].textContent).toContain("manyetik konum (2B): son adım");
+    expect(els["live-stream-status"].textContent).toContain("sensör izi: son adım");
     vi.useRealTimers();
   });
 
@@ -2431,6 +2504,9 @@ describe("CANLI 3D paneli", () => {
     // Tam 90 satır: panelin 10 satırlık anlık görüntüsü son satırı da kapsar.
     while (rows.length < 90) rows.push(row());
     for (const entry of rows) sink(names, entry);
+    // HAREKETLİ KİP: sensör izi cihazın yoludur (eski davranış kanıtı).
+    // Satırlardan sonra seçilir: iz sıfır noktasından (çerçevesiz) başlar.
+    els["btn-live-shot-moving"].click();
     tickLivePanel();
     await vi.waitFor(() => {
       expect(state.voxelRadarPositionTrack?.localization).toBeTruthy();
@@ -2474,7 +2550,7 @@ describe("CANLI 3D paneli", () => {
     }
     tickLivePanel();
     const line = els["live-stream-status"].textContent;
-    expect(line).toContain("manyetik konum yok");
+    expect(line).toContain("sensör izi yok");
     expect(line).toContain("yeterli satır yok");
   });
 
@@ -2506,7 +2582,7 @@ describe("CANLI 3D paneli", () => {
     expect(note).toContain("belirsizlik ±");
   });
 
-  it("oynatma bitince kaydın manyetik konumu canlı künyeye taşınmaz", async () => {
+  it("oynatma bitince kaydın sensör izi canlı künyeye taşınmaz", async () => {
     const { loadLiveRecording } = await loadPanel();
     globalThis.document.body.dataset.module = "live";
     recordingFile = {
@@ -2524,10 +2600,10 @@ describe("CANLI 3D paneli", () => {
     vi.advanceTimersByTime(120 * 100);
     expect(els["live-mode-note"].textContent).toContain("mod: canlı");
     const note = els["live-plan-note"].textContent;
-    expect(note).not.toContain("manyetik konum");
+    expect(note).not.toContain("sensör izi: son adım");
     expect(note).not.toContain("son adım");
     expect(els["live-stream-status"].textContent).toContain("canlı:");
-    expect(els["live-stream-status"].textContent).not.toContain("manyetik konum");
+    expect(els["live-stream-status"].textContent).not.toContain("sensör izi: son adım");
     vi.useRealTimers();
   });
 
@@ -2984,7 +3060,7 @@ describe("CANLI 3D paneli", () => {
     expect(liveSceneGroup(state.scene)).not.toBeNull();
     els["btn-live-clear"].click();
     expect(liveSceneGroup(state.scene)).toBeNull();
-    expect(els["live-stream-status"].textContent).toBe("canlı: ölçüm noktası yok");
+    expect(els["live-stream-status"].textContent).toBe("canlı: ölçüm noktası yok · cihaz: sabit — konumu ölçülmedi");
   });
   // ── yeni kontroller: hız · açı · eş zamanlı analiz · boşluk satırı ──
 
@@ -4107,6 +4183,8 @@ describe("CANLI 3D paneli", () => {
         return () => { sink = null; };
       },
     });
+    // HAREKETLİ KİP: cihaz yönü sensör iziyle birlikte eski kuraldan okunur.
+    els["btn-live-shot-moving"].click();
     points = centreScan([{ x: 10, y: 5, peak: 900, sigma: 0.5 }], { x: 9.6, y: 5 });
     tickLivePanel();
     await flushAutoAnalyze();

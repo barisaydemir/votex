@@ -51,7 +51,7 @@ describe("CANLI SİNYAL — panel bağlantısı", () => {
     // Pencere sinyal satırına kadar UZANIR: durum satırına defter özeti,
     // konum künyesi ve istikamet sebebi eklendikçe fonksiyon başı uzadı
     // (2200 → 3200 → 3800 → 4200).
-    const body = fnBody(panelSrc, "function renderStatus()", 4200);
+    const body = fnBody(panelSrc, "function renderStatus()", 5400);
     expect(body).toContain("const replaying = recordingMode(panel.recording) === LIVE_MODE_REPLAY;");
     expect(body).toContain("{ replaying }");
   });

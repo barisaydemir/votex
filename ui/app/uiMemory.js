@@ -214,7 +214,8 @@ export function normalizeUiMemory(value) {
     livePlacementNote: normaliseLivePlacementNote(source.livePlacementNote),
     // CANLI 3D 🎯 OTOMATİK KADRAJ; kayıt yoksa `true` (AÇIK).
     liveAutoRefit: normaliseLiveAutoRefit(source.liveAutoRefit),
-    // CANLI 3D ÇEKİM KİPİ (sabit · hareketli · hedef); kayıt yoksa hareketli.
+    // CANLI 3D ÇEKİM KİPİ (sabit · hareketli · hedef); kayıt yoksa sabit (cihaz
+    // sabit, sensör taranıyor) — tercih oturumlar arası bu alanda saklanır.
     liveShotMode: shotMode(source.liveShotMode),
     // SABİT çekimin girdiği tarama alanı (en × boy, metre); yoksa `null`.
     liveShotArea: normaliseHybridFrame(source.liveShotArea),
@@ -658,7 +659,7 @@ export function rememberLiveAutoRefit(on, storage = globalThis.localStorage) {
  * Çekim kipini hatırla (`liveShotMode`: sabit · hareketli · hedef).
  *
  * Doğrulama TEK yerde (`live/captureMode.shotMode`): tanınmayan kayıt
- * varsayılana (hareketli) düşer — burada ikinci bir kip listesi yazılmaz.
+ * varsayılana (sabit) düşer — burada ikinci bir kip listesi yazılmaz.
  */
 export function rememberLiveShotMode(mode, storage = globalThis.localStorage) {
   const current = readUiMemory(storage);
