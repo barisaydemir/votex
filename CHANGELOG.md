@@ -1,3 +1,9 @@
+## 0.4.913 — 17 Aralık 2026
+
+### Sabit çekim varsayılan: sensör hareketi cihaz konumu sayılmaz
+
+- Sabit çekim varsayılan kip oldu (uiMemory'de saklanır); sabit kipte adım izi atlanır, alan girilen metrajda kalır, noktalar sıra ızgarasından gelir, 2B harita sensör iziyle değişmez, boşluk kenarı çizilmez; metinler 'cihaz: sabit — konumu ölçülmedi' ve 'sensör izi' olur; hareketli kip korunur.
+
 ## 0.4.912 — 16 Aralık 2026
 
 ### Canlı ızgara ve termal harita sadeleştirme
