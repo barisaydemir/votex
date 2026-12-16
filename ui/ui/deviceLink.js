@@ -38,6 +38,7 @@ import { resolveRecordCues } from "../device/recordCues.js";
 import { applyRecordRow, bindUnboundRecordClicks } from "../device/recordRow.js";
 import { markRecordedHeading } from "../device/recordMark.js";
 import { drawThermal, thermalText } from "../device/thermalView.js";
+import { bindThermalGroundView, feedThermalGround } from "../viewer/thermalGroundView.js";
 // KAYDA İSİM VER: canlı bağlantı başlayınca (kayıt otomatik açılır) veri giriş
 // penceresi açılır; ad TEK depoya yazılır (`saveDeckRecordingName` → analiz notu).
 import {
@@ -1827,6 +1828,8 @@ function renderThermal() {
 function feedThermalPayload(payload) {
   if (!Array.isArray(payload?.pixels)) return;
   _thermalLast = payload;
+  // Aynı kare TERMAL 3D sekmesinde zemine düşürülür (sekme kapalıyken de birikir).
+  feedThermalGround(payload);
   if (_thermalFrame) return;
   _thermalFrame = typeof requestAnimationFrame === "function"
     ? requestAnimationFrame(renderThermal)
@@ -2833,6 +2836,7 @@ export function bindDeviceLink() {
       mark: markSessionHeadingReference,
     });
   }
+  bindThermalGroundView();
   $("btn-bt-scan")?.addEventListener("click", () => void handleScan());
   $("btn-bt-connect")?.addEventListener("click", () => void handleConnect());
   $("btn-bt-disconnect")?.addEventListener("click", () => void handleDisconnect());

@@ -8914,3 +8914,88 @@ body.stage-3d-fullscreen #viewer canvas {
   line-height: 1.3;
   white-space: nowrap;
 }
+
+/* TERMAL 3D sekmesi: ana 3B sahnenin üstünde kendi sahnesi. */
+.thermal3d {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg0);
+}
+
+.thermal3d[hidden] {
+  display: none;
+}
+
+.thermal3d-bar-top,
+.thermal3d-bar-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  padding: 0.3rem 0.55rem;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  background: var(--glass);
+  border-bottom: 1px solid var(--line);
+}
+
+.thermal3d-bar-top label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.thermal3d-bar-top strong {
+  color: var(--text);
+  letter-spacing: 0.04em;
+}
+
+.thermal3d-bar-top select,
+.thermal3d-bar-top input[type="number"] {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sharp);
+  color: var(--text);
+  font: inherit;
+}
+
+.thermal3d-bar-top #thermal3d-close {
+  margin-left: auto;
+}
+
+.thermal3d-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.thermal3d-bar-bottom {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  justify-content: space-between;
+}
+
+.thermal3d-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-mono);
+}
+
+.thermal3d-legend[hidden] {
+  display: none;
+}
+
+.thermal3d-bar {
+  display: inline-block;
+  width: 120px;
+  height: 8px;
+  border-radius: 2px;
+}
