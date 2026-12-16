@@ -710,14 +710,10 @@ pub async fn connect(app: AppHandle, device_id: &str) -> ConnectOutcome {
             );
             // THERMAL anahtarı: satırın 64 değerlik kuyruğu (8×8 dizi) ayrı
             // olayla gider; `bt-data` 12 sütun sözleşmesini korur.
-            for pixels in rejoin.take_thermal() {
+            for update in rejoin.take_thermal() {
                 let _ = app.emit(
                     "bt-thermal",
-                    serde_json::json!({
-                        "deviceId": stream_device_id,
-                        "pixels": pixels,
-                        "rx_at_ms": rx_at_ms,
-                    }),
+                    crate::line_rejoin::thermal_payload(&stream_device_id, &update, rx_at_ms),
                 );
             }
         }

@@ -101,6 +101,9 @@ pub struct ThermalUpdate {
     pub complete: bool,
     /// Bu satırda okunan piksel sayısı.
     pub fresh: u32,
+    /// Aynı satırın 12 kanalı (eğim #2/#3, pusula #7–#9, lidar #12): karenin
+    /// çekildiği andaki duruş — gösterim zaman eşlemesi yapmaz.
+    pub head: Vec<i64>,
 }
 
 /// Parçanın başındaki ilk 12 alanı okur: hepsi tam sayı ve 12. alan bitmiş
@@ -187,7 +190,12 @@ impl LineRejoiner {
     /// `starts`: satır içindeki bildirim başlangıçları (ilki 0). `ended`: satır
     /// `\n` ile bitti mi (son bildirim satırın gerçek sonudur).
     fn apply_thermal(&mut self, line: &[u8], starts: &[usize], ended: bool) {
-        let spans = field_spans(line);
+        let mut spans = field_spans(line);
+        if !ended {
+            // Sonu gelmemiş satırın son alanı kesik olabilir ("234" → "2";
+            // gerçek kayıtta 15. pikselde 0,2 °C okumaları): ayırıcısı yok, atılır.
+            spans.pop();
+        }
         if spans.len() <= HEAD_COLUMNS {
             return;
         }
@@ -198,6 +206,14 @@ impl LineRejoiner {
         for (i, &(a, b)) in spans.iter().enumerate().skip(HEAD_COLUMNS) {
             let field = &line[a..b];
             if !is_int(field) {
+                continue;
+            }
+            // Paket sınırına DEĞEN alan güvenilmez: termal kipte cihaz sınırda
+            // 1–3 baytı tekrarlıyor ya da yutuyor (gerçek kayıt, 76 alanlı
+            // satırlarda bile "25"+"254" → "25254", "2"+"4" → "24", sınır
+            // virgüldeyken de "," + "56" → 256'nın 2'si kayıp). Sınırda başlayan,
+            // sınırı kesen ya da ayırıcısı sınırın hemen önünde/üstünde olan alan atılır.
+            if starts.iter().skip(1).any(|&s| a <= s && s <= b + 1) {
                 continue;
             }
             let index = if full {
@@ -242,6 +258,7 @@ impl LineRejoiner {
             age: self.thermal_age.clone(),
             complete,
             fresh: found.len() as u32,
+            head: head_fields(line).map(|h| h.to_vec()).unwrap_or_default(),
         });
     }
 
@@ -377,6 +394,20 @@ impl LineRejoiner {
     }
 }
 
+/// `bt-thermal` olay yükü — UI sözleşmesi (`ui/device/thermalView.js`):
+/// `pixels` 64 elemanlı DİZİ (null = okunmadı), `age` 64 sayı, `head` 12 kanal.
+pub fn thermal_payload(device_id: &str, update: &ThermalUpdate, rx_at_ms: u64) -> serde_json::Value {
+    serde_json::json!({
+        "deviceId": device_id,
+        "pixels": update.pixels,
+        "age": update.age,
+        "complete": update.complete,
+        "fresh": update.fresh,
+        "head": update.head,
+        "rx_at_ms": rx_at_ms,
+    })
+}
+
 /// Kayıt dosyasını alım sınırlarıyla (`.arrivals.csv` ofsetleri) onarır.
 ///
 /// `bounds`: parça BAŞLANGIÇ ofsetleri (sırasız olabilir; 0 ve veri dışı
@@ -457,15 +488,22 @@ mod tests {
         assert!(lines[60..].iter().all(|l| l.split(',').count() == HEAD_COLUMNS));
         assert_eq!(lines[80], row(80));
         // Çapa ilk 50 satır başından sonra öğrenilir; çok parçalı kip 3 satırda açılır.
-        assert!(r.stats.thermal_frames >= 40, "{:?}", r.stats);
+        // Paket sınırını kesen iki alan dışında her satırın pikselleri okunur.
+        assert!(r.stats.thermal_pixels >= 40 * 60, "{:?}", r.stats);
         assert_eq!(r.stats.dropped, 0);
-        // Kareler kuyrukta (üst sınırla) bekler; son kare son satırın kuyruğudur.
+        // Güncellemeler kuyrukta (üst sınırla) bekler; son güncelleme son satırındır.
         let frames = r.take_thermal();
-        assert_eq!(frames.len(), (r.stats.thermal_frames as usize).min(THERMAL_QUEUE_MAX));
+        assert_eq!(frames.len(), THERMAL_QUEUE_MAX);
         let last = frames.last().unwrap();
-        assert!(last.complete && last.fresh == THERMAL_PIXELS as u32);
-        assert_eq!(last.pixels, pixels_of(99));
-        assert!(last.age.iter().all(|&a| a == 0));
+        assert!(last.fresh >= 60, "{}", last.fresh);
+        let want = pixels_of(99);
+        for k in 0..THERMAL_PIXELS {
+            if last.age[k] == 0 {
+                assert_eq!(last.pixels[k], want[k], "taze piksel {k}");
+            }
+        }
+        let head: Vec<i64> = row(99).split(',').map(|v| v.parse().unwrap()).collect();
+        assert_eq!(last.head, head, "karenin satır başı (duruş) taşınır");
         assert!(r.take_thermal().is_empty(), "alınan kare kuyrukta kalmaz");
     }
 
@@ -475,19 +513,24 @@ mod tests {
 
     /// 100 eksiksiz satırla çapayı ve çok parçalı kipi kurar, kuyruğu boşaltır.
     fn warmed() -> LineRejoiner {
+        warmed_with_last().0
+    }
+
+    /// `warmed` + ısınma sonundaki bileşik kare.
+    fn warmed_with_last() -> (LineRejoiner, Vec<Option<i32>>) {
         let mut r = LineRejoiner::new();
         let mut chunks = Vec::new();
         for i in 0..100 {
             chunks.extend(packets(&format!("{},{}\r\n", row(i), thermal(i))));
         }
         feed(&mut r, &chunks);
-        r.take_thermal();
-        r
+        let last = r.take_thermal().pop().unwrap().pixels;
+        (r, last)
     }
 
     #[test]
     fn ara_paketi_kaybolan_satirin_bas_ve_son_pikselleri_yerine_yazilir() {
-        let mut r = warmed();
+        let (mut r, before) = warmed_with_last();
         let line = format!("{},{}\r\n", row(500), thermal(500));
         let p = packets(&line);
         assert_eq!(p.len(), 3);
@@ -498,7 +541,6 @@ mod tests {
         let up = &ups[0];
         assert!(!up.complete);
         let want = pixels_of(500);
-        let before = pixels_of(99);
         let mut fresh = 0;
         for k in 0..THERMAL_PIXELS {
             if up.age[k] == 0 {
@@ -506,7 +548,6 @@ mod tests {
                 assert_eq!(up.pixels[k], want[k], "piksel {k} yanlış yere yazıldı");
             } else {
                 assert_eq!(up.pixels[k], before[k], "okunmayan piksel {k} eski değerini korur");
-                assert_eq!(up.age[k], 1);
             }
         }
         assert_eq!(fresh, up.fresh);
@@ -536,7 +577,52 @@ mod tests {
         for &k in &fresh {
             assert_eq!(up.pixels[k], want[k]);
         }
-        assert!(ups[1].complete);
+        assert!(ups[1].fresh >= 60, "{}", ups[1].fresh);
+        // Kesik son alan yazılmaz: ilk bildirimin son alanı bölünmüşse atlanır.
+        let first_fields = std::str::from_utf8(&p[0]).unwrap().split(',').count();
+        let cut_pixel = first_fields - 1 - HEAD_COLUMNS;
+        assert!(fresh.iter().all(|&k| k < cut_pixel), "kesik alan {cut_pixel} yazılmamalı: {fresh:?}");
+    }
+
+    #[test]
+    fn paket_sinirinda_tekrarlanan_bayt_pikseli_bozmaz() {
+        let (mut r, _) = warmed_with_last();
+        // Sınırı sayının ortasına düşen satır (virgülde bölünen satır sınamaz).
+        let i = (800..900)
+            .find(|&i| !packets(&format!("{},{}\r\n", row(i), thermal(i)))[0].ends_with(b","))
+            .unwrap();
+        let line = format!("{},{}\r\n", row(i), thermal(i));
+        let mut p = packets(&line);
+        // Cihazın yaptığı gibi: ikinci paket, birincinin yarım kalan sayısını
+        // yeniden gönderir ("25" + "254" → "25254"); alan sayısı 76 kalır.
+        let tail_of_first = p[0].rsplit(|&b| b == b',').next().unwrap().to_vec();
+        assert!(!tail_of_first.is_empty(), "sınama satırı sınırı sayının ortasına düşürmeli");
+        let mut second = tail_of_first.clone();
+        second.extend_from_slice(&p[1]);
+        p[1] = second;
+        feed(&mut r, &p);
+        let up = r.take_thermal().pop().unwrap();
+        let want = pixels_of(i);
+        for k in 0..THERMAL_PIXELS {
+            if up.age[k] == 0 {
+                assert_eq!(up.pixels[k], want[k], "sınırdaki bozuk alan piksel {k} olarak yazıldı");
+            }
+        }
+        assert!(up.fresh < THERMAL_PIXELS as u32 && up.fresh >= 60, "{}", up.fresh);
+    }
+
+    #[test]
+    fn olay_yuku_dizi_tasir() {
+        let mut r = warmed();
+        feed(&mut r, &packets(&format!("{},{}\r\n", row(700), thermal(700))));
+        let up = r.take_thermal().pop().unwrap();
+        let v = thermal_payload("cihaz", &up, 42);
+        // 0.4.907 kusuru: `pixels` alanına bütün güncelleme nesnesi gidiyordu.
+        assert_eq!(v["pixels"].as_array().map(Vec::len), Some(THERMAL_PIXELS));
+        assert_eq!(v["age"].as_array().map(Vec::len), Some(THERMAL_PIXELS));
+        assert_eq!(v["head"].as_array().map(Vec::len), Some(HEAD_COLUMNS));
+        assert_eq!(v["pixels"][0], serde_json::json!(230 + 700 % 40));
+        assert_eq!(v["rx_at_ms"], 42);
     }
 
     #[test]
@@ -674,6 +760,8 @@ mod tests {
         cuts.sort_unstable();
         cuts.dedup();
         let mut r = LineRejoiner::new();
+        // VOTEX_THERMAL_OUT: termal olay yüklerini JSONL olarak yazar (UI denemesi).
+        let mut thermal_out = std::env::var("VOTEX_THERMAL_OUT").ok().map(|p| std::fs::File::create(p).unwrap());
         let mut counts = [0u32; THERMAL_PIXELS];
         let mut ages: Vec<u32> = Vec::new();
         let (mut jumps, mut steps) = (0u32, 0u32);
@@ -683,6 +771,10 @@ mod tests {
             r.push(&data[start..cut]);
             start = cut;
             for up in r.take_thermal() {
+                if let Some(out) = thermal_out.as_mut() {
+                    use std::io::Write;
+                    writeln!(out, "{}", thermal_payload("kayit", &up, 0)).unwrap();
+                }
                 for k in 0..THERMAL_PIXELS {
                     if up.age[k] == 0 {
                         counts[k] += 1;
