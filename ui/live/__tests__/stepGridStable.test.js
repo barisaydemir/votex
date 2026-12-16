@@ -3,6 +3,7 @@
 // her turda tüm haritayı bir hücre kaydırıyordu — aynı okuma turdan tura başka
 // hücreye düşüyor, tespitler "sürekli hareket eden küme" gibi geziyordu (ölçüldü:
 // Gemlik 152145-697'de okumaların %63'ü her tur kayıyor, p90 3,7 m).
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { stepGridPoints, STEP_GRID_MAX_CELLS } from "../stepGrid.js";
 
@@ -51,8 +52,7 @@ describe("stepGridPoints stable (canlı)", () => {
 });
 
 describe("canlı yol bağlantısı", () => {
-  it("deviceLink sıra ızgarasını stable ile ister; girilen alan sabit kafeste çizilir", async () => {
-    const fs = await import("node:fs");
+  it("deviceLink sıra ızgarasını stable ile ister; girilen alan sabit kafeste çizilir", () => {
     const link = fs.readFileSync(new URL("../../ui/deviceLink.js", import.meta.url), "utf8");
     expect(link).toMatch(/breakLeveling: "settled",[\s\S]{0,300}stable: true,/);
     const surface = fs.readFileSync(new URL("../liveSurface.js", import.meta.url), "utf8");
