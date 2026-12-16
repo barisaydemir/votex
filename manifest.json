@@ -1,21 +1,22 @@
 {
   "schemaVersion": 1,
   "product": "votex-suite",
-  "version": "0.4.906",
-  "votexVersion": "0.4.906",
+  "version": "0.4.907",
+  "votexVersion": "0.4.907",
   "vpeVersion": "0.1.1-D",
   "releasedAt": "2026-12-16",
   "notes": [
-    "Termal kipte satır onarımı",
-    "THERMAL anahtarında cihaz satırı üç bluetooth paketine bölüyor; kaybolan paketler sonraki satırı bozuyordu. Satırlar artık paket sınırıyla kuruluyor: canlı akışta ve BLE kayıt oynatmada okunan satır 291 → 624 (gerçek kayıt). Manyetik kipte değişiklik yok.",
-    "VOTEX 0.4.906 Windows setup üretildi."
+    "Termal 8×8 canlı ısı haritası",
+    "THERMAL anahtarında cihazın 8×8 termal dizisi bağlantı panelinde, sağlık satırının altında canlı ısı haritası olarak görünür: en sıcak piksel çerçeveli, en sıcak/en soğuk °C yazılı (birim tahmini 0,1 °C).",
+    "Bluetooth'ta satırın orta paketi çoğu zaman kaybolduğu için yarım satırlardan yeri kesin pikseller de kurtarılır (gerçek kayıtta 512 → 7822 piksel); orta sıralar seyrek okunur ve soluk çizilir. Manyetik kipte değişiklik yok.",
+    "VOTEX 0.4.907 Windows setup üretildi."
   ],
   "files": {
     "votex": "Votex.exe",
     "vpe": "VotexProb.exe"
   },
   "source": {
-    "gitSha": "9a4f1086b4cc2ae4c6589f1e8bd9ebf70001be41",
+    "gitSha": "8d4150a94c0785ef4ceea7e65e4931fdccb4b432",
     "branch": "cursor/legacy-dik-viewer-fixes",
     "dirty": true,
     "dirtyCount": 57,
@@ -43,9 +44,9 @@
     ]
   },
   "dtaRequirementsSha256": "563b1e9248f916af069690dbd93614780091645a48bea931bd520a388d45a88e",
-  "dtaVersion": "0.4.906",
+  "dtaVersion": "0.4.907",
   "dtaUi": {
-    "version": "0.4.906",
+    "version": "0.4.907",
     "dir": "DTA-UI",
     "files": {
       "actions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

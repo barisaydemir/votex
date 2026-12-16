@@ -1,3 +1,11 @@
+## 0.4.907 — 16 Aralık 2026
+
+### Termal 8×8 canlı ısı haritası
+
+- THERMAL anahtarında cihazın 8×8 termal dizisi bağlantı panelinde, sağlık satırının altında canlı ısı haritası olarak görünür: en sıcak piksel çerçeveli, en sıcak/en soğuk °C yazılı (birim tahmini 0,1 °C).
+- Bluetooth'ta satırın orta paketi çoğu zaman kaybolduğu için yarım satırlardan yeri kesin pikseller de kurtarılır (gerçek kayıtta 512 → 7822 piksel); orta sıralar seyrek okunur ve soluk çizilir. Manyetik kipte değişiklik yok.
+- VOTEX 0.4.907 Windows setup üretildi.
+
 ## 0.4.906 — 16 Aralık 2026
 
 ### Termal kipte satır onarımı
