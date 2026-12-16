@@ -183,18 +183,26 @@ export function projectThermalFrame(update, opts = {}) {
   return { ok: true, reason: "", points, ...base };
 }
 
+/** Zemin haritasında tutulan en çok hücre; çizim tavanı da bu değerdir. */
+export const THERMAL_GROUND_MAX_CELLS = 40000;
 /**
  * Zemin hücrelerinde biriken sıcaklık haritası. Her okuma pikselin zemindeki
  * iz alanına (`r`) yayılır; hücre son okumaların yarı yarıya ortalamasını ve
  * son okunma anını tutar. Hücreyi daha dar izle (daha yakından) görmüş okuma
  * varsa, ondan iki kat geniş izli okuma o hücreyi DEĞİŞTİRMEZ — uzaktan
  * bulanık bakış yakın ölçümü silmez.
+ *
+ * Hücre tavanı (`maxCells`): tavan dolunca EN ESKİ hücre atılır. Depo ve
+ * `stats()` aynı kümeyi okur; çizim tavanı da bu sayıdır — ekranda olmayan
+ * hücre lejantı/aralığı etkilemez.
  */
-export function createThermalGroundMap({ cellM = THERMAL_GROUND_DEFAULTS.cellM } = {}) {
+export function createThermalGroundMap({ cellM = THERMAL_GROUND_DEFAULTS.cellM, maxCells = THERMAL_GROUND_MAX_CELLS } = {}) {
   const cells = new Map();
+  const limit = Number.isFinite(Number(maxCells)) && Number(maxCells) > 0 ? Math.floor(Number(maxCells)) : THERMAL_GROUND_MAX_CELLS;
   let version = 0;
   return {
     cellM,
+    maxCells: limit,
     add(points, tMs = 0) {
       for (const p of points || []) {
         const r = Math.max(cellM / 2, Number(p.r) || 0);
@@ -209,6 +217,7 @@ export function createThermalGroundMap({ cellM = THERMAL_GROUND_DEFAULTS.cellM }
             const key = `${i},${j}`;
             const cell = cells.get(key);
             if (!cell) {
+              if (cells.size >= limit) cells.delete(cells.keys().next().value);
               cells.set(key, { x: i * cellM, y: j * cellM, c: p.c, t: tMs, n: 1, r });
               continue;
             }
@@ -217,6 +226,9 @@ export function createThermalGroundMap({ cellM = THERMAL_GROUND_DEFAULTS.cellM }
             cell.t = tMs;
             cell.n += 1;
             cell.r = Math.min(cell.r, r);
+            // Güncellenen hücre en taze konuma taşınır; tavan dolunca gerçekten en eski düşer.
+            cells.delete(key);
+            cells.set(key, cell);
           }
         }
       }

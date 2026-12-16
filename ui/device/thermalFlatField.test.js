@@ -64,4 +64,33 @@ describe("createThermalFlatField", () => {
     expect(thermalFlatText({ learned: 3, known: 3 })).toContain("öğreniliyor (3/64)");
     expect(thermalFlatText({ learned: 60, known: 64 })).toBe("piksel ayarı tamam");
   });
+
+  it("bozuk sayı düzeltmede NaN üretmez, ham değeriyle kalır", () => {
+    const ff = createThermalFlatField();
+    for (let i = 0; i < 100; i += 1) ff.learn(frame(i));
+    const bad = frame(1);
+    bad.pixels[10] = NaN;
+    bad.pixels[11] = "abc";
+    bad.pixels[12] = undefined;
+    bad.pixels[13] = Infinity;
+    bad.pixels[14] = "";
+    bad.pixels[15] = false;
+    const out = ff.apply(bad);
+    expect(Number.isNaN(out.pixels[10])).toBe(true);
+    expect(out.pixels[11]).toBe("abc");
+    expect(out.pixels[12]).toBeUndefined();
+    expect(out.pixels[13]).toBe(Infinity);
+    expect(out.pixels[14]).toBe("");
+    expect(out.pixels[15]).toBe(false);
+    expect(out.pixels.some((v) => v === null)).toBe(false);
+    expect(Number.isFinite(out.pixels[20])).toBe(true);
+  });
+
+  it("learn örnek eklediyse true, yetersiz/bozuk/bayat karede false döner", () => {
+    const ff = createThermalFlatField();
+    expect(ff.learn(frame(0))).toBe(true);
+    expect(ff.learn({ pixels: new Array(64).fill(NaN), age: new Array(64).fill(0) })).toBe(false);
+    expect(ff.learn({ pixels: new Array(64).fill(null) })).toBe(false);
+    expect(ff.learn({ pixels: frame(0).pixels, age: new Array(64).fill(5) })).toBe(false);
+  });
 });

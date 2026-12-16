@@ -102,14 +102,20 @@ export function resolveStepGridShape({
   // her tur kayıyordu, p90 3,7 m) → tespitler "gezen küme" oluyordu.
   stable = false,
 } = {}) {
+  const wantedNum = cellNumber(cols);
+  const wanted = wantedNum > 0 ? Math.floor(wantedNum) : 0;
   if (stable === true) {
+    // Operatörün açıkça verdiği sütun sayısı önce gelir (taban kural: operatör
+    // sütunu > metraj oranı); satır sayısı yine hücre tavanından hesaplanır.
     const w = Number(frameWidthM) > 0 ? Number(frameWidthM) : 1;
     const l = Number(frameLengthM) > 0 ? Number(frameLengthM) : 1;
-    const colCount = Math.max(1, Math.min(STEP_GRID_MAX_CELLS, Math.round(Math.sqrt(STEP_GRID_MAX_CELLS * (w / l)))));
+    const colCount = Math.max(1, Math.min(
+      STEP_GRID_MAX_CELLS,
+      wanted || Math.round(Math.sqrt(STEP_GRID_MAX_CELLS * (w / l))),
+    ));
     return { colCount, rowCount: Math.max(1, Math.floor(STEP_GRID_MAX_CELLS / colCount)), frozen: false, stable: true };
   }
   const n = Math.max(1, Math.floor(Number(measuredCount) || 0));
-  const wanted = Number.isFinite(Number(cols)) && Number(cols) > 0 ? Math.floor(Number(cols)) : 0;
   if (wanted) {
     return { colCount: wanted, rowCount: Math.max(1, Math.ceil(n / wanted)), frozen: false };
   }
@@ -390,18 +396,24 @@ export function stepGridPoints({
     cellLengthM: null,
   };
 
-  const signal = Number.isInteger(valueIndex) && valueIndex >= 0 ? valueIndex : pickSignalIndex(list, index);
-  const measured = [];
-  let seq = 0;
-  for (const row of list) {
-    let step;
-    if (sequenceMode) {
-      seq += 1;
-      step = seq;
-    } else {
-      step = cellNumber(Array.isArray(row) ? row[index] : null);
-      if (step === null) continue;
-    }
+  const signal = typeof signalOf === "function"
+    ? -1
+    : (Number.isInteger(valueIndex) && valueIndex >= 0 ? valueIndex : pickSignalIndex(list, index));
+  const cell = Number.isFinite(Number(cellM)) && Number(cellM) > 0 ? Number(cellM) : STEP_GRID_CELL_M;
+  // OPERATÖR METRAJI: EN/BOY verilmişse ızgara oranı ONA uyar (kare kök kuralı
+  // 11 × 6,3 m'lik bir taramayı kare haritaya çeviriyordu) ve hücreler metrajın
+  // içine yerleşir. Metre operatörün beyanıdır — ölçüm değildir.
+  const frameW = frame && Number(frame.widthM) > 0 ? Number(frame.widthM) : 0;
+  const frameL = frame && Number(frame.lengthM) > 0 ? Number(frame.lengthM) : 0;
+  const useFrame = frameW > 0 && frameL > 0;
+  // SABİT IZGARA (stable): biçim okuma sayısından GELMEZ (çerçeve/operatör
+  // sütunu), yani tavan önceden bilinir → yalnız son `capacity` satır işlenir.
+  const stableShape = stable === true
+    ? resolveStepGridShape({ cols, frameWidthM: frameW, frameLengthM: frameL, stable: true })
+    : null;
+  const stableCapacity = stableShape ? stableShape.colCount * stableShape.rowCount : 0;
+
+  const readRow = (row, step) => {
     // SİNYAL: `signalOf` (üretimde |B| = hypot) varsa o; yoksa tek sütun.
     const value = typeof signalOf === "function"
       ? cellNumber(signalOf(row))
@@ -413,7 +425,30 @@ export function stepGridPoints({
       ? vector.slice(0, 3).map(Number)
       : null;
     const heading = typeof headingOf === "function" ? vectorNorm(headingOf(row)) : null;
-    measured.push({ step, value, mag, heading });
+    return { step, value, mag, heading };
+  };
+
+  const measured = [];
+  let totalCount = 0;
+  if (sequenceMode) {
+    totalCount = list.length;
+    const start = stableCapacity > 0 ? Math.max(0, totalCount - stableCapacity) : 0;
+    for (let i = start; i < totalCount; i += 1) {
+      measured.push(readRow(list[i], i + 1));
+    }
+  } else {
+    const entries = [];
+    for (const row of list) {
+      const step = cellNumber(Array.isArray(row) ? row[index] : null);
+      if (step !== null) entries.push({ row, step });
+    }
+    totalCount = entries.length;
+    const kept = stableCapacity > 0 && entries.length > stableCapacity
+      ? entries.slice(-stableCapacity)
+      : entries;
+    for (const entry of kept) {
+      measured.push(readRow(entry.row, entry.step));
+    }
   }
   if (measured.length < STEP_GRID_MIN_STEPS) return empty;
 
@@ -426,23 +461,15 @@ export function stepGridPoints({
     ? null
     : levelMeasured(measured, { settledOnly: breakLeveling === "settled" });
 
-  const cell = Number.isFinite(Number(cellM)) && Number(cellM) > 0 ? Number(cellM) : STEP_GRID_CELL_M;
-  // OPERATÖR METRAJI: EN/BOY verilmişse ızgara oranı ONA uyar (kare kök kuralı
-  // 11 × 6,3 m'lik bir taramayı kare haritaya çeviriyordu) ve hücreler metrajın
-  // içine yerleşir. Metre operatörün beyanıdır — ölçüm değildir.
-  const frameW = frame && Number(frame.widthM) > 0 ? Number(frame.widthM) : 0;
-  const frameL = frame && Number(frame.lengthM) > 0 ? Number(frame.lengthM) : 0;
-  const useFrame = frameW > 0 && frameL > 0;
   // BİÇİM TEK KURALDAN (`resolveStepGridShape`): operatör sütunu → metraj oranı
   // → karekök; karekök yolunda `frozen` varsa biçim İLK TURDAN korunur.
-  const shape = resolveStepGridShape({
+  const shape = stableShape || resolveStepGridShape({
     measuredCount: measured.length,
     cols,
     frameWidthM: frameW,
     frameLengthM: frameL,
     frozen,
     freeze,
-    stable,
   });
   const { colCount, rowCount } = shape;
   const template = buildLegacyGridTemplate({
@@ -464,10 +491,12 @@ export function stepGridPoints({
   // (`legacyGridTemplate`) DEĞİŞTİRMEZ: sıra korunur, yalnız pencerenin ilk
   // ölçümü 1. hücreye oturur ve nota yazılır.
   const capacity = rowCount * colCount;
-  const windowed = measured.length > capacity;
-  const ordered = windowed ? measured.slice(-capacity) : measured;
+  // Stable'da pencere baştan kesildi: toplam okuma `totalCount`, elde kalan son
+  // `capacity` okuma. Dolduysa NOT yine yazılır (eski okumalar dışarıda kaldı).
+  const windowed = totalCount > capacity;
+  const ordered = stable === true || !windowed ? measured : measured.slice(-capacity);
   // HALKA (stable): okumanın SIRASI hücresini belirler, pencerenin başı değil.
-  const firstOrdinal = measured.length - ordered.length;
+  const firstOrdinal = totalCount - ordered.length;
 
   const points = [];
   let skipped = 0;
@@ -489,7 +518,7 @@ export function stepGridPoints({
       step: item.step,
     });
   }
-  const droppedSteps = measured.length - ordered.length;
+  const droppedSteps = totalCount - ordered.length;
   if (points.length < STEP_GRID_MIN_STEPS) return { ...empty, skipped };
 
   const size = `${colCount}×${rowCount} hücre`;
@@ -515,7 +544,7 @@ export function stepGridPoints({
     points,
     rowCount,
     colCount,
-    steps: measured.length,
+    steps: totalCount,
     skipped,
     sequenceMode,
     frameUsed: useFrame,

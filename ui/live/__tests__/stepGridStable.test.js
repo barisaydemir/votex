@@ -5,7 +5,7 @@
 // Gemlik 152145-697'de okumaların %63'ü her tur kayıyor, p90 3,7 m).
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { stepGridPoints, STEP_GRID_MAX_CELLS } from "../stepGrid.js";
+import { resolveStepGridShape, stepGridPoints, STEP_GRID_MAX_CELLS } from "../stepGrid.js";
 
 const frame = { widthM: 20, lengthM: 10 };
 const rowsOf = (n) => Array.from({ length: n }, (_, i) => [0, 0, 0, 0, 0, 0, 0, 0, 0, 100 + (i % 7), 0, 50]);
@@ -48,6 +48,98 @@ describe("stepGridPoints stable (canlı)", () => {
   it("stable verilmezse eski davranış (kayıt yolu) aynen", () => {
     const a = run(60);
     expect(a.colCount * a.rowCount).toBeLessThan(200);
+  });
+
+  it("operatör sütun sayısı stable kipte de uygulanır; satır sayısı tavandan gelir", () => {
+    const a = run(60, { stable: true, cols: 12 });
+    const b = run(5000, { stable: true, cols: 12 });
+    expect(a.colCount).toBe(12);
+    expect(a.rowCount).toBe(Math.floor(STEP_GRID_MAX_CELLS / 12));
+    expect([a.colCount, a.rowCount]).toEqual([b.colCount, b.rowCount]);
+    expect(a.colCount * a.rowCount).toBeLessThanOrEqual(STEP_GRID_MAX_CELLS);
+    expect(resolveStepGridShape({ stable: true, cols: STEP_GRID_MAX_CELLS + 500, frameWidthM: 20, frameLengthM: 10 })).toEqual({
+      colCount: STEP_GRID_MAX_CELLS,
+      rowCount: 1,
+      frozen: false,
+      stable: true,
+    });
+    // Geçersiz sütun girişi çerçeve oranına düşer.
+    const fallback = resolveStepGridShape({ stable: true, cols: true, frameWidthM: 20, frameLengthM: 10 });
+    expect(fallback.colCount).toBeGreaterThan(100);
+  });
+
+  it("stable kipte yalnız son capacity okuma işlenir; toplam/atılan sayısı korunur", () => {
+    const sample = run(100, { stable: true });
+    const cap = sample.colCount * sample.rowCount;
+    const total = 3 * cap + 300;
+    const totalRows = rowsOf(total);
+    let signalCalls = 0;
+    let vectorCalls = 0;
+    let headingCalls = 0;
+    const full = stepGridPoints({
+      rows: totalRows,
+      stepIndex: null,
+      signalOf: (r) => {
+        signalCalls += 1;
+        return r[9];
+      },
+      vectorOf: (r) => {
+        vectorCalls += 1;
+        return [r[9], 0, 0];
+      },
+      headingOf: () => {
+        headingCalls += 1;
+        return [1, 0, 0];
+      },
+      frame,
+      frameSource: "declared",
+      breakLeveling: false,
+      stable: true,
+    });
+    const tail = stepGridPoints({
+      rows: totalRows.slice(-300),
+      stepIndex: null,
+      signalOf: (r) => r[9],
+      frame,
+      frameSource: "declared",
+      breakLeveling: false,
+      stable: true,
+    });
+    expect(signalCalls).toBe(cap);
+    expect(vectorCalls).toBe(cap);
+    expect(headingCalls).toBe(cap);
+    expect(full.steps).toBe(total);
+    expect(full.droppedSteps).toBe(total - cap);
+    expect(full.windowed).toBe(true);
+    expect(full.points).toHaveLength(cap);
+    expect(full.note).toContain("ızgara doldu");
+    // Son 300 okumanın hücreleri ve değerleri, yalnız o 300'ü işleyen koşumla aynı.
+    const fullPos = placed(full);
+    const tailPos = placed(tail);
+    const fullMag = new Map(full.points.map((p) => [p.step, p.magnetic]));
+    const tailMag = new Map(tail.points.map((p) => [p.step, p.magnetic]));
+    for (let t = 1; t <= 300; t += 1) {
+      expect(fullPos.get(total - 300 + t)).toBe(tailPos.get(t));
+      expect(fullMag.get(total - 300 + t)).toBe(tailMag.get(t));
+    }
+    // Adım sütunu varken de yalnız son `capacity` satır ölçülür.
+    let steppedCalls = 0;
+    const steppedRows = Array.from({ length: cap + 50 }, (_, i) => [i + 1, 200 + (i % 9)]);
+    const stepped = stepGridPoints({
+      rows: steppedRows,
+      stepIndex: 0,
+      signalOf: (r) => {
+        steppedCalls += 1;
+        return r[1];
+      },
+      frame,
+      breakLeveling: false,
+      stable: true,
+    });
+    expect(steppedCalls).toBe(cap);
+    expect(stepped.steps).toBe(cap + 50);
+    expect(stepped.droppedSteps).toBe(50);
+    expect(stepped.points).toHaveLength(cap);
   });
 });
 

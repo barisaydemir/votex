@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  THERMAL_GROUND_MAX_CELLS,
   createThermalGroundMap,
   deviceBasis,
   forwardAzimuthDeg,
@@ -166,5 +167,34 @@ describe("createThermalGroundMap", () => {
     map.reset();
     expect(map.stats().count).toBe(0);
     expect(map.version()).toBeGreaterThan(v);
+  });
+
+  it("hücre tavanı: en eski dokunulmamış hücre atılır, stats() ve cells() aynı kümeyi okur", () => {
+    expect(THERMAL_GROUND_MAX_CELLS).toBe(40000);
+    const map = createThermalGroundMap({ cellM: 0.1, maxCells: 8 });
+    expect(map.maxCells).toBe(8);
+    map.add([{ x: 0, y: 0, c: 10, r: 0.05 }]); // ilk eklenen
+    for (let i = 1; i <= 7; i += 1) {
+      map.add([{ x: i, y: 0, c: 30, r: 0.05 }]);
+    }
+    // (0,0) güncellenince en taze konuma geçer; (1,0) en eski dokunulmamış olur.
+    map.add([{ x: 0, y: 0, c: 30, r: 0.05 }]);
+    for (let i = 8; i <= 20; i += 1) {
+      map.add([{ x: i, y: 0, c: 30, r: 0.05 }]);
+    }
+    // Son 7 yeni hücre (14..20) + tazelenmiş (0,0) = 8; (1,0) atılmış olmalı.
+    map.add([{ x: 0, y: 0, c: 30, r: 0.05 }]); // yine tazele, sonra 1 yeni daha ekle
+    map.add([{ x: 21, y: 0, c: 30, r: 0.05 }]);
+    const stats = map.stats();
+    const cells = map.cells();
+    expect(cells).toHaveLength(8);
+    expect(stats.count).toBe(8);
+    expect(stats.count).toBe(cells.length);
+    // (1,0) ve düşük sıcaklık (0,0)'ın eski hali düştü; aralık yalnız kalan hücrelerden gelir.
+    expect(stats.minC).toBe(30);
+    expect(stats.maxC).toBe(30);
+    expect(cells.some((c) => c.x === 0 && c.y === 0)).toBe(true);
+    expect(cells.some((c) => Math.abs(c.x - 1) < 1e-9)).toBe(false);
+    expect(cells.some((c) => Math.abs(c.x - 21) < 1e-9)).toBe(true);
   });
 });

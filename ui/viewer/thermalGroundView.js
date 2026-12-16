@@ -29,13 +29,12 @@ const STORE_KEY = "votex.thermalGround.v1";
 /** Piksel sapmaları sensöre aittir: oturumlar arası saklanır. */
 const FLAT_KEY = "votex.thermalFlat.v1";
 /** Kaç güncellemede bir piksel sapmaları saklanır. */
-const FLAT_SAVE_EVERY = 200;
+const FLAT_SAVE_EVERY = 20;
 /** Bu kadar saniyedir okunmayan hücre soluk çizilir. */
 export const CELL_STALE_S = 15;
 /** Pusula ayarı kaç örnekte bir yeniden denenir / en çok kaç örnek tutulur. */
 const MAG_FIT_EVERY = 40;
 const MAG_SAMPLES_MAX = 3000;
-const MAX_CELLS = 40000;
 
 const SETTING_KEYS = ["fovDeg", "rotation", "mirror", "headingSign", "fallbackHeightCm"];
 
@@ -68,29 +67,55 @@ function loadFlat() {
   }
 }
 
-const FLAT = { field: createThermalFlatField(loadFlat()), seen: 0 };
+const FLAT = { field: createThermalFlatField(loadFlat()), seen: 0, dirty: false, lifecycleBound: false };
+
+/** Uygulama kapanırken / aralıklı olarak öğrenilen sapmaları kaydeder. @returns {boolean} yazıldı mı */
+export function flushThermalFlat() {
+  const store = globalThis.localStorage;
+  if (!FLAT.dirty || !store?.setItem) return false;
+  try {
+    store.setItem(FLAT_KEY, JSON.stringify({ offsets: FLAT.field.snapshot().offsets }));
+    FLAT.dirty = false;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/** Piksel sapmasını sıfırlar (düğme ve sınama için tek yol). */
+export function resetThermalFlat() {
+  FLAT.field.reset();
+  FLAT.dirty = false;
+  try {
+    globalThis.localStorage?.removeItem(FLAT_KEY);
+  } catch (_) {
+    /* yok */
+  }
+}
 
 /**
  * Ham termal güncellemeyi PİKSEL AYARINDAN geçirir (öğren + düzelt) — 8×8
  * kutu ve TERMAL 3D aynı düzeltilmiş kareyi kullanır (tek kaynak).
+ * Öğrenilen sapmalar aralıklı (FLAT_SAVE_EVERY) ve kapanışta (pagehide/
+ * beforeunload → `flushThermalFlat`) saklanır; kısa oturumda da kaybolmaz.
  * @returns {object} düzeltilmiş güncelleme (girdi değişmez)
  */
 export function prepareThermalFrame(payload) {
-  FLAT.field.learn(payload);
+  if (FLAT.field.learn(payload)) FLAT.dirty = true;
   FLAT.seen += 1;
-  if (FLAT.seen % FLAT_SAVE_EVERY === 0) {
-    try {
-      globalThis.localStorage?.setItem(FLAT_KEY, JSON.stringify({ offsets: FLAT.field.snapshot().offsets }));
-    } catch (_) {
-      /* depolama yoksa yalnız oturumluk */
-    }
-  }
+  if (FLAT.seen % FLAT_SAVE_EVERY === 0) flushThermalFlat();
   return FLAT.field.apply(payload);
 }
 
 /** Piksel ayarı durum metni (kutu ve sekme aynı cümleyi basar). */
 export function thermalFlatStatusText() {
   return thermalFlatText(FLAT.field.status());
+}
+
+/** Lidar geçerliyken yedek yükseklik değişikliği haritayı sıfırlamaz (geometri aynı). */
+export function settingResetsMap(key, last) {
+  if (key === "fallbackHeightCm" && last?.heightSource === "lidar") return false;
+  return true;
 }
 
 const S = {
@@ -255,7 +280,7 @@ function ensureCapacity(n) {
     VIEW.cells.geometry.dispose();
     VIEW.cells.material.dispose();
   }
-  VIEW.capacity = Math.min(MAX_CELLS, Math.max(1024, 2 ** Math.ceil(Math.log2(Math.max(1, n)))));
+  VIEW.capacity = Math.min(S.map.maxCells, Math.max(1024, 2 ** Math.ceil(Math.log2(Math.max(1, n)))));
   const size = S.map.cellM * 0.96;
   const geo = new THREE.PlaneGeometry(size, size);
   geo.rotateX(-Math.PI / 2);
@@ -403,7 +428,11 @@ function syncControls() {
 function applySetting(key, value) {
   S.settings = { ...S.settings, [key]: value };
   saveSettings(S.settings);
-  restartMap("ayar değişti — harita yeniden başladı");
+  if (settingResetsMap(key, S.last)) {
+    restartMap("ayar değişti — harita yeniden başladı");
+  } else {
+    S.note = "yedek yükseklik değişti (lidar kullanılıyor — harita korundu)";
+  }
   VIEW.dirty = true;
   if (VIEW.open) renderStatus();
 }
@@ -427,15 +456,16 @@ export function bindThermalGroundView() {
     VIEW.dirty = true;
   });
   $("thermal3d-flat-reset")?.addEventListener("click", () => {
-    FLAT.field.reset();
-    try {
-      globalThis.localStorage?.removeItem(FLAT_KEY);
-    } catch (_) {
-      /* yok */
-    }
+    resetThermalFlat();
     restartMap("piksel ayarı sıfırlandı — cihazı gezdirin");
     VIEW.dirty = true;
   });
+  // Kapanışta öğrenilen sapmalar yazılır (kısa oturumda da kalmaz).
+  if (!FLAT.lifecycleBound && typeof globalThis.addEventListener === "function") {
+    FLAT.lifecycleBound = true;
+    globalThis.addEventListener("pagehide", flushThermalFlat);
+    globalThis.addEventListener("beforeunload", flushThermalFlat);
+  }
   syncControls();
   $("thermal3d-fov")?.addEventListener("change", (e) => applySetting("fovDeg", Number(e.target.value) || 60));
   $("thermal3d-rotation")?.addEventListener("change", (e) => applySetting("rotation", Number(e.target.value) || 0));

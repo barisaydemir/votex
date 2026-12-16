@@ -158,13 +158,15 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  flushFrames(4, performance.now() + 5000);
+  // Bekleyen canlı tazleme varsa SENKRON tüket (kare koşmayı bekleme): sıkı
+  // hook kapısında `flushFrames(4, …)` kare koşumu 50 ms bütçesini aştı (ölçüldü
+  // 146 ms). `flushLiveTiers` bekleyen kareyi iptal eder ve değeri uygular.
+  panel.flushLiveTiers();
   // Kademe süzgeci ve bekleyen canlı tazleme MODÜL durumudur (oturumlar arası
   // saklanır): sahne inmeden önce varsayılana döndürülür ki sonraki test
   // "hepsi görünür" varsayımına sıraya bakmadan güvenebilsin.
   const tiers = panel.tierFilterState();
   if (!tiers.confirmed || !tiers.candidate || !tiers.noise) panel.resetTierFilterToDefault();
-  else panel.flushLiveTiers();
   clearHybridStage();
   // Sahnesi indirilmiş bir kare bir sonraki testte koşmaz.
   resetFrames();

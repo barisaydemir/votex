@@ -1,3 +1,15 @@
+## 0.4.912 — 16 Aralık 2026
+
+### Canlı ızgara ve termal harita sadeleştirme
+
+- Canlı sabit ızgarada operatör sütun sayısı hücre tavanıyla uygulanır ve yalnız son kapasite okuma işlenir; termal zemin haritası hücre tavanını korur, güncellenen hücre en taze konuma taşınır ve stats çizilen kümeyle aynıdır; lidar varken yedek yükseklik haritayı sıfırlamaz; piksel ayarı bozuk sayıda NaN üretmez, aralıklı ve kapanışta kaydedilir.
+
+## 0.4.911 — 16 Aralık 2026
+
+### Canlı ızgara ve termal harita düzeltmeleri
+
+- Canlı sabit ızgarada operatör sütun sayısı uygulanır ve yalnız son kapasite okuma işlenir; termal zemin haritası 40 bin hücreyle sınırlanır ve lejant çizilen kümeyle aynıdır; lidar varken yedek yükseklik değişimi haritayı sıfırlamaz; piksel ayarı aralıklı ve kapanışta kaydedilir, bozuk sayı NaN üretmez.
+
 ## 0.4.910 — 16 Aralık 2026
 
 ### Canlı haritada gezen tespitler düzeltildi

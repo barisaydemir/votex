@@ -17,6 +17,7 @@
  * örnek olmadan uygulanmaz. Sonuç sensöre ait olduğu için çağıran saklar.
  */
 
+import { cellNumber } from "./deviceUnits.js";
 import { THERMAL_SIDE } from "./thermalView.js";
 
 const PIXELS = THERMAL_SIDE * THERMAL_SIDE;
@@ -42,7 +43,9 @@ function median(values) {
  */
 export function createThermalFlatField(saved = null) {
   const samples = Array.from({ length: PIXELS }, () => []);
-  const savedOffsets = Array.isArray(saved?.offsets) && saved.offsets.length === PIXELS ? saved.offsets.map((v) => (Number.isFinite(v) ? v : null)) : null;
+  const savedOffsets = Array.isArray(saved?.offsets) && saved.offsets.length === PIXELS
+    ? saved.offsets.map(cellNumber)
+    : null;
   let offsets = savedOffsets ? [...savedOffsets] : new Array(PIXELS).fill(null);
   let dirty = 0;
 
@@ -57,28 +60,41 @@ export function createThermalFlatField(saved = null) {
   }
 
   return {
-    /** Taze pikselleri öğrenir (kare bileşikse yalnız `age` 0 olanlar). */
+    /**
+     * Taze pikselleri öğrenir (kare bileşikse yalnız `age` 0 olanlar).
+     * @returns {boolean} bu kare örnek ekledi mi (çağıran kayıt ihtiyacını anlar)
+     */
     learn(update) {
       const pixels = Array.isArray(update?.pixels) ? update.pixels : [];
       const age = Array.isArray(update?.age) ? update.age : [];
-      const known = pixels.filter((v) => v != null && Number.isFinite(Number(v))).map(Number);
-      if (known.length < MIN_KNOWN) return;
+      const vals = Array.from({ length: PIXELS }, (_, k) => cellNumber(pixels[k]));
+      const known = vals.filter((v) => v !== null);
+      if (known.length < MIN_KNOWN) return false;
       const m = median(known);
+      let added = false;
       for (let k = 0; k < PIXELS; k += 1) {
-        const v = pixels[k];
-        if (v == null || !Number.isFinite(Number(v))) continue;
+        const v = vals[k];
+        if (v === null) continue;
         if (age.length && Number(age[k]) !== 0) continue;
         const list = samples[k];
-        list.push(Number(v) - m);
+        list.push(v - m);
         if (list.length > FLAT_WINDOW) list.shift();
+        added = true;
       }
+      if (!added) return false;
       dirty += 1;
       if (dirty >= 20) recompute();
+      return true;
     },
     /** Sapması bilinen pikselleri düzeltilmiş yeni güncelleme döner (girdi değişmez). */
     apply(update) {
       if (!update || !Array.isArray(update.pixels)) return update;
-      const pixels = update.pixels.map((v, k) => (v == null || offsets[k] == null ? v : Math.round(Number(v) - offsets[k])));
+      // Bozuk sayı (NaN, sayı olmayan metin, boş dizgi) düzeltilmez ve NaN'a
+      // çevrilmez: ham değer neyse o kalır (bilinen boş/null davranışıyla aynı).
+      const pixels = update.pixels.map((v, k) => {
+        const n = offsets[k] == null ? null : cellNumber(v);
+        return n === null ? v : Math.round(n - offsets[k]);
+      });
       return { ...update, pixels };
     },
     /** Kaç pikselin sapması bu oturumda öğrenildi / saklı değerden geliyor. */
