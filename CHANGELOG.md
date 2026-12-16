@@ -1,3 +1,11 @@
+## 0.4.908 — 16 Aralık 2026
+
+### Termal 3D sekmesi + termal düzeltmeleri
+
+- Yeni '🌡 Termal 3D' sekmesi (3B sahne araç çubuğunda): cihazın 8×8 termal dizisi zemine düşürülmüş sıcaklık haritası olarak birikir. Operatör yerinde durup cihazı aşağı eğik gezdirir; yükseklik lidar ve eğimden, yön pusuladan alınır. Görüş açısı, dizi yönü, ayna ve yön ters ayarları cihaz testiyle kesinleşecek.
+- Düzeltme: 0.4.907'de termal kutu veri gelse de açılmıyordu (olay biçimi hatası). Ayrıca termal kipte bluetooth paket sınırında bozulan pikseller artık yazılmıyor (gerçek kayıtta 106 bozuk değer → 0).
+- VOTEX 0.4.908 Windows setup üretildi.
+
 ## 0.4.907 — 16 Aralık 2026
 
 ### Termal 8×8 canlı ısı haritası
