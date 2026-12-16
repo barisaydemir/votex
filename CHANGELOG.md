@@ -1,3 +1,11 @@
+## 0.4.910 — 16 Aralık 2026
+
+### Canlı haritada gezen tespitler düzeltildi
+
+- Cihazın konumu ölçülemediğinde canlı harita okumaları tarama sırasıyla dizer; bu ızgara her turda yeniden biçimlendiği için aynı okuma sürekli başka yere düşüyor, tespitler gezen küme gibi görünüyordu. Artık her okuma ilk düştüğü yerde kalıyor; ızgara dolunca en eski okumaların yerine yazılıyor, harita kaymıyor.
+- Elle girilen tarama alanında da harita artık her turda yeniden ortalanmıyor.
+- VOTEX 0.4.910 Windows setup üretildi.
+
 ## 0.4.909 — 16 Aralık 2026
 
 ### Termal piksel ayarı
