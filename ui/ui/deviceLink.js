@@ -1584,6 +1584,9 @@ export function deviceMeterPoints({ frame = null, frameSource = "operator", box 
       headingOf: compassHeadingOf(columns, roles),
       // Canlı tur: yalnız KESİNLEŞMİŞ kırılma seviyelenir (nokta en çok bir kez kayar).
       breakLeveling: "settled",
+      // Okuma ilk düştüğü hücrede KALIR (biçim baştan sabit, dolunca halka):
+      // büyüyen biçim/kayan pencere tespitleri her turda gezdiriyordu.
+      stable: true,
       valueIndex: -1,
       // Operatör metrajı verilmişse ızgara o EN/BOY içine kurulur.
       frame,

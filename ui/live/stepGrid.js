@@ -96,7 +96,18 @@ export function resolveStepGridShape({
   frameLengthM = 0,
   frozen = null,
   freeze = STEP_GRID_FREEZE,
+  // CANLI SABİT YERLEŞİM: biçim okuma sayısından BAĞIMSIZ — baştan tam tavan
+  // (çerçeve oranında). Okuma sayısıyla büyüyen biçim aynı okumayı her turda
+  // başka hücreye taşıyordu (ölçüldü: Gemlik 152145-697'de okumaların %63'ü
+  // her tur kayıyordu, p90 3,7 m) → tespitler "gezen küme" oluyordu.
+  stable = false,
 } = {}) {
+  if (stable === true) {
+    const w = Number(frameWidthM) > 0 ? Number(frameWidthM) : 1;
+    const l = Number(frameLengthM) > 0 ? Number(frameLengthM) : 1;
+    const colCount = Math.max(1, Math.min(STEP_GRID_MAX_CELLS, Math.round(Math.sqrt(STEP_GRID_MAX_CELLS * (w / l)))));
+    return { colCount, rowCount: Math.max(1, Math.floor(STEP_GRID_MAX_CELLS / colCount)), frozen: false, stable: true };
+  }
   const n = Math.max(1, Math.floor(Number(measuredCount) || 0));
   const wanted = Number.isFinite(Number(cols)) && Number(cols) > 0 ? Math.floor(Number(cols)) : 0;
   if (wanted) {
@@ -350,6 +361,10 @@ export function stepGridPoints({
   freeze = STEP_GRID_FREEZE,
   headingOf = null,
   breakLeveling = true,
+  // CANLI: okuma ilk düştüğü hücrede ömür boyu kalır (`resolveStepGridShape`
+  // stable); ızgara dolunca kaydırma YOK — yeni okuma en eskinin hücresine
+  // yazılır (halka). Kayıt yolu vermez: davranışı değişmez.
+  stable = false,
 } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   const detected = Number.isInteger(stepIndex) && stepIndex >= 0 ? stepIndex : findStepColumn(list);
@@ -427,6 +442,7 @@ export function stepGridPoints({
     frameLengthM: frameL,
     frozen,
     freeze,
+    stable,
   });
   const { colCount, rowCount } = shape;
   const template = buildLegacyGridTemplate({
@@ -450,11 +466,16 @@ export function stepGridPoints({
   const capacity = rowCount * colCount;
   const windowed = measured.length > capacity;
   const ordered = windowed ? measured.slice(-capacity) : measured;
+  // HALKA (stable): okumanın SIRASI hücresini belirler, pencerenin başı değil.
+  const firstOrdinal = measured.length - ordered.length;
 
   const points = [];
   let skipped = 0;
   for (const [index, item] of ordered.entries()) {
-    const cellItem = byStep.get(windowed ? index + 1 : item.step);
+    const cellNo = stable === true
+      ? ((firstOrdinal + index) % capacity) + 1
+      : (windowed ? index + 1 : item.step);
+    const cellItem = byStep.get(cellNo);
     if (!cellItem) {
       skipped += 1;
       continue;
@@ -501,7 +522,11 @@ export function stepGridPoints({
     cellWidthM: template.cells[0]?.widthM ?? null,
     cellLengthM: template.cells[0]?.heightM ?? null,
     note: `${head}${sequence} · ${points.length} nokta · ${size}${freezeNote}${
-      windowed ? ` · son ${ordered.length} adım gösteriliyor (${droppedSteps} eski adım pencerede değil)` : ""
+      windowed
+      ? (stable === true
+        ? ` · ızgara doldu: yeni okumalar en eskilerin yerine yazılıyor (${droppedSteps} eski okuma silindi)`
+        : ` · son ${ordered.length} adım gösteriliyor (${droppedSteps} eski adım pencerede değil)`)
+      : ""
     }${skipped ? ` · ${skipped} adım ızgara dışında` : ""}${
       leveling?.applied ? ` · ${leveling.applied} taban kırılması seviyelendi (metal/dönüş sonrası)` : ""
     }`,

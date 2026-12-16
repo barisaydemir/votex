@@ -420,7 +420,11 @@ export function drawSurface({
   // ortalıyordu — aynı yer her turda başka hücreye düşüyordu. Kural YALNIZ
   // canlı ölçülen yola uygulanır: oynatma kaydın planını, veri yokken
   // operatör çerçevesi eski (ortalanan) davranışı korur.
-  const measuredPath = String(source || "operator") === "measured";
+  // GİRİLEN ALAN ("declared", sabit çekim kipi) da aynı sabit kafesi kullanır:
+  // eskiden veri her turda kutusunun ortasına yeniden ortalanıyordu — kutu
+  // büyüdükçe tespitler 3,4 m'ye kadar geziyordu (ölçüldü 2026-12-16,
+  // 085922-249). Yalnız veri yokken çizilen operatör çerçevesi eski kalır.
+  const measuredPath = ["measured", "declared"].includes(String(source || "operator"));
   const previousPlan = surface.gridPlan ?? null;
   const plan = measuredPath
     ? planLiveGrid({
