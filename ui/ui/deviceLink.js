@@ -37,6 +37,7 @@ import { headingReferenceNoteText } from "../live/headingReference.js";
 import { resolveRecordCues } from "../device/recordCues.js";
 import { applyRecordRow, bindUnboundRecordClicks } from "../device/recordRow.js";
 import { markRecordedHeading } from "../device/recordMark.js";
+import { drawThermal, thermalText } from "../device/thermalView.js";
 // KAYDA İSİM VER: canlı bağlantı başlayınca (kayıt otomatik açılır) veri giriş
 // penceresi açılır; ad TEK depoya yazılır (`saveDeckRecordingName` → analiz notu).
 import {
@@ -170,6 +171,7 @@ let _bound = false;
 let _assembler = null;
 let _unlistenData = null;
 let _unlistenLink = null;
+let _unlistenThermal = null;
 let _fileNameSeq = 0;
 let _heatAcc = null;
 let _heatTimer = null;
@@ -1806,6 +1808,38 @@ function feedDevicePayload(payload) {
   scheduleLiveHeat();
 }
 
+// ── THERMAL anahtarı: 8×8 dizi (`bt-thermal`, Rust satır onarıcısından) ──
+// Kare bileşiktir (her piksel son değeri + yaşı); kural `device/thermalView`.
+// Çizim kare başına bir kez (requestAnimationFrame), olay hızına bağlı değil.
+let _thermalLast = null;
+let _thermalFrame = 0;
+
+function renderThermal() {
+  _thermalFrame = 0;
+  const box = $("bt-thermal");
+  if (!box || !_thermalLast) return;
+  box.hidden = false;
+  const summary = drawThermal($("bt-thermal-canvas"), _thermalLast);
+  const text = $("bt-thermal-text");
+  if (text) text.textContent = thermalText(summary);
+}
+
+function feedThermalPayload(payload) {
+  if (!Array.isArray(payload?.pixels)) return;
+  _thermalLast = payload;
+  if (_thermalFrame) return;
+  _thermalFrame = typeof requestAnimationFrame === "function"
+    ? requestAnimationFrame(renderThermal)
+    : (renderThermal(), 0);
+}
+
+/** Kopmada termal kutu gizlenir; sonraki bağlantıda ilk kareyle yeniden açılır. */
+function clearThermal() {
+  _thermalLast = null;
+  const box = $("bt-thermal");
+  if (box) box.hidden = true;
+}
+
 // SINAMA KAPISI (yalnız sınama; işaret yoksa HİÇBİR ŞEY kurulmaz): paketlenmiş
 // kabukta WebView2 IPC köprüsü dondurulmuş (`__TAURI_INTERNALS__.invoke`
 // yazılamaz, ölçüldü) → bağlantı kurulamadığı için `bt-data` dinleyicisi de
@@ -1819,6 +1853,8 @@ if (globalThis.__VOTEX_TEST_FEED__ === true) {
     feedDevicePayload({ b64: btoa(binary), len: bytes.length });
     return bytes.length;
   };
+  // SINAMA: termal kare (Rust `bt-thermal` yükü: pixels + age).
+  globalThis.__votexFeedThermal = (payload) => feedThermalPayload(payload);
   // SINAMA: cihazsız KAYIT BAŞLANGICI. Paketlenmiş kabukta IPC dondurulmuş
   // olduğu için gerçek bağlantı kurulamıyor; oysa Rust `link_record_start`
   // TAŞIMA İSTEMİYOR (yalnız dosya açar). Bu yüzden sınama yalnız bağlantı
@@ -1844,7 +1880,9 @@ async function startListeners() {
     const { listen } = await import("@tauri-apps/api/event");
     if (_unlistenData) { _unlistenData(); _unlistenData = null; }
     if (_unlistenLink) { _unlistenLink(); _unlistenLink = null; }
+    if (_unlistenThermal) { _unlistenThermal(); _unlistenThermal = null; }
     _unlistenData = await listen("bt-data", (event) => feedDevicePayload(event?.payload || {}));
+    _unlistenThermal = await listen("bt-thermal", (event) => feedThermalPayload(event?.payload || {}));
     _unlistenLink = await listen("bt-link", (event) => {
       if (event?.payload?.connected === false) {
         const reason = event?.payload?.reason;
@@ -1866,6 +1904,7 @@ async function startListeners() {
 function stopListeners() {
   if (_unlistenData) { try { _unlistenData(); } catch (_) {} _unlistenData = null; }
   if (_unlistenLink) { try { _unlistenLink(); } catch (_) {} _unlistenLink = null; }
+  if (_unlistenThermal) { try { _unlistenThermal(); } catch (_) {} _unlistenThermal = null; }
 }
 
 /**
@@ -1876,6 +1915,7 @@ function stopListeners() {
  */
 function setLinkUi(st = {}) {
   const connected = !!st.connected;
+  if (!connected) clearThermal();
   // Oturum TEK kaynağı yazar: sağlık ölçeri yeni oturumda sıfırlanır, kopmada
   // son veri zamanı taşınmaz (CANLI 3D de aynı satırı okur).
   SESSION.setLink({

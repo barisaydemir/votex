@@ -498,3 +498,24 @@ describe('kayda isim penceresi bağlantısı', () => {
     }
   });
 });
+
+describe('THERMAL anahtarı: 8×8 termal kutu', () => {
+  it('markup kutu + tuval + metin yuvasını taşır, başta gizli', () => {
+    expect(htmlSrc).toMatch(/id="bt-thermal"[^>]*hidden/);
+    expect(htmlSrc).toContain('id="bt-thermal-canvas"');
+    expect(htmlSrc).toContain('id="bt-thermal-text"');
+  });
+
+  it('Rust `bt-thermal` olayı dinlenir, kural saf modülde kalır', () => {
+    const start = fnBody(deviceSrc, 'async function startListeners()', 1400);
+    expect(start).toContain('listen("bt-thermal"');
+    expect(fnBody(deviceSrc, 'function stopListeners()', 400)).toContain('_unlistenThermal()');
+    const render = fnBody(deviceSrc, 'function renderThermal()', 500);
+    expect(render).toContain('drawThermal(');
+    expect(render).toContain('thermalText(summary)');
+  });
+
+  it('kopmada termal kutu gizlenir (eski kare kalmaz)', () => {
+    expect(fnBody(deviceSrc, 'function setLinkUi(st = {})', 300)).toContain('if (!connected) clearThermal();');
+  });
+});

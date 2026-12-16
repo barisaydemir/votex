@@ -1254,6 +1254,10 @@
                   </select>
                   <div id="bt-link-status" class="hint compact" style="margin:0 0 0.3rem;">Bağlı değil</div>
                   <div id="bt-link-health" class="hint compact mono" style="margin:0 0 0.3rem;" hidden></div>
+                  <div id="bt-thermal" class="bt-thermal" title="PROTON THERMAL anahtarı: 8×8 termal dizi (birim tahmini 0,1 °C). Soluk piksel bayat: radyoda satırın orta paketi çoğu zaman kaybolur, orta sıralar seyrek okunur. Dizinin cihaz üstündeki yönü henüz ölçülmedi." hidden>
+                    <canvas id="bt-thermal-canvas" width="128" height="128"></canvas>
+                    <div id="bt-thermal-text" class="hint compact mono"></div>
+                  </div>
                   <div id="bt-link-trace" class="bt-link-trace mono" hidden></div>
                   <details id="bt-pair-fold" class="bt-pair" hidden>
                     <summary id="bt-pair-summary" class="bt-link-services-summary">PIN'li eşleştirme (ELIC V2)</summary>

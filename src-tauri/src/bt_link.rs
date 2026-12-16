@@ -708,6 +708,18 @@ pub async fn connect(app: AppHandle, device_id: &str) -> ConnectOutcome {
                     "rx_at_ms": rx_at_ms,
                 }),
             );
+            // THERMAL anahtarı: satırın 64 değerlik kuyruğu (8×8 dizi) ayrı
+            // olayla gider; `bt-data` 12 sütun sözleşmesini korur.
+            for pixels in rejoin.take_thermal() {
+                let _ = app.emit(
+                    "bt-thermal",
+                    serde_json::json!({
+                        "deviceId": stream_device_id,
+                        "pixels": pixels,
+                        "rx_at_ms": rx_at_ms,
+                    }),
+                );
+            }
         }
         // Akış bitti → bağlantı koptu; aynı cihazın oturumunu bırak ve bildir.
         if let Some(state) = app.try_state::<AppState>() {

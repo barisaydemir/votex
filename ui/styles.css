@@ -807,6 +807,26 @@ button.mil.dta-interpret {
   color: #ffb020;
 }
 
+/* THERMAL anahtarı: 8×8 termal dizi (bayat piksel soluk, en sıcak çerçeveli). */
+.bt-thermal {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.3rem;
+}
+
+.bt-thermal[hidden] {
+  display: none;
+}
+
+#bt-thermal-canvas {
+  width: 96px;
+  height: 96px;
+  flex: none;
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+}
+
 /*
  * Bağlantı adım dökümü (adaptör · tarama · bağlanma · servis · bildirim):
  * tek satır, uzun süre/ayrıntıda kırpılmadan ALT SATIRA iner — yatay kaydırma

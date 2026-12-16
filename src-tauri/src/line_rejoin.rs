@@ -53,20 +53,54 @@ pub struct RejoinStats {
     pub dropped: u64,
     /// Kuyruğu kesilen (12 alanı aşan) satır.
     pub tails_cut: u64,
-    /// Kuyruğu tam 64 değer olan satır (eksiksiz termal kare).
+    /// Eksiksiz termal kare (64 pikselin hepsi okunan satır).
     pub thermal_frames: u64,
+    /// Yeri kesin okunan termal piksel (eksik satırlardan kurtarılanlar dahil).
+    pub thermal_pixels: u64,
 }
 
 /// Bildirim parçalarından satır kuran onarıcı (bağlantı ya da kayıt başına bir tane).
 #[derive(Debug, Default)]
 pub struct LineRejoiner {
     partial: Vec<u8>,
-    partial_chunks: u32,
+    /// `partial` içinde her bildirimin başladığı bayt (bildirim sınırları).
+    partial_starts: Vec<usize>,
     heads: VecDeque<[i64; HEAD_COLUMNS]>,
     learned_since: usize,
     anchors: Vec<(usize, i64)>,
     multi_chunk_lines: u32,
+    /// Termal bileşik kare: her pikselin bilinen SON değeri (cihaz birimi).
+    thermal_pixels: Vec<Option<i32>>,
+    /// Her pikselin son güncellemeden beri geçen termal satır sayısı.
+    thermal_age: Vec<u32>,
+    /// Bekleyen güncellemeler; `take_thermal` boşaltır. Tüketilmezse en çok
+    /// `THERMAL_QUEUE_MAX` tutulur (bellek sınırı).
+    thermal: VecDeque<ThermalUpdate>,
     pub stats: RejoinStats,
+}
+
+/// Bekleyen termal güncelleme üst sınırı (tüketici yoksa eskiler düşer).
+const THERMAL_QUEUE_MAX: usize = 32;
+
+/// Bir termal satırdan sonra bileşik 8×8 karenin durumu.
+///
+/// THERMAL anahtarında satırların çoğu radyoda bir paketini kaybeder (gerçek
+/// kayıt: 632 satırdan 8'i eksiksiz). Kaybolan paketin YERİ bilinmediği için
+/// yalnız yeri kesin pikseller yazılır: satırın İLK bildirimindeki alanlar
+/// baştan, satır sonu gelmişse SON bildirimindeki alanlar sondan sayılır;
+/// sınırı aşan (yapışmış olabilecek) alan atılır. Okunmayan piksel eski
+/// değerini korur ve yaşı büyür — gösterim bayatlığı yaşla belirtir.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThermalUpdate {
+    /// 64 piksel (satır satır), hiç okunmamışsa `None`.
+    pub pixels: Vec<Option<i32>>,
+    /// Pikselin son okunmasından beri geçen termal satır (0 = bu satırda).
+    pub age: Vec<u32>,
+    /// Bu satır eksiksiz kare miydi (64 pikselin hepsi okundu).
+    pub complete: bool,
+    /// Bu satırda okunan piksel sayısı.
+    pub fresh: u32,
 }
 
 /// Parçanın başındaki ilk 12 alanı okur: hepsi tam sayı ve 12. alan bitmiş
@@ -97,6 +131,25 @@ fn head_fields(bytes: &[u8]) -> Option<[i64; HEAD_COLUMNS]> {
     Some(out)
 }
 
+/// Alanların bayt aralıkları `[a, b)` (satır sonu karakterleri atılmış);
+/// `b` alanın ayırıcısının (`,`) ya da satır sonunun yeridir.
+fn field_spans(line: &[u8]) -> Vec<(usize, usize)> {
+    let mut end = line.len();
+    while end > 0 && (line[end - 1] == b'\n' || line[end - 1] == b'\r') {
+        end -= 1;
+    }
+    let mut spans = Vec::new();
+    let mut a = 0usize;
+    for (i, &byte) in line[..end].iter().enumerate() {
+        if byte == b',' {
+            spans.push((a, i));
+            a = i + 1;
+        }
+    }
+    spans.push((a, end));
+    spans
+}
+
 /// Satırın alanları (satır sonu karakterleri atılmış).
 fn line_fields(line: &[u8]) -> Vec<&[u8]> {
     let mut end = line.len();
@@ -119,6 +172,77 @@ impl LineRejoiner {
     /// Öğrenilen çapa sütunları (sütun sırası, değer).
     pub fn anchors(&self) -> &[(usize, i64)] {
         &self.anchors
+    }
+
+    /// Biriken termal güncellemeleri (geliş sırasıyla) alır ve kuyruğu boşaltır.
+    ///
+    /// Güncelleme yalnız çok parçalı kipte, çapa öğrenildikten sonra, başı
+    /// çapayı tutan satırdan çıkar (başı kaybolmuş devam parçası atılır).
+    pub fn take_thermal(&mut self) -> Vec<ThermalUpdate> {
+        self.thermal.drain(..).collect()
+    }
+
+    /// Satırın yeri kesin termal piksellerini bileşik kareye yazar.
+    ///
+    /// `starts`: satır içindeki bildirim başlangıçları (ilki 0). `ended`: satır
+    /// `\n` ile bitti mi (son bildirim satırın gerçek sonudur).
+    fn apply_thermal(&mut self, line: &[u8], starts: &[usize], ended: bool) {
+        let spans = field_spans(line);
+        if spans.len() <= HEAD_COLUMNS {
+            return;
+        }
+        let mut found: Vec<(usize, i32)> = Vec::new();
+        let full = ended && spans.len() == HEAD_COLUMNS + THERMAL_PIXELS;
+        let first_end = starts.get(1).copied().unwrap_or(usize::MAX);
+        let last_start = if ended && starts.len() > 1 { starts[starts.len() - 1] } else { usize::MAX };
+        for (i, &(a, b)) in spans.iter().enumerate().skip(HEAD_COLUMNS) {
+            let field = &line[a..b];
+            if !is_int(field) {
+                continue;
+            }
+            let index = if full {
+                Some(i - HEAD_COLUMNS)
+            } else if b < first_end {
+                // Ayırıcısı (`,` b'de) ilk bildirimde: baştan sayılır.
+                Some(i - HEAD_COLUMNS).filter(|&k| k < THERMAL_PIXELS)
+            } else if a > last_start {
+                // Önündeki ayırıcı son bildirimde: sondan sayılır.
+                (THERMAL_PIXELS + i).checked_sub(spans.len())
+            } else {
+                None
+            };
+            if let (Some(k), Ok(v)) = (index, std::str::from_utf8(field).unwrap_or("").parse::<i32>()) {
+                found.push((k, v));
+            }
+        }
+        if found.is_empty() {
+            return;
+        }
+        if self.thermal_pixels.len() != THERMAL_PIXELS {
+            self.thermal_pixels = vec![None; THERMAL_PIXELS];
+            self.thermal_age = vec![0; THERMAL_PIXELS];
+        }
+        for age in &mut self.thermal_age {
+            *age = age.saturating_add(1);
+        }
+        for &(k, v) in &found {
+            self.thermal_pixels[k] = Some(v);
+            self.thermal_age[k] = 0;
+        }
+        let complete = found.len() == THERMAL_PIXELS;
+        if complete {
+            self.stats.thermal_frames += 1;
+        }
+        self.stats.thermal_pixels += found.len() as u64;
+        if self.thermal.len() == THERMAL_QUEUE_MAX {
+            self.thermal.pop_front();
+        }
+        self.thermal.push_back(ThermalUpdate {
+            pixels: self.thermal_pixels.clone(),
+            age: self.thermal_age.clone(),
+            complete,
+            fresh: found.len() as u32,
+        });
     }
 
     /// Satırlar birden çok bildirime yayılıyor mu (kuyruk kesimi bu kipte açılır).
@@ -166,7 +290,8 @@ impl LineRejoiner {
         out
     }
 
-    fn emit_complete(&mut self, line: Vec<u8>, chunks: u32, out: &mut Vec<u8>) {
+    fn emit_complete(&mut self, line: Vec<u8>, starts: &[usize], out: &mut Vec<u8>) {
+        let chunks = starts.len().max(1) as u32;
         if chunks > 1 {
             self.multi_chunk_lines = self.multi_chunk_lines.saturating_add(1);
         }
@@ -186,11 +311,8 @@ impl LineRejoiner {
             let fields = line_fields(&line);
             if fields.len() > HEAD_COLUMNS && fields[..HEAD_COLUMNS].iter().all(|f| is_int(f)) {
                 self.stats.tails_cut += 1;
-                let tail = &fields[HEAD_COLUMNS..];
-                if tail.len() == THERMAL_PIXELS && tail.iter().all(|f| is_int(f)) {
-                    self.stats.thermal_frames += 1;
-                }
                 out.extend(Self::head_line(&fields));
+                self.apply_thermal(&line, starts, true);
                 return;
             }
         }
@@ -198,7 +320,7 @@ impl LineRejoiner {
     }
 
     /// Satır sonu gelmeden kapanan yarım satır: ilk 12 alan tamsa onlar çıkar.
-    fn emit_truncated(&mut self, partial: Vec<u8>, out: &mut Vec<u8>) {
+    fn emit_truncated(&mut self, partial: Vec<u8>, starts: &[usize], out: &mut Vec<u8>) {
         let fields = line_fields(&partial);
         // 12. alanın bittiği ancak ardından virgül geldiyse kesindir; baş da
         // çapayı tutmalı (yarım kalan şey bir termal devam parçası olabilir).
@@ -207,6 +329,9 @@ impl LineRejoiner {
             self.stats.truncated += 1;
             self.stats.lines += 1;
             out.extend(Self::head_line(&fields));
+            if self.multi_chunk() && !self.anchors.is_empty() {
+                self.apply_thermal(&partial, starts, false);
+            }
         } else {
             self.stats.dropped += 1;
         }
@@ -223,25 +348,31 @@ impl LineRejoiner {
                 self.learn(head);
             } else if self.is_row_start(&head) {
                 let partial = std::mem::take(&mut self.partial);
-                self.partial_chunks = 0;
-                self.emit_truncated(partial, &mut out);
+                let starts = std::mem::take(&mut self.partial_starts);
+                self.emit_truncated(partial, &starts, &mut out);
             }
         }
+        self.partial_starts.push(self.partial.len());
         self.partial.extend_from_slice(chunk);
-        self.partial_chunks += 1;
         while let Some(pos) = self.partial.iter().position(|&b| b == b'\n') {
-            let rest = self.partial.split_off(pos + 1);
+            let cut = pos + 1;
+            let rest = self.partial.split_off(cut);
             let line = std::mem::replace(&mut self.partial, rest);
-            let chunks = self.partial_chunks;
-            self.partial_chunks = u32::from(!self.partial.is_empty());
-            self.emit_complete(line, chunks, &mut out);
+            let all = std::mem::take(&mut self.partial_starts);
+            let starts: Vec<usize> = all.iter().copied().filter(|&s| s < cut).collect();
+            // Kalan baytlar satırı bitiren bildirimin devamıdır: onun yeni başı 0.
+            if !self.partial.is_empty() {
+                self.partial_starts.push(0);
+                self.partial_starts.extend(all.iter().filter(|&&s| s > cut).map(|&s| s - cut));
+            }
+            self.emit_complete(line, &starts, &mut out);
         }
         out
     }
 
     /// Akış sonu: bekleyen yarım satır olduğu gibi çıkar (veri yutulmaz).
     pub fn finish(&mut self) -> Vec<u8> {
-        self.partial_chunks = 0;
+        self.partial_starts.clear();
         std::mem::take(&mut self.partial)
     }
 }
@@ -328,6 +459,93 @@ mod tests {
         // Çapa ilk 50 satır başından sonra öğrenilir; çok parçalı kip 3 satırda açılır.
         assert!(r.stats.thermal_frames >= 40, "{:?}", r.stats);
         assert_eq!(r.stats.dropped, 0);
+        // Kareler kuyrukta (üst sınırla) bekler; son kare son satırın kuyruğudur.
+        let frames = r.take_thermal();
+        assert_eq!(frames.len(), (r.stats.thermal_frames as usize).min(THERMAL_QUEUE_MAX));
+        let last = frames.last().unwrap();
+        assert!(last.complete && last.fresh == THERMAL_PIXELS as u32);
+        assert_eq!(last.pixels, pixels_of(99));
+        assert!(last.age.iter().all(|&a| a == 0));
+        assert!(r.take_thermal().is_empty(), "alınan kare kuyrukta kalmaz");
+    }
+
+    fn pixels_of(i: i64) -> Vec<Option<i32>> {
+        thermal(i).split(',').map(|v| Some(v.parse().unwrap())).collect()
+    }
+
+    /// 100 eksiksiz satırla çapayı ve çok parçalı kipi kurar, kuyruğu boşaltır.
+    fn warmed() -> LineRejoiner {
+        let mut r = LineRejoiner::new();
+        let mut chunks = Vec::new();
+        for i in 0..100 {
+            chunks.extend(packets(&format!("{},{}\r\n", row(i), thermal(i))));
+        }
+        feed(&mut r, &chunks);
+        r.take_thermal();
+        r
+    }
+
+    #[test]
+    fn ara_paketi_kaybolan_satirin_bas_ve_son_pikselleri_yerine_yazilir() {
+        let mut r = warmed();
+        let line = format!("{},{}\r\n", row(500), thermal(500));
+        let p = packets(&line);
+        assert_eq!(p.len(), 3);
+        let out = feed(&mut r, &[p[0].clone(), p[2].clone()]);
+        assert_eq!(out.lines().collect::<Vec<_>>(), vec![row(500).as_str()]);
+        let ups = r.take_thermal();
+        assert_eq!(ups.len(), 1);
+        let up = &ups[0];
+        assert!(!up.complete);
+        let want = pixels_of(500);
+        let before = pixels_of(99);
+        let mut fresh = 0;
+        for k in 0..THERMAL_PIXELS {
+            if up.age[k] == 0 {
+                fresh += 1;
+                assert_eq!(up.pixels[k], want[k], "piksel {k} yanlış yere yazıldı");
+            } else {
+                assert_eq!(up.pixels[k], before[k], "okunmayan piksel {k} eski değerini korur");
+                assert_eq!(up.age[k], 1);
+            }
+        }
+        assert_eq!(fresh, up.fresh);
+        // İlk bildirimde baş + birkaç piksel, son bildirimde ~20 piksel kalır.
+        assert!(up.age[0] == 0 && up.age[63] == 0, "{:?}", up.age);
+        assert!(fresh > 20 && fresh < 64, "{fresh}");
+    }
+
+    #[test]
+    fn sonu_kaybolan_satir_yalniz_bastan_yazar() {
+        let mut r = warmed();
+        let p = packets(&format!("{},{}\r\n", row(600), thermal(600)));
+        // Son paket kayboldu; sonraki satırın başı yarım satırı kapatır.
+        let next = packets(&format!("{},{}\r\n", row(601), thermal(601)));
+        let mut chunks = vec![p[0].clone(), p[1].clone()];
+        chunks.extend(next);
+        feed(&mut r, &chunks);
+        let ups = r.take_thermal();
+        assert_eq!(ups.len(), 2, "yarım satır + eksiksiz satır");
+        let up = &ups[0];
+        let want = pixels_of(600);
+        // Yalnız ilk bildirimdeki pikseller: bitişik ikinci bildirim de
+        // olabilirdi ama kaybın yeri bilinmediği için yazılmaz.
+        let fresh: Vec<usize> = (0..THERMAL_PIXELS).filter(|&k| up.age[k] == 0).collect();
+        assert!(!fresh.is_empty() && fresh[0] == 0);
+        assert!(fresh.windows(2).all(|w| w[1] == w[0] + 1), "yalnız baştan ardışık");
+        for &k in &fresh {
+            assert_eq!(up.pixels[k], want[k]);
+        }
+        assert!(ups[1].complete);
+    }
+
+    #[test]
+    fn manyetik_kipte_termal_kare_cikmaz() {
+        let mut r = LineRejoiner::new();
+        let input: Vec<Vec<u8>> = (0..200).map(|i| format!("{}\r\n", row(i)).into_bytes()).collect();
+        feed(&mut r, &input);
+        assert!(r.take_thermal().is_empty());
+        assert_eq!(r.stats.thermal_frames, 0);
     }
 
     #[test]
@@ -450,5 +668,41 @@ mod tests {
         let twelve = text.lines().filter(|l| l.split(',').count() == HEAD_COLUMNS).count();
         let old = String::from_utf8_lossy(&data).lines().filter(|l| l.split(',').count() == HEAD_COLUMNS).count();
         println!("eski 12 alanlı satır {old} · onarılmış {twelve} · toplam satır {} · {:?}", text.lines().count(), stats);
+        // Termal kapsam: piksel başına okuma sayısı, yaş ve sıçrama (yanlış
+        // yere yazılan piksel komşu kareye göre büyük sıçrama yapar).
+        let mut cuts: Vec<usize> = bounds.iter().map(|&b| b as usize).filter(|&b| b > 0 && b < data.len()).collect();
+        cuts.sort_unstable();
+        cuts.dedup();
+        let mut r = LineRejoiner::new();
+        let mut counts = [0u32; THERMAL_PIXELS];
+        let mut ages: Vec<u32> = Vec::new();
+        let (mut jumps, mut steps) = (0u32, 0u32);
+        let mut prev: Vec<Option<i32>> = vec![None; THERMAL_PIXELS];
+        let mut start = 0usize;
+        for cut in cuts.into_iter().chain(std::iter::once(data.len())) {
+            r.push(&data[start..cut]);
+            start = cut;
+            for up in r.take_thermal() {
+                for k in 0..THERMAL_PIXELS {
+                    if up.age[k] == 0 {
+                        counts[k] += 1;
+                        if let (Some(a), Some(b)) = (prev[k], up.pixels[k]) {
+                            steps += 1;
+                            if (a - b).abs() > 30 {
+                                jumps += 1;
+                            }
+                        }
+                        prev[k] = up.pixels[k];
+                    }
+                }
+                ages.extend(up.age.iter().copied());
+            }
+        }
+        ages.sort_unstable();
+        let pct = |q: f64| ages.get(((ages.len() as f64 - 1.0) * q) as usize).copied().unwrap_or(0);
+        for row in 0..8 {
+            println!("satır {row}: {:?}", &counts[row * 8..row * 8 + 8]);
+        }
+        println!("yaş p50 {} p90 {} max {} · >3 °C sıçrama {jumps}/{steps}", pct(0.5), pct(0.9), pct(1.0));
     }
 }
